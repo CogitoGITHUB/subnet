@@ -4,7 +4,7 @@ static SERVER: Mutex<String> = Mutex::new(String::new());
 static STARTED: OnceLock<()> = OnceLock::new();
 fn home() -> String { std::env::var("HOME").unwrap_or_default() }
 fn check_server() -> String {
-    let bin = format!("{}/.local/share/pm/prefix/console/current/bin/console-server", home());
+    let bin = format!("{}/.local/share/pm/prefix/console-server/current/bin/console-server", home());
     if !std::path::Path::new(&bin).exists() { return String::from("not installed"); }
     let ok = Command::new(&bin).arg("ping").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
     String::from(if ok { "running" } else { "stopped" })

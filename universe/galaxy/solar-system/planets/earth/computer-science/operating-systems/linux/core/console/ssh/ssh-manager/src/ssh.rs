@@ -687,6 +687,7 @@ fn identity_list(host: &Host) -> String {
 
 /// Best-effort copy to the system clipboard. Returns `true` on success. On Linux the
 /// clipboard may not persist after the process exits, so the caller also shows the command.
+#[cfg(not(target_os = "android"))]
 pub fn copy_to_clipboard(text: &str) -> bool {
     match arboard::Clipboard::new() {
         Ok(mut cb) => cb.set_text(text.to_owned()).is_ok(),
@@ -1400,4 +1401,19 @@ mod tests {
             None
         );
     }
+}
+
+#[cfg(target_os = "android")]
+pub fn copy_to_clipboard(text: &str) -> bool {
+    use std::io::Write;
+    let Ok(mut child) = std::process::Command::new("termux-clipboard-set")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+    else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(text.as_bytes());
+    }
+    child.wait().is_ok_and(|s| s.success())
 }

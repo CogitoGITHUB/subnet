@@ -4,7 +4,7 @@
 
 (struct pane-link (master-in master-out master-fd process))
 
-(define terminal-library (ffi-lib "libutil" (list "1" #f)))
+(define terminal-library (ffi-lib "libutil" (list "1" #f) #:fail (lambda () (ffi-lib #f))))
 (define c-library (ffi-lib #f))
 (define open-pseudo-terminal
   (get-ffi-obj "openpty" terminal-library (_fun _pointer _pointer _pointer _pointer _pointer -> _int)))

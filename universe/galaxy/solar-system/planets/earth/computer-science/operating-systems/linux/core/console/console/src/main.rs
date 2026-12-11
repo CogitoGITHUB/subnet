@@ -755,31 +755,20 @@ fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
     let all: Vec<OsString> = std::env::args_os().collect();
-    if let Some(code) = ssh_manager::askpass_entry() {
-        return code;
-    }
     if let Some(sub) = all.get(1).and_then(|s| s.to_str()) {
         let mut argv = vec![OsString::from(sub)];
         argv.extend(all.iter().skip(2).cloned());
         match sub {
             "jump" => return shell_jump::run(argv),
-            "history" => {
-                return match shell_history::run(argv) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(e) => {
-                        eprintln!("history: {e:#}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
             "pane" => {
                 console_screen::cli_main::run(argv);
                 return ExitCode::SUCCESS;
             }
             "screen" => {
-                let bin = std::env::current_exe()
-                    .ok()
-                    .and_then(|e| e.parent().map(|d| d.join("screen")));
+                let home = std::env::var("HOME").unwrap_or_default();
+                let bin = Some(std::path::PathBuf::from(format!(
+                    "{home}/.local/share/pm/prefix/screen/current/bin/screen"
+                )));
                 let bin = match bin {
                     Some(b) if b.is_file() => b,
                     _ => {
@@ -795,47 +784,9 @@ fn main() -> std::process::ExitCode {
                     _ => ExitCode::FAILURE,
                 };
             }
-            "files" => return broot::run_main(argv),
             "prompt" => {
                 starship::cli_main::run(argv);
                 return ExitCode::SUCCESS;
-            }
-            "finder" => {
-                return match television::cli_main::run(argv) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(e) => {
-                        eprintln!("finder: {e:#}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-            "splash" => {
-                return match splashboard::cli_main::run(argv) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(e) => {
-                        eprintln!("splash: {e}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-            "git-secrets" => {
-                return match git_secrets::cli::run_from(argv) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(e) => {
-                        eprintln!("git-secrets: {e:#}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-            "ssh-manager" => return ssh_manager::run_from(argv),
-            "git-tui" => {
-                return match git_tui::run_from(argv) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(e) => {
-                        eprintln!("git-tui: {e}");
-                        ExitCode::FAILURE
-                    }
-                };
             }
             _ => {}
         }

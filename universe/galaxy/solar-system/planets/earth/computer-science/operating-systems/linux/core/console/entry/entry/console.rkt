@@ -647,7 +647,13 @@
 (define (do-install root)
   (define rk (racket-bin))
   (define cli (state-cli root))
-  (define cargo (home-bin ".cargo" "bin" "cargo"))
+  (define cargo
+    (or (let ([p (home-bin ".cargo" "bin" "cargo")])
+          (and (file-exists? p) p))
+        (find-executable-path "cargo")
+        (build-path (or (getenv "PREFIX")
+                        "/data/data/com.termux/files/usr")
+                    "bin" "cargo")))
   (define (fetch-ok? rel)
     (printf "== cargo fetch ~a\n" rel)
     (zero? (system*/exit-code

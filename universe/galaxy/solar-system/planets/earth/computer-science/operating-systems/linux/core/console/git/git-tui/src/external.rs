@@ -3,6 +3,7 @@ use std::{
     process::{Command, Stdio},
 };
 
+#[cfg(not(target_os = "android"))]
 use arboard::Clipboard;
 
 use crate::config::ClipboardConfig;
@@ -18,6 +19,7 @@ const USER_COMMAND_TAGS_MARKER: &str = "{{tags}}";
 const USER_COMMAND_AREA_WIDTH_MARKER: &str = "{{area_width}}";
 const USER_COMMAND_AREA_HEIGHT_MARKER: &str = "{{area_height}}";
 
+#[cfg(not(target_os = "android"))]
 thread_local! {
     static CLIPBOARD: RefCell<Option<Clipboard>> = const { RefCell::new(None) };
 }
@@ -85,6 +87,7 @@ fn copy_to_clipboard_custom(value: String, commands: &[String]) -> Result<(), St
     Ok(())
 }
 
+#[cfg(not(target_os = "android"))]
 fn copy_to_clipboard_auto(value: String) -> Result<(), String> {
     CLIPBOARD.with_borrow_mut(|clipboard| {
         if clipboard.is_none() {
@@ -235,4 +238,22 @@ mod tests {
             "xdg-open"
         );
     }
+}
+
+#[cfg(target_os = "android")]
+fn copy_to_clipboard_auto(value: String) -> Result<(), String> {
+    use std::io::Write;
+    let mut child = Command::new("termux-clipboard-set")
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to run clipboard tool: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(value.as_bytes())
+            .map_err(|e| format!("Failed to copy to clipboard: {e}"))?;
+    }
+    child
+        .wait()
+        .map_err(|e| format!("Failed to copy to clipboard: {e}"))?;
+    Ok(())
 }

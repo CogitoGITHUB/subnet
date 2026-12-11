@@ -257,7 +257,7 @@ pub fn dev_mode_active() -> bool { std::path::Path::new(&dev_flag_path()).exists
 fn run_detached(args: &str) -> bool {
     let home = std::env::var("HOME").unwrap_or_default();
     let _ = std::fs::create_dir_all(format!("{home}/.local/state/console"));
-    let line = format!("setsid {home}/.local/share/pm/prefix/console/current/bin/console-entry {args} >> {home}/.local/state/console/devmode.log 2>&1 < /dev/null &");
+    let line = format!("setsid {home}/.local/share/pm/prefix/console-entry/current/bin/console-entry {args} >> {home}/.local/state/console/devmode.log 2>&1 < /dev/null &");
     Command::new("sh").arg("-c").arg(line).status().map(|s| s.success()).unwrap_or(false)
 }
 pub fn dev_mode_toggle() -> String {

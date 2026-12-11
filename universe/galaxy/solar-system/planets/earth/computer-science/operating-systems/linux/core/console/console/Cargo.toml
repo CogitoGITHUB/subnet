@@ -328,16 +328,9 @@ workspace = true
 
 [dependencies]
 directory-jump = { path = "../directory-jump" }
-tree-file-manager = { path = "../tree-file-manager" }
 prompt = { path = "../prompt" }
-finder = { path = "../finder" }
-splash = { path = "../splash" }
-git-secrets = { path = "../git/git-secrets" }
-git-tui = { path = "../git/git-tui" }
-ssh-manager = { path = "../ssh/ssh-manager" }
 console-cli = { workspace = true }
 console-screen = { path = "crates/console-screen" }
-shell-history = { path = "../history/crates/shell-history" }
 console-cmd-base = { workspace = true }
 console-cmd-extra = { workspace = true }
 console-cmd-lang = { workspace = true, features = ["os"] }
@@ -517,6 +510,7 @@ bench = false
 # To use a development version of a dependency please use a global override here
 # changing versions in each sub-crate of the workspace is tedious
 [patch.crates-io]
+starship-battery = { path = "vendor/starship-battery" }
 fff-notify-debouncer-full = { path = "patches/fff-notify-debouncer-full" }
 # nu-ansi-term = { git = "https://github.com/nushell/nu-ansi-term.git", branch = "main" }
 

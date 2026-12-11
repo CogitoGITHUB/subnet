@@ -28,7 +28,8 @@ pub(crate) fn copy_with_status(app: &mut App, text: &str, label: &str) {
 /// Returns `None` on success, or `Some(text)` if all methods fail (caller should show the text).
 pub(crate) fn copy_to_clipboard(text: &str) -> Option<&str> {
     // System tools are more portable across SSH/tmux/Wayland/X11 than arboard.
-    let tools: [(&str, &[&str]); 5] = [
+    let tools: [(&str, &[&str]); 6] = [
+        ("termux-clipboard-set", &[]),
         ("wl-copy", &[]),
         ("xclip", &["-selection", "clipboard"]),
         ("xsel", &["-i", "-b"]),
@@ -39,9 +40,7 @@ pub(crate) fn copy_to_clipboard(text: &str) -> Option<&str> {
         return None;
     }
     // Last resort: arboard (fails in most non-graphical environments).
-    if let Ok(mut c) = arboard::Clipboard::new()
-        && c.set_text(text.to_string()).is_ok()
-    {
+    if arboard_text(text) {
         return None;
     }
     Some(text)
@@ -63,16 +62,7 @@ pub(crate) fn copy_image_to_clipboard(
     if pipe_to_clipboard_tool(&tools, png.get_ref()) {
         return Ok(());
     }
-    let rgba = image.to_rgba8();
-    arboard::Clipboard::new()
-        .and_then(|mut c| {
-            c.set_image(arboard::ImageData {
-                width: rgba.width() as usize,
-                height: rgba.height() as usize,
-                bytes: rgba.as_raw().into(),
-            })
-        })
-        .map_err(|e| e.to_string())
+    arboard_image(image)
 }
 
 /// Feed `data` to the first clipboard tool that is installed and succeeds.
@@ -561,4 +551,38 @@ mod tests {
         assert!(screen.contains("Article 0") && screen.contains("Article 2"));
         assert!(!screen.contains("Article 1"));
     }
+}
+
+#[cfg(not(target_os = "android"))]
+fn arboard_text(text: &str) -> bool {
+    arboard::Clipboard::new()
+        .is_ok_and(|mut c| c.set_text(text.to_string()).is_ok())
+}
+
+#[cfg(target_os = "android")]
+fn arboard_text(_text: &str) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "android"))]
+fn arboard_image(
+    image: &limner::render_image::img_crate::DynamicImage,
+) -> Result<(), String> {
+    let rgba = image.to_rgba8();
+    arboard::Clipboard::new()
+        .and_then(|mut c| {
+            c.set_image(arboard::ImageData {
+                width: rgba.width() as usize,
+                height: rgba.height() as usize,
+                bytes: rgba.as_raw().into(),
+            })
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "android")]
+fn arboard_image(
+    _image: &limner::render_image::img_crate::DynamicImage,
+) -> Result<(), String> {
+    Err(String::from("no clipboard backend"))
 }

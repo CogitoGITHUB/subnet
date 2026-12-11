@@ -13,7 +13,7 @@
 (define globs-skipped
   "-g \"!.git\" -g \"!compiled\" -g \"!target\" -g \"!node_modules\" -g \"!run-compiled\"")
 
-(define preview-path "/tmp/run-find-preview.sh")
+(define preview-path (path->string (build-path (find-system-path (quote temp-dir)) "run-find-preview.sh")))
 
 (define preview-script
   (string-join

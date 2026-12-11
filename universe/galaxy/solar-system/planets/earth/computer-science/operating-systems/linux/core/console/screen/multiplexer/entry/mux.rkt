@@ -74,7 +74,7 @@
   (thread
    (lambda ()
      (let loop ()
-       (define bin (build-path status-home ".local/share/pm/prefix/console/current/bin/console-server"))
+       (define bin (build-path status-home ".local/share/pm/prefix/console-server/current/bin/console-server"))
        (set-box! server-state
                  (cond [(not (file-exists? bin)) "not installed"]
                        [(with-handlers ([void (lambda (why) #f)])
@@ -258,7 +258,7 @@
   (define (tile-count) (length (filter (lambda (id) (>= id 0)) (hash-keys panes))))
   (define (open-float-pane! id columns rows)
     (void)
-    (define unit (if (>= (- -1 id) 3) (if (= id (float-pane-id-of 4)) (pane-unit-open-program id columns rows "/usr/bin/bash" (list (string-append (call-with-input-file (string-append (or (getenv "HOME") "") "/.local/state/console/root") read-line) "/entry/settings/settings-pane.sh"))) (pane-unit-open-program id columns rows (string-append (or (getenv "HOME") "") "/.local/share/pm/prefix/console/current/bin/console") (list "splash" "watch"))) (pane-unit-open id columns rows (unbox console-cwd))))
+    (define unit (if (>= (- -1 id) 3) (if (= id (float-pane-id-of 4)) (pane-unit-open-program id columns rows "/usr/bin/bash" (list (string-append (call-with-input-file (string-append (or (getenv "HOME") "") "/.local/state/console/root") read-line) "/entry/settings/settings-pane.sh"))) (pane-unit-open-program id columns rows (string-append (or (getenv "HOME") "") "/.local/share/pm/prefix/orbit/current/bin/orbit") (list))) (pane-unit-open id columns rows (unbox console-cwd))))
     (hash-set! panes id unit)
     (start-output-thread! unit))
   (define (fit-float!)
@@ -452,17 +452,17 @@
          (loop key now)]
         [else (loop last-key last-time)])))
 
-  (define (splash-toggle!)
+  (define (orbit-toggle!)
     (call-with-semaphore
      state-lock
      (lambda ()
        (if (and (unbox float-shown) (= (unbox float-index) 3))
            (set-box! float-shown #f)
-           (when (file-exists? (string-append (or (getenv "HOME") "") "/.local/share/pm/prefix/console/current/bin/console")) (set-box! float-preset 80) (show-float! 3)))))
+           (when (file-exists? (string-append (or (getenv "HOME") "") "/.local/share/pm/prefix/orbit/current/bin/orbit")) (set-box! float-preset 80) (show-float! 3)))))
     (fit-panes!))
   (define (apply-scroll-command! command)
-    (if (eq? command (quote splash))
-        (splash-toggle!)
+    (if (eq? command (quote orbit))
+        (orbit-toggle!)
         (apply-scroll-command-pane! command)))
   (define (apply-scroll-command-pane! command)
     (call-with-semaphore
@@ -599,7 +599,7 @@
        remaining]
       [else input]))
 
-  (define startup-splash (box #f))
+  (define startup-orbit (box #f))
   (define paste-active (box #f))
   (set-box! pane-grid-settings-hook
             (lambda ()
@@ -613,8 +613,8 @@
     (define buffer (make-bytes 4096))
     (let loop ()
       (define amount (read-bytes-avail! buffer (current-input-port)))
-      (when (and (unbox startup-splash) (not (eof-object? amount)))
-        (set-box! startup-splash #f)
+      (when (and (unbox startup-orbit) (not (eof-object? amount)))
+        (set-box! startup-orbit #f)
         (call-with-semaphore state-lock
           (lambda () (set-box! float-shown #f)))
         (fit-panes!)
@@ -676,8 +676,8 @@
             (lambda ()
               (set-box! quit-ask #t)
               (set-box! dirty #t)))
-  (splash-toggle!)
-  (set-box! startup-splash (unbox float-shown))
+  (orbit-toggle!)
+  (set-box! startup-orbit (unbox float-shown))
   (fit-panes!)
 (with-handlers ([void void])
 (let-values ([(x y width height)

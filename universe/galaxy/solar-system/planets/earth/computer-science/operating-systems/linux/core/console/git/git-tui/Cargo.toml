@@ -17,7 +17,6 @@ exclude = ["/.github", "/assets/readme"]
 [dependencies]
 ansi-to-tui = "8.0.1"
 regex = "1"
-arboard = { version = "3.6.1", features = ["wayland-data-control"] }
 base64 = "0.22.1"
 dirs = "6"
 md-5 = "0.11"
@@ -64,3 +63,7 @@ text-to-png = "0.3.0"
 [profile.release]
 codegen-units = 1
 lto = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies.arboard]
+version = "3.6.1"
+features = ["wayland-data-control"]

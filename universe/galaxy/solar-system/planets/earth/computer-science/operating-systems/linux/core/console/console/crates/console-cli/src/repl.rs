@@ -124,7 +124,7 @@ fn find_console_entry() -> Option<std::path::PathBuf> {
         dirs.push(std::path::PathBuf::from(h).join(".local/share/pm/prefix/console/current/bin"));
     }
     dirs.into_iter()
-        .flat_map(|d| vec![d.join("console-entry"), d.join("../../../console/current/bin/console-entry")])
+        .flat_map(|d| vec![d.join("console-entry"), d.join("../../../console-entry/current/bin/console-entry")])
         .find(|c| c.is_file())
 }
 

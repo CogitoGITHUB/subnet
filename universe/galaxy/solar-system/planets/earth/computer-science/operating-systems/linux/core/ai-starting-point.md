@@ -3,8 +3,8 @@ config file (no settings.toml, no finder theme, no generated
 files, no sync scripts). Every program reads colors ONLY
 from my theme engine (styles/active, via style.rkt in Racket
 or a small module that reads the same files in Rust). One
-file edit must recolor everything. Splash and finder already do
-this (console/splash/src/theme/run.rs and
+file edit must recolor everything. Orbit and finder already do
+this (console/orbit/src/theme.rs and
 console/finder/television/config/themes/run.rs).
 
 # START HERE (for any AI)
@@ -24,7 +24,7 @@ When the area changes, replace only the lines inside this block.
 Never add steps, results or status here. Never write what was done.
 
 ## The person
-Shape works on a phone (Termux+shroot). He is angry about wasted
+Shape works on a phone (Termux, native). He is angry about wasted
 tokens. Small moves, small reads. Ask for ALL the code you need in
 ONE read. Short answers, answer first, no preamble, ONE code block
 per answer, lines under 70 columns. Never make him paste many
@@ -35,11 +35,14 @@ times. He may hand you only this file.
   with cd to its absolute path, written as one line. Relative paths
   after that.
 - Shell is shell, a Nushell fork. Wrap bash in bash -c "...".
-- runtd on PATH is /usr/local/bin/runtd, not the PM launcher.
+- runtd on PATH is PREFIX/bin/runtd, not the PM launcher.
   It must export SUBNET_HOT_PATH_BIN and RUNFILE_BIN (prefix
   bins), else a stale hot-path runs and the first draw hangs.
 
 ## Rules
+- Termux has no /tmp, /usr/local, /usr/bin or /root. Use
+  TMPDIR, PREFIX/bin, HOME. Every temp path in this file lives
+  under TMPDIR. PREFIX is /data/data/com.termux/files/usr.
 - Say what you started only when you start something
   new: one short line. Never recap it in later answers.
 - No git, no backup files, no guessed paths, no find over home, no
@@ -49,7 +52,7 @@ times. He may hand you only this file.
   Rust: the build is the check.
 - Never cat big files: tr -d "\033\r" | fold -w 70 | head -c N.
 - Output shown in a terminal must wrap to the screen width.
-- OS: Alpine in shroot (musl). install.sh builds Racket from src.
+- OS: Termux native (bionic, pkg). No Alpine, no shroot. install.sh builds Racket from src.
 - ALWAYS push everything after every change. Nothing behind.
 - Racket only: $HOME/opt/racket-full/bin/racket with env
   LANG=C.UTF-8 LC_ALL=C.UTF-8 PLTCOMPILEDROOTS=$HOME/run-compiled
@@ -59,14 +62,14 @@ times. He may hand you only this file.
   LANG=C.UTF-8 LC_ALL=C.UTF-8 PLTCOMPILEDROOTS=$HOME/run-compiled
   $HOME/opt/racket-full/bin/racket
   "subnet/entry/subnet.rkt" live NAME
-  > /tmp/eco-live.log 2>&1 ; tail -c 400 /tmp/eco-live.log
+  > $TMPDIR/eco-live.log 2>&1 ; tail -c 400 $TMPDIR/eco-live.log
   Join the lines. NAME = package. A runfile change needs
   runfile, then editor. Never read HOW-TO-USE.md for it.
 - Do not touch the mux z key.
 - tree-file-manager fork: console/tree-file-manager, shallow clone of v1.55.0, no .git. The tree-file-manager entry in shell/upstream-version.txt holds url, commit, version. Never run git inside it. My files (managed) change only through the server via shell/run-files; every other file works normally.
 - READ ROOT-WARNING.md in this folder before touching file locks, permissions, the server write path or tree-file-manager. This system has no real root.
 - OPEN THE EDITOR IN THE SAME CODE BLOCK, ONLY FOR RUNFILE FILES. Open only .run files, with runtd FILE.run, after the bash -c block inside the SAME code block, and only when the change touches runfile or the editor and a .run test page shows it. NEVER open .md, .rkt, .rs, .test or any other file, and never after a read-only step or an edit of a non-runfile file. Never a second block. If no test page fits a runfile change, make a small one in the same block.
-- ALL CHANGES IN TMP FIRST. Every script copies each file it will change to /tmp, edits ONLY the /tmp copies, validates them (anchor counts, racket load, line counts), and only if EVERY step passed does it cp them over the real files, all at the end together. Any failure at any step: delete the tmp copies, touch no real file, print what failed. Never patch a real file in place and restore later: a half-applied change is the worst case. Builds run only after the copy-over, and a failed build restores from the saved originals.
+- ALL CHANGES IN TMP FIRST. Every script copies each file it will change to TMPDIR, edits ONLY the TMPDIR copies, validates them (anchor counts, racket load, line counts), and only if EVERY step passed does it cp them over the real files, all at the end together. Any failure at any step: delete the tmp copies, touch no real file, print what failed. Never patch a real file in place and restore later: a half-applied change is the worst case. Builds run only after the copy-over, and a failed build restores from the saved originals.
 - DOCS PAUSED: never run runtd docs and never touch EDITOR/
   runtd-tutorial.run until he says so. This overrides every rule
   here that says a capability must show in the tutorial or have
@@ -104,7 +107,7 @@ times. He may hand you only this file.
 
 - NEW PAGE: write it with a bash -c heredoc (double-quoted
   delimiter), then in the SAME block run
-  /usr/local/bin/run-contracts FILE.run. It fills every contract
+  run-contracts FILE.run. It fills every contract
   and answer slot, writes them into the file and prints the open
   questions: id, block type and name, question. No editor is
   needed for contracts. --all also lists the answered ones.
@@ -183,14 +186,14 @@ Three moves, one answer each. Verified on a three paragraph page.
 
 MOVE 1, make the page and get the contracts. One bash -c block:
 write the file with a heredoc (double-quoted delimiter), then
-  /usr/local/bin/run-contracts FILE.run
+  run-contracts FILE.run
 It fills every contract and answer slot, writes them into the
 file and prints: open: N, then per question the id, block type,
 block name and the question. Title needs a kind: line. Refuse if
 the file exists. He pastes the output back.
 
-MOVE 2, answer. One bash -c block, /tmp copy only:
-- cp FILE to /tmp/x.run. Write /tmp/ans.awk: BEGIN holds one
+MOVE 2, answer. One bash -c block, TMPDIR copy only:
+- cp FILE to $TMPDIR/x.run. Write $TMPDIR/ans.awk: BEGIN holds one
   a["block-name"] = "answer text" per printed question. Rules:
   on contract start or answer start set inx to that word, on
   contract end or answer end clear it. On any other X start push
@@ -199,10 +202,10 @@ MOVE 2, answer. One bash -c block, /tmp copy only:
   On asked: inside an answer, print the line, then print the
   answer for that stack top name. Count hits and misses into a
   file in the END block.
-- Run awk to /tmp/x2.run. Abort unless hits equal the number of
+- Run awk to $TMPDIR/x2.run. Abort unless hits equal the number of
   open questions and misses are 0.
-- Run run-contracts on /tmp/x2.run: it must print open: 0, else
-  abort. Only then cp /tmp/x2.run over FILE, delete the tmp files.
+- Run run-contracts on $TMPDIR/x2.run: it must print open: 0, else
+  abort. Only then cp $TMPDIR/x2.run over FILE, delete the tmp files.
 - End the same block with: grep -v "^$" FILE | cut -c1-68
 
 MOVE 3 is that last grep: the raw file with every contract and
@@ -212,10 +215,10 @@ the right block, after its asked: line. Done only then.
 Open the editor only when he asks to see the page: a nushell
 line, runtd FILE.run, never bash -c, it needs the real tty.
 
-- run-splash reads SPLASH_HOME or ~/.splash, never ~/.config/splash. Theme: ~/.splash/settings.toml.
+- Orbit (console/orbit) takes every color from the style engine via Theme::from_engine. No themes, no picker, no theme key.
 - Rust inside bash -c: no char literals (apostrophe). Insert lines with a sed file: /pat/i TEXT on one line. Rename a fn BEFORE appending a new fn with the old name.
-- Splash boxes in the shell show REAL splash dashboard output, never self made info.
-- run-splash dump project|home WIDTH prints a dashboard as plain text, no tty needed. Heredoc with a double-quoted delimiter keeps code literal inside bash -c.
+- Termux battery: console/console/vendor/starship-battery 0.12.0 has an android backend reading termux-battery-status.
+- Heredoc with a double-quoted delimiter keeps code literal inside bash -c.
 
 ## Server (built in, no variables)
 - Web-interface and runfile index are ONE server: subnet-server
@@ -299,7 +302,7 @@ line, runtd FILE.run, never bash -c, it needs the real tty.
 - Master view focus: loader.js foc and applyFocus. Scene link rows
   are [x1,y1,x2,y2,from,to], from and to index into the card list.
 - Temp files of a script go in their own folder under /tmp, never
-  loose names like /tmp/b2: those can already be folders.
+  loose names like $TMPDIR/b2: those can already be folders.
 - loader.js tap: phones send a fake mouse click after touchend.
   lt holds the last touch tap time, mouseup skips within 800 ms.
 - Master view scope is the scope key in runfile/layouts/layout-
@@ -328,7 +331,7 @@ line, runtd FILE.run, never bash -c, it needs the real tty.
   enter, e. The mux handles it in pane-grid.rkt and mux.rkt.
 - Settings float prestart: mux.rkt opens float 4 after the startup fit-panes!, hidden.
 - In bash -c with double quotes nushell accepts only backslash-quote and backslash-dollar. Put patterns in single quotes.
-- JOB FILE: write each script as a nushell file (raw string, save) to /tmp/run/NAME.nu, then run it: ^($nu.current-exe) /tmp/run/run.nu NAME. Success deletes it, failure keeps it and prints the error. Fix with a small edit, never rewrite. Use bash only for tools that need it.
+- JOB FILE: write each script as a nushell file (raw string, save) to $TMPDIR/run/NAME.nu, then run it: ^($nu.current-exe) $TMPDIR/run/run.nu NAME. Success deletes it, failure keeps it and prints the error. Fix with a small edit, never rewrite. Use bash only for tools that need it.
 
 ## State prefix (verified)
 - Install prefix is DATA/state/prefix/NAME/current/bin (DATA=XDG_DATA_HOME or ~/.local/share), not pm/prefix.
@@ -352,18 +355,18 @@ console history ensure starts it and registers once.
 Git branch garbage keeps everything deleted. Snapshot before
 each deletion. Never delete the branch.
 
-## ALPINE BUILD NOTES (verified, console build and install.sh passed)
+## TERMUX BUILD NOTES (install.sh has a Termux branch, uses pkg)
 
-- Run in Alpine from Termux: shroot exec alpine -- sh -c "..."  (the -- is REQUIRED, without it: shroot: Invalid argument).
-- With GitHub: pass the token with --env GH_TOKEN, then run gh auth setup-git inside before git push.
-- Termux shell is nushell: wrap bash as bash -c, and keep single quotes out of the wrapped text.
-- Alpine is BusyBox: no grep --include, no ls --time-style. perl is not in Termux.
-- /tmp is not writable inside Alpine for some files, so write logs to /root/.cache.
-- Rust: /root/.cargo/bin/cargo (rustup stable, cargo 1.100). Needs the wasm32 target for web-interface: rustup target add wasm32-unknown-unknown.
-- sccache is the rustc-wrapper (cache in /root/.cache/sccache). Never change the cache path. Never run cargo clean.
-- Console build, run from core/console: taskset ff /root/.cargo/bin/cargo build --release --keep-going --target-dir /root/.cache/target-console --manifest-path console/Cargo.toml --bin console. The target dir stays OUTSIDE work/console so it cannot be wiped. A full cold build took about 108 minutes.
-- Install: from core run ./install.sh. Success ends with "== done". The apply log shows FAIL lines with the failing step and stderr.
-- Cargo output uses carriage returns: pipe logs through tr to turn them into newlines before grep.
+- Everything runs directly in Termux. No shroot, no proot.
+- Rust: HOME/.cargo/bin/cargo or the pkg one. Wasm target for
+  web-interface: rustup target add wasm32-unknown-unknown.
+- sccache cache: HOME/.cache/sccache. Never change it. Never run
+  cargo clean. Logs go to HOME/.cache.
+- Run termux-wake-lock before long builds, Android kills them.
+- taskset may not work on Android: skip it if it fails.
+- Cargo output uses carriage returns: pipe logs through tr.
+- Install: from core run ./install.sh. Success ends "== done".
+- Termux has no apk, no BusyBox quirks: use pkg install.
 
 ## KNOWN BUILD PITFALLS
 
@@ -372,3 +375,4 @@ each deletion. Never delete the branch.
 - Orphaned doc comments or attributes with no item after them are a recurring damage pattern. Delete them in place.
 - New cargo rejects cargo:rustc-link-arg-benches when the package has no bench target.
 - All colors come from the console style engine (roles). Never hardcode colors or add a separate theme.
+- Every program has its own spec in console/state/manifests and its own binary. Never add a program to console.rktd.

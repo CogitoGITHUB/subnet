@@ -1,0 +1,20 @@
+[package]
+name = "runpm"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "runpm"
+path = "src/main.rs"
+
+[dependencies]
+ratatui = "0.29"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "off"
+codegen-units = 16
+strip = true
+
+[workspace]

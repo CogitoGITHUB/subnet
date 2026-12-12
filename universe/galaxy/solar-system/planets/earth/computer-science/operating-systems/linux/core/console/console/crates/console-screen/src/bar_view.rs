@@ -304,10 +304,8 @@ pub fn draw_full_input(frame: &mut Frame, state: &InputState, area: Rect) {
         rows,
     };
     frame.render_widget(Clear, area);
-    frame.render_widget(
-        Paragraph::new(frame_box.lines(width).join("\n")).style(Style::default().fg(crate::theme::text())),
-        area,
-    );
+    let white = Style::default().fg(crate::theme::text());
+    frame.render_widget(frame_box.view(white), area);
 }
 fn context_box(width: usize) -> Vec<String> {
     let parts = crate::context_bar::parts();
@@ -413,12 +411,9 @@ pub fn draw_splash(frame: &mut Frame, state: &InputState, area: Rect) {
         title: format!("{}  up down scroll  j k close", name),
         rows,
     };
-    let text = frame_box.lines(width).join("\n");
     frame.render_widget(Clear, area);
-    frame.render_widget(
-        Paragraph::new(text).style(Style::default().fg(crate::theme::text())),
-        area,
-    );
+    let white = Style::default().fg(crate::theme::text());
+    frame.render_widget(frame_box.view(white), area);
 }
 
 static BOX_SCROLL: std::sync::atomic::AtomicIsize =

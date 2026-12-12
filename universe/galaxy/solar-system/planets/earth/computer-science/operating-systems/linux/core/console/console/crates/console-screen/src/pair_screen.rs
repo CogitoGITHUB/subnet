@@ -2,7 +2,6 @@ use crate::box_frame::BoxFrame;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
-use ratatui::widgets::Paragraph;
 
 pub struct CommandPair {
     pub command: BoxFrame,
@@ -59,19 +58,13 @@ pub fn draw_pairs(frame: &mut Frame, pairs: &[CommandPair]) {
                 return;
             }
             let shown = (current.height() as u16).min(remaining);
-            let text = current
-                .lines(area.width as usize)
-                .into_iter()
-                .take(shown as usize)
-                .collect::<Vec<String>>()
-                .join("\n");
             let rect = Rect {
                 x: area.x,
                 y: area.y + used_height,
                 width: area.width,
                 height: shown,
             };
-            frame.render_widget(Paragraph::new(text).style(Style::default().fg(color)), rect);
+            frame.render_widget(current.view(Style::default().fg(color)), rect);
             used_height += shown;
         }
     }

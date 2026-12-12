@@ -10,6 +10,11 @@ use ratatui::widgets::Paragraph;
 
 const INPUT_HEIGHT: u16 = 3;
 
+enum Item {
+    Card(BoxFrame, Style),
+    Text(String),
+}
+
 fn wrap_box_rows(rows: &[String], limit: usize) -> Vec<String> {
     let size = limit.max(1);
     let mut wrapped: Vec<String> = Vec::new();
@@ -51,25 +56,27 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
     crate::bar_view::draw_bar(frame, &bar, full_area, 0);
     let width = area.width as usize;
     let flow_bar = if in_flow && !mid_flow { crate::bar_view::flow_rows(state, width) } else { Vec::new() };
-    let mut lines: Vec<Line> = Vec::new();
+    let mut items: Vec<(Item, usize)> = Vec::new();
+    let mut height: usize = 0;
     let mut focus_start: usize = 0;
     let mut focus_end: usize = 0;
     for (pair_index, pair) in state.pairs.iter().enumerate() {
         let boxes = [
-            (&pair.command, crate::theme::text(), pair_index * 2),
-            (&pair.output, crate::theme::text(), pair_index * 2 + 1),
+            (&pair.command, pair_index * 2),
+            (&pair.output, pair_index * 2 + 1),
         ];
-        for (current, _base, flat) in boxes {
+        for (current, flat) in boxes {
             let focused = state.mode == Mode::Visual && state.focus == flat;
             let marked = state.marked.contains(&flat);
-let start_track = if state.mode == Mode::Visual { focused } else { flat / 2 + 1 == state.pairs.len() && flat % 2 == 0 };
-let end_track = if state.mode == Mode::Visual { focused } else { flat / 2 + 1 == state.pairs.len() };
-            let failed = output_failed(&pair.output.rows);
+            let visual = state.mode == Mode::Visual;
+            let last = flat / 2 + 1 == state.pairs.len();
+            let start_track = if visual { focused } else { last && flat % 2 == 0 };
+            let end_track = if visual { focused } else { last };
             let color = if state.pair_running(pair_index) {
-crate::theme::dim()
-} else if failed {
+                crate::theme::dim()
+            } else if output_failed(&pair.output.rows) {
                 crate::theme::error()
-            } else if state.mode == Mode::Visual && !focused && !marked {
+            } else if visual && !focused && !marked {
                 crate::theme::dim()
             } else {
                 crate::theme::text()
@@ -82,94 +89,113 @@ crate::theme::dim()
                 style = style.add_modifier(Modifier::UNDERLINED);
             }
             if start_track {
-                focus_start = lines.len();
+                focus_start = height;
             }
             let running_box = state.job.is_some() && flat + 1 == state.pairs.len() * 2;
-            let collapsed = current.rows.len() > 4 && !state.expanded.contains(&flat) && !running_box;
-            let shown_box = if collapsed {
+            let open = state.expanded.contains(&flat);
+            let rows = if current.rows.len() > 4 && !open && !running_box {
                 let mut rows: Vec<String> = current.rows.iter().take(4).cloned().collect();
                 rows.push(format!("… {} more rows, e expands", current.rows.len() - 4));
-                BoxFrame { title: current.title.clone(), rows }
+                rows
+            } else if open {
+                wrap_box_rows(&current.rows, width.saturating_sub(4))
             } else {
-                if state.expanded.contains(&flat) {
-                    BoxFrame { title: current.title.clone(), rows: wrap_box_rows(&current.rows, width.saturating_sub(4)) }
-                } else {
-                    BoxFrame { title: current.title.clone(), rows: current.rows.clone() }
-                }
+                current.rows.clone()
             };
-            let mut shown_box = shown_box;
-            if running_box {
-                shown_box.title = format!("command running {}", spinner_frame(state.tick));
-            }
-            for text in shown_box.lines(width) {
-                lines.push(Line::from(Span::styled(text, style)));
-            }
+            let title = if running_box {
+                format!("command running {}", spinner_frame(state.tick))
+            } else {
+                current.title.clone()
+            };
+            let card = BoxFrame { title, rows };
+            let tall = card.height();
+            height += tall;
+            items.push((Item::Card(card, style), tall));
             if flat % 2 == 1 && state.info_open.contains(&pair_index) {
-                let info_box = BoxFrame {
+                let card = BoxFrame {
                     title: format!("info {}", pair_index + 1),
                     rows: state.info_rows(pair_index),
                 };
-                for text in info_box.lines(width) {
-                    lines.push(Line::from(Span::styled(text, style)));
-                }
+                let tall = card.height();
+                height += tall;
+                items.push((Item::Card(card, style), tall));
             }
             if end_track {
-                focus_end = lines.len();
+                focus_end = height;
             }
         }
     }
     if !flow_bar.is_empty() {
-        let _ = lines.pop();
+        if let Some(last) = items.last_mut() {
+            last.1 -= 1;
+            height -= 1;
+        }
         for text in flow_bar {
-            let white = Style::default().fg(crate::theme::text());
-            lines.push(Line::from(Span::styled(text, white)));
+            items.push((Item::Text(text), 1));
+            height += 1;
         }
         if state.mode != Mode::Visual {
-            focus_end = lines.len();
+            focus_end = height;
         }
     }
-    let (pairs_height, mid_top) = if mid_flow && lines.len() > mid_top as usize {
+    let (pairs_height, mid_top) = if mid_flow && height > mid_top as usize {
         let limit = full_area.height.saturating_sub(mid_total) as usize;
-        let grown = lines.len().min(limit).max(mid_top as usize) as u16;
+        let grown = height.min(limit).max(mid_top as usize) as u16;
         (grown, grown)
     } else {
         (pairs_height, mid_top)
     };
     let window = pairs_height as usize;
-    let mut skip = lines.len().saturating_sub(window);
+    let mut skip = height.saturating_sub(window);
+    let mut lead = 0;
+    let mut total = height;
     if !state.pairs.is_empty() {
         let middle = (focus_start + focus_end) / 2;
-        let pad = window / 2;
-        let mut padded: Vec<Line> = Vec::new();
-        for _ in 0..pad {
-            padded.push(Line::from(""));
-        }
-        padded.append(&mut lines);
-        for _ in 0..pad {
-            padded.push(Line::from(""));
-        }
-        lines = padded;
-        skip = (middle + pad).saturating_sub(window / 2);
+        lead = window / 2;
+        total = height + lead * 2;
+        skip = (middle + lead).saturating_sub(window / 2);
         skip = crate::bar_view::box_skip(
-            state, focus_start, focus_end, pad, window, skip,
+            state, focus_start, focus_end, lead, window, skip,
         );
     }
-    if mid_flow && (state.mode != Mode::Visual || state.focus + 1 == state.pairs.len() * 2) && !state.pairs.is_empty() {
-        let pad = window / 2;
-        skip = (lines.len() - pad).saturating_sub(window);
+    let at_end = state.mode != Mode::Visual || state.focus + 1 == state.pairs.len() * 2;
+    if mid_flow && at_end && !state.pairs.is_empty() {
+        skip = (total - window / 2).saturating_sub(window);
     }
-    if state.job.is_some() && !state.pairs.is_empty() && (state.mode != Mode::Visual || state.focus + 1 == state.pairs.len() * 2) {
+    if state.job.is_some() && at_end && !state.pairs.is_empty() {
         let tail = (focus_end + window / 2).saturating_sub(window);
         skip = skip.max(tail);
     }
-    let shown: Vec<Line> = lines.into_iter().skip(skip).collect();
     let pairs_rect = Rect {
         x: area.x,
         y: area.y,
         width: area.width,
         height: pairs_height,
-    };
-    frame.render_widget(Paragraph::new(shown), pairs_rect);
+    }
+    .intersection(full_area);
+    let mut top = lead;
+    for (item, tall) in &items {
+        let first = top.max(skip);
+        let end = (top + tall).min(skip + pairs_rect.height as usize);
+        if first < end {
+            let rect = Rect {
+                x: pairs_rect.x,
+                y: pairs_rect.y + (first - skip) as u16,
+                width: pairs_rect.width,
+                height: (end - first) as u16,
+            };
+            match item {
+                Item::Card(card, style) => {
+                    frame.render_widget(card.view(*style).skip(first - top), rect)
+                }
+                Item::Text(text) => {
+                    let white = Style::default().fg(crate::theme::text());
+                    frame.render_widget(Paragraph::new(text.as_str()).style(white), rect)
+                }
+            }
+        }
+        top += tall;
+    }
 
     let (title, color) = match state.mode {
         Mode::Visual => (
@@ -197,59 +223,60 @@ crate::theme::dim()
         title: input_title(state, title),
         rows: vec![row],
     };
-    let input_rect = Rect {
+    let mut input_rect = Rect {
         x: area.x,
         y: area.y + pairs_height + bar.len() as u16,
         width: area.width,
         height: input_height,
     };
-    let mut input_lines = input_box.lines(width);
-    let mut input_rect = input_rect;
+    let mut head: Vec<String> = Vec::new();
+    let mut boxed = true;
+    let mut joined = false;
     if center {
-        let mut group = crate::bar_view::start_rows(width);
-        if let Some(top) = input_lines.first_mut() {
-            let body: String = top.chars().skip(1).collect();
-            let keep = body.chars().count().saturating_sub(1);
-            let middle: String = body.chars().take(keep).collect();
-            *top = format!("├{}┤", middle);
-        }
-        let dir_len = group.len() as u16;
-        let total = dir_len + input_lines.len() as u16;
-        group.extend(input_lines);
-        let mid = full_area.height / 2;
+        head = crate::bar_view::start_rows(width);
+        joined = true;
+        let total = (head.len() + input_box.height()) as u16;
         let limit = full_area.height.saturating_sub(total);
-        let top_y = mid.saturating_sub(dir_len + 1).min(limit);
+        let top_y = (full_area.height / 2)
+            .saturating_sub(head.len() as u16 + 1)
+            .min(limit);
         input_rect = Rect {
             x: area.x,
             y: full_area.y + top_y,
             width: area.width,
             height: total.min(full_area.height),
         };
-        input_lines = group;
     }
     if mid_flow {
-        let mut group = crate::bar_view::start_rows(width);
+        head = crate::bar_view::start_rows(width);
+        let mut total = head.len();
         if input_height > 0 {
-            if let Some(top) = input_lines.first_mut() {
-                let body: String = top.chars().skip(1).collect();
-                let keep = body.chars().count().saturating_sub(1);
-                let middle: String = body.chars().take(keep).collect();
-                *top = format!("├{}┤", middle);
-            }
-            group.extend(input_lines);
+            joined = true;
+            total += input_box.height();
         } else {
-            group.push(crate::bar_view::close_rule(width));
+            head.push(crate::bar_view::close_rule(width));
+            boxed = false;
+            total += 1;
         }
         input_rect = Rect {
             x: area.x,
             y: full_area.y + mid_top,
             width: area.width,
-            height: (group.len() as u16).min(full_area.height),
+            height: (total as u16).min(full_area.height),
         };
-        input_lines = group;
     }
-    let text = input_lines.join("\n");
-    frame.render_widget(Paragraph::new(text).style(Style::default().fg(color)), input_rect);
+    let edge = Style::default().fg(color);
+    let input_rect = input_rect.intersection(full_area);
+    let used = (head.len() as u16).min(input_rect.height);
+    frame.render_widget(Paragraph::new(head.join("\n")).style(edge), input_rect);
+    if boxed {
+        let below = Rect {
+            y: input_rect.y + used,
+            height: input_rect.height - used,
+            ..input_rect
+        };
+        frame.render_widget(input_box.view(edge).joined(joined), below);
+    }
     draw_search(frame, state, area, pairs_height + bar.len() as u16, search_height);
     crate::bar_view::draw_menu(frame, state, area);
     crate::bar_view::draw_full_input(frame, state, full_area);
@@ -307,7 +334,6 @@ fn search_row(state: &InputState, position: usize, inner: usize) -> Line<'_> {
     let (row_index, positions) = &state.search_matches[position];
     let row = &state.search_rows[*row_index];
     let selected = position == state.search_index;
-    let border = Style::default().fg(crate::theme::text());
     let base = if selected {
         Style::default().fg(crate::theme::text()).add_modifier(Modifier::BOLD)
     } else {
@@ -330,7 +356,7 @@ fn search_row(state: &InputState, position: usize, inner: usize) -> Line<'_> {
     let command_width = inner.saturating_sub(meta_width + 5);
     let marker = if selected { "▶ " } else { "  " };
     let command_text = row.command.replace("\n", " ").replace("\t", " ");
-    let mut spans: Vec<Span> = vec![Span::styled("│ ", border), Span::styled(marker, base)];
+    let mut spans: Vec<Span> = vec![Span::styled(marker, base)];
     let mut used = 0;
     for (index, c) in command_text.chars().take(command_width).enumerate() {
         let style = if positions.contains(&index) { light } else { base };
@@ -342,7 +368,6 @@ fn search_row(state: &InputState, position: usize, inner: usize) -> Line<'_> {
         spans.push(Span::styled(mark, Style::default().fg(mark_color)));
         spans.push(Span::styled(tail, Style::default().fg(crate::theme::text())));
     }
-    spans.push(Span::styled(" │", border));
     Line::from(spans)
 }
 
@@ -371,31 +396,33 @@ fn draw_search(
         "history  {} of {}  up older  down newer  enter use  esc close",
         shown, total
     );
+    let border = Style::default().fg(crate::theme::text());
     let edges = BoxFrame {
         title,
-        rows: Vec::new(),
-    }
-    .lines(width);
-    let border = Style::default().fg(crate::theme::text());
+        rows: vec![String::new(); visible],
+    };
     let mut lines: Vec<Line> = Vec::new();
-    lines.push(Line::from(Span::styled(edges[0].clone(), border)));
-    for _ in 0..(visible - (end - first)) {
-        lines.push(Line::from(Span::styled(
-            format!("│{}│", " ".repeat(inner)),
-            border,
-        )));
+    for _ in 0..visible.saturating_sub(end - first) {
+        lines.push(Line::from(""));
     }
     for position in (first..end).rev() {
         lines.push(search_row(state, position, inner));
     }
-    lines.push(Line::from(Span::styled(edges[1].clone(), border)));
     let rect = Rect {
         x: area.x,
         y: area.y + pairs_height,
         width: area.width,
         height: search_height,
+    }
+    .intersection(frame.area());
+    frame.render_widget(edges.view(border), rect);
+    let body = Rect {
+        x: rect.x + 2,
+        y: rect.y + 1,
+        width: rect.width.saturating_sub(3),
+        height: rect.height.saturating_sub(2),
     };
-    frame.render_widget(Paragraph::new(lines), rect);
+    frame.render_widget(Paragraph::new(lines), body);
 }
 
 fn pulse_level(tick: usize) -> u8 {

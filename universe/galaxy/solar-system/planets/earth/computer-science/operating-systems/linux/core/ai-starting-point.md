@@ -1,3 +1,22 @@
+# RULE: SEND OUTPUT BACK BY CLIPBOARD
+
+He never selects text by hand. Every script whose output you
+need tees it to a tmp file and copies it. In bash:
+
+    T=$(mktemp -d "$TMPDIR/job.XXXXXX") || exit
+    trap 'rm -rf "$T"' EXIT
+    (
+      echo "the work goes here"
+    ) 2>&1 | tee "$T/out"
+    termux-clipboard-set <"$T/out"
+
+Quick commands (reads, small edits): copy at once, no Enter.
+Slow commands only (builds, installs): he leaves Termux and
+the copy can fail, so before the copy line add:
+
+    termux-notification --title "job finished"
+    read -r -p "press enter to copy " </dev/tty
+
 RULE 0 (THEME): NEVER configure a theme in any program or
 config file (no settings.toml, no finder theme, no generated
 files, no sync scripts). Every program reads colors ONLY
@@ -16,9 +35,9 @@ no progress and no next steps. The work is in the todo files and the
 plan files. Read ACTIVE WORK below, then go to the files it names.
 
 ## ACTIVE WORK
-Area: tree-file-manager first class in the shell.
-Plan: todo.run, the paragraphs starting todo: tree-file-manager step.
-Read them all, then do the first step left, in order.
+Area: Zellij replaces the Racket mux.
+Plan: console/state/package-manager/README.md, section
+TODO: Zellij replaces the Racket mux. Do the first step left.
 
 When the area changes, replace only the lines inside this block.
 Never add steps, results or status here. Never write what was done.
@@ -148,10 +167,10 @@ times. He may hand you only this file.
   the source folder. Fixed in the pairs line of subnet.rkt.
 - If any bin file is missing, live prints "binary is missing" and
   the installed version is untouched, even when cargo succeeded.
-- Live links go to prefix/NAME/live. prefix = data-home/pm/prefix.
+- Live links go to prefix/NAME/live. prefix = data-home/state/prefix.
 - live also links every copy-tree into live/ (fixed). runtd needs
   live/editor and the runfile package.
-- With XDG_DATA_HOME empty, prefix = ~/.local/share/pm/prefix.
+- With XDG_DATA_HOME empty, prefix = ~/.local/share/state/prefix.
 - A bin SRC read from the source folder must have the exec bit.
   live links it, no copy. runtd-launcher.sh needed chmod +x.
 - The editor compiles runfile in by path (Cargo.toml). runtd reads
@@ -376,3 +395,15 @@ each deletion. Never delete the branch.
 - New cargo rejects cargo:rustc-link-arg-benches when the package has no bench target.
 - All colors come from the console style engine (roles). Never hardcode colors or add a separate theme.
 - Every program has its own spec in console/state/manifests and its own binary. Never add a program to console.rktd.
+
+## Package specs and live builds
+
+- Specs are console/state/manifests/NAME.rktd.
+- console-entry dev NAME makes the full build, live NAME
+  builds in the source folder (needs --target-dir).
+- Set CONSOLE_SOURCE_ROOT to core/console, else it says
+  manifests not found.
+- A relative --target-dir is linked to
+  ~/.local/share/state/cache/NAME/DIR.
+- zellij spec builds without default features (no web
+  client). Release builds embed the prebuilt plugin wasm.

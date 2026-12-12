@@ -1,6 +1,8 @@
 #lang racket/base
-(require racket/runtime-path racket/string (for-syntax racket/base))
-(provide bars-link-open bars-link-ask! bars-link-close! console-cwd-of)
+(require racket/runtime-path racket/string
+         "../tui/widgets/bars-draw.rkt"
+         (for-syntax racket/base))
+(provide bars-link-open bars-link-ask! bars-link-close! console-cwd-of bars-blank-rows)
 
 (define-runtime-path server-path "../tui/bar/bar-lines-server-shared.rkt")
 
@@ -28,8 +30,7 @@
     (path->string (resolve-path (build-path "/proc" (number->string deepest) "cwd")))))
 
 (define (racket-executable)
-  (define exec (path->string (build-path (find-system-path (quote home-dir)) "opt" "racket-full" "bin" "racket")))
-  exec)
+  (path->string (build-path (find-system-path (quote home-dir)) "opt" "racket-full" "bin" "racket")))
 
 (define (bars-link-open)
   (putenv "LC_ALL" "C.utf8")
@@ -37,17 +38,18 @@
     (subprocess #f #f (quote stdout) (racket-executable) server-path))
   (bars-link process in out (make-semaphore 1)))
 
+;; asks the bar server for data and answers cell rows (one vector of cells per row)
 (define (bars-link-ask! link layer short width pending pinned buffer-names buffer-current cwd [prompt ""] [nav ""])
-  (call-with-semaphore
-   (bars-link-lock link)
-   (lambda ()
-     (write-string (format "~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\n" layer short width pending pinned (string-join buffer-names "\u001f") buffer-current cwd prompt nav) (bars-link-out link))
-     (flush-output (bars-link-out link))
-     (let loop ([rows (list)])
-       (define line (read-line (bars-link-in link)))
-       (if (or (eof-object? line) (string=? line ""))
-           (reverse rows)
-           (loop (cons line rows)))))))
+  (define data
+    (call-with-semaphore
+     (bars-link-lock link)
+     (lambda ()
+       (write-string (format "~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\t~a\n" layer short width pending pinned (string-join buffer-names "\u001f") buffer-current cwd prompt nav) (bars-link-out link))
+       (flush-output (bars-link-out link))
+       (with-handlers ([exn:fail? (lambda (why) (list (list 'error "bar server not answering")))])
+         (read (bars-link-in link))))))
+  (with-handlers ([exn:fail? (lambda (why) (bars-render (list (list 'error (exn-message why))) width))])
+    (bars-render (if (list? data) data (list (list 'error "bar server stopped"))) width)))
 
 (define (bars-link-close! link)
   (subprocess-kill (bars-link-process link) #t))

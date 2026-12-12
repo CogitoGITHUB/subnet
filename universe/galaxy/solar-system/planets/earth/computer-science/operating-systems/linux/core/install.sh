@@ -3,6 +3,7 @@ ROOT=$(cd "$(dirname "$0")" && pwd)
 CONSOLE="$ROOT/console"
 WORK="${CONSOLE_WORK:-$HOME/run-install-work}"
 LOGS="$WORK/logs"
+STATUS="$WORK/status"
 BIN="${PREFIX:-$HOME/.local}/bin"
 RACKET_DIR="${CONSOLE_RACKET_DIR:-$HOME/opt/racket-full}"
 PMSRC="$CONSOLE/state/package-manager/src/entry/cli.rkt"
@@ -20,7 +21,6 @@ banner() {
 
 banner "STEP 0: TOOLS"
 echo "root: $ROOT"
-echo "console: $CONSOLE"
 if [ ! -x "$RACKET_DIR/bin/racket" ]; then
   echo "racket missing at $RACKET_DIR/bin/racket"
   exit 1
@@ -36,7 +36,6 @@ cargo --version 2>&1
 
 banner "STEP 1: PACKAGE MANAGER AS ONE BINARY"
 echo "source: $PMSRC"
-echo "running: raco exe -v"
 if "$RACKET_DIR/bin/raco" exe -v -o "$WORK/subnet-pm" "$PMSRC"
 then
   echo "raco exe: ok"
@@ -53,41 +52,66 @@ else
 fi
 chmod +x "$BIN/subnet-pm"
 ls -la "$BIN/subnet-pm"
-echo "#### package manager answers ####"
-"$BIN/subnet-pm" --help 2>&1 | head -n 12
 if [ ! -x "$BIN/subnet-pm" ]; then
   echo "package manager not installed, stopping"
   exit 1
 fi
 
-banner "STEP 2: PACKAGE MANAGER INSTALLS EVERYTHING ELSE"
-OK=""
-BAD=""
-for f in "$CONSOLE"/state/manifests/*.rktd; do
-  N=$(basename "$f" .rktd)
-  echo
-  echo "################ START $N ################"
-  D="$WORK/spec-$N"
-  RCF="$WORK/rc-$N"
-  rm -rf "$D" "$RCF"
-  mkdir -p "$D"
-  sed 's|(local "[^"]*"|(local "'"$CONSOLE"'"|' "$f" \
-    > "$D/$N.rktd"
-  echo "spec: $D/$N.rktd"
-  {
-    "$BIN/subnet-pm" apply "$D" --confirm 2>&1
-    echo $? > "$RCF"
-  } | tr '\r' '\n' | tee "$LOGS/$N.log" | fold -w 66
-  RC=$(cat "$RCF" 2>/dev/null)
-  echo "################ END $N, exit code: $RC ################"
-  if [ "$RC" = "0" ]; then
-    echo "$N: INSTALLED"
-    OK="$OK $N"
-  else
-    echo "$N: FAILED (log $LOGS/$N.log)"
-    BAD="$BAD $N"
+D=${XDG_DATA_HOME:-$HOME/.local/share}
+build_one() {
+  N=$1
+  SD="$WORK/spec-$N"
+  rm -rf "$SD"
+  mkdir -p "$SD"
+  SF="$CONSOLE/state/manifests/$N.run"
+  [ -f "$SF" ] || SF="$CONSOLE/state/manifests/$N.rktd"
+  sed 's|(local "[^"]*"|(local "'"$CONSOLE"'"|' "$SF" \
+    > "$SD/${SF##*/}"
+  S=$(date +%s)
+  echo "building $S" > "$STATUS/$N"
+  if "$BIN/subnet-pm" apply "$SD" --confirm \
+    < /dev/null > "$LOGS/$N.log" 2>&1
+  then R=ok
+  else R=failed
   fi
-done
+  echo "$R $S $(date +%s)" > "$STATUS/$N"
+}
+install_rest() {
+  for f in "$CONSOLE"/state/manifests/*.rktd \
+    "$CONSOLE"/state/manifests/*.run; do
+    [ -e "$f" ] || continue
+    P=${f##*/}
+    P=${P%.*}
+    [ "$P" = runpm ] && continue
+    echo "== $P"
+    build_one "$P"
+  done
+  echo "done $T0 $(date +%s)" > "$STATUS/_all"
+}
+
+banner "STEP 2: PACKAGE MANAGER INSTALLS EVERYTHING ELSE"
+rm -rf "$STATUS"
+mkdir -p "$STATUS" "$HOME/.config/run"
+echo "$CONSOLE" > "$HOME/.config/run/pm-root"
+command -v termux-wake-lock > /dev/null && termux-wake-lock
+T0=$(date +%s)
+echo "running $T0" > "$STATUS/_all"
+echo "building runpm first, it shows the rest"
+build_one runpm
+UI="$D/state/prefix/runpm/current/bin/runpm"
+if [ -t 1 ] && [ -x "$UI" ] && grep -q '^ok' "$STATUS/runpm"; then
+  install_rest > /dev/null 2>&1 &
+  PID=$!
+  CONSOLE_SOURCE_ROOT="$CONSOLE" "$UI" install "$WORK"
+  if kill -0 "$PID" 2> /dev/null; then
+    echo "install still running, waiting (Ctrl+C stops it)"
+    trap 'trap - TERM; kill 0' INT
+    wait "$PID"
+    trap - INT
+  fi
+else
+  install_rest
+fi
 
 banner "STEP 3: PATH"
 PROF="$HOME/.profile"
@@ -106,9 +130,18 @@ else
 fi
 
 banner "RESULT"
+OK=""
+BAD=""
+for f in "$STATUS"/*; do
+  N=$(basename "$f")
+  [ "$N" = "_all" ] && continue
+  case "$(cut -d' ' -f1 "$f")" in
+    ok) OK="$OK $N" ;;
+    *) BAD="$BAD $N" ;;
+  esac
+done
 echo "INSTALLED:$OK" | fold -w 66
-echo "FAILED:$BAD" | fold -w 66
+echo "FAILED/UNFINISHED:$BAD" | fold -w 66
 echo "logs: $LOGS"
-echo
 echo "######## END OF INSTALL ########"
 exit 0

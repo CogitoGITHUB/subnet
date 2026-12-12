@@ -105,9 +105,32 @@
       (lambda () (make-directory* staging))))
   (git-export-commit (extract-action-src a) commit staging))
 
+(define (link-persist-target! argv cwd)
+  (define c (if (path? cwd) (path->string cwd) cwd))
+  (define m (regexp-match #px"^(.*)/work/([^/]+)" c))
+  (when (and m (directory-exists? c))
+    (let loop ([l argv])
+      (when (and (pair? l) (pair? (cdr l)))
+        (if (and (equal? (car l) "--target-dir")
+                 (string? (cadr l))
+                 (relative-path? (cadr l)))
+            (let* ([rel (cadr l)]
+                   [dest (build-path (cadr m) "cache" (caddr m) rel)]
+                   [link (build-path c rel)])
+              (make-directory* dest)
+              (let-values ([(b n d) (split-path link)])
+                (make-directory* b))
+              (when (link-exists? link) (delete-file link))
+              (when (and (directory-exists? link) (not (link-exists? link)))
+                (delete-directory/files link))
+              (unless (or (directory-exists? link) (file-exists? link))
+                (make-file-or-directory-link dest link)))
+            (loop (cdr l)))))))
+
 ;; run-step-action -> void, exact argv through the runner (F-2, E-8)
 (define (perform-run-step! a)
   (define argv (run-step-action-argv a))
+  (link-persist-target! argv (run-step-action-cwd a))
   (define exe (find-executable-path (car argv)))
   (unless exe
     (raise-state-error 'config 'local-perform! "step executable not found"

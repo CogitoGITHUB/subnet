@@ -552,6 +552,7 @@ fn run_command(ctx: RunContext) -> Reedline {
         Err(ref e) => error!("Error parsing operation: {e}"),
     }
     let cmd_duration = cmd_execution_start_time.elapsed();
+    notify_long_command(&command, cmd_duration);
 
     // No source span for REPL-generated timing values
     stack.add_env_var(
@@ -1688,3 +1689,37 @@ fn command_after_interrupted_prompt_runs_hooks_and_command() -> console_test_sup
         .expect_value_eq(true)
 }
 
+
+fn notify_long_command(command: &str, duration: Duration) {
+    if duration.as_secs() < 10 {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME") else {
+        return;
+    };
+    let file = Path::new(&home).join(".config/run/shell-settings");
+    let on = match std::fs::read_to_string(&file) {
+        Ok(text) => !text.lines().any(|l| {
+            let l = l.trim();
+            l.starts_with("notify:") && l["notify:".len()..].trim() == "0"
+        }),
+        Err(_) => true,
+    };
+    if !on {
+        return;
+    }
+    let child = std::process::Command::new("termux-notification")
+        .arg("--title")
+        .arg(format!("Done in {}s", duration.as_secs()))
+        .arg("--content")
+        .arg(command)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Ok(mut child) = child {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}

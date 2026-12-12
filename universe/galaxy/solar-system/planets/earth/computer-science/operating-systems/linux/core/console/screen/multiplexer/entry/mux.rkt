@@ -8,10 +8,18 @@
          (only-in "../tui/bar/bar-clock-shared.rkt" clock-stamp))
 
 (require (only-in "../tui/style/style.rkt" style-sgr style-rgb))
+(require (only-in "../tui/widgets/widgets.rkt" widget-dialog!))
 (define session-name "console")
 (define stty-program "/usr/bin/stty")
 (define bar-refresh-milliseconds 1000)
 (define quit-ask (box #f))
+(define quit-focus (box 0))
+(define (draw-quit-dialog! cells columns rows focus)
+  (widget-dialog! cells columns rows
+                  #:title "quit"
+                  #:lines (list "Quit the multiplexer?" "" "tab or h t  switch    enter  choose    n  stay")
+                  #:buttons (list "Quit" "Stay")
+                  #:focus focus))
 (define (rv r) (let ([c (style-rgb r)]) (cond [(vector? c) c] [(list? c) (list->vector c)] [else (vector 255 255 255)])))
 (define (pulse-sgr2 red?)
   (if red?
@@ -93,7 +101,7 @@
 (define (box3 text)
   (define n (+ 2 (string-length text)))
   (list (string-append "╭" (make-string n #\─) "╮") (string-append "│ " text " │") (string-append "╰" (make-string n #\─) "╯")))
-(define (decorate-bars rows) (strip-blank rows))
+(define (decorate-bars rows) rows)
 
 (define (dev-text)
   (define n (error-count))
@@ -300,7 +308,7 @@
     (bars-link-ask! bars (list-ref key 0) session-name (list-ref key 3)
                     (list-ref key 1) (list-ref key 2) (list-ref key 4) (list-ref key 5) (list-ref key 6) (list-ref key 7) (list-ref key 8)))
   (define first-key (bars-key))
-  (define first-rows (list "" ""))
+  (define first-rows (bars-blank-rows 2 (unbox screen-columns)))
   (hash-set! bar-cache first-key first-rows)
   (define bar-rows (box (decorate-bars first-rows)))
 
@@ -414,7 +422,7 @@
                      (layout-rect-width rect) (layout-rect-height rect)
                      (eqv? 2 (hash-ref pane-grid-running (pane-unit-grid unit) #f)))))
     (when (unbox quit-ask)
-      (draw-quit-box! (car text) (unbox screen-columns) (unbox screen-height)))
+      (draw-quit-dialog! (car text) (unbox screen-columns) (unbox screen-height) (unbox quit-focus)))
     (write-string (screen-diff-cells! text (unbox screen-columns) (unbox screen-height)) (current-output-port))
     (flush-output (current-output-port)))
 
@@ -624,8 +632,21 @@
         [(and (unbox quit-ask) (> amount 0))
          (define b (bytes-ref buffer 0))
          (cond
-           [(or (= b 13) (= b 10) (= b 32)) (semaphore-post finished)]
+           [(or (= b 13) (= b 10) (= b 32))
+            (if (eqv? (unbox quit-focus) 0)
+                (semaphore-post finished)
+                (begin (set-box! quit-ask #f) (set-box! quit-focus 0) (set-box! dirty #t) (loop)))]
+           [(or (= b 9) (= b 104) (= b 116) (and (= b 27) (> amount 2)))
+            (set-box! quit-focus (if (eqv? (unbox quit-focus) 0) 1 0))
+            (set-box! dirty #t)
+            (loop)]
+           [(= b 27)
+            (set-box! quit-ask #f)
+            (set-box! quit-focus 0)
+            (set-box! dirty #t)
+            (loop)]
            [(or (= b 110) (= b 78))
+            (set-box! quit-focus 0)
             (set-box! quit-ask #f)
             (set-box! dirty #t)
             (loop)]

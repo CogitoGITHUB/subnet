@@ -252,10 +252,11 @@
   (build-path (roots-data (scope-roots 'user)) "state"))
 
 ;; path-string -> (listof path), sorted .rktd files, no network
+(require "../spec/run-file.rkt")
 (define (spec-files dir)
   (sort (for/list ([p (in-list (directory-list dir))]
                    #:when (and (file-exists? (build-path dir p))
-                               (string-suffix? (path->string p) ".rktd")))
+                               (spec-file-name? p)))
           (build-path dir p))
         path<?))
 

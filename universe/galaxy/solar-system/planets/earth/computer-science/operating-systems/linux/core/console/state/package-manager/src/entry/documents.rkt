@@ -83,10 +83,11 @@
    )))
 
 ;; path-string path -> boolean, regular file ending .rktd
+(require "../spec/run-file.rkt")
 (define (rktd-file? dir p)
   (define full (build-path dir p))
   (and (file-exists? full)
-       (string-suffix? (path->string p) ".rktd")))
+       (spec-file-name? p)))
 
 ;; path-string -> (listof path), sorted .rktd files directly inside
 (define (sorted-rktd-files dir)

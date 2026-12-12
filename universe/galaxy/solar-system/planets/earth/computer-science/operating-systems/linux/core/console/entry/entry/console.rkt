@@ -35,7 +35,7 @@
       (build-path (find-system-path (quote home-dir)) ".local" "share")))
 
 (define (prefix-dir)
-  (build-path (data-home) "pm" "prefix"))
+  (build-path (data-home) "state" "prefix"))
 
 (define (racket-bin)
   (define named (getenv "CONSOLE_RACKET_BIN"))
@@ -49,11 +49,28 @@
       (path->complete-path named)
       (build-path root "state" "package-manager" "src" "entry" "cli.rkt")))
 
+(require "../../state/package-manager/src/spec/run-file.rkt")
+
+(define (spec-path root name)
+  (define (at ext)
+    (build-path root "state" "manifests" (string-append name ext)))
+  (if (file-exists? (at ".run")) (at ".run") (at ".rktd")))
+
+(define (copy-spec root file tmp)
+  (define-values (base name must) (split-path file))
+  (define src (string-append "(local \"" (trim-slash root) "\""))
+  (display-to-file
+   (regexp-replace #px"[(]local \"[^\"]*\""
+                   (file->string file)
+                   (regexp-replace-quote src))
+   (build-path tmp name)
+   #:exists (quote truncate)))
+
 (define (manifest-names root)
   (define dir (build-path root "state" "manifests"))
   (sort (for/list ([f (in-list (directory-list dir))]
-                   #:when (regexp-match? #rx"[.]rktd$" (path->string f)))
-          (regexp-replace #rx"[.]rktd$" (path->string f) ""))
+                   #:when (spec-file-name? f))
+          (regexp-replace #rx"[.](rktd|run)$" (path->string f) ""))
         string<?))
 
 (define (package-state name)
@@ -139,7 +156,7 @@
   (and (pair? files)
        (andmap (lambda (f) (memq (quote execute) (file-or-directory-permissions (build-path bin f)))) files)
        (or (not (equal? name "console"))
-           (= 0 (run-quiet 60 (path->string (build-path bin "console-entry")))))))
+           (= 0 (run-quiet 60 (path->string (build-path bin "console")) "--version")))))
 
 (define (do-dev root names)
   (define wanted (if (null? names) (list "console") names))
@@ -152,8 +169,7 @@
      (define before (for/list ([n (in-list wanted)]) (cons n (link-target n))))
      (define tmp (make-temporary-file "console-dev-~a" (quote directory)))
      (for ([n (in-list wanted)])
-       (define f (string-append n ".rktd"))
-       (copy-file (build-path root "state" "manifests" f) (build-path tmp f)))
+       (copy-spec root (spec-path root n) tmp))
      (printf "dev: building ~a under nice, this can take minutes\n" (string-join wanted " "))
      (define nice (find-executable-path "nice"))
      (define rc
@@ -177,13 +193,13 @@
         1])]))
 
 (define (do-live-one root name)
-  (define spec-file (build-path root "state" "manifests" (string-append name ".rktd")))
+  (define spec-file (spec-path root name))
   (cond
     [(not (file-exists? spec-file))
      (printf "live: unknown package name ~a\n" name)
      1]
     [else
-     (define spec (call-with-input-file spec-file read))
+     (define spec (call-with-spec spec-file read))
      (define src (bytes->path (string->bytes/utf-8 (cadr (cadr (assq (quote source) (cdr spec)))))))
      (define steps (cdr (cadr (assq (quote build) (cdr spec)))))
      (define cargo-step
@@ -200,7 +216,7 @@
         1]
        [else
         (define td-name (cadr td-tail))
-        (define target (build-path (find-system-path (quote home-dir)) "run-target" "live" name))
+        (define target (build-path (find-system-path (quote home-dir)) ".local" "share" "state" "cache" name td-name))
         (make-directory* target)
         (define live-argv
           (let loop ([l argv])
@@ -208,10 +224,7 @@
                   [(and (equal? (car l) "--target-dir") (pair? (cdr l)))
                    (list* (car l) (path->string target) (loop (cddr l)))]
                   [else (cons (car l) (loop (cdr l)))])))
-        (putenv "CARGO_INCREMENTAL" "1") (putenv "RUSTC_WRAPPER" "")
-        (putenv "CARGO_PROFILE_RELEASE_LTO" "off")
-        (putenv "CARGO_PROFILE_RELEASE_CODEGEN_UNITS" "16")
-        (putenv "CARGO_PROFILE_RELEASE_DEBUG" "0")
+        (putenv "RUSTC_WRAPPER" "")
         (printf "live: building ~a in its source folder, target ~a\n" name (path->string target))
         (putenv "PATH" (string-append (getenv "HOME") "/.cargo/bin:" (or (getenv "PATH") "")))
         (define exe (find-executable-path (car live-argv)))
@@ -380,7 +393,7 @@
 (define (fingerprint-file name) (build-path (fingerprint-dir) name))
 
 (define (spec-folder root name)
-  (define form (call-with-input-file (build-path root "state" "manifests" (string-append name ".rktd")) read))
+  (define form (call-with-spec (spec-path root name) read))
   (cadr (cadr (assq (quote source) (cdr form)))))
 
 (define (current-fingerprint root name)
@@ -436,7 +449,7 @@
   (get-output-string o))
 
 (define (start-devwatch!)
-  (define exe (build-path (prefix-dir) "console" "current" "bin" "console-entry"))
+  (define exe (build-path (prefix-dir) "console-entry" "current" "bin" "console-entry"))
   (define log (build-path (devmode-dir) "devwatch.log"))
   (define setsid (find-executable-path "setsid"))
   (when (file-exists? exe)
@@ -595,18 +608,10 @@
         "web-interface/Cargo.toml"))
 
 (define (write-specs root tmp)
-  (define src
-    (string-append "(local \"" (trim-slash root) "\""))
   (define dir (build-path root "state" "manifests"))
   (for ([f (in-list (directory-list dir #:build? #t))]
-        #:when (regexp-match? #rx"[.]rktd$" (path->string f)))
-    (define-values (base name d) (split-path f))
-    (display-to-file
-     (regexp-replace #px"[(]local \"[^\"]*\""
-                     (file->string f)
-                     (regexp-replace-quote src))
-     (build-path tmp name)
-     #:exists (quote truncate))))
+        #:when (spec-file-name? f))
+    (copy-spec root f tmp)))
 
 (define (add-profile-path)
   (define prof (home-bin ".profile"))

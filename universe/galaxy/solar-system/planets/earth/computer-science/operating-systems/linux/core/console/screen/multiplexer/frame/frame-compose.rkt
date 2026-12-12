@@ -1,6 +1,7 @@
 #lang racket/base
 (require "../pane/pane-grid.rkt" "../tui/float/box-shared.rkt")
 (require (only-in "../tui/style/style.rkt" style-sgr))
+(require (only-in "../tui/widgets/widgets.rkt" widget-edge!))
 (provide compose-frame)
 
 (define blank-cell (vector-ref (vector-ref (pane-grid-rows (make-pane-grid 1 1)) 0) 0))
@@ -52,7 +53,7 @@
     (for ([ch (in-string text)] [i (in-naturals)]) (put-char! r (+ c i) ch)))
   (define bar-count (length bar-rows))
   (when (> bar-count 0)
-    (define source (bar-cell-rows bar-rows columns))
+    (define source (list->vector bar-rows))
     (for ([r (in-range (min bar-count rows))])
       (define row (vector-ref source r))
       (for ([c (in-range (min columns (vector-length row)))])
@@ -89,8 +90,8 @@
     (for ([c (in-range inner-width)]) (put-char! bottom (+ x 1 c) (list-ref chars 4)))
     (put-char! bottom (+ x width -1) (list-ref chars 3))
     (when (> (length entry) 7)
-      (put-text! top x (edge-line "┏" "┓" (list-ref entry 7) (list-ref entry 8) width)))
-    (when (> (length entry) 9) (put-text! bottom x (edge-line "┗" "┛" (list-ref entry 9) (list-ref entry 10) width)))
+      (widget-edge! put! top x (edge-line "┏" "┓" (list-ref entry 7) (list-ref entry 8) width)))
+    (when (> (length entry) 9) (widget-edge! put! bottom x (edge-line "┗" "┛" (list-ref entry 9) (list-ref entry 10) width)))
     (when (and focused? fits? (zero? scroll) (pane-grid-shown grid))
       (set! cursor (list (+ top 1 (pane-grid-cursor-row grid))
                          (+ x 1 (pane-grid-cursor-column grid))

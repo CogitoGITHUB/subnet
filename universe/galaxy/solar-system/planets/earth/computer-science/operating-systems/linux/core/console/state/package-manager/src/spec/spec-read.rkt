@@ -33,7 +33,8 @@
          "spec-typos.rkt"
          "spec-fields.rkt"
          "spec-source.rkt"
-         "spec-build-steps.rkt")
+         "spec-build-steps.rkt"
+         "run-file.rkt")
 
 (provide
  (contract-out
@@ -62,7 +63,7 @@
 
 ;; path-string -> syntax, one datum safely with source locations
 (define (read-one path)
-  (call-with-input-file path
+  (call-with-spec path
     (lambda (in)
       (define limited (make-limited-input-port in max-spec-bytes #f))
       (port-count-lines! limited)

@@ -116,4 +116,58 @@
     (flush-output)
     (serve)))
 
-(module+ main (serve))
+(module+ main (serve-data))
+
+;; Data protocol: one request line in, one datum out (see widgets/bars-draw.rkt).
+(require (only-in "bar-menu-shared.rkt" menu-data))
+
+(define (mux-lists)
+  (define f (unbox mux-nav))
+  (define (one title names idx)
+    (define l (if (string=? names "") null (string-split names "\u001f" #:trim? #f)))
+    (if (> (length l) 1) (list (list title l (or (string->number idx) 0))) null))
+  (append (one "workspace" (car f) (cadr f))
+          (one "project" (caddr f) (cadddr f))
+          (let ([bufs (unbox tab-buffers)])
+            (if (> (length bufs) 1) (list (list "buffer" bufs (unbox tab-buffer-current))) null))))
+
+(define (bar-data-new layer short width pending)
+  (git-on-layer layer)
+  (define tab-file (path->string (path->complete-path short)))
+  (set-box! tab-files (list tab-file))
+  (set-box! tab-current tab-file)
+  (define p (unbox name-prompt))
+  (define show-keys?
+    (or (pair? pending) (unbox menu-pinned) (not (member layer (list "visual" "write")))))
+  (append
+   (for/list ([s (in-list (mux-lists))]
+              #:when (or (equal? (car s) "buffer") (string-prefix? layer (car s))))
+     (list 'box (car s) (list 'tabs (cadr s) (caddr s))))
+   (if p
+       (list (list 'box "name"
+                   (list 'input (format "~a" (car p)) (cadr p))
+                   (list 'line "return creates   escape cancels")))
+       null)
+   (if show-keys?
+       (let ([d (menu-data layer pending (max 20 (- width 4)))])
+         (list (cons 'box (cons (car d) (cadr d)))))
+       null)))
+
+(define (serve-data)
+  (define line (read-line))
+  (unless (eof-object? line)
+    (define parts (string-split line "\t" #:trim? #f))
+    (define data
+      (with-handlers ([exn:fail? (lambda (why)
+                                   (define m (string-split (exn-message why) "\n"))
+                                   (list (list 'error (if (null? m) "bar error" (car m)))))])
+        (set-buffer-fields! parts)
+        (set-nav-field! parts)
+        (set-prompt-field! parts)
+        (set-box! menu-pinned (and (> (length parts) 4) (string=? (list-ref parts 4) "1")))
+        (bar-data-new (list-ref parts 0) (list-ref parts 1) (string->number (list-ref parts 2))
+                      (if (> (length parts) 3) (string-split (list-ref parts 3) " ") null))))
+    (write data)
+    (newline)
+    (flush-output)
+    (serve-data)))

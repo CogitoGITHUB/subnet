@@ -240,3 +240,53 @@
 
 
 (provide kname kseq cell-pad grid enter-key menu-text menu-groups menu-group-order menu-group-of menu-label-of menu-group-rank menu-mode-key? menu-box menu-mode-rows menu-table menu-float menu-screen menu-cells)
+
+;; menu-data layer pending width -> (list title children): the keys menu as data.
+;; Same choices as menu-text; the bar widgets draw it, no text rows are built.
+(define (menu-data layer pending width)
+  (define following
+    (for/list ([b (in-list (keys-of layer))]
+               #:when (let ([s (sequence-of (car b))])
+                        (and (> (length s) (length pending))
+                             (equal? (take s (length pending)) pending))))
+      (cons (string-join (map kname (drop (sequence-of (car b)) (length pending))) " ")
+            (cadr b))))
+  (define reachable
+    (for/list ([l (in-list editor-layers)] #:when (not (string=? (enter-key l) "-"))) l))
+  (define switch-to (filter (lambda (l) (not (string=? l layer))) reachable))
+  (define mode-rows (menu-mode-rows switch-to width))
+  (define shown
+    (filter (lambda (p) (not (menu-mode-key? (cdr p) reachable))) following))
+  (define key-width (apply max (cons 1 (map (lambda (p) (string-length (car p))) shown))))
+  (define names (remove-duplicates (map (lambda (p) (menu-group-of (cdr p))) shown)))
+  (define ordered (sort names < #:key menu-group-rank))
+  (define groups
+    (for/list ([g (in-list ordered)])
+      (list 'group g
+            (menu-cells
+             (for/list ([p (in-list shown)] #:when (string=? (menu-group-of (cdr p)) g))
+               (string-append (cell-pad (car p) key-width) " > " (menu-label-of (cdr p))))
+             (- width 8)))))
+  (define pick-cells
+    (for/list ([b (in-list (keys-of "visual"))]
+               #:when (and (regexp-match? #rx"^kind-" (cadr b)) (not (regexp-match? #rx" " (car b)))))
+      (string-append (car b) " > " (menu-label-of (cadr b)))))
+  (define picks
+    (append
+     (if (string=? layer "visual")
+         (list (list 'group "pick · h t move between" (menu-cells pick-cells (- width 8))))
+         null)
+     (if (and (string=? layer "visual") (getenv "CONSOLE_PANE_PROGRAM"))
+         (list (list 'group "screen · keys in the pane"
+                     (menu-cells (list "t h > between boxes" "d n > command or output" "e > expand box"
+                                       "s > mark box" "c > box" "p > pair" "a > marked"
+                                       "x > clear input box" "y > last output" "Y > last pair"
+                                       "f > full input" "/ > search" "i > insert")
+                                 (- width 8))))
+         null)))
+  (define after
+    (if (null? pending) "keys" (format "keys after ~a" (string-join (map kname pending) " "))))
+  (list (format "~a [~a] · ~a" (mode-label layer) (unbox kind-filter) after)
+        (cons (list 'table "modes · switch to" (car mode-rows) (cdr mode-rows))
+              (append picks groups))))
+(provide menu-data)

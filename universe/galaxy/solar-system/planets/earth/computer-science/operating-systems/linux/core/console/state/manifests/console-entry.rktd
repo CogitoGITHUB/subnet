@@ -4,7 +4,7 @@
   (version "0.1.0")
   (summary "console entry launcher")
   (homepage "https://github.com/CogitoGITHUB/subnet")
-  (source (local "/root/home/shape/subnet/universe/galaxy/solar-system/planets/earth/computer-science/operating-systems/linux/core/console"))
+  (source (local "/data/data/com.termux/files/home/subnet/universe/galaxy/solar-system/planets/earth/computer-science/operating-systems/linux/core/console"))
   (build (steps
    (run #:argv ("raco" "exe" "-o" "console-built"
      "entry/entry/console.rkt"))

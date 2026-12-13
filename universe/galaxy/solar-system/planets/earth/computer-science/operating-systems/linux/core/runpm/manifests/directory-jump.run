@@ -1,0 +1,40 @@
+title start
+kind: package
+directory-jump
+title end
+
+paragraph start
+directory jump
+paragraph end
+
+code start
+(name directory-jump)
+(version "0.1.0")
+(summary "directory jump")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "directory-jump/target"
+   "--manifest-path" "directory-jump/Cargo.toml" ))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "directory-jump/target/release/directory-jump"
+      "bin/directory-jump")
+))
+code end

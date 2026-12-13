@@ -1,0 +1,33 @@
+title start
+kind: package
+runfile-wasm
+title end
+
+paragraph start
+the RUN runfile system as wasm
+paragraph end
+
+code start
+(name runfile-wasm)
+(version "0.1.0")
+(summary "the RUN runfile system as wasm")
+(source (local "."))
+(license mit)
+(homepage "https://example.invalid/")
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps (run #:argv ("nice" "-n" "19" "cargo" "build" "--release" "-j" "2" "--target" "wasm32-unknown-unknown" "--target-dir" "runfile/target-wasm" "--manifest-path" "runfile/Cargo.toml"))))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix (bin "runfile/target-wasm/wasm32-unknown-unknown/release/runfile.wasm" "bin/runfile.wasm")))
+code end

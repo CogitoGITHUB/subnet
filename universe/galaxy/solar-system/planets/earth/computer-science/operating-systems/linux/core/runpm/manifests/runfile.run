@@ -1,0 +1,39 @@
+title start
+kind: package
+runfile
+title end
+
+paragraph start
+run notation parser
+paragraph end
+
+code start
+(name runfile)
+(version "0.1.0")
+(summary "run notation parser")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "runfile/target" "--manifest-path"
+   "runfile/Cargo.toml"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "runfile/target/release/runfile" "bin/runfile")
+))
+code end

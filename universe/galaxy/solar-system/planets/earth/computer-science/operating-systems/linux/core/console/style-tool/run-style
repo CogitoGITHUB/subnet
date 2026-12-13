@@ -71,6 +71,6 @@ case "${1:-pick}" in
   list) for f in "$dir"/*.style; do basename "$f" .style; done;;
   preview) preview "$2";;
   set) setit "$2";;
-  pick) exec finder run-styles;;
+  pick) export PATH="$(dirname "$(readlink -f "$0")"):$PATH" SHELL="${XDG_DATA_HOME:-$HOME/.local/share}/state/prefix/console/current/bin/console"; exec finder --cable-dir "$(dirname "$(readlink -f "$0")")/../cable" run-styles;;
   *) setit "$1";;
 esac

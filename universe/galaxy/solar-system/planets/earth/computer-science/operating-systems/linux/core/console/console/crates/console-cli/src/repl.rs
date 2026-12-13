@@ -128,6 +128,25 @@ fn find_console_entry() -> Option<std::path::PathBuf> {
         .find(|c| c.is_file())
 }
 
+fn zellij_command() -> std::process::Command {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let own = format!(
+        "{home}/.local/share/state/prefix/zellij/current/bin/zellij"
+    );
+    let bin = if std::path::Path::new(&own).is_file() {
+        own
+    } else {
+        String::from("zellij")
+    };
+    let me = std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| String::from("console"));
+    let mut c = std::process::Command::new(bin);
+    c.args(["options", "--default-shell", me.as_str()]);
+    c.env("CONSOLE_IN_MULTIPLEXER", "1");
+    c
+}
+
 /// The main REPL loop, including spinning up the prompt itself.
 pub fn evaluate_repl(
     engine_state: &mut EngineState,
@@ -146,7 +165,7 @@ pub fn evaluate_repl(
             match find_console_entry() {
                 Some(screen) => {
                     let _ = std::process::Command::new(&screen).arg("serve").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-                    let err = std::process::Command::new(&screen).arg("screen").env("CONSOLE_IN_MULTIPLEXER", "1").exec();
+                    let err = zellij_command().exec();
                     eprintln!("console: screen start failed: {}: {}", screen.display(), err);
                 }
                 None => eprintln!("console: console-entry not found"),

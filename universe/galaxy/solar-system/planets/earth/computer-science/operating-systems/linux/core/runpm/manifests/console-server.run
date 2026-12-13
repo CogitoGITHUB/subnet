@@ -1,0 +1,40 @@
+title start
+kind: package
+console-server
+title end
+
+paragraph start
+console server
+paragraph end
+
+code start
+(name console-server)
+(version "0.1.0")
+(summary "console server")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "target-server" "--manifest-path"
+   "server/Cargo.toml"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "target-server/release/console-server"
+      "bin/console-server")
+))
+code end

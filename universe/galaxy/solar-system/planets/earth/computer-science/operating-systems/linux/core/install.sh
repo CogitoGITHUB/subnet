@@ -6,11 +6,12 @@ LOGS="$WORK/logs"
 STATUS="$WORK/status"
 BIN="${PREFIX:-$HOME/.local}/bin"
 RACKET_DIR="${CONSOLE_RACKET_DIR:-$HOME/opt/racket-full}"
-PMSRC="$CONSOLE/state/package-manager/src/entry/cli.rkt"
+PMSRC="$ROOT/runpm/package-manager/src/entry/cli.rkt"
 export RUSTC_WRAPPER=
 export PLTCOMPILEDROOTS="$HOME/run-compiled"
 export PATH="$RACKET_DIR/bin:$HOME/.cargo/bin:$PATH"
 mkdir -p "$WORK" "$LOGS" "$BIN"
+[ -e "$CONSOLE/state" ] || ln -s ../runpm "$CONSOLE/state"
 
 banner() {
   echo
@@ -60,12 +61,14 @@ fi
 D=${XDG_DATA_HOME:-$HOME/.local/share}
 build_one() {
   N=$1
+  case $N in runpm|console-entry) SR=$ROOT ;;
+    *) SR=$CONSOLE ;; esac
   SD="$WORK/spec-$N"
   rm -rf "$SD"
   mkdir -p "$SD"
-  SF="$CONSOLE/state/manifests/$N.run"
-  [ -f "$SF" ] || SF="$CONSOLE/state/manifests/$N.rktd"
-  sed 's|(local "[^"]*"|(local "'"$CONSOLE"'"|' "$SF" \
+  SF="$ROOT/runpm/manifests/$N.run"
+  [ -f "$SF" ] || SF="$ROOT/runpm/manifests/$N.rktd"
+  sed 's|(local "[^"]*"|(local "'"$SR"'"|' "$SF" \
     > "$SD/${SF##*/}"
   S=$(date +%s)
   echo "building $S" > "$STATUS/$N"
@@ -77,8 +80,8 @@ build_one() {
   echo "$R $S $(date +%s)" > "$STATUS/$N"
 }
 install_rest() {
-  for f in "$CONSOLE"/state/manifests/*.rktd \
-    "$CONSOLE"/state/manifests/*.run; do
+  for f in "$ROOT"/runpm/manifests/*.rktd \
+    "$ROOT"/runpm/manifests/*.run; do
     [ -e "$f" ] || continue
     P=${f##*/}
     P=${P%.*}

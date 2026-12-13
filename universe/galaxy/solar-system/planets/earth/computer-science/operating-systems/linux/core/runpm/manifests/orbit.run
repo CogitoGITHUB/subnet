@@ -1,0 +1,39 @@
+title start
+kind: package
+orbit
+title end
+
+paragraph start
+Orbit dashboard
+paragraph end
+
+code start
+(name orbit)
+(version "0.11.17")
+(summary "Orbit dashboard")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "orbit/target"
+   "--manifest-path" "orbit/Cargo.toml" "--bin" "orbit"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "orbit/target/release/orbit" "bin/orbit")
+))
+code end

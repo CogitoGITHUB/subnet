@@ -1313,7 +1313,7 @@ impl SessionMetaData {
                     default_shell: new_config
                         .options
                         .default_shell
-                        .or_else(|| env_value(&pane_env, "SHELL").map(PathBuf::from)),
+                        .or_else(|| Some(crate::pty::default_shell_from(&pane_env))),
                     pane_frame_style,
                     copy_command: new_config.options.copy_command,
                     copy_to_clipboard: new_config.options.copy_clipboard,

@@ -1,0 +1,43 @@
+title start
+kind: package
+editor
+title end
+
+paragraph start
+console editor
+paragraph end
+
+code start
+(name editor)
+(version "0.1.0")
+(summary "console editor")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--target-dir"
+   "target-hot-path" "--manifest-path"
+   "editor/editor/editor/Cargo.toml"
+   "--bin" "hot-path"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (copy-tree "editor/editor" "editor")
+ (bin "target-hot-path/debug/hot-path" "bin/hot-path")
+ (bin "editor/console-install/runtd-launcher.sh"
+      "bin/runtd")
+))
+code end

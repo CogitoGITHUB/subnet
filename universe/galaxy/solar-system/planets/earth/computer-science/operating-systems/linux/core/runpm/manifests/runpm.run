@@ -1,0 +1,39 @@
+title start
+kind: package
+runpm
+title end
+
+paragraph start
+package manager view
+paragraph end
+
+code start
+(name runpm)
+(version "0.1.0")
+(summary "package manager view")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "runpm/target"
+   "--manifest-path" "runpm/Cargo.toml" "--bin" "runpm"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "runpm/target/release/runpm" "bin/runpm")
+))
+code end

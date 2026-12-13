@@ -1,0 +1,38 @@
+title start
+kind: package
+screen
+title end
+
+paragraph start
+terminal multiplexer
+paragraph end
+
+code start
+(name screen)
+(version "0.1.0")
+(summary "terminal multiplexer")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("raco" "exe" "-o" "screen-built"
+   "screen/multiplexer/entry/mux.rkt"))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "screen-built" "bin/screen")
+))
+code end

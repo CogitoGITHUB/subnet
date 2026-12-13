@@ -1,3 +1,6 @@
+# RULE: BUILD WITH runpm dev NAME
+He watches the build in the TUI. Never hide it.
+
 # RULE: SEND OUTPUT BACK BY CLIPBOARD
 
 He never selects text by hand. Every script whose output you
@@ -153,7 +156,7 @@ times. He may hand you only this file.
   lib.rs). Last loaded runfile folder: state file runfile-root.
 
 ## How the PM works (verified, rules only)
-- Manifest: manifests/NAME.rktd. Keys: source, build,
+- Manifest: manifests/NAME.run. Keys: source, build,
   install. Entry code: subnet/entry/subnet.rkt
   (live branch, then do-live-racket after it).
 - (bin SRC DEST): SRC is read relative to the build target dir.
@@ -398,7 +401,7 @@ each deletion. Never delete the branch.
 
 ## Package specs and live builds
 
-- Specs are console/state/manifests/NAME.rktd.
+- Specs are console/state/manifests/NAME.run.
 - console-entry dev NAME makes the full build, live NAME
   builds in the source folder (needs --target-dir).
 - Set CONSOLE_SOURCE_ROOT to core/console, else it says
@@ -407,3 +410,22 @@ each deletion. Never delete the branch.
   ~/.local/share/state/cache/NAME/DIR.
 - zellij spec builds without default features (no web
   client). Release builds embed the prebuilt plugin wasm.
+
+## SLOW BUILD CHECK
+- Libs are in release/build, not release/deps, under
+  ~/.local/share/state/cache/console/target-console
+- Rebuilt: find THERE -name '*.rlib' -mmin -60
+
+## BUILD SPEED
+- Dev builds were nice 19 (entry/console.rkt).
+- Termux gives cores 6-7 only; taskset -c 0-7
+  unlocks all 8.
+
+## PM LOCATION
+- All PM code, screen, manifests: core/runpm.
+- console/state is a link to ../runpm.
+- runpm and console-entry build with source root core.
+
+## LIVE BUILD OUTPUT
+- RUNPM_LIVE=1 streams cargo lines to stderr
+  (process/run.rkt and drain.rkt).

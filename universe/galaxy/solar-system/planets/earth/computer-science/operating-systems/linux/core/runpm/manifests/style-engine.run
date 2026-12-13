@@ -1,0 +1,36 @@
+title start
+kind: package
+style-engine
+title end
+
+paragraph start
+The style engine: one file recolors everything.
+paragraph end
+
+code start
+(name style-engine)
+(version "0.1.0")
+(summary "the style engine")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(license mit)
+(source (local "."))
+code end
+
+paragraph start
+A script, so there is nothing to compile.
+paragraph end
+
+code start
+(build (steps
+  (run #:argv ("true"))))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+  (bin "style-tool/run-style" "bin/run-style")
+  (copy-tree "style-tool/cable" "cable")))
+code end

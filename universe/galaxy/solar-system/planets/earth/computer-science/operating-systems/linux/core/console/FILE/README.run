@@ -2639,3 +2639,64 @@ asked: Does the paragraph make one point?
 
 answer end
 paragraph end
+
+chapter start
+name: section-packages
+title start
+name: title-packages
+Packages
+title end
+
+paragraph start
+name: paragraph-packages-what
+This notation also defines software packages for the package
+manager. A page of kind package is one package, kept in
+runpm/manifests. The title is its name, the summary box shows in
+the package manager screen, and the description tells the rest.
+Identity holds version, license and home. Origin is local with a
+dot, or git with a url and a commit. Forge is the build, one
+command per line, indented lines continue it, and the first line
+of a stage is the stage name. Deliver lines read from, arrow,
+to, with the word tree first for a whole folder. Proof is a
+check command, written down but not run yet.
+paragraph end
+
+code start
+name: code-packages-example
+language: text
+title start
+kind: package
+brochure
+title end
+summary start
+brochure
+summary end
+description start
+The brochure package.
+description end
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+origin start
+  local .
+origin end
+forge start
+  stage start
+  compile
+  cargo build --release
+    --target-dir brochure/target
+    --manifest-path brochure/Cargo.toml
+  stage end
+forge end
+deliver start
+  brochure/target/release/brochure
+    -> bin/brochure
+deliver end
+proof start
+  brochure --version
+proof end
+code end
+
+chapter end

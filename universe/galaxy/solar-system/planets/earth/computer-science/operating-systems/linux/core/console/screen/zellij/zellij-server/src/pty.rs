@@ -2754,13 +2754,25 @@ fn take_default_shell_cwd(
     }
 }
 
+#[cfg(not(windows))]
+fn console_shell() -> Option<String> {
+    if let Some(v) = std::env::var_os("CONSOLE_BINARY") {
+        return Some(v.to_string_lossy().to_string());
+    }
+    let home = std::env::var("HOME").ok()?;
+    let p = format!(
+        "{home}/.local/share/state/prefix/console/current/bin/console"
+    );
+    std::path::Path::new(&p).is_file().then_some(p)
+}
+
 pub fn get_default_shell() -> PathBuf {
     default_shell_from(&PaneEnv::new())
 }
 
 #[cfg(not(windows))]
 pub fn default_shell_from(pane_env: &PaneEnv) -> PathBuf {
-    PathBuf::from(env_value(pane_env, "SHELL").unwrap_or_else(|| {
+    PathBuf::from(console_shell().or_else(|| env_value(pane_env, "SHELL")).unwrap_or_else(|| {
         log::warn!("Cannot read SHELL env, falling back to use /bin/sh");
         "/bin/sh".to_string()
     }))

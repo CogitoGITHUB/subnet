@@ -1,0 +1,42 @@
+title start
+name: title-consoleentry
+kind: package
+console-entry
+title end
+
+paragraph start
+name: paragraph-console-entry-launcher
+console entry launcher
+paragraph end
+
+code start
+(name console-entry)
+(version "0.1.0")
+(summary "console entry launcher")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+name: paragraph-how-it-is
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("raco" "exe" "-o" "console-built"
+   "runpm/entry/console.rkt"))
+))
+code end
+
+paragraph start
+name: paragraph-what-gets-installed
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "console-built" "bin/console-entry")
+))
+code end

@@ -1,0 +1,40 @@
+title start
+kind: package
+prompt
+title end
+
+paragraph start
+prompt
+paragraph end
+
+code start
+(name prompt)
+(version "0.1.0")
+(summary "prompt")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "prompt/target"
+   "--manifest-path" "prompt/Cargo.toml" ))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "prompt/target/release/prompt"
+      "bin/prompt")
+))
+code end

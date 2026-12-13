@@ -1,0 +1,40 @@
+title start
+kind: package
+git-tui
+title end
+
+paragraph start
+git tui
+paragraph end
+
+code start
+(name git-tui)
+(version "0.1.0")
+(summary "git tui")
+(homepage "https://github.com/CogitoGITHUB/subnet")
+(source (local "."))
+(license mit)
+code end
+
+paragraph start
+How it is built.
+paragraph end
+
+code start
+(build (steps
+ (run #:argv ("cargo" "build" "--release"
+   "--target-dir" "git-tui/target"
+   "--manifest-path" "git/git-tui/Cargo.toml" ))
+))
+code end
+
+paragraph start
+What gets installed.
+paragraph end
+
+code start
+(install (prefix
+ (bin "git-tui/target/release/git-tui"
+      "bin/git-tui")
+))
+code end

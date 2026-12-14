@@ -3,38 +3,49 @@ kind: package
 finder
 title end
 
-paragraph start
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target-dir finder/target
+    --manifest-path finder/Cargo.toml
+    --bin finder
+  stage end
+forge end
+
+deliver start
+  finder/target/release/finder
+    -> bin/finder
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 finder
-paragraph end
 
-code start
-(name finder)
-(version "0.1.0")
-(summary "finder")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(source (local "."))
-(license mit)
-code end
-
-paragraph start
 How it is built.
-paragraph end
 
-code start
-(build (steps
- (run #:argv ("cargo" "build" "--release"
-   "--target-dir" "finder/target"
-   "--manifest-path" "finder/Cargo.toml" "--bin" "finder"))
-))
-code end
-
-paragraph start
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
- (bin "finder/target/release/finder"
-      "bin/finder")
-))
-code end
+notes end

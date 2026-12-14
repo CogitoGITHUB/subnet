@@ -1,43 +1,52 @@
 title start
-name: title-zellij
 kind: package
 zellij
 title end
 
-paragraph start
-name: paragraph-zellij-terminal-multiplexer
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.46.1
+  license mit
+  home github.com/zellij-org/zellij
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --no-default-features
+    --target-dir target-zellij
+    --manifest-path screen/zellij/Cargo.toml
+    --bin zellij
+  stage end
+forge end
+
+deliver start
+  target-zellij/release/zellij
+    -> bin/zellij
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 zellij terminal multiplexer
-paragraph end
 
-code start
-(name zellij)
-(version "0.46.1")
-(summary "zellij terminal multiplexer")
-(homepage "https://github.com/zellij-org/zellij")
-(source (local "."))
-(license mit)
-code end
-
-paragraph start
-name: paragraph-how-it-is
 How it is built.
-paragraph end
 
-code start
-(build (steps
- (run #:argv ("cargo" "build" "--release" "--no-default-features"
-   "--target-dir" "target-zellij" "--manifest-path"
-   "screen/zellij/Cargo.toml" "--bin" "zellij"))
-))
-code end
-
-paragraph start
-name: paragraph-what-gets-installed
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
- (bin "target-zellij/release/zellij" "bin/zellij")
-))
-code end
+notes end

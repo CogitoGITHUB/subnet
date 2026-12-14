@@ -96,6 +96,8 @@
   (define source
     (cond [(equal? o '("local" "."))
            (list 'local (source-root path))]
+          [(and (= (length o) 2) (equal? (car o) "local"))
+           (list 'local (cadr o))]
           [(and (= (length o) 3) (equal? (car o) "git"))
            (cons 'git (cdr o))]
           [else (bad "origin is 'local .' or 'git URL COMMIT'")]))

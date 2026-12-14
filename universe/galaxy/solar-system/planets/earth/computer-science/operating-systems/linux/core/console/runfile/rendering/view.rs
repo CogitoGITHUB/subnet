@@ -370,6 +370,15 @@ self.tag(b);
             "space" => { self.gap(); self.content_space(b); }
             "code" => { self.gap(); self.code(b); }
             "contract" => { if reading() { return; } }
+            "summary" | "description" | "notes" => {
+                self.gap();
+                self.paragraph(b);
+            }
+            "identity" | "origin" | "forge" | "stage"
+            | "deliver" | "proof" | "needs" => {
+                self.gap();
+                self.code(b);
+            }
             other => {
                 self.gap();
                 let s = self.sgr(&[2, 33], &format!("? unknown block: {}", other));

@@ -66,6 +66,18 @@
       root))
 
 (define (copy-spec root file tmp)
+  (copy-spec-text root file tmp)
+  (define-values (base name must) (split-path file))
+  (define out (build-path tmp name))
+  (define src (trim-slash (src-root root name)))
+  (display-to-file
+   (regexp-replace
+    #px"(?m:^([ \t]*)local [.][ \t]*$)"
+    (file->string out)
+    (lambda (all ind) (string-append ind "local " src)))
+   out #:exists (quote truncate)))
+
+(define (copy-spec-text root file tmp)
   (define-values (base name must) (split-path file))
   (define src (string-append "(local \"" (trim-slash (src-root root name)) "\""))
   (display-to-file

@@ -1,37 +1,47 @@
 title start
-name: title-hello-git
 kind: package
 hello-git
 title end
 
-paragraph start
-name: paragraph-hello-git
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/octocat/Hello-World
+identity end
+
+origin start
+  git https://github.com/octocat/Hello-World.git 7fd1a60b01f91b314f59955a4e4d4e80d8edf11d
+origin end
+
+forge start
+  stage start
+  build
+  sh -c "echo 'echo hello' > hello && chmod +x hello"
+  stage end
+forge end
+
+deliver start
+  hello
+    -> bin/hello-git
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 a tiny test package built from git
-paragraph end
 
-code start
-(name hello-git)
-(version "0.1.0")
-(summary "tiny git test package")
-(homepage "https://github.com/octocat/Hello-World")
-(source (git "https://github.com/octocat/Hello-World.git" "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d"))
-(license mit)
-code end
-
-paragraph start
-name: paragraph-hello-git-build
 how it is built
-paragraph end
 
-code start
-(build (steps (run #:argv ("sh" "-c" "echo 'echo hello' > hello && chmod +x hello"))))
-code end
-
-paragraph start
-name: paragraph-hello-git-install
 what gets installed
-paragraph end
-
-code start
-(install (prefix (bin "hello" "bin/hello-git")))
-code end
+notes end

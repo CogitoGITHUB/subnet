@@ -627,6 +627,27 @@ impl Boxes {
                     inner.extend(self.wrapped(&[], &g, iw));
                 }
             }
+            "summary" | "description" | "notes" => {
+                label = b.name.clone();
+                tcodes = vec![1, 36];
+                for g in groups(&self.body(b)) {
+                    inner.extend(self.wrapped(&[], &g, iw));
+                }
+            }
+            "identity" | "origin" | "forge" | "stage"
+            | "deliver" | "proof" | "needs" => {
+                label = b.name.clone();
+                tcodes = vec![1, 36];
+                let w = (iw as usize).max(1);
+                for l in self.body(b) {
+                    let c: Vec<char> =
+                        l.trim_end().chars().collect();
+                    for part in c.chunks(w) {
+                        let t: String = part.iter().collect();
+                        inner.push(self.line(&[], &t));
+                    }
+                }
+            }
             other => {
                 label = format!("unknown block: {}", other);
                 tcodes = vec![2, 33];

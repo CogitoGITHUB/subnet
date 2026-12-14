@@ -3,39 +3,49 @@ kind: package
 web-interface
 title end
 
-paragraph start
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target wasm32-unknown-unknown
+    --target-dir web-interface/target
+    --manifest-path web-interface/Cargo.toml
+  stage end
+forge end
+
+deliver start
+  web-interface/target/wasm32-unknown-unknown/release/bridge.wasm
+    -> bin/bridge.wasm
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 web interface wasm bridge
-paragraph end
 
-code start
-(name web-interface)
-(version "0.1.0")
-(summary "web interface wasm bridge")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(source (local "."))
-(license mit)
-code end
-
-paragraph start
 How it is built.
-paragraph end
 
-code start
-(build (steps
- (run #:argv ("cargo" "build" "--release"
-   "--target" "wasm32-unknown-unknown" "--target-dir"
-   "web-interface/target" "--manifest-path"
-   "web-interface/Cargo.toml"))
-))
-code end
-
-paragraph start
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
- (bin "web-interface/target/wasm32-unknown-unknown/release/bridge.wasm"
-      "bin/bridge.wasm")
-))
-code end
+notes end

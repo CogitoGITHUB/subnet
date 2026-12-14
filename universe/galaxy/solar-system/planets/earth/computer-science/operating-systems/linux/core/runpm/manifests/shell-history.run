@@ -1,44 +1,50 @@
 title start
-name: title-shellhistory
 kind: package
 shell-history
 title end
 
-paragraph start
-name: paragraph-shell-history
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target-dir shell-history/target
+    --manifest-path history/crates/shell-history/Cargo.toml
+  stage end
+forge end
+
+deliver start
+  shell-history/target/release/shell-history
+    -> bin/shell-history
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 shell history
-paragraph end
 
-code start
-(name shell-history)
-(version "0.1.0")
-(summary "shell history")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(source (local "."))
-(license mit)
-code end
-
-paragraph start
-name: paragraph-how-it-is
 How it is built.
-paragraph end
 
-code start
-(build (steps
- (run #:argv ("cargo" "build" "--release"
-   "--target-dir" "shell-history/target"
-   "--manifest-path" "history/crates/shell-history/Cargo.toml" ))
-))
-code end
-
-paragraph start
-name: paragraph-what-gets-installed
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
- (bin "shell-history/target/release/shell-history"
-      "bin/shell-history")
-))
-code end
+notes end

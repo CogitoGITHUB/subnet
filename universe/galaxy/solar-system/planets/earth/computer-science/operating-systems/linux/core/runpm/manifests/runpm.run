@@ -3,37 +3,49 @@ kind: package
 runpm
 title end
 
-paragraph start
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target-dir runpm/target
+    --manifest-path runpm/Cargo.toml
+    --bin runpm
+  stage end
+forge end
+
+deliver start
+  runpm/target/release/runpm
+    -> bin/runpm
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 package manager view
-paragraph end
 
-code start
-(name runpm)
-(version "0.1.0")
-(summary "package manager view")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(source (local "."))
-(license mit)
-code end
-
-paragraph start
 How it is built.
-paragraph end
 
-code start
-(build (steps
- (run #:argv ("cargo" "build" "--release"
-   "--target-dir" "runpm/target"
-   "--manifest-path" "runpm/Cargo.toml" "--bin" "runpm"))
-))
-code end
-
-paragraph start
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
- (bin "runpm/target/release/runpm" "bin/runpm")
-))
-code end
+notes end

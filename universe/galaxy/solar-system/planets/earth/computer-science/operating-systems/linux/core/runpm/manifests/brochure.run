@@ -1,45 +1,50 @@
 title start
-name: title-brochure
 kind: package
 brochure
 title end
 
-paragraph start
-name: paragraph-the-brochure-package
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target-dir brochure/target
+    --manifest-path brochure/Cargo.toml
+  stage end
+forge end
+
+deliver start
+  brochure/target/release/brochure
+    -> bin/brochure
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 The brochure package.
-paragraph end
 
-code start
-name: code-name-brochure-version
-(name brochure)
-(version "0.1.0")
-(summary "brochure")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(license mit)
-(source (local "."))
-code end
-
-paragraph start
-name: paragraph-cargo-builds-the
 Cargo builds the release binary inside brochure/target.
-paragraph end
 
-code start
-name: code-build-steps-run
-(build (steps
-  (run #:argv ("cargo" "build" "--release"
-    "--target-dir" "brochure/target"
-    "--manifest-path" "brochure/Cargo.toml"))))
-code end
-
-paragraph start
-name: paragraph-the-binary-is
 The binary is installed as bin/brochure.
-paragraph end
-
-code start
-name: code-install-prefix-bin
-(install (prefix
-  (bin "brochure/target/release/brochure"
-       "bin/brochure")))
-code end
+notes end

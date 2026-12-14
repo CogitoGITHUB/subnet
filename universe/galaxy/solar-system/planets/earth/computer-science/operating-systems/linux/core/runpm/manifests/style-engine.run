@@ -3,34 +3,47 @@ kind: package
 style-engine
 title end
 
-paragraph start
+summary start
+This is a summary box made for short introductions.
+summary end
+
+description start
+This is a description box made for describing
+the package.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  true
+  stage end
+forge end
+
+deliver start
+  style-tool/run-style
+    -> bin/run-style
+  tree style-tool/cable
+    -> cable
+deliver end
+
+proof start
+This is a proof box made for a check command.
+proof end
+
+notes start
 The style engine: one file recolors everything.
-paragraph end
 
-code start
-(name style-engine)
-(version "0.1.0")
-(summary "the style engine")
-(homepage "https://github.com/CogitoGITHUB/subnet")
-(license mit)
-(source (local "."))
-code end
-
-paragraph start
 A script, so there is nothing to compile.
-paragraph end
 
-code start
-(build (steps
-  (run #:argv ("true"))))
-code end
-
-paragraph start
 What gets installed.
-paragraph end
-
-code start
-(install (prefix
-  (bin "style-tool/run-style" "bin/run-style")
-  (copy-tree "style-tool/cable" "cable")))
-code end
+notes end

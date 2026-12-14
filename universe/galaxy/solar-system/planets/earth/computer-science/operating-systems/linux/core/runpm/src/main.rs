@@ -697,7 +697,10 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
             }
             _ => p.state.clone(),
         };
-        let mut rows = vec![clip(&shown, w)];
+        let mut rows = Vec::new();
+        if !shown.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            rows.push(clip(&shown, w));
+        }
         if p.state.contains("not installed") {
             rows = vec![clip("not installed · i installs", w)];
         } else {

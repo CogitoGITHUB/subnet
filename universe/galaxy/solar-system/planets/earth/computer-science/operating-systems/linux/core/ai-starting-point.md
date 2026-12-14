@@ -429,3 +429,52 @@ each deletion. Never delete the branch.
 ## LIVE BUILD OUTPUT
 - RUNPM_LIVE=1 streams cargo lines to stderr
   (process/run.rkt and drain.rkt).
+
+## Making a package
+
+One file per package: runpm/manifests/NAME.run. Boxes open with
+"X start" and close with "X end".
+
+    title start
+    kind: package
+    NAME
+    title end
+    summary start
+    One line, shown in runpm.
+    summary end
+    description start
+    The full story.
+    description end
+    identity start
+      version 0.1.0
+      license mit
+      home github.com/USER/REPO
+    identity end
+    origin start
+      local .
+    origin end
+    forge start
+      stage start
+      build
+      cargo build --release
+        --manifest-path DIR/Cargo.toml
+      stage end
+    forge end
+    deliver start
+      DIR/target/release/NAME -> bin/NAME
+    deliver end
+    proof start
+      NAME --version
+    proof end
+
+- origin is "local ." or "git URL COMMIT".
+- stage: first line is its name, then one command per line;
+  deeper indented lines continue the command.
+- deliver: FROM -> TO, or tree FROM -> TO for a folder.
+- proof is not run yet. needs is not supported yet.
+- notes is an optional box for free remarks.
+- Build one package: runpm dev NAME. Never run cargo by hand.
+- After changing the reader, rebuild console-entry. From the
+  console folder:
+  racket ../runpm/entry/console.rkt dev-local console-entry
+- View a page: runfile view FILE --width 60

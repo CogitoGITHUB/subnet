@@ -144,3 +144,29 @@ prefix-dir, so rollback on a real failure is unverified.
 ## runpm
 - `runpm dev NAME` builds and shows progress.
 - enter search, e edit, o open, ? keys.
+
+## TODO: Build and History
+- Parked: runpm log shows a cadr crash in console.rkt
+  current-fingerprint (git-commit). Read call-with-spec
+  and spec-path first.
+- Replace the four tabs with two: Build and History.
+- Build: the package's own stage names, each waiting, running,
+  done, reused or failed. A failed stage shows its error on top.
+  Crates only for Cargo.
+- History: one line per past build of this package: when,
+  result, duration. Raw engine log behind a key.
+- Build Zellij and the shell. The shell must start Zellij, and
+  Zellij must use the shell.
+
+## Build and History views
+- Tabs of an open package: definition (f), build (l),
+  history (j). The old log, errors and journal tabs are gone:
+  they showed the engine talking to itself.
+- Build: the package own stage names (from its forge box), each
+  waiting, running, done, reused or failed. A failed stage shows
+  its error first. Crates appear only for cargo stages.
+- History: one line per past build of this package: age,
+  result, time, built or reused, or the first error. Key e
+  shows the raw engine log, e again goes back.
+- Code: runpm/src/views.rs. Past builds are read from
+  state/events, one file per run.

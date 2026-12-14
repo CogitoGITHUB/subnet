@@ -6,6 +6,7 @@ mod job;
 mod defs;
 mod modes;
 mod journal;
+mod views;
 mod pkgs;
 mod theme;
 
@@ -106,6 +107,8 @@ struct App {
     open: u8,
     open_at: Option<Instant>,
     dev_log: Vec<String>,
+    hist: Vec<views::Hist>,
+    engine: bool,
 }
 
 impl App {
@@ -152,6 +155,8 @@ impl App {
             open: 0,
             open_at: None,
             dev_log: Vec::new(),
+            hist: Vec::new(),
+            engine: false,
         }
     }
 
@@ -254,10 +259,13 @@ impl App {
 
     fn open_pane(&mut self, p: u8) {
         if p == 3 {
-            self.reload_journal();
-        }
-        if p == 2 {
-            self.refresh_dev("deverrors");
+            let nm = self
+                .selected()
+                .map(|x| x.name.clone())
+                .unwrap_or_default();
+            self.hist = views::load_history(&nm);
+            self.engine = false;
+            self.jsel = 0;
         }
         if self.open == 0 {
             self.open_at = Some(Instant::now());
@@ -288,7 +296,7 @@ impl App {
             .jobs
             .iter()
             .any(|j| Some(&j.name) == nm.as_ref() && j.status.is_none());
-        self.open_pane(if bad { 2 } else if run { 1 } else { 4 });
+        self.open_pane(if bad || run { 1 } else { 4 });
     }
 
     fn stop_selected(&mut self) {
@@ -409,6 +417,11 @@ fn pane_lines(app: &App, name: &str) -> Vec<String> {
 }
 
 fn draw_open(f: &mut Frame, app: &App, area: Rect, name: &str) {
+    views::open(f, app, area, name);
+}
+
+#[allow(dead_code)]
+fn draw_open_prev(f: &mut Frame, app: &App, area: Rect, name: &str) {
     let text = Style::default().fg(theme::text());
     let missing = app
         .pkgs
@@ -1478,6 +1491,8 @@ fn on_key(app: &mut App, code: KeyCode) -> bool {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char(' ') => {
                     app.close_pane()
                 }
+KeyCode::Char('s') | KeyCode::Tab => app.open_pane(next_tab(app.open, 1)),
+KeyCode::BackTab => app.open_pane(next_tab(app.open, 2)),
                 KeyCode::Char('f') => app.open_pane(4),
                 KeyCode::Char('i') => {
                     app.build_selected("dev");
@@ -1490,7 +1505,15 @@ fn on_key(app: &mut App, code: KeyCode) -> bool {
                     defs::scroll(app, false)
                 }
                 KeyCode::Char('l') => app.open_pane(1),
-                KeyCode::Char('e') => app.open_pane(2),
+                KeyCode::Char('e') if app.open == 3 => {
+                    views::toggle_engine(app)
+                }
+                KeyCode::Char('h') if app.open == 3 => {
+                    views::scroll(app, true)
+                }
+                KeyCode::Char('t') if app.open == 3 => {
+                    views::scroll(app, false)
+                }
                 KeyCode::Char('j') => app.open_pane(3),
                 _ => {}
             }
@@ -1540,6 +1563,7 @@ fn on_key(app: &mut App, code: KeyCode) -> bool {
     false
 }
 
+fn next_tab(o: u8, d: usize) -> u8 { let t = [4u8, 1, 3]; let i = t.iter().position(|x| *x == o).unwrap_or(0); t[(i + d) % 3] }
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.len() >= 2 && args[0] == "install" {

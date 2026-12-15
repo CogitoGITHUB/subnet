@@ -73,6 +73,9 @@ mod blocks_kind;
 #[allow(dead_code)]
 #[path = "../journal/replay-shared.rs"]
 mod replay_report;
+#[allow(dead_code)]
+#[path = "../narration/wait-door.rs"]
+mod wait_door;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1083,6 +1086,21 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 true,
                 vec![("text".to_string(), replay_report::report(ok, &entries))],
             )
+        }
+        rust_exports::OP_WAIT_DOOR => {
+            let action = wire_json::arg(request, "action");
+            let what = wire_json::arg(request, "what");
+            let on_event = wire_json::arg(request, "on-event");
+            let text = match action.as_str() {
+                "wait-text" => wait_door::wait_text(
+                    &what,
+                    &wire_json::arg(request, "why"),
+                    &on_event,
+                ),
+                "done-text" => wait_door::done_text(&what, &on_event),
+                _ => String::new(),
+            };
+            (true, vec![("text".to_string(), text)])
         }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);

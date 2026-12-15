@@ -50,6 +50,10 @@ pub mod numbering;
 #[path = "model/progress.rs"]
 pub mod model_progress;
 
+// references number the bibliography and cite one entry by name.
+#[path = "model/references.rs"]
+pub mod model_references;
+
 // track files read a track from disk and follow its includes and chains.
 #[path = "machine/track-files.rs"]
 pub mod machine_track_files;
@@ -86,6 +90,9 @@ pub mod database_index_marks;
 
 #[path = "database/index-tracks.rs"]
 pub mod database_index_tracks;
+
+#[path = "database/index-references.rs"]
+pub mod database_index_references;
 
 #[path = "database/index-names.rs"]
 pub mod database_index_names;

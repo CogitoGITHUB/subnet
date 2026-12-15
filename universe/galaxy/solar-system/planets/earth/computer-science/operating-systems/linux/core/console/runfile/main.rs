@@ -34,6 +34,7 @@ const RICH_DEFAULT_WIDTH: usize = 40;
 fn usage() {
     eprintln!("usage: runfile <parse|render|render-rich|roundtrip|todos> <file>  or  runfile index <folder>");
     eprintln!("       runfile <load|reload|links|backlinks|broken|names> [args]  or  runfile new FILE (text on stdin)");
+    eprintln!("       runfile bibliography FOLDER  or  runfile cite FOLDER NAME [--title]");
     eprintln!("       runfile progress FILE [--level N] [done|skip|back|pause|resume|level STEP [VALUE]]");
     eprintln!("       runfile due FILE [--level N]  or  runfile alerts FILE [--notify]");
     eprintln!("       runfile walk FILE [--level N] [done|skip|back|pause|resume|level VALUE]");
@@ -163,6 +164,43 @@ fn main() {
                 std::process::exit(1);
             }
         }
+    }
+    // The bibliography of an indexed folder, and the citation of one entry.
+    if args[1] == "bibliography" || args[1] == "cite" {
+        let folder = std::path::Path::new(&args[2]);
+        let db = folder.join(".runfile").join("index.db");
+        let store = match runfile::database_file_format::load(&db) {
+            Ok(store) => store,
+            Err(e) => {
+                eprintln!("runfile: cannot read {}: {}", db.display(), e);
+                std::process::exit(1);
+            }
+        };
+        let entries = runfile::model_references::bibliography(&store);
+        if args[1] == "bibliography" {
+            if entries.is_empty() {
+                println!("no references");
+            }
+            for entry in entries {
+                let title = if entry.caption.is_empty() {
+                    entry.target.clone()
+                } else {
+                    entry.caption.clone()
+                };
+                println!("{}. {}  ({}:{})", entry.number, title, entry.source, entry.line);
+            }
+        } else {
+            let name = args.get(3).cloned().unwrap_or_default();
+            let with_title = args.iter().any(|a| a == "--title");
+            match runfile::model_references::cite(&entries, &name, with_title) {
+                Some(word) => println!("{}", word),
+                None => {
+                    eprintln!("runfile: no reference named {}", name);
+                    std::process::exit(1);
+                }
+            }
+        }
+        return;
     }
     let command = args[1].clone();
     let path = args[2].clone();

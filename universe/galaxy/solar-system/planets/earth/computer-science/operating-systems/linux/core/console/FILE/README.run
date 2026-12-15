@@ -1971,6 +1971,8 @@ runfile walk FILE  |  the current step; done, skip, back, pause, resume, level a
 runfile chain FILE  |  the tracks that follow this one, and the ones beside
 runfile numbers FILE  |  the running counters of figures, tables and examples
 runfile alerts FILE  |  what is due now, --notify sends it to the phone
+runfile bibliography FOLDER  |  every reference of the index, numbered
+runfile cite FOLDER NAME  |  the citation of one entry, [3], --title adds its title
 console-server load FOLDER  |  server indexes and keeps the index
 console-server links FILE  |  links written in a file of the index
 console-server backlinks NAME  |  links that point to a block name
@@ -2830,7 +2832,8 @@ paragraph start
 name: paragraph-the-index-file
 runfile index writes .runfile/index.db: a header line, then
 one tab-separated record per file, block, tag, todo, link,
-layout item and name.
+layout item, name, mark, track item, track link, progress
+event and reference.
 contract start
 id: q94fc72
 question: Does the paragraph make one point?

@@ -237,6 +237,15 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 }
             }), false)
         }
+        ["embed", rest @ ..] if !rest.is_empty() => {
+            let target = rest.join(" ");
+            (read_db(db, |s| {
+                match runfile::database_index_links::embed_span(s, &target) {
+                    Some(span) => format!("embed {} {} {} {}", span.source, span.start, span.end, span.block),
+                    None => String::from("embed none"),
+                }
+            }), false)
+        }
         ["backlinks", rest @ ..] if !rest.is_empty() => {
             let target = rest.join(" ");
             (read_db(db, |s| {

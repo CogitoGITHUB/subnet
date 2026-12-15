@@ -107,6 +107,49 @@ pub fn resolve_target(store: &Store, target: &str) -> Option<LinkPlace> {
     None
 }
 
+/// Where an embed link finds its target: the file and the lines to draw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmbedSpan {
+    pub source: String,
+    pub start: u32,
+    pub end: u32,
+    pub block: String,
+}
+
+/// The span an embed link draws, from the index: a named block, or a whole
+/// file from its first line to its last block's end. None when nothing is
+/// named that way.
+pub fn embed_span(store: &Store, target: &str) -> Option<EmbedSpan> {
+    let target = target.trim();
+    if target.is_empty() {
+        return None;
+    }
+    for r in store.of_kind("block") {
+        if r.field("declared-name") == Some(target) {
+            return Some(EmbedSpan {
+                source: r.source.clone(),
+                start: r.field("line").and_then(|l| l.parse().ok()).unwrap_or(1),
+                end: r.field("end-line").and_then(|l| l.parse().ok()).unwrap_or(1),
+                block: r.field("block").unwrap_or("").to_string(),
+            });
+        }
+    }
+    for r in store.of_kind("file") {
+        let last = r.key.rsplit('/').next().unwrap_or("");
+        if r.key == target || last == target {
+            let end = store
+                .of_kind("block")
+                .iter()
+                .filter(|b| b.source == r.key)
+                .filter_map(|b| b.field("end-line").and_then(|l| l.parse::<u32>().ok()))
+                .max()
+                .unwrap_or(1);
+            return Some(EmbedSpan { source: r.key.clone(), start: 1, end, block: String::new() });
+        }
+    }
+    None
+}
+
 pub fn broken_links(store: &Store) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for r in store.of_kind("link") {
@@ -179,5 +222,29 @@ mod tests {
             broken_links(&s),
             vec![("book.run:12".to_string(), "nowhere".to_string())]
         );
+    }
+
+    #[test]
+    fn an_embed_finds_the_block_or_the_file_span() {
+        let mut s = store();
+        s.put(
+            Record::new("block", "book.run:3", "book.run")
+                .with_field("block", "chapter")
+                .with_field("line", "3")
+                .with_field("end-line", "20")
+                .with_field("declared-name", "the idea"),
+        );
+        s.put(
+            Record::new("block", "book.run:9", "book.run")
+                .with_field("block", "paragraph")
+                .with_field("line", "9")
+                .with_field("end-line", "12")
+                .with_field("declared-name", ""),
+        );
+        let block = embed_span(&s, "the idea").unwrap();
+        assert_eq!((block.source.as_str(), block.start, block.end, block.block.as_str()), ("book.run", 3, 20, "chapter"));
+        let file = embed_span(&s, "book.run").unwrap();
+        assert_eq!((file.start, file.end), (1, 20));
+        assert!(embed_span(&s, "nowhere").is_none());
     }
 }

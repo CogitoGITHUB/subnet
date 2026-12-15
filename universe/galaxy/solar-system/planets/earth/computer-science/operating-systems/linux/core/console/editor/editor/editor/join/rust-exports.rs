@@ -162,6 +162,8 @@ pub const OP_BAR_GIT: &str = "bar-git";
 
 pub const OP_BLOCKS_KIND: &str = "blocks-kind";
 
+pub const OP_REPLAY_REPORT: &str = "replay-report";
+
 pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
 
 pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";

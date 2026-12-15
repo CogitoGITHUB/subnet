@@ -70,6 +70,9 @@ mod bar_git;
 #[allow(dead_code)]
 #[path = "../tui/blocks/blocks-kind.rs"]
 mod blocks_kind;
+#[allow(dead_code)]
+#[path = "../journal/replay-shared.rs"]
+mod replay_report;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1073,6 +1076,14 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 blocks_kind::kind_commands_text(),
             )],
         ),
+        rust_exports::OP_REPLAY_REPORT => {
+            let ok = wire_json::arg(request, "ok") == "1";
+            let entries = wire_json::arg(request, "entries");
+            (
+                true,
+                vec![("text".to_string(), replay_report::report(ok, &entries))],
+            )
+        }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

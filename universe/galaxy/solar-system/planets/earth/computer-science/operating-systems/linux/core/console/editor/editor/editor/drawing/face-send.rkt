@@ -1,0 +1,110 @@
+#lang racket/base
+
+;; One job: send frames to the face, the Rust program that draws the terminal
+;; with ratatui. A frame is the cell grid the drawing already builds, as runs
+;; of text that share a style; the face diffs it against the last frame, so
+;; nothing here writes cursor moves or decides which cells changed.
+;;
+;; The face owns the terminal output only: this side keeps raw mode, the
+;; alternate screen and the keyboard.
+
+(require racket/file
+         racket/port
+         racket/string
+         racket/system
+         json
+         "../machine/directories-shared.rkt"
+         "screen-grid.rkt")
+
+(provide face-start
+         face-stop
+         face-on?
+         face-send!)
+
+(define process (box #f))
+(define to-face (box #f))
+(define frames-dir (box #f))
+
+(define (face-bin)
+  (build-path (target-dir) "debug" "face"))
+
+(define (face-on?)
+  (and (getenv "CONSOLE_FACE") (file-exists? (face-bin))))
+
+(define (face-start)
+  (unless (unbox process)
+    (define bin (face-bin))
+    (when (file-exists? bin)
+      (define dir (make-temporary-directory "editor-face-~a"))
+      (define path (build-path dir "frames"))
+      (cond
+        [(and (file-exists? "/usr/bin/mkfifo")
+              (system* "/usr/bin/mkfifo" (path->string path)))
+         ;; Opened read-write so neither side blocks on the open; closing this
+         ;; port closes both ends, so the face reads end of file and exits.
+         (define-values (_read to-child) (open-input-output-file path #:exists 'update))
+         (define-values (proc _out _in _err)
+           (subprocess (current-output-port) #f #f (path->string bin) (path->string path)))
+         (set-box! frames-dir dir)
+         (set-box! process proc)
+         (set-box! to-face to-child)]
+        [else (delete-directory/files dir)]))))
+
+(define (face-stop)
+  (when (unbox to-face)
+    (with-handlers ([void void]) (close-output-port (unbox to-face))))
+  (when (unbox process)
+    (with-handlers ([void void])
+      (unless (sync/timeout 0.5 (unbox process))
+        (subprocess-kill (unbox process) #t))))
+  (when (unbox frames-dir)
+    (with-handlers ([void void]) (delete-directory/files (unbox frames-dir))))
+  (set-box! to-face #f)
+  (set-box! process #f)
+  (set-box! frames-dir #f))
+
+;; One style string (a chain of SGR sequences) as the parameters a terminal
+;; would apply in order: "\e[1m\e[31m" is "1;31".
+(define (style-params style)
+  (string-join
+   (regexp-match* #rx"\u001b\\[([0-9;]*)m" style #:match-select cadr)
+   ";"))
+
+;; One row of cells as runs of [text params], dropping the empty right half
+;; of a wide character: the face lays the text out by its width.
+(define (row-runs cells)
+  (define runs '())
+  (define text "")
+  (define style #f)
+  (define (flush!)
+    (when (> (string-length text) 0)
+      (set! runs (cons (list text (style-params style)) runs))))
+  (for ([cell (in-vector cells)])
+    (define ch (car cell))
+    (define cell-style (cdr cell))
+    (unless (char=? ch #\nul)
+      (when (and style (not (equal? cell-style style)))
+        (flush!)
+        (set! text ""))
+      (set! style cell-style)
+      (set! text (string-append text (string ch)))))
+  (flush!)
+  (reverse runs))
+
+(define (face-send! text columns rows)
+  (face-start)
+  (define port (unbox to-face))
+  (when port
+    (define grid (make-pane-grid columns rows))
+    (pane-grid-feed! grid text)
+    (define frame
+      (hasheq 'w columns
+              'h rows
+              'cx (pane-grid-cursor-column grid)
+              'cy (pane-grid-cursor-row grid)
+              'shown (pane-grid-shown grid)
+              'rows (for/list ([row (in-vector (pane-grid-rows grid))])
+                      (row-runs row))))
+    (display (jsexpr->string frame) port)
+    (newline port)
+    (flush-output port)))

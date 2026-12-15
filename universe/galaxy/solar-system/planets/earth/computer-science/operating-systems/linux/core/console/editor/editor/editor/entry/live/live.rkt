@@ -10,6 +10,7 @@
          "../../join/live-wire-shared.rkt"
          "../../join/protocol-shared.rkt"
          "../../drawing/screen.rkt"
+         "../../drawing/face-send.rkt"
          "../../machine/terminal.rkt"
          "../../routes/keyboard.rkt"
          "../../routes/keymaps-shared.rkt"
@@ -35,6 +36,7 @@
   (raw-mode)
   (display "\u001b[?1049h")
     (display "\u001b[2J\u001b[H")
+  (when (face-on?) (face-start))
   (dynamic-wind
     (lambda () #f)
     (lambda ()
@@ -72,6 +74,7 @@
           (set-box! tab-switch #f)
           (next-round (string->path next) (journal-path-for (string->path next))))))
     (lambda ()
+      (face-stop)
       (wire-stop)
       (display "\u001b[?25h")
       (display "\u001b[?1049l")

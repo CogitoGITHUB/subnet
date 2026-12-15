@@ -7,14 +7,24 @@ name = "editor"
 version = "0.1.0"
 edition = "2021"
 
-# The hot path is the one binary: the Rust side of the seam. It reads a
-# request file and writes an answer file; the meaning side asks it over
-# the file wire.
+# The hot path is the Rust side of the seam. It reads a request file and
+# writes an answer file; the meaning side asks it over the file wire.
 [[bin]]
 name = "hot-path"
 path = "join/hot-path.rs"
 
+# The face is the terminal side: it draws the frames the meaning side sends
+# with ratatui, so no line of ANSI text is composed to be parsed again.
+[[bin]]
+name = "face"
+path = "join/face.rs"
+
 [dependencies]
+# The terminal UI library: buffers of cells, layout, widgets and the diff.
+ratatui = "0.30"
+crossterm = "0.29"
+serde_json = "1"
+
 # The shared read-only Git layer, by path: one Git model for this program
 # and for the multiplexer, so the two cannot disagree about what Git says.
 git-inspection = { path = "git-inspection" }

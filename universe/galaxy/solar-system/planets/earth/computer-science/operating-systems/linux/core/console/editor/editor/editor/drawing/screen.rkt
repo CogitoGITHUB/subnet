@@ -1,7 +1,8 @@
 #lang racket/base
 
 (require (only-in "../tui/style/style.rkt" style-sgr) racket/list
-         racket/string "screen-diff.rkt" (only-in "../machine/terminal.rkt" terminal-size))
+         racket/string "screen-diff.rkt" "face-send.rkt"
+         (only-in "../machine/terminal.rkt" terminal-size))
 
 (define (ansi code)
   (string-append "\u001b[" code))
@@ -82,10 +83,15 @@
 (define paint
   (make-keyword-procedure
    (lambda (kws kw-args . rest)
-     (define frame (let-values ([(columns rows) (terminal-size)]) (screen-diff! (regexp-replace* #rx"\n" (keyword-apply paint-frame kws kw-args rest) "\r\n") columns rows)))
+     (define-values (columns rows) (terminal-size))
+     (define text (regexp-replace* #rx"\n" (keyword-apply paint-frame kws kw-args rest) "\r\n"))
      (cond
-       [(string=? frame "") ""]
-       [else frame]))))
+       [(face-on?) (face-send! text columns rows) ""]
+       [else
+        (define frame (screen-diff! text columns rows))
+        (cond
+          [(string=? frame "") ""]
+          [else frame])]))))
 
 (provide paint
          clear-screen

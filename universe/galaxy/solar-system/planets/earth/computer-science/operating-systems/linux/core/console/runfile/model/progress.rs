@@ -150,6 +150,8 @@ pub struct Reference {
     pub minutes: u32,
     pub note: String,
     pub replaces: String,
+    /// Steps that must be done first: nested link blocks with relation prerequisite.
+    pub after: Vec<String>,
 }
 
 /// The references a track file holds, in order.
@@ -172,6 +174,8 @@ pub fn references(text: &str) -> Vec<Reference> {
                 if block.name == "reference" {
                     let target = get(block, "target");
                     if !target.is_empty() {
+                        let mut after: Vec<String> = Vec::new();
+                        prerequisites(&block.children, &mut after);
                         out.push(Reference {
                             target,
                             level: get(block, "level").parse().unwrap_or(1),
@@ -179,10 +183,29 @@ pub fn references(text: &str) -> Vec<Reference> {
                             minutes: get(block, "minutes").parse().unwrap_or(0),
                             note: get(block, "note"),
                             replaces: get(block, "replaces"),
+                            after,
                         });
                     }
                 }
                 walk(&block.children, out);
+            }
+        }
+    }
+
+    /// A link block with relation prerequisite names a step to wait for.
+    fn prerequisites(nodes: &[Node], out: &mut Vec<String>) {
+        for node in nodes {
+            if let Node::Block(block) = node {
+                if block.name == "link" {
+                    let relation = get(block, "relation");
+                    if relation == "prerequisite" {
+                        let target = get(block, "target");
+                        if !target.is_empty() && !out.contains(&target) {
+                            out.push(target);
+                        }
+                    }
+                }
+                prerequisites(&block.children, out);
             }
         }
     }
@@ -244,6 +267,14 @@ pub fn is_due(reference: &Reference, state: Option<&StepState>, now: u64) -> boo
     }
 }
 
+/// True when every prerequisite of a step is done.
+pub fn is_ready(reference: &Reference, states: &[StepState]) -> bool {
+    reference
+        .after
+        .iter()
+        .all(|dep| state_of(states, dep).map(|s| s.state == "done").unwrap_or(false))
+}
+
 /// The due steps of a walk at `level`, in track order.
 pub fn due_steps(refs: &[Reference], states: &[StepState], level: u32, now: u64) -> Vec<String> {
     visible_steps(refs, level)
@@ -251,7 +282,7 @@ pub fn due_steps(refs: &[Reference], states: &[StepState], level: u32, now: u64)
         .filter(|step| {
             let reference = refs.iter().find(|r| &r.target == step);
             match reference {
-                Some(r) => is_due(r, state_of(states, step), now),
+                Some(r) => is_ready(r, states) && is_due(r, state_of(states, step), now),
                 None => state_of(states, step).map(|s| s.state != "done").unwrap_or(true),
             }
         })
@@ -583,6 +614,18 @@ mod tests {
         let refs = references("reference start\ntarget: water\nreference end\n");
         assert!(is_due(&refs[0], None, 0));
         assert_eq!(due_steps(&refs, &[], 1, 0), vec!["water"]);
+    }
+
+    #[test]
+    fn a_prerequisite_step_waits() {
+        let text = "reference start\ntarget: warm up\nreference end\nreference start\ntarget: run\nlink start\nrelation: prerequisite\ntarget: warm up\nlink end\nreference end\n";
+        let refs = references(text);
+        assert_eq!(refs[1].after, vec!["warm up"]);
+        assert!(!is_ready(&refs[1], &[]));
+        assert_eq!(due_steps(&refs, &[], 1, 0), vec!["warm up"]);
+        let done = states(&[Event { at: 1, step: "warm up".into(), event: "done".into(), value: "".into(), by: "".into() }]);
+        assert!(is_ready(&refs[1], &done));
+        assert_eq!(due_steps(&refs, &done, 1, 0), vec!["run"]);
     }
 
     #[test]

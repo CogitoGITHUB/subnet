@@ -330,11 +330,6 @@ Field templates: a starting set of files for a law, a skill or a science, create
 paragraph end
 
 paragraph start
-name: paragraph-mind-map-view
-Mind map view of the connections of a field, read in the terminal.
-paragraph end
-
-paragraph start
 name: paragraph-reading-bookmark-reading
 Reading bookmark: reading mode remembers where you stopped, stored as progress.
 paragraph end
@@ -592,8 +587,8 @@ paragraph start
 name: paragraph-d1-actions
 Actions on a step: done, skip, back, pause, snooze, add time,
 lower time and swap. Each can be switched on or off. All of it is
-editable from the file, from the web page and from a menu in the
-settings TUI, and the three stay in sync.
+editable from the file and from the web page, and the two stay
+in sync.
 paragraph end
 
 paragraph start
@@ -613,8 +608,9 @@ paragraph end
 paragraph start
 name: paragraph-d1-web
 The web gets a new interface later, in the family of the
-multiplexer, the editor, the dashboards and the settings TUI. It
-needs its own plan because it is one of the main features.
+multiplexer, the editor and the dashboards. It needs its own plan
+because it is one of the main features, and it starts only after
+everything in runfile is finished.
 paragraph end
 
 paragraph start
@@ -689,13 +685,6 @@ of typing. Its own plan comes after the fundamentals.
 paragraph end
 
 paragraph start
-name: paragraph-d2-tui
-The settings TUI gets a menu for this feature. It can change
-levels, repeats, times and combine chains, so most work needs no
-file edit. The other ways are the files, the AI and the web page.
-paragraph end
-
-paragraph start
 name: paragraph-d2-dashboard
 The dashboard box shows a lot of information and is one of the
 last things built. The multiplexer start screen is undecided.
@@ -706,8 +695,8 @@ paragraph end
 paragraph start
 name: paragraph-d2-amplifier
 Amplifier. One schema read from the block type files could draw
-the form in the file, the settings TUI and the web page, so the
-three never drift apart. To be decided.
+the form in the file and the web page, so the two never drift
+apart. To be decided.
 paragraph end
 
 paragraph start
@@ -724,15 +713,6 @@ title start
 name: title-tp-d3
 Decisions, set 3: storage and speed
 title end
-
-paragraph start
-name: paragraph-d3-worktree
-Track files live in a git worktree: a second folder of the same
-repo with its own branch, so both trees are always on disk. The
-index loads both folders and links work by name, not by path.
-Reading two trees is cheap. Why not a plain branch: a checkout
-would swap the files and the track files would vanish.
-paragraph end
 
 paragraph start
 name: paragraph-d3-server
@@ -794,9 +774,9 @@ paragraph end
 
 paragraph start
 name: paragraph-d4-progress
-Progress loads only from the worktree. Taps write the progress file
-in the worktree without a commit, and the commit happens when he
-stops the chain. Why: the history is not filled with small steps
+Progress loads only from the track's folder. Taps write the
+progress file there without a commit, and the commit happens when
+he stops the chain. Why: the history is not filled with small steps
 and a wipe of tmp loses nothing. The tmp scratch file is not used.
 paragraph end
 
@@ -931,8 +911,8 @@ paragraph end
 
 paragraph start
 name: paragraph-d6-notes
-Notes live in the worktree next to the chain file, uncommitted,
-while the chain runs. At the end a pop-up asks whether to send the
+Notes live next to the chain file, uncommitted, while the chain
+runs. At the end a pop-up asks whether to send the
 notes to the todo. Kept notes go to a separate todo notes file in
 the root, so he returns to normal work with the todo ready. Why: a
 note usually means something must change. Open: whether he picks
@@ -953,14 +933,6 @@ Every surface has the same format and the server is behind all of
 them. The web page is for accessibility and for its stronger
 graphics, not for different features. The walk can be started from
 any surface.
-paragraph end
-
-paragraph start
-name: paragraph-d6-worktrees
-Every instance gets its own git worktree: a tutorial, a workout, a
-test, each separate. Why: the book repo stays small to navigate and
-each instance commits alone. The server picks the repo from the
-folder of the file and gives a clear error when no repo owns it.
 paragraph end
 
 chapter end
@@ -984,15 +956,8 @@ part.
 paragraph end
 
 paragraph start
-name: paragraph-d7-sandbox
-Open: the worktree of one run. He said subnet for it, but subnet
-is now the ecosystem name. Proposed name: sandbox. Confirm before
-use.
-paragraph end
-
-paragraph start
 name: paragraph-d7-stale
-The older chapters still say track, chain, log and worktree. They
+The older chapters still say track, chain and log. They
 are renamed in one pass when the build starts, and not before.
 paragraph end
 
@@ -1005,13 +970,11 @@ paragraph end
 
 paragraph start
 name: paragraph-d7-holes
-Holes left, small ones for the build. One: how many sandboxes may
-exist and how an old one is closed. Two: how a sandbox branch is
-kept apart or merged. Three: the loader for the folders of mark,
-time, repeat and timer block types. Four: one schema for the same
-form in the file, the settings TUI and the web page. The web page
-layout has its own plan and the dashboard comes last. The build
-order is asked next.
+Holes left, small ones for the build. One: the loader for the
+folders of mark, time, repeat and timer block types. Two: one
+schema for the same form in the file and the web page. The web
+page layout has its own plan and the dashboard comes last. The
+build order is asked next.
 paragraph end
 
 chapter end

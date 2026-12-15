@@ -228,6 +228,13 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 format!("links {} {}", rows.len(), rows.join(";"))
             }), false)
         }
+        ["rules"] => (read_db(db, |s| {
+            let rows: Vec<String> = s.of_kind("mark").iter()
+                .filter(|r| r.field("mark") == Some("rule"))
+                .map(|r| format!("{}:{} {}", r.source, r.field("line").unwrap_or("0"), r.field("name").unwrap_or("")))
+                .collect();
+            format!("rules {} {}", rows.len(), rows.join(";"))
+        }), false),
         ["resolve", rest @ ..] if !rest.is_empty() => {
             let target = rest.join(" ");
             (read_db(db, |s| {

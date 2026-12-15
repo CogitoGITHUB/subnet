@@ -98,6 +98,8 @@ install_rest() {
     P=${f##*/}
     P=${P%.*}
     [ "$P" = runpm ] && continue
+    # rmp is built at the end, after everything else.
+    [ "$P" = rmp ] && continue
     echo "== $P"
     build_one "$P"
   done
@@ -127,6 +129,10 @@ if [ -t 1 ] && [ -x "$UI" ] && grep -q '^ok' "$STATUS/runpm"; then
 else
   install_rest
 fi
+
+# Last: the music player, from its own manifest.
+echo "== rmp"
+build_one rmp
 
 banner "STEP 3: PATH"
 PROF="$HOME/.profile"

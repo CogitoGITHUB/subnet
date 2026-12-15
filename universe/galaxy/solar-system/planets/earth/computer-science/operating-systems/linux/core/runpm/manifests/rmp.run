@@ -1,0 +1,57 @@
+title start
+kind: package
+rmp
+title end
+
+summary start
+The run music player: a terminal music player
+whose playback server keeps going after the
+interface detaches.
+summary end
+
+description start
+Local files and live radio. One persistent
+playback server, any number of terminal
+clients, and a JSON CLI for scripts.
+Its colors come from the console style engine.
+description end
+
+identity start
+  version 0.6.0
+  license mit
+  home local
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  build
+  cargo build
+    --release
+    --target-dir rmp/target
+    --manifest-path rmp/Cargo.toml
+  stage end
+forge end
+
+deliver start
+  rmp/target/release/rmp
+    -> bin/rmp
+deliver end
+
+proof start
+rmp --version
+proof end
+
+notes start
+rmp
+
+A rebrand of vtamp (MIT); see rmp/UPSTREAM.md
+for the upstream repository and commit.
+
+Built from console/rmp with cargo; its theme
+comes from the console style directory, so
+there is no theme setting to install.
+notes end

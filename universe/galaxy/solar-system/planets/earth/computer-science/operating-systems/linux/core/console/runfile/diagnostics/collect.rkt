@@ -76,7 +76,8 @@
           (type-findings lines who (outline-nodes o))
           (duplicate-name-findings who (outline-nodes o))
           (cross-file-duplicate-findings who)
-          (structure-findings who (outline-nodes o))))
+          (structure-findings who (outline-nodes o))
+          (table-findings who (outline-nodes o))))
 
 ;; structure-findings checks the order and count rules that hold whatever the
 ;; page type says: one abstract, before the body; evidence only in a chapter
@@ -100,7 +101,7 @@
   (define abstracts (filter (lambda (n) (block-named? n "abstract")) every))
   (define first-chapter (for/first ([n (in-list every)] #:when (block-named? n "chapter")) n))
   (append
-   (for/list ([a (in-list (cdr abstracts))])
+   (for/list ([a (in-list (if (null? abstracts) '() (cdr abstracts)))])
      (finding 'rule-violated who (block-node-line a) 0
               "the page already has an abstract"
               "keep one abstract and remove this one"))
@@ -138,6 +139,55 @@
               "the exercise is not followed by a space"
               "add a space block after the exercise, for hand work"))
    (append-map (lambda (n) (if (block-node? n) (exercise-findings who (block-node-children n)) '())) nodes)))
+
+;; A table's rules: a row-id is unique in its table, and a cell of a required
+;; column is there. Computed cells such as totals are not checked yet.
+(define (table-findings who nodes)
+  (append-map
+   (lambda (n)
+     (cond
+       [(block-named? n "table") (one-table-findings who n)]
+       [(block-node? n) (table-findings who (block-node-children n))]
+       [else '()]))
+   nodes))
+
+(define (decls-named n key)
+  (for/list ([d (in-list (block-node-declarations n))]
+             #:when (string=? (symbol->string (first d)) key))
+    (second d)))
+
+;; (list name required?) per column, in order.
+(define (table-columns table)
+  (for/list ([c (in-list (decls-named table "column"))])
+    (define parts (string-split c))
+    (list (if (pair? parts) (first parts) "")
+          (not (and (member "optional" parts) #t)))))
+
+(define (one-table-findings who table)
+  (define columns (table-columns table))
+  (define rows (filter (lambda (n) (block-named? n "row")) (block-node-children table)))
+  (define ids (append* (for/list ([r (in-list rows)]) (decls-named r "row-id"))))
+  (define dup-ids
+    (remove-duplicates
+     (filter (lambda (id) (> (count (lambda (x) (equal? x id)) ids) 1)) ids)))
+  (append
+   (for/list ([id (in-list dup-ids)])
+     (define row (for/first ([r (in-list rows)] #:when (member id (decls-named r "row-id"))) r))
+     (finding 'rule-violated who (block-node-line row) 0
+              (format "the row-id ~a is used twice in one table" id)
+              "give every row its own row-id"))
+   (append*
+    (for/list ([r (in-list rows)])
+      (define cells (decls-named r "cell"))
+      (append*
+       (for/list ([c (in-list columns)] [i (in-naturals)]
+                  #:when (second c))
+         (define value (if (< i (length cells)) (list-ref cells i) ""))
+         (if (string=? (string-trim value) "")
+             (list (finding 'rule-violated who (block-node-line r) 0
+                            (format "the column ~a is required and this row has no cell" (first c))
+                            "add the cell, or mark the column optional"))
+             '())))))))
 
 ;; duplicate-name-findings reports a block whose name: is already used by an
 ;; earlier block of the same page. A block that carries a target is a link:

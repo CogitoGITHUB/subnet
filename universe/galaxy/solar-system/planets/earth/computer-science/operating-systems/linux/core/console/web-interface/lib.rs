@@ -442,6 +442,21 @@ pub unsafe extern "C" fn search(ptr: *const u8, len: usize) -> usize {
             }
         }
     }
+    if head.is_empty() || head == "rename" {
+        for r in store.of_kind("progress-event") {
+            if r.field("event") != Some("rename") {
+                continue;
+            }
+            let old = r.field("step").unwrap_or("");
+            let new = r.field("value").unwrap_or("");
+            if has(old) || has(new) {
+                rows.push((
+                    format!("rename {} -> {}  at {}", old, new, r.field("at").unwrap_or("")),
+                    false,
+                ));
+            }
+        }
+    }
     let mut out = String::from("[");
     for (i, (row, bad)) in rows.iter().enumerate() {
         if i > 0 {

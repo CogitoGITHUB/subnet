@@ -58,6 +58,11 @@ const todos = JSON.parse(take(() => e.search(tp, tn), e.search_ptr));
 assert.equal(todos.length, 1, "one todo");
 assert.match(todos[0][0], /^todo finish the canary {2}page\.run:12$/, "a todo with its place");
 
+const [np, nn] = put("rename:");
+const renames = JSON.parse(take(() => e.search(np, nn), e.search_ptr));
+assert.equal(renames.length, 1, "one rename");
+assert.match(renames[0][0], /^rename old-step -> new-step {2}at 1700000100$/, "a rename with its time");
+
 const scene = JSON.parse(take(() => e.scene(800), e.scene_ptr));
 assert.equal(scene.c.length, 2, "two cards in the layout");
 const normal = scene.l.filter((l) => l[6] === 0);

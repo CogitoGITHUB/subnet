@@ -40,6 +40,9 @@ mod pin_keys;
 #[allow(dead_code)]
 #[path = "../tui/bar/bar-keys-shared.rs"]
 mod bar_keys;
+#[allow(dead_code)]
+#[path = "../tui/multi/multi-keys-shared.rs"]
+mod multi_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -944,6 +947,19 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 (
                     "level".to_string(),
                     bar_keys::lines_of(bar_keys::BAR_LEVEL_KEYS),
+                ),
+            ],
+        ),
+        rust_exports::OP_MULTI_KEYS => (
+            true,
+            vec![
+                (
+                    "select".to_string(),
+                    multi_keys::lines_of(multi_keys::SELECT_KEYS),
+                ),
+                (
+                    "cursor".to_string(),
+                    multi_keys::lines_of(multi_keys::CURSOR_KEYS),
                 ),
             ],
         ),

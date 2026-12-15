@@ -1,24 +1,27 @@
 #lang racket/base
 
-(define select-keys
-  (list (list "space space" "mode") (list "space v" "sel-cancel")
-        (list "n" "sel-left") (list "s" "sel-right") (list "left" "sel-left") (list "right" "sel-right")
-        (list "up" "sel-up") (list "down" "sel-down") (list "w" "sel-word") (list "b" "sel-word-back")
-        (list "h" "sel-block-back") (list "t" "sel-block-forward")
-        (list "a" "kind-any") (list "p" "kind-paragraph") (list "e" "kind-section") (list "c" "kind-code")
-        (list "k" "kind-comment") (list "l" "kind-title") (list "x" "kind-todo") (list "o" "kind-todo-open")
-        (list "d" "kind-todo-done")
-        (list "y" "copy") (list "space y" "copy") (list "space d" "cut") (list "space p" "paste") (list "j" "sel-next-match") (list "v" "sel-all-matches") (list "r" "sel-drop")
-        (list "escape" "sel-cancel")))
+;; One job: the keys of selection mode and of cursor mode, kept in Rust
+;; (tui/multi/multi-keys-shared.rs). This side asks the hot path for them
+;; once, as lines of "key<TAB>command" (a key can hold a space).
 
-(define cursor-keys
-  (list (list "t" "cur-next-block") (list "h" "cur-prev-block")
-        (list "down" "cur-below") (list "up" "cur-above") (list "left" "move-left") (list "right" "move-right")
-        (list "j" "cur-next-match") (list "v" "cur-all-matches") (list "r" "cur-drop") (list "z" "cur-clear")
-        (list "f" "write-mode") (list "s" "select-mode")
-        (list "a" "kind-any") (list "p" "kind-paragraph") (list "e" "kind-section") (list "c" "kind-code")
-        (list "k" "kind-comment") (list "l" "kind-title") (list "x" "kind-todo") (list "o" "kind-todo-open")
-        (list "d" "kind-todo-done")
-        (list "escape" "cur-leave")))
+(require racket/string
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+(define (pairs-of text)
+  (for/list ([line (in-list (string-split text "\n"))])
+    (string-split line "\t")))
+
+(define (multi-keys-from-hot-path)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "multi-keys"
+                            'args (hasheq))))
+  (define data (response-data answer))
+  (values (pairs-of (hash-ref data 'select ""))
+          (pairs-of (hash-ref data 'cursor ""))))
+
+(define-values (select-keys cursor-keys) (multi-keys-from-hot-path))
 
 (provide select-keys cursor-keys)

@@ -32,7 +32,10 @@
   (build-path (path-only (hot-path-bin)) "face"))
 
 (define (face-on?)
-  (and (getenv "CONSOLE_FACE") (file-exists? (face-bin))))
+  (define want (getenv "CONSOLE_FACE"))
+  (and want
+       (not (member want (list "" "0" "no" "off")))
+       (file-exists? (face-bin))))
 
 (define (face-start)
   (unless (unbox process)

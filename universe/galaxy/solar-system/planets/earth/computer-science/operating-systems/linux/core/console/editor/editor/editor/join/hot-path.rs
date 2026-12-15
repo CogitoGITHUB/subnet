@@ -36,6 +36,8 @@ mod box_shared;
 mod wire_json;
 #[path = "rust-exports.rs"]
 mod rust_exports;
+#[path = "../send/bundle.rs"]
+mod bundle;
 #[path = "../tui/bar/bar-state-shared.rs"]
 mod bar_state;
 #[path = "../tui/undo/undo-git.rs"]
@@ -831,6 +833,11 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     location::runfile_bin_from(&dir).unwrap_or_default(),
                 )],
             )
+        }
+        rust_exports::OP_BUNDLE => {
+            let what = wire_json::arg(request, "what");
+            let text = wire_json::arg(request, "bundle");
+            (true, bundle::answer(&what, &text))
         }
         rust_exports::OP_SMALL_FILE_NAME_FROM_PATH => (
             true,

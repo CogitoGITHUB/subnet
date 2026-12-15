@@ -7,10 +7,18 @@ pub struct NumberedHeading {
     pub line: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumberedLabel {
+    pub kind: String,
+    pub number: String,
+    pub line: usize,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct HeadingNumbers {
     entries: Vec<NumberedHeading>,
     blocks: Vec<(usize, String)>,
+    labels: Vec<NumberedLabel>,
 }
 
 impl HeadingNumbers {
@@ -19,11 +27,25 @@ impl HeadingNumbers {
         let mut blocks: Vec<(usize, String)> = Vec::new();
         let mut count = 0u32;
         number_blocks(&tree.nodes, "", "", &mut count, &entries, &mut blocks);
-        HeadingNumbers { entries, blocks }
+        let labels = number_labels(&tree.nodes);
+        HeadingNumbers { entries, blocks, labels }
     }
 
     pub fn entries(&self) -> &[NumberedHeading] {
         &self.entries
+    }
+
+    /// The running counters of figures, tables and examples.
+    pub fn labels(&self) -> &[NumberedLabel] {
+        &self.labels
+    }
+
+    /// The kind and number of the counted block at `line`, if it has one.
+    pub fn label_at(&self, line: usize) -> Option<(&str, &str)> {
+        self.labels
+            .iter()
+            .find(|label| label.line == line)
+            .map(|label| (label.kind.as_str(), label.number.as_str()))
     }
 
     pub fn number_at(&self, line: usize) -> Option<&str> {
@@ -126,6 +148,39 @@ fn number_text(counters: &[u32], level: u32) -> String {
     taken.join(".")
 }
 
+/// The block kinds with a running counter of their own.
+const COUNTED: [&str; 3] = ["figure", "table", "example"];
+
+fn number_labels(nodes: &[Node]) -> Vec<NumberedLabel> {
+    let mut counts: Vec<(String, u32)> = Vec::new();
+    let mut out: Vec<NumberedLabel> = Vec::new();
+    walk_labels(nodes, &mut counts, &mut out);
+    out
+}
+
+fn walk_labels(nodes: &[Node], counts: &mut Vec<(String, u32)>, out: &mut Vec<NumberedLabel>) {
+    for node in nodes {
+        if let Node::Block(block) = node {
+            if COUNTED.contains(&block.name.as_str()) {
+                if !counts.iter().any(|c| c.0 == block.name) {
+                    counts.push((block.name.clone(), 0));
+                }
+                let entry = counts
+                    .iter_mut()
+                    .find(|c| c.0 == block.name)
+                    .expect("just added");
+                entry.1 += 1;
+                out.push(NumberedLabel {
+                    kind: block.name.clone(),
+                    number: entry.1.to_string(),
+                    line: block.line,
+                });
+            }
+            walk_labels(&block.children, counts, out);
+        }
+    }
+}
+
 fn number_blocks(
     nodes: &[Node],
     chapter: &str,
@@ -160,5 +215,35 @@ fn number_blocks(
                 number_blocks(&block.children, chapter, &local, &mut inner, chapters, blocks);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buffer::Buffer;
+    use crate::parser::parse;
+
+    #[test]
+    fn each_counted_kind_has_its_own_counter() {
+        let text = "figure start\nfigure end\ntable start\ntable end\nfigure start\nfigure end\nexample start\nexample end\n";
+        let buffer = Buffer::from_text(text);
+        let tree = parse(&buffer);
+        let numbers = HeadingNumbers::of(&tree);
+        let labels: Vec<String> = numbers
+            .labels()
+            .iter()
+            .map(|l| format!("{} {}", l.kind, l.number))
+            .collect();
+        assert_eq!(labels, vec!["figure 1", "table 1", "figure 2", "example 1"]);
+    }
+
+    #[test]
+    fn a_label_is_found_by_line() {
+        let buffer = Buffer::from_text("table start\ntable end\n");
+        let tree = parse(&buffer);
+        let numbers = HeadingNumbers::of(&tree);
+        assert_eq!(numbers.label_at(1), Some(("table", "1")));
+        assert_eq!(numbers.label_at(2), None);
     }
 }

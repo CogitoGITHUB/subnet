@@ -444,6 +444,22 @@ let ck = format!("k:{}", r.key);
 if desc_get(&ck).is_empty() {
 desc_set(&ck, r.field("caption").unwrap_or("").trim());
 }
+let marks: Vec<String> = store
+    .of_kind("mark")
+    .iter()
+    .filter(|m| m.source == r.key)
+    .filter_map(|m| m.field("mark").map(|k| k.to_string()))
+    .collect();
+if !marks.is_empty() {
+    let base = desc_get(&ck);
+    let joined = format!(
+        "{}{}marks: {}",
+        base,
+        if base.is_empty() { "" } else { "  " },
+        marks.join(", ")
+    );
+    desc_set(&ck, &joined);
+}
         loose.push((r.key.clone(), title));
     }
     let cols = (((width - cfg().gap) / cfg().sx) as usize).max(1);

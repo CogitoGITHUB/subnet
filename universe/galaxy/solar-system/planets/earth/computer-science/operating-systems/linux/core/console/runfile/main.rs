@@ -34,6 +34,12 @@ const RICH_DEFAULT_WIDTH: usize = 40;
 fn usage() {
     eprintln!("usage: runfile <parse|render|render-rich|roundtrip|todos> <file>  or  runfile index <folder>");
     eprintln!("       runfile <load|reload|links|backlinks|broken|names> [args]  or  runfile new FILE (text on stdin)");
+    eprintln!("       runfile progress FILE [--level N] [done|skip|back|pause|resume|level STEP [VALUE]]");
+    eprintln!("       runfile due FILE [--level N]  or  runfile alerts FILE [--notify]");
+    eprintln!("       runfile walk FILE [--level N] [done|skip|back|pause|resume|level VALUE]");
+    eprintln!("       runfile marks FILE  or  runfile overview FILE [--level N]");
+    eprintln!("       runfile history FILE  or  runfile week FILE  or  runfile chain FILE");
+    eprintln!("       runfile numbers FILE");
 }
 // main reads the command and the file, and hands the work to the one
 // command that knows it.
@@ -346,6 +352,303 @@ fn main() {
             collect_opaque_bodies(&tree.nodes, &buffer, &mut opaque);
             for line in todo_lines(&text, &opaque) {
                 println!("{}", line);
+            }
+        }
+        // Append one progress event to the ledger, then print the checklist:
+        // a track's steps in their order, with the state the events give.
+        // --level N shows the track as a walk at level N sees it.
+        "progress" => {
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let mut level: u32 = 1;
+            let mut rest: Vec<String> = Vec::new();
+            let mut i = 3usize;
+            while i < args.len() {
+                if args[i] == "--level" && i + 1 < args.len() {
+                    level = args[i + 1].parse().unwrap_or(1);
+                    i += 2;
+                } else {
+                    rest.push(args[i].clone());
+                    i += 1;
+                }
+            }
+            if rest.len() >= 2 {
+                let event = rest[0].clone();
+                let step = rest[1].clone();
+                let value = rest.get(2).cloned().unwrap_or_default();
+                match runfile::model_progress::append(&ledger, &step, &event, &value, "cli") {
+                    Ok(ev) => println!("{} {} at {}", ev.event, ev.step, ev.at),
+                    Err(e) => {
+                        eprintln!("runfile: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+            let events = runfile::model_progress::read_events(&ledger);
+            let states = runfile::model_progress::states(&events);
+            let refs = match runfile::machine_track_files::expand(std::path::Path::new(&path), &mut Vec::new()) {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            let mut steps = runfile::model_progress::visible_steps(&refs, level);
+            for s in &states {
+                if !steps.contains(&s.step) {
+                    steps.push(s.step.clone());
+                }
+            }
+            if steps.is_empty() {
+                println!("no steps: no reference blocks and no events");
+            }
+            for step in steps {
+                match runfile::model_progress::state_of(&states, &step) {
+                    Some(s) => println!("[{}] {}  ({})", if s.state == "done" { "x" } else { " " }, step, s.state),
+                    None => println!("[ ] {}  (pending)", step),
+                }
+            }
+        }
+        // What is due now: the steps of a walk whose period has passed
+        // or that were never done. --level N walks the track at level N.
+        "due" => {
+            let mut level: u32 = 1;
+            let mut i = 3usize;
+            while i < args.len() {
+                if args[i] == "--level" && i + 1 < args.len() {
+                    level = args[i + 1].parse().unwrap_or(1);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let events = runfile::model_progress::read_events(&ledger);
+            let states = runfile::model_progress::states(&events);
+            let refs = match runfile::machine_track_files::expand(std::path::Path::new(&path), &mut Vec::new()) {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let due = runfile::model_progress::due_steps(&refs, &states, level, now);
+            if due.is_empty() {
+                println!("nothing due at level {}", level);
+            }
+            for step in due {
+                println!("[ ] {}", step);
+            }
+        }
+        // Every mark in the page, grouped by kind.
+        "marks" => {
+            let records = runfile::database_index_marks::mark_records(&path, &text);
+            if records.is_empty() {
+                println!("no marks");
+            }
+            let mut kinds: Vec<String> = Vec::new();
+            for r in &records {
+                if let Some(m) = r.field("mark") {
+                    if !kinds.iter().any(|k| k == m) {
+                        kinds.push(m.to_string());
+                    }
+                }
+            }
+            for kind in kinds {
+                println!("{}:", kind);
+                for r in &records {
+                    if r.field("mark") == Some(kind.as_str()) {
+                        println!(
+                            "  {}  line {}",
+                            r.field("name").unwrap_or(""),
+                            r.field("line").unwrap_or("")
+                        );
+                    }
+                }
+            }
+        }
+        // The track overview: levels as rows.
+        "overview" => {
+            let refs = match runfile::machine_track_files::expand(std::path::Path::new(&path), &mut Vec::new()) {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            let mut top = refs.iter().map(|r| r.level).max().unwrap_or(1);
+            let mut i = 3usize;
+            while i < args.len() {
+                if args[i] == "--level" && i + 1 < args.len() {
+                    top = args[i + 1].parse().unwrap_or(top);
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            for level in 1..=top {
+                println!("level {}", level);
+                for r in refs.iter().filter(|r| r.level == level) {
+                    let extra = if r.minutes > 0 {
+                        format!("  {} min", r.minutes)
+                    } else {
+                        String::new()
+                    };
+                    println!("  {}{}", r.target, extra);
+                }
+            }
+        }
+        // One line per day that has events.
+        "history" => {
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let events = runfile::model_progress::read_events(&ledger);
+            let days = runfile::model_progress::history(&events);
+            if days.is_empty() {
+                println!("no events yet");
+            }
+            let streak = runfile::model_progress::streak(&events);
+            for (day, done, skipped) in days {
+                let (y, m, d) = runfile::model_progress::civil(day);
+                println!("{:04}-{:02}-{:02}  done {}  skipped {}  streak {}", y, m, d, done, skipped, streak);
+            }
+        }
+        // The last seven days as a grid.
+        "week" => {
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let events = runfile::model_progress::read_events(&ledger);
+            println!("{}", runfile::model_progress::week_grid(&events));
+        }
+        // Walk: show the current step, and take one action on it.
+        "walk" => {
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let mut level: u32 = 1;
+            let mut action: Option<String> = None;
+            let mut value = String::new();
+            let mut i = 3usize;
+            while i < args.len() {
+                if args[i] == "--level" && i + 1 < args.len() {
+                    level = args[i + 1].parse().unwrap_or(1);
+                    i += 2;
+                } else if args[i].starts_with("--") {
+                    i += 1;
+                } else if action.is_none() {
+                    action = Some(args[i].clone());
+                    i += 1;
+                } else {
+                    value = args[i].clone();
+                    i += 1;
+                }
+            }
+            let events = runfile::model_progress::read_events(&ledger);
+            let states = runfile::model_progress::states(&events);
+            let refs = match runfile::machine_track_files::expand(std::path::Path::new(&path), &mut Vec::new()) {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            let steps = runfile::model_progress::visible_steps(&refs, level);
+            if let Some(action) = action {
+                match runfile::model_progress::current_step(&steps, &states) {
+                    None => println!("the walk is done"),
+                    Some(step) => {
+                        if let Err(e) = runfile::model_progress::append(&ledger, &step, &action, &value, "walk") {
+                            eprintln!("runfile: {}", e);
+                            std::process::exit(2);
+                        }
+                    }
+                }
+            }
+            let events = runfile::model_progress::read_events(&ledger);
+            let states = runfile::model_progress::states(&events);
+            match runfile::model_progress::current_step(&steps, &states) {
+                Some(step) => {
+                    let reference = refs.iter().find(|r| r.target == step);
+                    println!(
+                        "{}",
+                        runfile::model_progress::walk_line(reference, runfile::model_progress::state_of(&states, &step))
+                    );
+                    println!("actions: done skip back pause resume level");
+                }
+                None => println!("the walk is done"),
+            }
+        }
+        // The chain of tracks: this one, then its next ones.
+        "chain" => {
+            match runfile::machine_track_files::chain(std::path::Path::new(&path)) {
+                Ok(paths) => {
+                    for p in &paths {
+                        println!("{}", p.display());
+                    }
+                    for p in &paths {
+                        match runfile::machine_track_files::parallel(p) {
+                            Ok(side) => {
+                                for s in side {
+                                    println!("  beside {}: {}", p.display(), s.display());
+                                }
+                            }
+                            Err(e) => eprintln!("runfile: {}", e),
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            }
+        }
+        // What is due, as alerts; --notify sends them to the phone.
+        "alerts" => {
+            let ledger = runfile::model_progress::ledger_path(std::path::Path::new(&path));
+            let events = runfile::model_progress::read_events(&ledger);
+            let states = runfile::model_progress::states(&events);
+            let refs = match runfile::machine_track_files::expand(std::path::Path::new(&path), &mut Vec::new()) {
+                Ok(refs) => refs,
+                Err(e) => {
+                    eprintln!("runfile: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let lines = runfile::model_progress::alerts(&refs, &states, 1, now);
+            if lines.is_empty() {
+                println!("no alerts");
+            }
+            for line in &lines {
+                println!("{}", line);
+            }
+            if args.iter().any(|a| a == "--notify") {
+                for line in &lines {
+                    let sent = std::process::Command::new("notify-send")
+                        .args(["Track", line])
+                        .status()
+                        .map(|s| s.success())
+                        .unwrap_or(false);
+                    if !sent {
+                        let _ = std::process::Command::new("omalauncher")
+                            .args(["notify", "Track", line])
+                            .status();
+                    }
+                }
+            }
+        }
+        // The running counters: figures, tables and examples.
+        "numbers" => {
+            let buffer = Buffer::from_text(&text);
+            let tree = parse(&buffer);
+            let numbers = runfile::numbering::HeadingNumbers::of(&tree);
+            if numbers.labels().is_empty() {
+                println!("nothing counted");
+            }
+            for l in numbers.labels() {
+                println!("{} {}  line {}", l.kind, l.number, l.line);
             }
         }
         other => {

@@ -247,6 +247,19 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 .collect();
             format!("names {} {}", rows.len(), rows.join(";"))
         }), false),
+        ["marks"] => (read_db(db, |s| {
+            let rows: Vec<String> = s.of_kind("mark").iter()
+                .map(|r| format!("{} {} {} {}", r.field("mark").unwrap_or(""), r.field("name").unwrap_or(""), r.source, r.field("line").unwrap_or("")))
+                .collect();
+            format!("marks {} {}", rows.len(), rows.join(";"))
+        }), false),
+        ["tracks"] => (read_db(db, |s| {
+            let rows: Vec<String> = s.of_kind("file").iter()
+                .filter(|r| r.field("kind") == Some("track"))
+                .map(|r| format!("{} {}", r.key, r.field("title").unwrap_or("")))
+                .collect();
+            format!("tracks {} {}", rows.len(), rows.join(";"))
+        }), false),
         ["git", rest @ ..] if !rest.is_empty() => (git_report(&rest.join(" ")), false),
         ["reload"] => {
             let root = ROOT.lock().unwrap_or_else(|e| e.into_inner()).clone();

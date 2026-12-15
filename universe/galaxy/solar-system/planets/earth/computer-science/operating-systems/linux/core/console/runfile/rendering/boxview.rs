@@ -621,7 +621,13 @@ impl Boxes {
                 tcodes = vec![1, 36];
                 let cap = decl(b, "caption").unwrap_or_default();
                 let mut q: Vec<String> = Vec::new();
-                if !cap.is_empty() { q.push(format!("Figure: {}", cap)); }
+                if !cap.is_empty() {
+                    let cap = match self.numbers.label_at(b.line) {
+                        Some((_, n)) => format!("Figure {}: {}", n, cap),
+                        None => format!("Figure: {}", cap),
+                    };
+                    q.push(cap);
+                }
                 q.extend(self.body(b));
                 for g in groups(&q) {
                     inner.extend(self.wrapped(&[], &g, iw));
@@ -672,6 +678,11 @@ impl Boxes {
         if !rows.is_empty() {
             inner.push(divider());
             inner.extend(rows);
+        }
+        if b.name != "figure" {
+            if let Some((kind, n)) = self.numbers.label_at(b.line) {
+                label = format!("{} {}", kind, n);
+            }
         }
 let shown = match self.numbers.block_number_at(b.line) { Some(n) if !is_read() => format!("{} · {}", n, named(b, &label)), _ => named(b, &label) };
         let center = b.name != "code" && b.name != "contents";

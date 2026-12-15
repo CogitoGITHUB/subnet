@@ -46,6 +46,14 @@ pub mod rich;
 #[path = "model/numbering.rs"]
 pub mod numbering;
 
+// progress reads the parser too: its steps are reference blocks.
+#[path = "model/progress.rs"]
+pub mod model_progress;
+
+// track files read a track from disk and follow its includes and chains.
+#[path = "machine/track-files.rs"]
+pub mod machine_track_files;
+
 #[path = "database/record.rs"]
 pub mod database_record;
 
@@ -72,6 +80,9 @@ pub mod database_index_links;
 
 #[path = "database/index-layouts.rs"]
 pub mod database_index_layouts;
+
+#[path = "database/index-marks.rs"]
+pub mod database_index_marks;
 
 #[path = "database/index-names.rs"]
 pub mod database_index_names;

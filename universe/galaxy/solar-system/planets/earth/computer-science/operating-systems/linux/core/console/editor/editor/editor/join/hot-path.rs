@@ -64,6 +64,9 @@ mod clip_notes;
 #[allow(dead_code)]
 #[path = "../tui/multi/multi-notes.rs"]
 mod multi_notes;
+#[allow(dead_code)]
+#[path = "../tui/bar/bar-git-shared.rs"]
+mod bar_git;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1042,6 +1045,23 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 true,
                 vec![("text".to_string(), multi_notes::note(&action, n))],
             )
+        }
+        rust_exports::OP_BAR_GIT => {
+            let action = wire_json::arg(request, "action");
+            let row = wire_json::arg(request, "row");
+            let out = match action.as_str() {
+                "facts" => vec![(
+                    "row".to_string(),
+                    bar_git::facts(
+                        &wire_json::arg(request, "status"),
+                        &wire_json::arg(request, "log"),
+                    ),
+                )],
+                "text" => vec![("text".to_string(), bar_git::text(&row))],
+                "letters" => vec![("letters".to_string(), bar_git::letters(&row))],
+                _ => vec![],
+            };
+            (true, out)
         }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);

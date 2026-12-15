@@ -1,7 +1,14 @@
 #lang racket/base
 (require racket/list racket/string
          "../float/box-shared.rkt"
-         "../tabs/tabs-shared.rkt")
+         "../tabs/tabs-shared.rkt"
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+;; One job: the git row. This side runs git, keeps the boxes and the refresh
+;; thread; the Rust side (tui/bar/bar-git-shared.rs) reads the porcelain text
+;; and words the row.
 
 (define git-info (box #f))
 
@@ -21,50 +28,38 @@
           (if (string? s) s "")))
       ""))
 
+(define (ask-git action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "bar-git"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
+;; A row is a list of strings and numbers; the wire carries it as
+;; "one field per line", a plain string row as itself, #f as "".
+(define (row->string g)
+  (cond [(not g) ""]
+        [(string? g) g]
+        [else (string-join (for/list ([v (in-list g)] [i (in-naturals)])
+                             (if (number? v) (number->string v) v))
+                           "\n")]))
+
+(define (string->row s)
+  (cond [(string=? s "") #f]
+        [(string=? s "no repository") s]
+        [else (for/list ([part (in-list (string-split s "\n"))] [i (in-naturals)])
+                (if (member i (list 1 2 3 5 6 7 8)) (string->number part) part))]))
+
 (define (git-facts dir)
-  (define st (string-split (git-out dir (list "status" "--porcelain" "-b" "-uno")) "\n"))
-  (define head (if (null? st) "" (car st)))
-  (cond
-    [(not (string-prefix? head "## ")) "no repository"]
-    [else
-     (define m (regexp-match #px"^## (?:No commits yet on |Initial commit on )?([^. ]+)" head))
-     (define ahead (regexp-match #px"ahead ([0-9]+)" head))
-     (define behind (regexp-match #px"behind ([0-9]+)" head))
-     (define stat "")
-     (define (stat-n rx) (let ([m (regexp-match rx stat)]) (if m (string->number (cadr m)) 0)))
-     (list (if m (cadr m) "?")
-           (sub1 (length st))
-           (if ahead (string->number (cadr ahead)) 0)
-           (if behind (string->number (cadr behind)) 0)
-           (string-trim (git-out dir (list "log" "-1" "--format=%h  %s")))
-           (length (filter (lambda (l) (and (> (string-length l) 1) (not (memv (string-ref l 0) (list #\space #\?))))) (cdr st)))
-           (length (filter (lambda (l) (and (> (string-length l) 1) (not (memv (string-ref l 1) (list #\space #\?))))) (cdr st)))
-           (stat-n #px"([0-9]+) insertion")
-           (stat-n #px"([0-9]+) deletion"))]))
+  (define status (git-out dir (list "status" "--porcelain" "-b" "-uno")))
+  (define log (git-out dir (list "log" "-1" "--format=%h  %s")))
+  (string->row (hash-ref (ask-git "facts" (hasheq 'status status 'log log)) 'row "")))
 
 (define (git-text g)
-  (cond
-    [(not g) "reading git"]
-    [(string? g) g]
-    [else
-     (string-join
-      (filter values
-              (list (list-ref g 0)
-                    (if (zero? (list-ref g 1)) "clean" (format "~a changed" (list-ref g 1)))
-                    (and (> (list-ref g 5) 0) (format "~a staged" (list-ref g 5)))
-                    (and (> (list-ref g 6) 0) (format "~a unstaged" (list-ref g 6)))
-                    (and (or (> (list-ref g 7) 0) (> (list-ref g 8) 0)) (format "+~a -~a" (list-ref g 7) (list-ref g 8)))
-                    (and (> (list-ref g 2) 0) (format "~a ahead" (list-ref g 2)))
-                    (and (> (list-ref g 3) 0) (format "~a behind" (list-ref g 3)))
-                    (and (not (string=? (list-ref g 4) "")) (list-ref g 4))))
-      "  ")]))
+  (hash-ref (ask-git "text" (hasheq 'row (row->string g))) 'text ""))
 
 (define (git-letters g)
-  (cond
-    [(not g) "git"]
-    [(string? g) "none"]
-    [else (string-append (list-ref g 0)
-                         (if (zero? (list-ref g 1)) "" (format "~~~a" (list-ref g 1))))]))
+  (hash-ref (ask-git "letters" (hasheq 'row (row->string g))) 'letters ""))
 
 (define (git-refresh-maybe dir again)
   (when (and (unbox paint-ready) (not (unbox git-busy)) (>= (- (current-seconds) (unbox git-stamp)) 60))

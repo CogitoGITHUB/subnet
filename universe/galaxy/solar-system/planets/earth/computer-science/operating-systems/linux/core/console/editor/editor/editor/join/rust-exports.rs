@@ -84,4 +84,8 @@ pub const OP_SECURITY_REVERSIBLE: &str = "security-reversible";
 
 pub const OP_SECURITY_CHECKPOINT_NEEDED: &str = "security-checkpoint-needed";
 
+pub const OP_BAR_KNAME: &str = "bar-kname";
+
+pub const OP_BAR_STATE: &str = "bar-state";
+
 pub const OP_RUNFILE_LOCATION: &str = "runfile-location";

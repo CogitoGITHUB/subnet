@@ -34,6 +34,8 @@ mod box_shared;
 mod wire_json;
 #[path = "rust-exports.rs"]
 mod rust_exports;
+#[path = "../tui/bar/bar-state-shared.rs"]
+mod bar_state;
 
 use std::env;
 use std::fs;

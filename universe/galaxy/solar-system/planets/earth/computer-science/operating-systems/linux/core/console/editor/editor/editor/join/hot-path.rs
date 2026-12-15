@@ -94,6 +94,9 @@ mod blocks_view;
 #[allow(dead_code)]
 #[path = "../tui/text/clip.rs"]
 mod clip;
+#[allow(dead_code)]
+#[path = "../entry/update/update-drive-live.rs"]
+mod update_live;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1405,6 +1408,20 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             };
             (true, out)
         }
+        rust_exports::OP_LIVE_WANTED => (
+            true,
+            vec![(
+                "wanted".to_string(),
+                if update_live::wanted(
+                    wire_json::arg(request, "live") == "1",
+                    &wire_json::arg(request, "msg"),
+                ) {
+                    "1".to_string()
+                } else {
+                    "0".to_string()
+                },
+            )],
+        ),
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

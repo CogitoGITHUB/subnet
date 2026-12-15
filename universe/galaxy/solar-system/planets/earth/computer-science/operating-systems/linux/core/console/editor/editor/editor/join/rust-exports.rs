@@ -178,6 +178,8 @@ pub const OP_BLOCKS_VIEW: &str = "blocks-view";
 
 pub const OP_CLIP: &str = "clip";
 
+pub const OP_LIVE_WANTED: &str = "live-wanted";
+
 pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
 
 pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";

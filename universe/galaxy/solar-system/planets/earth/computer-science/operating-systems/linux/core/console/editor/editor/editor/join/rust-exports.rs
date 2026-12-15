@@ -67,3 +67,5 @@ pub const OP_SECURITY_STATE_CHANGING: &str = "security-state-changing";
 pub const OP_SECURITY_REVERSIBLE: &str = "security-reversible";
 
 pub const OP_SECURITY_CHECKPOINT_NEEDED: &str = "security-checkpoint-needed";
+
+pub const OP_RUNFILE_LOCATION: &str = "runfile-location";

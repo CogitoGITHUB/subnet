@@ -1,4 +1,6 @@
 
+#[path = "../bridge/location.rs"]
+mod location;
 #[path = "../buffer/buffer.rs"]
 mod buffer;
 #[allow(dead_code)]
@@ -612,6 +614,16 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 vec![(
                     "answer".to_string(),
                     security::checkpoint_needed(&action).to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_RUNFILE_LOCATION => {
+            let dir = wire_json::arg(request, "dir");
+            (
+                true,
+                vec![(
+                    "bin".to_string(),
+                    location::runfile_bin_from(&dir).unwrap_or_default(),
                 )],
             )
         }

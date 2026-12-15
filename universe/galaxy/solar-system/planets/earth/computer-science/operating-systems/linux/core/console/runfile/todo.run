@@ -3,14 +3,12 @@ tags: todo runfile tracks plan
 FILE TODO: future work and the tracks plan
 title end
 
-
 chapter start
 name: section-current-work-one
 title start
 name: title-current-work-one
 Current work: one book for everything
 title end
-
 
 chapter start
 name: section-the-rule
@@ -65,19 +63,12 @@ paragraph end
 
 chapter end
 
-
 chapter start
 name: section-order-of-work
 title start
 name: title-order-of-work
 Order of work
 title end
-
-code start
-name: code-a-content-list
-language: text
-E  PDF export: parked, only screen formatting now
-code end
 
 paragraph start
 name: paragraph-every-step-closes
@@ -95,7 +86,6 @@ title start
 name: title-where-we-stopped
 Where we stopped
 title end
-
 
 paragraph start
 name: paragraph-speed-the-editor
@@ -132,10 +122,6 @@ name: paragraph-a-field-a
 A field (a law, a skill, a science) is built from many files in many directories joined by connections. Example: driving school leads to driving itself, which needs the driving laws and the driving skills, and connects to mechanics and off-roading. From such a field one complete checklist, one book or one practice set is compiled.
 paragraph end
 
-paragraph start
-name: paragraph-everything-stays-computed
-Everything stays computed from structure: numbers, contents, index, cross references, page numbers, checklists. None of it is stored by hand in the page.
-paragraph end
 chapter end
 
 chapter start
@@ -145,15 +131,6 @@ name: title-section-2-vocabulary
 Section 2: vocabulary
 title end
 
-paragraph start
-name: paragraph-chapter-replaces-section
-chapter replaces section, and title is the only heading: heading blocks are removed. Chapters hold chapters. Every other name on the book side is renamed to match. The number is computed from nesting, never written.
-paragraph end
-
-paragraph start
-name: paragraph-the-book-parts
-The book parts are block types, each one a .blocktype file: cover, title-page, copyright, preface, contents, chapter, figure, table, footnote, reference, bibliography, index, volume.
-paragraph end
 chapter end
 
 chapter start
@@ -187,19 +164,10 @@ Section 4: marks on the sides
 title end
 
 paragraph start
-name: paragraph-the-author-marks
-The author marks a block as a rule, a step, a fact, a routine or a card. Marking is explicit, so what a checklist contains is predictable and checkable.
-paragraph end
-
-paragraph start
 name: paragraph-in-writing-mode
 In writing mode a mark is drawn on the side of the block: a check box for a step that belongs to a checklist, a rule sign on the other side for a rule. In reading mode the marks are hidden.
 paragraph end
 
-paragraph start
-name: paragraph-a-block-can
-A block can carry more than one mark. One block can feed several views.
-paragraph end
 chapter end
 
 chapter start
@@ -214,10 +182,6 @@ name: paragraph-checklist-the-steps
 Checklist: the steps of a field in order, across files. Rules: every rule of a field in one list. Routines: steps that repeat. Practice: facts and cards for memorization. Book: chapters in order with generated parts.
 paragraph end
 
-paragraph start
-name: paragraph-progress-what-is
-Progress (what is ticked, what was practiced, when) is not content. It is stored in its own file or in the database, never in the page, and it points to a block by its permanent name.
-paragraph end
 chapter end
 
 chapter start
@@ -226,11 +190,6 @@ title start
 name: title-section-6-connections
 Section 6: connections and the database
 title end
-
-paragraph start
-name: paragraph-connections-between-files
-Connections between files use the existing name: and target: of blocks. The runfile database holds the connections so a compiled view can pull from any directory. The files stay the truth: the database can always be rebuilt from them.
-paragraph end
 
 paragraph start
 name: paragraph-subdirectories-and-files
@@ -246,17 +205,6 @@ Section 7: order of work
 title end
 
 paragraph start
-name: paragraph-step-1-remove
-Step 1: remove heading, rename section to chapter, number chapters by nesting and show the number on every chapter title, also on flat pages. Rust and Racket numbering stay in agreement.
-paragraph end
-
-paragraph start
-name: paragraph-step-2-load
-Step 2: load block types per file (done), then the book parts.
-Marks, routines and tracks are planned in this file, in the tracks plan chapters.
-paragraph end
-
-paragraph start
 name: paragraph-step-3-writing
 Step 3: writing mode and reading mode, with marks on the sides in writing mode only.
 paragraph end
@@ -269,11 +217,6 @@ paragraph end
 paragraph start
 name: paragraph-step-5-compiled
 Step 5: compiled views: checklist, rules, routines, practice, book with contents, index, bibliography and cross references.
-paragraph end
-
-paragraph start
-name: paragraph-step-6-edition
-Step 6: edition: page size, margins, headers, footers, page numbers that belong to one edition.
 paragraph end
 
 paragraph start
@@ -295,16 +238,6 @@ Section 8: holes to close before implementing
 title end
 
 paragraph start
-name: paragraph-decided-rename-there
-Decided, rename: there is no heading block any more. Only title is used. No existing page uses heading start, so nothing is migrated. The heading blocktype file and the heading code in the parser and in numbering.rs are removed.
-paragraph end
-
-paragraph start
-name: paragraph-decided-chapter-chapter
-Decided, chapter: chapter replaces section. A chapter holds its own title, text and chapters inside it. The number is computed from how deep the chapter sits and is shown on its title. Hole left: numbering.rs numbers heading blocks by level, so it is reworked to number chapters by nesting, in Rust and Racket together.
-paragraph end
-
-paragraph start
 name: paragraph-decided-marks-a
 Decided, marks: a mark is a block of its own. It sits inside the block it marks, like answer, or wraps several blocks, like comment. Both forms are allowed. The names are decided in section 10.
 paragraph end
@@ -317,11 +250,6 @@ paragraph end
 paragraph start
 name: paragraph-progress-identity-if
 Progress identity: if a block is renamed or moved, its progress must follow. Needs a permanent id, not only the name.
-paragraph end
-
-paragraph start
-name: paragraph-moved-or-deleted
-Moved or deleted files: connections to them must be reported by the check, not silently broken.
 paragraph end
 
 paragraph start
@@ -360,15 +288,6 @@ Decided, level: the level declaration is removed.
 A chapter is numbered by nesting only, in Rust and Racket.
 No page used level. It left DECLARATION_KEYWORDS and
 property-keywords.
-paragraph end
-paragraph start
-name: paragraph-decided-book-parts
-Decided, book parts: cover, title-page, copyright, preface, contents, figure, footnote, reference, bibliography, index and volume are block types, one .blocktype file each, in the default folder and in the root .runfile folder. The book type allows them. Chapter and table already existed. Contents, index and bibliography are computed from the tree, never typed.
-paragraph end
-
-paragraph start
-name: paragraph-decided-edition-page
-Decided, edition: page numbers belong to one edition and are computed, never stored in the page. Order of generation: contents, index and cross references from the tree, then page boundaries, then headers and footers. The first output is a terminal page preview only. PDF export stays step 7 of section 7, only when everything above is proven.
 paragraph end
 
 chapter end
@@ -426,7 +345,6 @@ Routines with times: a routine step can carry how often it repeats.
 paragraph end
 chapter end
 
-
 chapter start
 name: section-section-11-what
 title start
@@ -463,11 +381,6 @@ Section 12: links
 title end
 
 paragraph start
-name: paragraph-a-link-is
-A link is always visible, in reading mode and in writing mode, so the reader sees at all times where it goes to and where it comes from. The sign of a link is its target written in parentheses after the linked text. The editor draws the parentheses by itself, they are never typed and never stored.
-paragraph end
-
-paragraph start
 name: paragraph-example-there-is
 Example: there is a driving school book and a driving book. In the driving book a link block holds the face "Once you finish driving school" and the target, and the page shows the text followed by the target in parentheses. In reading mode it shows where it goes to. In writing mode the block can be changed.
 paragraph end
@@ -478,11 +391,6 @@ This needs more thought before anything is built. The aim is a really good linki
 paragraph end
 
 paragraph start
-name: paragraph-decided-link-kind
-Decided, link kind: the kind of a link (a plain reference or a prerequisite) is written as a declaration on the block, so the text stays clean to read.
-paragraph end
-
-paragraph start
 name: paragraph-decided-backlinks-the
 Decided, backlinks: the places a block is linked from are shown next to the block itself, never in a separate list or place. They are computed from the database, never written by hand.
 paragraph end
@@ -490,16 +398,6 @@ paragraph end
 paragraph start
 name: paragraph-decided-link-writing
 Decided, link writing: a link is written as a block, link start and link end, like every other block. Completion in the editor, like code completion, offers the existing names while the link is typed. When one is chosen, the editor closes the block with link end. The file stores only the target name. The editor draws the target in parentheses after the text, for example: bla bla (target). The block is the stored form and the parentheses are only drawn.
-paragraph end
-
-paragraph start
-name: paragraph-decided-link-block
-Decided, link block: a link block holds two declarations. face: is the text the reader sees, and target: is the name of the block or file it points to. Example: link start, face: Once you finish driving school, target: driving-school, link end. The page shows the face followed by the target in parentheses. face is a new declaration keyword and must be registered in model/properties.rkt when this is built. The earlier needs: declaration is deleted because there is no clear need for it yet.
-paragraph end
-
-paragraph start
-name: paragraph-decided-link-destination
-Decided, link destination: the parentheses always show the full target: the book, the computed chapter number and the title, for example (Driving school book: 3.2 Getting started). It is computed from the target, never stored, so it stays correct when chapters move. A link with no face: shows the full target as its text as well, so face: is optional. A target that is gone shows as broken, with its stored name and the word missing, and the check reports it.
 paragraph end
 
 paragraph start
@@ -535,15 +433,10 @@ name: paragraph-decided-reading-reading
 Decided, reading: reading a dir in reading mode walks through its introduction, then its files and dirs in order. A link shows the full path in the parentheses and stores only the name, so moving or renaming never breaks a link.
 paragraph end
 
-
-
-
-
 paragraph start
 name: paragraph-decided-order-of
 Decided, order of work: first the writing system (chapter rename, numbering, marks, links, reading mode), then the tree view fork. Until then dirs and files are made by hand.
 paragraph end
-
 
 paragraph start
 name: paragraph-remaining-numbering-jsonrkt
@@ -565,7 +458,6 @@ checklists, decided when compiled checklists are built.
 Planned.
 paragraph end
 chapter end
-
 
 chapter start
 name: section-tp-vision
@@ -613,7 +505,6 @@ name: title-tp-d1
 Decisions, set 1: foundations
 title end
 
-
 paragraph start
 name: paragraph-d1-mark-form
 Marks. What: a mark is a declaration on any block, for example
@@ -649,7 +540,6 @@ source is renamed the server rewrites every link at once, so
 nothing breaks and no manual fix exists.
 paragraph end
 
-
 paragraph start
 name: paragraph-d1-steps
 Steps. A step has a title and a description of its own and a link
@@ -657,13 +547,6 @@ to the original block, so one key opens the original file. Why: you
 may forget the details and must be able to read the source without
 losing your place. Timers, pauses and repeats inside a step are
 planned in their own chapter.
-paragraph end
-
-paragraph start
-name: paragraph-d1-levels
-Levels are numbers. A level is raised or lowered by hand: by him,
-or by the AI when he asks. There is no automatic rule. Why: a level
-is a decision about the person, not a count.
 paragraph end
 
 paragraph start
@@ -689,7 +572,6 @@ every kind of use: checklist, routine, spaced repetition, forced
 recurrent repetition. A step can progress and regress. The
 original block is never changed.
 paragraph end
-
 
 paragraph start
 name: paragraph-d1-surfaces
@@ -742,7 +624,6 @@ structure is decided. It must cover every feature and be
 understandable alone.
 paragraph end
 
-
 chapter end
 
 chapter start
@@ -752,22 +633,6 @@ name: title-tp-d2
 Decisions, set 2: structure and surfaces
 title end
 
-
-paragraph start
-name: paragraph-d2-marks-syntax
-Several marks in one declaration are separated by commas, for
-example mark: rule, step, card. Why: one line, easy to read and to
-edit. Example: a block marked rule and check carries both.
-paragraph end
-
-paragraph start
-name: paragraph-d2-mark-kinds
-Mark kinds work like block types. The built-in kinds are files in
-the default runfile folder. Users add their own kinds in the
-nearest .runfile subfolder, which adds on top of the default one.
-Why: a new kind needs no code and no copy of the defaults.
-paragraph end
-
 paragraph start
 name: paragraph-d2-layout-marks
 Marking files and directories. A layout file may hold a mark block
@@ -775,8 +640,6 @@ and may mark the title of a file it links, which marks that file. A
 file can also be marked inside itself. Why: a layout card is already
 a link to the real file, so the mark follows the link.
 paragraph end
-
-
 
 paragraph start
 name: paragraph-d2-progress-scope
@@ -818,15 +681,6 @@ own rule. A rule has a trigger and an amount, both set by him.
 paragraph end
 
 paragraph start
-name: paragraph-d2-chains
-Chain, include and parallel all exist and each is a part of its
-own. Why: a day is a chain, a body routine is an include and the
-hourly and daily tracks run in parallel. If the same step comes
-twice in one chain it shows twice, and only a program removes it.
-Why: a repeat is there for a reason.
-paragraph end
-
-paragraph start
 name: paragraph-d2-server
 The editor, the runfile system and the web page all work through
 the server and never alone. The web page has as much control as the
@@ -848,9 +702,6 @@ last things built. The multiplexer start screen is undecided.
 Build order: fundamentals, then the web interface, then the
 dashboard.
 paragraph end
-
-
-
 
 paragraph start
 name: paragraph-d2-amplifier
@@ -889,14 +740,12 @@ The server is part of the ecosystem and first class. Everything
 goes through it. There is no offline mode to plan for.
 paragraph end
 
-
 paragraph start
 name: paragraph-d3-chain-end
 A chain ends only when he stops it. The commit happens on that
 stop. This also covers a year or a parallel chain, which never end
 by themselves.
 paragraph end
-
 
 chapter end
 
@@ -906,7 +755,6 @@ title start
 name: title-tp-d4
 Decisions, set 3 answers
 title end
-
 
 paragraph start
 name: paragraph-d4-server
@@ -945,21 +793,12 @@ is copied. Why: one source, every place reads it.
 paragraph end
 
 paragraph start
-name: paragraph-d4-marks-dir
-Mark kinds live in a marks subfolder of .runfile, apart from the
-block types. The default kinds are in the default runfile folder.
-Users add their own in .runfile/marks. The indexer reads that
-subfolder.
-paragraph end
-
-paragraph start
 name: paragraph-d4-progress
 Progress loads only from the worktree. Taps write the progress file
 in the worktree without a commit, and the commit happens when he
 stops the chain. Why: the history is not filled with small steps
 and a wipe of tmp loses nothing. The tmp scratch file is not used.
 paragraph end
-
 
 chapter end
 
@@ -1027,12 +866,6 @@ already live in the steps.
 paragraph end
 
 paragraph start
-name: paragraph-d5-live
-Live updates do not depend on who changed something. The server
-keeps every surface current all the time.
-paragraph end
-
-paragraph start
 name: paragraph-d5-folders
 Folders for block types. Marks, times, repeats and timers each get
 a folder of their own, in the default runfile folder and in the
@@ -1067,12 +900,10 @@ Each new block type gets a short paragraph and a row in a table.
 The plan itself is not copied into the README.
 paragraph end
 
-
 paragraph start
 name: paragraph-d5-order-build
 The build order is asked only when the plan is closed.
 paragraph end
-
 
 chapter end
 
@@ -1082,17 +913,6 @@ title start
 name: title-tp-d6
 Decisions, set 5: progress, marks, notes, surfaces
 title end
-
-paragraph start
-name: paragraph-d6-progress
-Progress is an append-only event log. Each step instance holds its
-events in the progress file of its worktree, and its state is
-computed from them: running, done, skipped, level, due. State is
-never stored as the truth. Why: nothing is lost, a new scheduling
-kind can be added later and read the old events, and regress is
-just another event. An optional snapshot may be added later for
-speed.
-paragraph end
 
 paragraph start
 name: paragraph-d6-events
@@ -1107,15 +927,6 @@ name: paragraph-d6-schedule
 Scheduling kinds are blocks that read the events: fixed clock,
 relative, sun, month, year, decade, and later spaced repetition
 such as SM-2 or FSRS. Spaced repetition runs per step instance.
-paragraph end
-
-paragraph start
-name: paragraph-d6-marks
-Built-in mark kinds: rule, step, check, fact, card, goal and note.
-More are added later and by the user. The card kind exists today
-and moves to the marks folder. Extra fields of a mark, such as
-level, every and minutes, live in their own block next to the mark
-and not on the marked block.
 paragraph end
 
 paragraph start
@@ -1151,7 +962,6 @@ test, each separate. Why: the book repo stays small to navigate and
 each instance commits alone. The server picks the repo from the
 folder of the file and gives a clear error when no repo owns it.
 paragraph end
-
 
 chapter end
 
@@ -1220,22 +1030,6 @@ What a track is
 title end
 
 paragraph start
-name: paragraph-tp-what-one
-A track is an ordered walk through marked blocks of the book. It
-is for anything done again and again or step by step: a daily
-routine, an hourly care loop, a workout, learning a skill, a test
-run, a checklist before a trip.
-paragraph end
-
-paragraph start
-name: paragraph-tp-what-goal
-The goal: mark something once, then the ecosystem turns the marks
-into a living routine. It tells you what to do now, remembers
-what you did and grows with you through levels.
-paragraph end
-
-
-paragraph start
 name: paragraph-tp-what-promises
 Five promises. One: the original files never change and never
 know which tracks use them. Two: everything computed stays out of
@@ -1284,21 +1078,11 @@ M1 Marks
 title end
 
 paragraph start
-name: paragraph-tp-marks-kinds
-A mark says: this block matters for a purpose. Kinds: rule, step,
-fact, check and card. A rule goes to the rule list. A check is a
-yes or no item for a checklist. A step goes into a track. A fact
-and a card feed a fact sheet and a card console. A kind is a
-.blocktype file, so a new kind needs no code.
-paragraph end
-
-paragraph start
 name: paragraph-tp-marks-where
 Where: a whole file, a chapter or one block. Marking a chapter
 marks everything inside it, in order. Marking a file marks the
 file as one item.
 paragraph end
-
 
 paragraph start
 name: paragraph-tp-marks-fields
@@ -1308,7 +1092,6 @@ reference, because one block can sit in several tracks with
 different levels. The mark may hold defaults, the reference
 overrides them.
 paragraph end
-
 
 paragraph start
 name: paragraph-tp-marks-lists
@@ -1327,22 +1110,6 @@ M2 The track file
 title end
 
 paragraph start
-name: paragraph-tp-file-one
-A track is a normal .run file of kind track. It has a title, a
-goal, a sort (routine, learn, test, care or anything) and then
-ordered reference blocks.
-paragraph end
-
-paragraph start
-name: paragraph-tp-file-ref
-A reference block points at a block by its name, the same way
-links do, and the index resolves it. Fields: target, level, every,
-minutes, note, replaces. Numbering is automatic. The order
-changes by moving the reference blocks. The originals are never
-touched.
-paragraph end
-
-paragraph start
 name: paragraph-tp-file-group
 Groups: a group block wraps references into phases such as
 morning, work and evening. A group can carry its own schedule or
@@ -1356,7 +1123,6 @@ an empty file. Making one only writes references, never copies
 text.
 paragraph end
 
-
 chapter end
 
 chapter start
@@ -1367,26 +1133,10 @@ M5 Levels
 title end
 
 paragraph start
-name: paragraph-tp-levels-add
-Level 1 holds the basics and each level adds to the one before. A
-step has the level where it enters. Walking level n shows every
-step with level up to n.
-paragraph end
-
-paragraph start
-name: paragraph-tp-levels-replace
-Replace: a step at a higher level can replace a lower one, for
-example ten push-ups become twenty. Walking the higher level
-shows only the replacement. Why: growth without a list that grows
-forever.
-paragraph end
-
-paragraph start
 name: paragraph-tp-levels-names
 Levels may have names such as basic, normal and strong. Without
 names they are numbers.
 paragraph end
-
 
 chapter end
 
@@ -1396,33 +1146,6 @@ title start
 name: title-tp-chains
 M6 Chains and combinations
 title end
-
-paragraph start
-name: paragraph-tp-chains-chain
-Chain: track A has a next track B. When A is finished, B starts.
-A day is morning, work, evening.
-paragraph end
-
-paragraph start
-name: paragraph-tp-chains-include
-Include: track C includes tracks A and B and their steps appear
-in C. Example: body includes self care and workout. Each include
-sets the level it takes: a fixed one, or follow the level of C.
-paragraph end
-
-
-paragraph start
-name: paragraph-tp-chains-parallel
-Parallel: several tracks active at the same time, hourly and
-daily ones together. The checklist merges what is due from all.
-paragraph end
-
-paragraph start
-name: paragraph-tp-chains-cycle
-A track holds a track by include, so year holds month holds day.
-A loop (A holds B holds A) is refused by the check, which names
-the loop. There is a depth limit.
-paragraph end
 
 chapter end
 
@@ -1447,7 +1170,6 @@ eight to twenty-two and not at night. Time zone comes from the
 system, the server is the one clock.
 paragraph end
 
-
 chapter end
 
 chapter start
@@ -1457,20 +1179,12 @@ name: title-tp-progress
 M3 Progress
 title end
 
-
-paragraph start
-name: paragraph-tp-progress-pause
-The paused place is the step where the walk stopped. The book can
-be read normally and the walk resumes there.
-paragraph end
-
 paragraph start
 name: paragraph-tp-progress-computed
 Computed from the log, never written back: streak, rate, last
 done, what is due, minutes spent. A year rotates the log into an
 archive.
 paragraph end
-
 
 chapter end
 
@@ -1525,12 +1239,6 @@ original block, large. Actions: done, skip, later, back, pause
 and the level view.
 paragraph end
 
-paragraph start
-name: paragraph-tp-walk-modes
-Two walks: the due list (what is due now) and the whole track
-from the top. Pause works anywhere. On a phone one key means done.
-paragraph end
-
 chapter end
 
 chapter start
@@ -1539,12 +1247,6 @@ title start
 name: title-tp-server
 Server and index
 title end
-
-paragraph start
-name: paragraph-tp-server-index
-New index kinds: mark, track-item, track-link and progress-event,
-built the way the layout kinds are.
-paragraph end
 
 paragraph start
 name: paragraph-tp-server-cmd

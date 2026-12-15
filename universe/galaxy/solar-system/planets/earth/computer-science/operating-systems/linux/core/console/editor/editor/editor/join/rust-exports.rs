@@ -149,3 +149,17 @@ pub const OP_UNDO_FIRST: &str = "undo-first";
 pub const OP_UNDO_INDEX: &str = "undo-index";
 
 pub const OP_UNDO_BLEN: &str = "undo-blen";
+
+pub const OP_UNDO_TREE_LOAD: &str = "undo-tree-load";
+
+pub const OP_UNDO_TREE_PLACE: &str = "undo-tree-place";
+
+pub const OP_UNDO_TREE_LAYOUT: &str = "undo-tree-layout";
+
+pub const OP_UNDO_TREE_PARENT: &str = "undo-tree-parent";
+
+pub const OP_UNDO_TREE_NEXT: &str = "undo-tree-next";
+
+pub const OP_UNDO_TREE_NEWEST: &str = "undo-tree-newest";
+
+pub const OP_UNDO_TREE_OLDER: &str = "undo-tree-older";

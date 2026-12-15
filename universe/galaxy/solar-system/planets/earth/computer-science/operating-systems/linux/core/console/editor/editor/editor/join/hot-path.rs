@@ -44,6 +44,8 @@ mod bar_state;
 mod bar_clock;
 #[path = "../tui/undo/undo-git.rs"]
 mod undo_git;
+#[path = "../tui/undo/undo-tree.rs"]
+mod undo_tree;
 #[path = "../machine/small.rs"]
 mod small;
 #[path = "../tui/split/split-paint.rs"]
@@ -1029,6 +1031,111 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
         rust_exports::OP_UNDO_BLEN => {
             let s = wire_json::arg(request, "s");
             (true, vec![("n".to_string(), undo_git::blen(&s).to_string())])
+        }
+        rust_exports::OP_UNDO_TREE_LOAD => {
+            let tree = undo_tree::Tree::from_history(
+                &wire_json::arg(request, "revs"),
+                &wire_json::arg(request, "meta"),
+            );
+            (
+                true,
+                vec![
+                    ("nodes".to_string(), undo_tree::nodes_to_json(&tree.nodes)),
+                    ("kids".to_string(), undo_tree::kids_to_json(&tree.kids)),
+                    ("roots".to_string(), undo_tree::order_to_json(&tree.roots)),
+                    ("order".to_string(), undo_tree::order_to_json(&tree.order)),
+                ],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_PLACE => {
+            let mut pos = undo_tree::pos_from_json(&wire_json::arg(request, "pos"));
+            let kids = undo_tree::kids_from_json(&wire_json::arg(request, "kids"));
+            let col = wire_json::arg(request, "col")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let row = wire_json::arg(request, "row")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let last = undo_tree::place(
+                &mut pos,
+                &kids,
+                &wire_json::arg(request, "id"),
+                col,
+                row,
+            );
+            (
+                true,
+                vec![
+                    ("pos".to_string(), undo_tree::pos_to_json(&pos)),
+                    ("last".to_string(), last.to_string()),
+                ],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_LAYOUT => {
+            let kids = undo_tree::kids_from_json(&wire_json::arg(request, "kids"));
+            let roots = undo_tree::order_from_json(&wire_json::arg(request, "roots"));
+            let (pos, rows, cols) = undo_tree::layout(&kids, &roots);
+            (
+                true,
+                vec![
+                    ("pos".to_string(), undo_tree::pos_to_json(&pos)),
+                    ("rows".to_string(), rows.to_string()),
+                    ("cols".to_string(), cols.to_string()),
+                ],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_PARENT => {
+            let nodes = undo_tree::nodes_from_json(&wire_json::arg(request, "nodes"));
+            (
+                true,
+                vec![(
+                    "id".to_string(),
+                    undo_tree::parent_of(&nodes, &wire_json::arg(request, "id"))
+                        .unwrap_or_default(),
+                )],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_NEXT => {
+            let kids = undo_tree::kids_from_json(&wire_json::arg(request, "kids"));
+            (
+                true,
+                vec![(
+                    "id".to_string(),
+                    undo_tree::next_of(
+                        &kids,
+                        &wire_json::arg(request, "prefer"),
+                        &wire_json::arg(request, "id"),
+                    )
+                    .unwrap_or_default(),
+                )],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_NEWEST => {
+            let order = undo_tree::order_from_json(&wire_json::arg(request, "order"));
+            (
+                true,
+                vec![(
+                    "id".to_string(),
+                    undo_tree::newest(&order).unwrap_or_default(),
+                )],
+            )
+        }
+        rust_exports::OP_UNDO_TREE_OLDER => {
+            let nodes = undo_tree::nodes_from_json(&wire_json::arg(request, "nodes"));
+            let answer = undo_tree::older(
+                &wire_json::arg(request, "a"),
+                &wire_json::arg(request, "b"),
+                &nodes,
+            );
+            (
+                true,
+                vec![(
+                    "answer".to_string(),
+                    if answer { "1" } else { "0" }.to_string(),
+                )],
+            )
         }
         _ => (
             false,

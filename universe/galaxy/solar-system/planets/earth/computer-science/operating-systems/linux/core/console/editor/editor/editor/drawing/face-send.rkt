@@ -103,20 +103,28 @@
   (flush!)
   (reverse runs))
 
+;; When set (and not 0), send the raw frame text and let the face parse it;
+;; otherwise send the grid as runs.
+(define (face-text?)
+  (define want (getenv "CONSOLE_FACE_TEXT"))
+  (and want (not (member want (list "" "0")))))
+
 (define (face-send! text columns rows)
   (face-start)
   (define port (unbox to-face))
   (when port
-    (define grid (make-pane-grid columns rows))
-    (pane-grid-feed! grid text)
     (define frame
-      (hasheq 'w columns
-              'h rows
-              'cx (pane-grid-cursor-column grid)
-              'cy (pane-grid-cursor-row grid)
-              'shown (pane-grid-shown grid)
-              'rows (for/list ([row (in-vector (pane-grid-rows grid))])
-                      (row-runs row))))
+      (if (face-text?)
+          (hasheq 'w columns 'h rows 'text text)
+          (let ([grid (make-pane-grid columns rows)])
+            (pane-grid-feed! grid text)
+            (hasheq 'w columns
+                    'h rows
+                    'cx (pane-grid-cursor-column grid)
+                    'cy (pane-grid-cursor-row grid)
+                    'shown (pane-grid-shown grid)
+                    'rows (for/list ([row (in-vector (pane-grid-rows grid))])
+                            (row-runs row))))))
     (display (jsexpr->string frame) port)
     (newline port)
     (flush-output port)))

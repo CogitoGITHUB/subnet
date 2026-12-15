@@ -1,5 +1,12 @@
 #lang racket/base
 
+;; One job: the envelope a command answers with. A document keeps what kind
+;; of answer it is, whether it worked, the data it carries, the refusal that
+;; says why not, and the events it made; document-json is that as a hash and
+;; document-line writes it as one JSON line. The hot path keeps the same
+;; record in Rust (entry/documents.rs), and the two keep the same parts: this
+;; side keeps the struct and every accessor, as the callers match on them.
+
 (require json
          racket/list
          racket/string)

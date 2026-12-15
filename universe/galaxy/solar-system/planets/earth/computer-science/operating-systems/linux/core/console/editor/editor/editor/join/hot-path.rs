@@ -13,6 +13,9 @@ mod security;
 #[allow(dead_code)]
 #[path = "../errors/err-shared.rs"]
 mod err_shared;
+#[allow(dead_code)]
+#[path = "../entry/documents.rs"]
+mod documents;
 #[path = "git-facts.rs"]
 mod git_facts;
 #[path = "../tui/style/style.rs"]

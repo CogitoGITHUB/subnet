@@ -32,6 +32,8 @@ mod style;
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
 mod box_shared;
+#[path = "../tui/notify/notify.rs"]
+mod notify;
 #[path = "wire-json.rs"]
 mod wire_json;
 #[path = "protocol-shared.rs"]
@@ -522,6 +524,35 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ],
                 ),
             }
+        }
+        rust_exports::OP_NOTIFY_ADD => {
+            let secs = notify::add(
+                &wire_json::arg(request, "level"),
+                &wire_json::arg(request, "text"),
+            );
+            (true, vec![("secs".to_string(), secs.to_string())])
+        }
+        rust_exports::OP_NOTIFY_EXPIRE => {
+            notify::expire();
+            (true, vec![])
+        }
+        rust_exports::OP_NOTIFY_OVERLAY => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let height = wire_json::arg(request, "height")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let row = wire_json::arg(request, "row")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![("text".to_string(), notify::overlay(width, height, row))],
+            )
         }
         rust_exports::OP_STYLE_SGR => {
             let role = wire_json::arg(request, "role");

@@ -48,6 +48,12 @@ pub const OP_RUNFILE_VIEW: &str = "runfile-view";
 
 pub const OP_RUNFILE: &str = "runfile";
 
+pub const OP_NOTIFY_ADD: &str = "notify-add";
+
+pub const OP_NOTIFY_EXPIRE: &str = "notify-expire";
+
+pub const OP_NOTIFY_OVERLAY: &str = "notify-overlay";
+
 pub const OP_STYLE_SGR: &str = "style-sgr";
 
 pub const OP_STYLE_RGB: &str = "style-rgb";

@@ -11,15 +11,21 @@ pub use {
 pub fn socket_file_path(server_name: &str) -> String {
     #[cfg(target_os = "android")]
     {
-        // On termux, /tmp is not writable and we're supposed
-        // to use /data/data/com.termux/files/usr/tmp
+        // Prefer TMPDIR (Termux sets it; normal Linux/proot may too).
+        if let Some(tmp) = std::env::var_os("TMPDIR") {
+            let mut p = std::path::PathBuf::from(tmp);
+            p.push(format!("broot-server-{server_name}.sock"));
+            if let Some(s) = p.to_str() {
+                return s.to_string();
+            }
+        }
+        // Termux fallback when TMPDIR is not set.
         let usr_dir = "/data/data/com.termux/files/usr";
         if std::path::Path::new(usr_dir).is_dir() {
             return format!("{}/tmp/broot-server-{}.sock", usr_dir, server_name);
         }
-        // maybe we're not in termux ? Fallback to /tmp
     }
-    format!("/tmp/broot-server-{server_name}.sock")
+    format!("{}/broot-server-{server_name}.sock", std::env::temp_dir().display())
 }
 
 pub fn random_server_name() -> String {

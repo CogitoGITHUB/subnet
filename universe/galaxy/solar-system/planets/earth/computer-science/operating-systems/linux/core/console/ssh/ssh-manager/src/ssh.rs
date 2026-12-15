@@ -1406,14 +1406,27 @@ mod tests {
 #[cfg(target_os = "android")]
 pub fn copy_to_clipboard(text: &str) -> bool {
     use std::io::Write;
-    let Ok(mut child) = std::process::Command::new("termux-clipboard-set")
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-    else {
-        return false;
-    };
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(text.as_bytes());
+    for (cmd, args) in [
+        ("termux-clipboard-set", &[][..]),
+        ("wl-copy", &[][..]),
+        ("xclip", &["-selection", "clipboard"][..]),
+        ("xsel", &["-ib"][..]),
+    ] {
+        let Ok(mut child) = std::process::Command::new(cmd)
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(text.as_bytes());
+        }
+        if child.wait().is_ok_and(|s| s.success()) {
+            return true;
+        }
     }
-    child.wait().is_ok_and(|s| s.success())
+    false
 }

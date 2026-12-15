@@ -80,7 +80,7 @@ fn user_home_dir(username: &str) -> PathBuf {
 
     match dirs::home_dir() {
         None => {
-            // Termux always has the same home directory
+            // Termux always has the same home directory; on normal Linux/proot keep HOME.
             #[cfg(target_os = "android")]
             if is_termux() {
                 return PathBuf::from(TERMUX_HOME);

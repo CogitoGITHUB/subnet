@@ -11,13 +11,19 @@ need tees it to a tmp file and copies it. In bash:
     (
       echo "the work goes here"
     ) 2>&1 | tee "$T/out"
-    termux-clipboard-set <"$T/out"
+    if command -v termux-clipboard-set >/dev/null 2>&1; then
+      termux-clipboard-set <"$T/out"
+    elif command -v wl-copy >/dev/null 2>&1; then
+      wl-copy <"$T/out"
+    elif command -v xclip >/dev/null 2>&1; then
+      xclip -selection clipboard <"$T/out"
+    fi
 
 Quick commands (reads, small edits): copy at once, no Enter.
 Slow commands only (builds, installs): he leaves Termux and
 the copy can fail, so before the copy line add:
 
-    termux-notification --title "job finished"
+    command -v termux-notification >/dev/null 2>&1 && termux-notification --title "job finished" || true
     read -r -p "press enter to copy " </dev/tty
 
 RULE 0 (THEME): NEVER configure a theme in any program or
@@ -62,9 +68,11 @@ times. He may hand you only this file.
   bins), else a stale hot-path runs and the first draw hangs.
 
 ## Rules
-- Termux has no /tmp, /usr/local, /usr/bin or /root. Use
-  TMPDIR, PREFIX/bin, HOME. Every temp path in this file lives
-  under TMPDIR. PREFIX is /data/data/com.termux/files/usr.
+- On Termux there is no /tmp, /usr/local, /usr/bin or /root; use
+  TMPDIR, PREFIX/bin, HOME. On a normal Linux/Arch (e.g. omalauncher
+  proot) use the real paths (/tmp, /usr/bin) and HOME; PREFIX may be
+  unset. Prefer TMPDIR/HOME when portable. Termux PREFIX is
+  /data/data/com.termux/files/usr.
 - Say what you started only when you start something
   new: one short line. Never recap it in later answers.
 - No git, no backup files, no guessed paths, no find over home, no
@@ -74,7 +82,9 @@ times. He may hand you only this file.
   Rust: the build is the check.
 - Never cat big files: tr -d "\033\r" | fold -w 70 | head -c N.
 - Output shown in a terminal must wrap to the screen width.
-- OS: Termux native (bionic, pkg). No Alpine, no shroot. install.sh builds Racket from src.
+- OS: Termux native (bionic, pkg) or normal Linux/Arch (pacman, e.g.
+  omalauncher proot). No Alpine, no shroot. install.sh builds Racket
+  from src; on Arch/proot it can use pacman for missing deps.
 - ALWAYS push everything after every change. Nothing behind.
 - Racket only: $HOME/opt/racket-full/bin/racket with env
   LANG=C.UTF-8 LC_ALL=C.UTF-8 PLTCOMPILEDROOTS=$HOME/run-compiled

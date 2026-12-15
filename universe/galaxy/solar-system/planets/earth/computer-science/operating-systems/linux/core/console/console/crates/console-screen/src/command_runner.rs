@@ -211,19 +211,26 @@ pub fn request_theme_picker() { THEME_REQUEST.store(true, std::sync::atomic::Ord
 pub fn take_theme_picker() -> bool { THEME_REQUEST.swap(false, std::sync::atomic::Ordering::Relaxed) }
 pub fn open_website() -> String {
     let url = "http://127.0.0.1:8080";
-    let ok = std::process::Command::new("termux-open-url")
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok {
-        format!("opening {}", url)
-    } else {
-        format!("open in browser: {}", url)
+    let candidates: &[(&str, &[&str])] = &[
+        ("termux-open-url", &[url]),
+        ("xdg-open", &[url]),
+        ("gio", &["open", url]),
+        ("open", &[url]),
+    ];
+    for (bin, args) in candidates {
+        let ok = std::process::Command::new(bin)
+            .args(*args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if ok {
+            return format!("opening {}", url);
+        }
     }
+    format!("open in browser: {}", url)
 }
 pub fn pick_style() { let _ = Command::new(self_bin()).arg("finder").arg("run-styles").stdin(std::process::Stdio::inherit()).stderr(std::process::Stdio::inherit()).stdout(std::process::Stdio::piped()).output(); crate::theme::reload(); }
 pub fn take_fullscreen() -> Option<String> {

@@ -243,17 +243,27 @@ mod tests {
 #[cfg(target_os = "android")]
 fn copy_to_clipboard_auto(value: String) -> Result<(), String> {
     use std::io::Write;
-    let mut child = Command::new("termux-clipboard-set")
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Failed to run clipboard tool: {e}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(value.as_bytes())
-            .map_err(|e| format!("Failed to copy to clipboard: {e}"))?;
+    for (bin, args) in [
+        ("termux-clipboard-set", &[][..]),
+        ("wl-copy", &[][..]),
+        ("xclip", &["-selection", "clipboard"][..]),
+        ("xsel", &["-ib"][..]),
+    ] {
+        let Ok(mut child) = Command::new(bin)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(value.as_bytes());
+        }
+        if child.wait().is_ok_and(|s| s.success()) {
+            return Ok(());
+        }
     }
-    child
-        .wait()
-        .map_err(|e| format!("Failed to copy to clipboard: {e}"))?;
-    Ok(())
+    Err("No clipboard command succeeded".to_string())
 }

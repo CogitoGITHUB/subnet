@@ -35,17 +35,29 @@ pub fn osc52_sequence(text: &str) -> String {
     )
 }
 
-fn send_to_termux_clipboard(text: &str) {
-    let Ok(mut child) = Command::new("termux-clipboard-set")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
+fn send_to_system_clipboard(text: &str) {
+    let candidates: &[(&str, &[&str])] = &[
+        ("termux-clipboard-set", &[]),
+        ("wl-copy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("xsel", &["-ib"]),
+        ("pbcopy", &[]),
+    ];
+    for (bin, args) in candidates {
+        let Ok(mut child) = Command::new(bin)
+            .args(*args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        else {
+            continue;
+        };
+        if let Some(mut input) = child.stdin.take() {
+            let _ = input.write_all(text.as_bytes());
+        }
+        let _ = child.wait();
         return;
-    };
-    if let Some(mut input) = child.stdin.take() {
-        let _ = input.write_all(text.as_bytes());
     }
 }
 
@@ -53,6 +65,6 @@ pub fn copy_to_clipboard(text: &str) {
     let mut out = std::io::stdout();
     let _ = out.write_all(osc52_sequence(text).as_bytes());
     let _ = out.flush();
-    send_to_termux_clipboard(text);
+    send_to_system_clipboard(text);
 }
 

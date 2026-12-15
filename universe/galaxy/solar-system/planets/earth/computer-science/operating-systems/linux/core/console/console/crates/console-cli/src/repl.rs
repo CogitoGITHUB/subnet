@@ -1727,18 +1727,23 @@ fn notify_long_command(command: &str, duration: Duration) {
     if !on {
         return;
     }
-    let child = std::process::Command::new("termux-notification")
-        .arg("--title")
-        .arg(format!("Done in {}s", duration.as_secs()))
-        .arg("--content")
-        .arg(command)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
-    if let Ok(mut child) = child {
-        std::thread::spawn(move || {
-            let _ = child.wait();
-        });
+    let title = format!("Done in {}s", duration.as_secs());
+    let candidates: &[(&str, &[&str])] = &[
+        ("termux-notification", &["--title", title.as_str(), "--content", command]),
+        ("notify-send", &[title.as_str(), command]),
+    ];
+    for (bin, args) in candidates {
+        let child = std::process::Command::new(bin)
+            .args(*args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        if let Ok(mut child) = child {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return;
+        }
     }
 }

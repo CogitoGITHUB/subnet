@@ -1,6 +1,6 @@
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!!                                                              !!!
-!!!   WARNING: THIS SYSTEM HAS NO REAL ROOT                      !!!
+!!!   WARNING: CHECK FOR REAL ROOT BEFORE TRUSTING LOCKS       !!!
 !!!   READ THIS BEFORE FILE LOCKS, PERMISSIONS, BROOT, SERVER    !!!
 !!!                                                              !!!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -8,10 +8,11 @@
 DO NOT DELETE THIS FILE. Add to it, never remove from it.
 
 !!! THE SETUP
-Shape works on a phone: Termux with PRoot. The shell runs as user
-shape, uid 10349. It is NOT real root.
-Tested 2026-11-20: in a dir with mode 555 a file with mode 444
-denied append, mv and rm. So read-only bits work here today.
+Shape works on a phone: Termux with PRoot, or on Arch Linux under
+proot (e.g. omalauncher). In these proot setups the shell may run as
+uid 0 but read-only bits can still behave like "no real root" depending
+on the mount/proot mode. Termux test (2026-11-20): in a dir with mode
+555 a file with mode 444 denied append, mv and rm. Do not assume; test.
 
 !!! WHY IT MATTERS
 Lock 5 of tree-file-manager step 8 (todo.run) makes managed files and dirs

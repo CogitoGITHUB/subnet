@@ -27,14 +27,18 @@ fn notify(name: &str, ok: bool) {
     let up = name.to_uppercase();
     let word = if ok { "BUILT" } else { "FAILED" };
     let title = format!("{up} {word}");
-    let _ = Command::new("termux-notification")
-        .args(["--title", title.as_str(), "--vibrate", "500,200,500"])
-        .spawn();
+    if Command::new("termux-notification").arg("--version").output().is_ok() {
+        let _ = Command::new("termux-notification")
+            .args(["--title", title.as_str(), "--vibrate", "500,200,500"])
+            .spawn();
+    }
 }
 
 impl Job {
     pub fn start(verb: &str, name: &str) -> Result<Job, String> {
-        let _ = Command::new("termux-wake-lock").status();
+        if Command::new("termux-wake-lock").arg("--help").output().is_ok() {
+            let _ = Command::new("termux-wake-lock").status();
+        }
         let argv = vec![
             String::from("console-entry"),
             String::from(if verb == "dev" { "dev-local" } else { verb }),

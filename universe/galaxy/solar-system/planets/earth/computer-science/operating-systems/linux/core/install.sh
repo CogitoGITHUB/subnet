@@ -28,9 +28,21 @@ if [ ! -x "$RACKET_DIR/bin/racket" ]; then
 fi
 echo "racket: $RACKET_DIR/bin/racket"
 if ! command -v cargo > /dev/null 2>&1; then
-  echo "cargo missing, installing with pkg"
-  pkg install -y clang make binutils curl openssl zlib \
-    libsqlite ncurses libffi rust
+  echo "cargo missing, installing with system package manager"
+  if command -v pacman > /dev/null 2>&1; then
+    pacman -S --needed --noconfirm clang make binutils curl openssl zlib \
+      sqlite ncurses libffi rust
+  elif command -v pkg > /dev/null 2>&1; then
+    pkg install -y clang make binutils curl openssl zlib \
+      libsqlite ncurses libffi rust
+  elif command -v apt-get > /dev/null 2>&1; then
+    apt-get update && apt-get install -y clang make binutils curl \
+      libssl-dev zlib1g-dev libsqlite3-dev libncurses-dev libffi-dev \
+      rustc cargo
+  else
+    echo "install cargo/rust manually, then rerun"
+    exit 1
+  fi
 fi
 echo "cargo: $(command -v cargo)"
 cargo --version 2>&1
@@ -96,7 +108,7 @@ banner "STEP 2: PACKAGE MANAGER INSTALLS EVERYTHING ELSE"
 rm -rf "$STATUS"
 mkdir -p "$STATUS" "$HOME/.config/run"
 echo "$CONSOLE" > "$HOME/.config/run/pm-root"
-command -v termux-wake-lock > /dev/null && termux-wake-lock
+command -v termux-wake-lock > /dev/null 2>&1 && termux-wake-lock || true
 T0=$(date +%s)
 echo "running $T0" > "$STATUS/_all"
 echo "building runpm first, it shows the rest"

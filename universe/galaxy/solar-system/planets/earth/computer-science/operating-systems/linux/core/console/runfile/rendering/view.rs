@@ -381,8 +381,10 @@ self.tag(b);
             }
             other => {
                 self.gap();
-                let s = self.sgr(&[2, 33], &format!("? unknown block: {}", other));
-                self.out(&s);
+                if !runfile::block_registry::is_registered(other) {
+                    let s = self.sgr(&[2, 33], &format!("? unknown block: {}", other));
+                    self.out(&s);
+                }
                 self.paragraph(b);
             }
         }

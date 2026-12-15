@@ -36,6 +36,7 @@ struct Boxes {
     open: usize,
     unchecked: usize,
     names: Vec<(String, String, String)>,
+    embeds: Vec<String>,
 }
 
 
@@ -322,6 +323,31 @@ impl Boxes {
         bad
     }
 
+    /// The drawing of a named block in this page, for an embed link.
+    fn embedded(&mut self, target: &str, width: usize) -> Option<Vec<L>> {
+        let buffer = Buffer::from_text(&self.text);
+        let tree = parse(&buffer);
+        fn find<'a>(nodes: &'a [Node], target: &str) -> Option<&'a Block> {
+            for node in nodes {
+                if let Node::Block(block) = node {
+                    let named = block
+                        .declarations
+                        .iter()
+                        .any(|d| d.keyword == "name" && d.value.trim() == target);
+                    if named {
+                        return Some(block);
+                    }
+                    if let Some(found) = find(&block.children, target) {
+                        return Some(found);
+                    }
+                }
+            }
+            None
+        }
+        let found = find(&tree.nodes, target)?;
+        Some(self.draw(found, "", 0, width))
+    }
+
     /// Draw a run of nodes as stacked boxes; the node that starts at byte skip is left out.
     fn nodes(&mut self, ns: &[Node], skip: usize, sec: &str, depth: usize, width: usize) -> Vec<L> {
         let mut out: Vec<L> = Vec::new();
@@ -462,6 +488,21 @@ impl Boxes {
             "link" => {
                 let target = decl(b, "target").unwrap_or_default();
                 let face = decl(b, "face").unwrap_or_default();
+                let embed = decl(b, "embed").map(|v| v.trim() == "yes").unwrap_or(false);
+                if embed {
+                    let name = target.trim().to_string();
+                    if !self.embeds.contains(&name) {
+                        self.embeds.push(name.clone());
+                        let out = self.embedded(&name, iw);
+                        self.embeds.pop();
+                        match out {
+                            Some(lines) => inner.extend(lines),
+                            None => inner.push(
+                                self.line(&[2, 33], &clip(&format!("embed: no block named {}", name), iw)),
+                            ),
+                        }
+                    }
+                }
                 let dest = match self.names.iter().find(|(n, _, _)| *n == target.trim()) {
                     Some((_, num, title)) => format!("({}: {})", num, title),
                     None => format!("({})", target.trim()),
@@ -788,6 +829,7 @@ pub fn render_boxes(text: &str, width: usize, plain: bool, contracts: bool) -> S
         open: 0,
         unchecked: 0,
         names: Vec::new(),
+        embeds: Vec::new(),
     };
     let mut present: Vec<(String, String)> = Vec::new();
     let mut nm: Vec<(String, String, String)> = Vec::new();
@@ -1114,6 +1156,7 @@ pub fn fill_page(text: &str) -> Result<(String, Vec<String>), String> {
         open: 0,
         unchecked: 0,
         names: Vec::new(),
+        embeds: Vec::new(),
     };
     let mut add: Vec<(usize, String)> = Vec::new();
     let mut rep: Vec<String> = Vec::new();

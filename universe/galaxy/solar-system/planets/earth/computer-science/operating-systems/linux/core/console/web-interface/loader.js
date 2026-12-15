@@ -12,7 +12,7 @@
     if (txt !== undefined) e.textContent = txt;
     return e;
   };
-  const block = (b, top) => {
+  const block = (b, top, path) => {
     const dim = ink("dim"), fg = ink("text"), err = ink("error");
     const bg = T.bg && T.bg !== "none" ? T.bg : "Canvas";
     const rad = T.corner === "square" ? "0" : "12px";
@@ -24,15 +24,21 @@
       b.d.forEach((p) => {
         if (p[0] !== "name") h.appendChild(mk("div", "margin-top:12px;font-size:13px;color:" + dim, p[0] + ": " + p[1]));
       });
+      if (doc) {
+        h.dataset.b = path;
+        doc.blocks.set(path, { el: h, lab: b.n, b: b });
+        doc.order.push(path);
+        h.appendChild(linkAt(path));
+      }
       return h;
     }
     const sec = b.n === "chapter" || b.n === "appendix" || b.n === "part";
-    let kids = b.c, head = "";
-    if (sec && kids.length && kids[0].n === "title") { head = kids[0].x; kids = kids.slice(1); }
+    let kids = b.c, head = "", off = 0;
+    if (sec && kids.length && kids[0].n === "title") { head = kids[0].x; kids = kids.slice(1); off = 1; }
     const hot = b.n === "todo" && b.d.some((p) => p[1] === "open");
     const e = mk("div", "position:relative;border:1px " + (b.n === "answer" ? "dashed " : "solid ") + (hot ? err : dim) + ";border-radius:" + rad + ";padding:20px 16px 14px;margin-top:" + (sec ? "28px" : "20px"));
     const lab = (b.l ? b.l + " \u00b7 " : "") + (sec ? (head || b.n) : b.n);
-    const labEl = mk("span", "position:absolute;top:-10px;left:16px;padding:0 8px;font-size:12px;background:" + bg + ";color:" + (hot ? err : dim), lab);
+    const labEl = mk("span", "position:absolute;top:-10px;left:16px;max-width:calc(100% - 76px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px;font-size:12px;background:" + bg + ";color:" + (hot ? err : dim), lab);
     e.appendChild(labEl);
     if (b.x) {
       const code = b.n === "code", mute = b.n === "comment";
@@ -47,11 +53,12 @@
         const s = document.createElement("style");
         s.id = "fold-css";
         s.textContent = ".fold{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}" +
-          ".fold::after{content:\"\";position:absolute;left:-10px;right:-10px;top:-9px;bottom:-8px}";
+          ".fold::after{content:\"\";position:absolute;left:-16px;right:-16px;top:-12px;bottom:-14px}";
         document.head.appendChild(s);
       }
       const wrap = mk("div");
-      kids.forEach((k) => wrap.appendChild(block(k, false)));
+      wrap.dataset.kids = "1";
+      kids.forEach((k, i) => wrap.appendChild(block(k, false, path + "." + (i + off))));
       e.appendChild(wrap);
       let open = true;
       const mark = () => {
@@ -63,14 +70,23 @@
       labEl.setAttribute("role", "button");
       labEl.tabIndex = 0;
       labEl.title = "collapse / expand";
-      labEl.onclick = () => { open = !open; mark(); };
+      e.__toggle = () => { open = !open; mark(); };
+      e.__isOpen = () => open;
+      labEl.onclick = () => e.__toggle();
       labEl.onkeydown = (v) => {
         if (v.key !== "Enter" && v.key !== " ") return;
         v.preventDefault();
-        open = !open; mark();
+        v.stopPropagation();
+        e.__toggle();
       };
       mark();
-    } else kids.forEach((k) => e.appendChild(block(k, false)));
+    } else kids.forEach((k, i) => e.appendChild(block(k, false, path + "." + (i + off))));
+    if (doc) {
+      e.dataset.b = path;
+      doc.blocks.set(path, { el: e, lab: lab, b: b });
+      doc.order.push(path);
+      e.appendChild(linkAt(path));
+    }
     return e;
   };
   const draw = (t) => {
@@ -81,26 +97,219 @@
       root.appendChild(mk("div", "color:" + ink("error"), t));
       return root;
     }
-    j.forEach((b, i) => root.appendChild(block(b, i === 0)));
+    j.forEach((b, i) => root.appendChild(block(b, i === 0, String(i))));
     return root;
   };
-  const closeFile = () => { if (ov) { ov.remove(); ov = null; } };
-  const openFile = async (k) => {
+  let doc = null, openTok = 0;
+  const wide = () => innerWidth > 560;
+  const saveScroll = () => {
+    if (!ov || !doc) return;
+    try { localStorage.setItem("runfile-scroll:" + doc.k, String(ov.scrollTop)); } catch (x) {}
+  };
+  const closeFile = () => { if (ov) { saveScroll(); ov.remove(); ov = null; doc = null; } };
+  const hashOf = (k, path) => "#k=" + encodeURIComponent(k) + (path ? "&b=" + encodeURIComponent(path) : "");
+  const linkAt = (path) => {
+    const bg = T.bg && T.bg !== "none" ? T.bg : "Canvas";
+    const a = mk("span", "position:absolute;top:-20px;right:8px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-size:14px;background:" + bg + ";color:" + ink("dim") + ";cursor:pointer;border-radius:8px;z-index:2", "#");
+    a.title = "copy a link to this block";
+    a.onclick = async (v) => {
+      v.stopPropagation();
+      const u = location.origin + location.pathname + hashOf(doc.k, path);
+      history.replaceState(null, "", hashOf(doc.k, path));
+      let ok = false;
+      try { await navigator.clipboard.writeText(u); ok = true; } catch (x) { ok = false; }
+      if (!ok) {
+        try {
+          const ta = mk("textarea", "position:fixed;top:-100px;opacity:0");
+          ta.value = u;
+          document.body.appendChild(ta);
+          ta.select();
+          ok = document.execCommand("copy");
+          ta.remove();
+        } catch (x) { ok = false; }
+      }
+      a.textContent = ok ? "\u2713" : "#";
+      setTimeout(() => { a.textContent = "#"; }, 1200);
+    };
+    return a;
+  };
+  const updateCurrent = () => {
+    if (!doc || !ov) return;
+    const y = ov.scrollTop + 90;
+    let cur = null;
+    doc.order.forEach((p) => {
+      const r = doc.blocks.get(p);
+      if (r && r.el.offsetParent !== null && r.el.offsetTop <= y) cur = p;
+    });
+    if (cur === doc.current) return;
+    doc.current = cur;
+    doc.rows.forEach((row, p) => {
+      const on = p === cur;
+      row.style.color = on ? ink("text") : ink("dim");
+      row.style.fontWeight = on ? "600" : "";
+      row.style.borderLeftColor = on ? ink("text") : "transparent";
+    });
+  };
+  const focusBlock = (path) => {
+    if (!doc) return;
+    if (doc.focused && doc.blocks.has(doc.focused)) doc.blocks.get(doc.focused).el.style.outline = "";
+    doc.focused = path;
+    const r = path !== null ? doc.blocks.get(path) : null;
+    if (!r) return;
+    r.el.style.outline = "2px solid " + ink("text");
+    r.el.style.outlineOffset = "2px";
+    const row = doc.rows.get(path);
+    if (row) row.scrollIntoView({ block: "nearest" });
+  };
+  const reveal = (path) => {
+    const parts = path.split(".");
+    for (let i = 1; i < parts.length; i++) {
+      const r = doc && doc.blocks.get(parts.slice(0, i).join("."));
+      if (r && r.el.__isOpen && !r.el.__isOpen()) r.el.__toggle();
+    }
+  };
+  const goto = (path, smooth) => {
+    if (!doc) return;
+    reveal(path);
+    const r = doc.blocks.get(path);
+    if (!r) return;
+    ov.scrollTo({ top: Math.max(0, r.el.offsetTop - 64), behavior: smooth ? "smooth" : "auto" });
+    focusBlock(path);
+    updateCurrent();
+  };
+  const filter = (q) => {
+    if (!doc) return;
+    const s = q.trim().toLowerCase();
+    doc.matches = [];
+    doc.blocks.forEach((r, p) => {
+      const hit = !!s && (((r.lab || "") + " " + (r.b.x || "")).toLowerCase().includes(s));
+      r.el.style.boxShadow = hit ? "0 0 0 2px " + ink("text") : "";
+      if (hit) doc.matches.push(p);
+    });
+    doc.outline.forEach((o) => {
+      const row = doc.rows.get(o.path);
+      if (row) row.style.display = !s || o.label.toLowerCase().includes(s) ? "" : "none";
+    });
+  };
+  const jumpFirst = () => {
+    if (!doc) return;
+    const row = doc.outline.find((o) => doc.rows.get(o.path).style.display !== "none");
+    const p = row ? row.path : doc.matches[0];
+    if (p) goto(p, true);
+  };
+  const move = (dir) => {
+    if (!doc) return;
+    const vis = doc.order.filter((p) => { const r = doc.blocks.get(p); return r && r.el.offsetParent !== null; });
+    if (!vis.length) return;
+    let i = doc.focused ? vis.indexOf(doc.focused) : -1;
+    i = Math.min(vis.length - 1, Math.max(0, i + dir));
+    focusBlock(vis[i]);
+    ov.scrollTo({ top: Math.max(0, doc.blocks.get(vis[i]).el.offsetTop - 72), behavior: "auto" });
+    updateCurrent();
+  };
+  const toggleFold = (p) => { const r = doc && doc.blocks.get(p); if (r && r.el.__toggle) r.el.__toggle(); };
+  const setOutline = (on) => {
+    if (!doc || !doc.panel) return;
+    doc.outlineOpen = on;
+    doc.panel.style.display = on ? "flex" : "none";
+    ov.style.paddingLeft = on && wide() ? "316px" : "16px";
+    if (doc.btn) doc.btn.textContent = on ? "\u2630 hide" : "\u2630 outline";
+  };
+  const toggleOutline = () => setOutline(!(doc && doc.outlineOpen));
+  const focusSearch = () => {
+    if (!doc) return;
+    setOutline(true);
+    doc.search.focus();
+    doc.search.select();
+  };
+  const heading = (b, depth) => {
+    const sec = b.n === "chapter" || b.n === "appendix" || b.n === "part";
+    if (sec) {
+      const t = (b.c || []).find((x) => x.n === "title");
+      return (b.l ? b.l + " \u00b7 " : "") + (t && t.x ? t.x : b.n);
+    }
+    if (b.n === "section") { const t = (b.c || []).find((x) => x.n === "title"); return t && t.x ? t.x : ""; }
+    if (b.n === "title" && depth === 0) return b.x || "";
+    return "";
+  };
+  const buildOutline = (t) => {
+    let j = null;
+    try { j = JSON.parse(t); } catch (x) { j = null; }
+    if (!Array.isArray(j)) return;
+    const walk = (b, path, depth) => {
+      const h = heading(b, depth);
+      if (h) {
+        doc.outline.push({ path: path, label: h, depth: depth });
+        const row = mk("div", "min-height:40px;box-sizing:border-box;display:flex;align-items:center;padding:8px 12px 8px " + (12 + Math.min(depth, 6) * 12) + "px;cursor:pointer;color:" + ink("dim") + ";border-left:3px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
+        row.textContent = h;
+        row.title = h;
+        row.dataset.b = path;
+        row.onclick = () => goto(path, true);
+        doc.list.appendChild(row);
+        doc.rows.set(path, row);
+      }
+      const skip0 = (b.n === "chapter" || b.n === "appendix" || b.n === "part") && b.c && b.c[0] && b.c[0].n === "title";
+      (b.c || []).forEach((kid, i) => { if (skip0 && i === 0) return; walk(kid, path + "." + i, depth + (h ? 1 : 0)); });
+    };
+    j.forEach((b, i) => walk(b, String(i), 0));
+  };
+  const openFile = async (k, anchor) => {
+    const tok = ++openTok;
     let t;
     try {
       t = await (await fetch("file?k=" + encodeURIComponent(k), { cache: "no-store" })).text();
     } catch (x) { t = "error " + x; }
+    if (tok !== openTok) return;
     closeFile();
     const bg = T.bg && T.bg !== "none" ? T.bg : "Canvas";
+    doc = { k: k, blocks: new Map(), order: [], outline: [], rows: new Map(), matches: [], focused: null, current: null, outlineOpen: wide(), panel: null, bar: null, btn: null, search: null, list: null };
     ov = document.createElement("div");
+    ov.id = "file-overlay";
     ov.style.cssText = "position:fixed;inset:0;overflow:auto;box-sizing:border-box;padding:56px 16px 24px;font:15px/1.5 system-ui,sans-serif;touch-action:pan-y;background:" + bg + ";color:" + ink("text");
-    ov.appendChild(draw(t));
-    const b = document.createElement("div");
-    b.textContent = "close  " + k;
-    b.style.cssText = "position:fixed;top:0;left:0;right:0;padding:14px 16px;cursor:pointer;background:" + bg + ";color:" + ink("dim");
-    b.onclick = closeFile;
-    ov.appendChild(b);
+    const root = draw(t);
+    root.id = "file-content";
+    ov.appendChild(root);
+    const bar = mk("div", "position:fixed;top:0;left:0;right:0;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:4px 8px;z-index:6;background:" + bg);
+    const cl = mk("div", "flex:1;min-height:40px;display:flex;align-items:center;padding:0 8px;cursor:pointer;color:" + ink("dim") + ";white-space:nowrap;overflow:hidden;text-overflow:ellipsis", "close  " + k);
+    cl.onclick = closeFile;
+    const btn = mk("div", "flex:none;min-height:40px;min-width:40px;display:flex;align-items:center;justify-content:center;padding:0 10px;box-sizing:border-box;cursor:pointer;color:" + ink("dim") + ";border:1px solid " + ink("dim") + ";border-radius:8px", "\u2630 outline");
+    btn.id = "outline-toggle";
+    btn.onclick = () => toggleOutline();
+    bar.appendChild(cl);
+    bar.appendChild(btn);
+    ov.appendChild(bar);
+    doc.bar = bar;
+    doc.btn = btn;
+    const panel = mk("div", "position:fixed;left:0;top:48px;bottom:0;width:min(78vw,300px);box-sizing:border-box;display:flex;flex-direction:column;background:" + bg + ";border-right:1px solid " + ink("dim") + ";z-index:5;font:13px/1.4 system-ui,sans-serif");
+    panel.id = "outline";
+    const q = mk("input", "flex:none;height:40px;margin:8px;padding:0 10px;box-sizing:border-box;border:1px solid " + ink("dim") + ";border-radius:8px;background:transparent;color:" + ink("text") + ";font:inherit;outline:none");
+    q.id = "outline-search";
+    q.placeholder = "find in outline  (/)";
+    q.oninput = () => filter(q.value);
+    const list = mk("div", "flex:1;overflow:auto;padding-bottom:24px");
+    panel.appendChild(q);
+    panel.appendChild(list);
+    ov.appendChild(panel);
+    doc.panel = panel;
+    doc.search = q;
+    doc.list = list;
+    buildOutline(t);
+    setOutline(doc.outlineOpen);
     document.body.appendChild(ov);
+    let sraf = 0;
+    ov.onscroll = () => {
+      if (sraf) return;
+      sraf = requestAnimationFrame(() => { sraf = 0; saveScroll(); updateCurrent(); });
+    };
+    requestAnimationFrame(() => {
+      if (anchor) goto(anchor, false);
+      else {
+        let v = 0;
+        try { v = parseInt(localStorage.getItem("runfile-scroll:" + k) || "0", 10) || 0; } catch (x) {}
+        if (v) ov.scrollTop = v;
+      }
+      updateCurrent();
+    });
   };
   let ff = null;
   const isFar = () => { if (ff !== null) return ff; const c = e.style ? e.style(5) : 0; return z < (c > 0 ? c : 0.5); };
@@ -112,7 +321,24 @@
       if (foc === k) openFile(k); else { foc = k; paint(); }
     } else if (foc) { foc = ''; paint(); }
   };
-  addEventListener("keydown", (v) => { if (v.key === "Escape") closeFile(); });
+  addEventListener("keydown", (v) => {
+    if (!ov) return;
+    const tgt = v.target, inField = tgt && tgt.tagName === "INPUT";
+    if (v.key === "Escape") {
+      if (inField && tgt.value) { tgt.value = ""; filter(""); tgt.blur(); return; }
+      closeFile();
+      return;
+    }
+    if (inField) {
+      if (v.key === "Enter") { v.preventDefault(); jumpFirst(); }
+      return;
+    }
+    if (v.key === "/") { v.preventDefault(); focusSearch(); return; }
+    if (v.key === "j" || v.key === "ArrowDown") { v.preventDefault(); move(1); return; }
+    if (v.key === "k" || v.key === "ArrowUp") { v.preventDefault(); move(-1); return; }
+    if (v.key === "o") { v.preventDefault(); toggleOutline(); return; }
+    if (v.key === "Enter" && doc && doc.focused) { v.preventDefault(); toggleFold(doc.focused); }
+  });
   const frame = (q, lx, lw) => {
     const r = T.corner === "square" ? 0 : 8;
     const x = q.x, y = q.y, x2 = x + q.a, y2 = y + q.b;
@@ -529,8 +755,20 @@
     ox -= (v.clientX - md[0]) / z; oy -= (v.clientY - md[1]) / z;
     md = [v.clientX, v.clientY]; paint();
   });
-  addEventListener("resize", paint);
+  addEventListener("resize", () => { paint(); if (doc) setOutline(doc.outlineOpen); });
   await readTheme();
   await load();
+  const fromHash = async () => {
+    const h = location.hash.replace(/^#/, "");
+    if (!h) return;
+    const q = new URLSearchParams(h);
+    const k = q.get("k");
+    if (!k) return;
+    const pb = q.get("b") || "";
+    if (ov && doc && doc.k === k) { if (pb) goto(pb, false); return; }
+    await openFile(k, pb);
+  };
+  addEventListener("hashchange", fromHash);
+  fromHash();
   setInterval(async () => { if (await readTheme()) paint(); }, 1000);
 })();

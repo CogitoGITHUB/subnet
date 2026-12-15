@@ -110,6 +110,8 @@ pub struct StepState {
     pub at: u64,
     /// How many times the step was done, for a repeat.
     pub done: u32,
+    /// When it was last done.
+    pub last_done: u64,
 }
 
 /// Fold the events into one state per step: the last event wins.
@@ -123,6 +125,7 @@ pub fn states(events: &[Event]) -> Vec<StepState> {
                 level: None,
                 at: 0,
                 done: 0,
+                last_done: 0,
             });
         }
         let entry = out.iter_mut().find(|s| s.step == ev.step).expect("just added");
@@ -131,6 +134,7 @@ pub fn states(events: &[Event]) -> Vec<StepState> {
             "done" => {
                 entry.state = String::from("done");
                 entry.done += 1;
+                entry.last_done = ev.at;
             }
             "skip" => entry.state = String::from("skipped"),
             "back" => entry.state = String::from("pending"),
@@ -171,9 +175,24 @@ pub struct Reference {
     pub replaces: String,
     /// Steps that must be done first: nested link blocks with relation prerequisite.
     pub after: Vec<String>,
-    /// How many times the step may be done, from a nested repeat block.
-    pub times: Option<u32>,
+    /// How the step repeats, from a nested repeat block.
+    pub repeat: Option<Repeat>,
+    /// After this time (seconds since 1970) the step is no longer due.
+    pub until: Option<u64>,
+    /// The minutes a nested timer block gives.
+    pub timer: Option<u32>,
 }
+
+/// The repeat kinds: a number of times, forever, or spaced practice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Repeat {
+    Times(u32),
+    Forever,
+    Spaced,
+}
+
+/// The days spaced practice waits after the 1st, 2nd, ... done, then the last.
+pub const SPACED_DAYS: [u64; 6] = [1, 3, 7, 16, 35, 70];
 
 /// The references a track file holds, in order.
 pub fn references(text: &str) -> Vec<Reference> {
@@ -197,6 +216,7 @@ pub fn references(text: &str) -> Vec<Reference> {
                     if !target.is_empty() {
                         let mut after: Vec<String> = Vec::new();
                         prerequisites(&block.children, &mut after);
+                        let (repeat, until, timer) = repeat_part(block, buffer);
                         out.push(Reference {
                             target,
                             line: block.line as u32,
@@ -206,7 +226,9 @@ pub fn references(text: &str) -> Vec<Reference> {
                             note: get(block, "note"),
                             replaces: get(block, "replaces"),
                             after,
-                            times: repeat_times(block, buffer),
+                            repeat,
+                            until,
+                            timer,
                         });
                     }
                 }
@@ -215,32 +237,65 @@ pub fn references(text: &str) -> Vec<Reference> {
         }
     }
 
-    /// A repeat block inside a step says how many times: its first line.
-    fn repeat_times(block: &crate::parser::Block, buffer: &Buffer) -> Option<u32> {
+    /// The text lines of a block, without its start and end lines and its
+    /// declarations.
+    fn content_lines(buffer: &Buffer, block: &crate::parser::Block) -> Vec<String> {
+        let raw = String::from_utf8_lossy(buffer.slice(block.span.start, block.span.end)).to_string();
+        let end = format!("{} end", block.name);
+        let mut out: Vec<String> = Vec::new();
+        for line in raw.lines().skip(1) {
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if t == end {
+                break;
+            }
+            if let Some((key, _)) = t.split_once(':') {
+                if crate::parser::DECLARATION_KEYWORDS.contains(&key) {
+                    continue;
+                }
+            }
+            out.push(t.to_string());
+        }
+        out
+    }
+
+    /// The repeat, until and timer parts of a step, from its nested blocks.
+    fn repeat_part(
+        block: &crate::parser::Block,
+        buffer: &Buffer,
+    ) -> (Option<Repeat>, Option<u64>, Option<u32>) {
+        let mut repeat: Option<Repeat> = None;
+        let mut until: Option<u64> = None;
+        let mut timer: Option<u32> = None;
         for child in &block.children {
             if let Node::Block(c) = child {
-                if c.name == "repeat" {
-                    let raw = String::from_utf8_lossy(buffer.slice(c.span.start, c.span.end)).to_string();
-                    let end = format!("{} end", c.name);
-                    for line in raw.lines().skip(1) {
-                        let t = line.trim();
-                        if t.is_empty() {
-                            continue;
-                        }
-                        if t == end {
-                            break;
-                        }
-                        if let Some((key, _)) = t.split_once(':') {
-                            if crate::parser::DECLARATION_KEYWORDS.contains(&key) {
-                                continue;
+                let lines = content_lines(buffer, c);
+                match c.name.as_str() {
+                    "repeat" => {
+                        for line in lines {
+                            if let Some(rest) = line.strip_prefix("until ") {
+                                until = rest.trim().parse().ok();
+                            } else if repeat.is_none() {
+                                repeat = match line.as_str() {
+                                    "forever" => Some(Repeat::Forever),
+                                    "spaced" => Some(Repeat::Spaced),
+                                    n => n.parse::<u32>().ok().map(Repeat::Times),
+                                };
                             }
                         }
-                        return t.parse().ok();
                     }
+                    "timer" => {
+                        if let Some(first) = lines.first() {
+                            timer = first.parse().ok();
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
-        None
+        (repeat, until, timer)
     }
 
     /// A link block with relation prerequisite names a step to wait for.
@@ -309,11 +364,31 @@ pub fn every_seconds(every: &str) -> Option<u64> {
 /// True when a step should come up now: it has a period and its last
 /// done is older than one period, or it was never done.
 pub fn is_due(reference: &Reference, state: Option<&StepState>, now: u64) -> bool {
-    if let Some(times) = reference.times {
-        let done = state.map(|s| s.done).unwrap_or(0);
-        if done < times {
+    if let Some(until) = reference.until {
+        if now >= until {
+            return false;
+        }
+    }
+    match &reference.repeat {
+        Some(Repeat::Times(times)) => {
+            let done = state.map(|s| s.done).unwrap_or(0);
+            if done < *times {
+                return state.map(|s| s.state != "paused").unwrap_or(true);
+            }
+        }
+        Some(Repeat::Forever) => {
             return state.map(|s| s.state != "paused").unwrap_or(true);
         }
+        Some(Repeat::Spaced) => {
+            let done = state.map(|s| s.done).unwrap_or(0);
+            if done == 0 {
+                return true;
+            }
+            let last = state.map(|s| s.last_done).unwrap_or(0);
+            let days = SPACED_DAYS[(done as usize - 1).min(SPACED_DAYS.len() - 1)];
+            return now >= last + days * 86400;
+        }
+        None => {}
     }
     match every_seconds(&reference.every) {
         None => state.map(|s| s.state != "done").unwrap_or(true),
@@ -554,6 +629,18 @@ pub fn walk_line(reference: Option<&Reference>, state: Option<&StepState>) -> St
         if !r.every.is_empty() {
             parts.push(format!("every {}", r.every));
         }
+        match &r.repeat {
+            Some(Repeat::Times(n)) => parts.push(format!("{} times", n)),
+            Some(Repeat::Forever) => parts.push(String::from("forever")),
+            Some(Repeat::Spaced) => parts.push(String::from("spaced")),
+            None => {}
+        }
+        if let Some(until) = r.until {
+            parts.push(format!("until {}", until));
+        }
+        if let Some(m) = r.timer {
+            parts.push(format!("timer {} min", m));
+        }
         if !r.note.is_empty() {
             parts.push(r.note.clone());
         }
@@ -689,7 +776,7 @@ mod tests {
     fn a_repeat_brings_a_step_back() {
         let text = "reference start\ntarget: push-ups\nrepeat start\n3\nrepeat end\nreference end\n";
         let refs = references(text);
-        assert_eq!(refs[0].times, Some(3));
+        assert_eq!(refs[0].repeat, Some(Repeat::Times(3)));
         let done = |at: u64| Event {
             at,
             step: "push-ups".into(),
@@ -702,6 +789,42 @@ mod tests {
         let thrice = states(&[done(1), done(2), done(3)]);
         assert_eq!(state_of(&thrice, "push-ups").unwrap().done, 3);
         assert!(!is_due(&refs[0], state_of(&thrice, "push-ups"), 0));
+    }
+
+    #[test]
+    fn a_forever_repeat_never_ends() {
+        let refs = references("reference start\ntarget: water\nrepeat start\nforever\nrepeat end\nreference end\n");
+        assert_eq!(refs[0].repeat, Some(Repeat::Forever));
+        let done = states(&[Event { at: 1, step: "water".into(), event: "done".into(), value: "".into(), by: "".into() }]);
+        assert!(is_due(&refs[0], state_of(&done, "water"), 2));
+    }
+
+    #[test]
+    fn spaced_practice_waits_longer_after_each_done() {
+        let refs = references("reference start\ntarget: card\nrepeat start\nspaced\nrepeat end\nreference end\n");
+        assert_eq!(refs[0].repeat, Some(Repeat::Spaced));
+        let day = 86400;
+        let one = states(&[Event { at: 100, step: "card".into(), event: "done".into(), value: "".into(), by: "".into() }]);
+        assert!(!is_due(&refs[0], state_of(&one, "card"), 100 + day - 1));
+        assert!(is_due(&refs[0], state_of(&one, "card"), 100 + day));
+        let two = states(&[
+            Event { at: 100, step: "card".into(), event: "done".into(), value: "".into(), by: "".into() },
+            Event { at: 100 + day, step: "card".into(), event: "done".into(), value: "".into(), by: "".into() },
+        ]);
+        assert!(!is_due(&refs[0], state_of(&two, "card"), 100 + day + 3 * day - 1));
+        assert!(is_due(&refs[0], state_of(&two, "card"), 100 + day + 3 * day));
+    }
+
+    #[test]
+    fn a_repeat_stops_at_its_until_and_reads_its_timer() {
+        let refs = references(
+            "reference start\ntarget: stretch\nrepeat start\nforever\nuntil 500\nrepeat end\ntimer start\n5\ntimer end\nreference end\n",
+        );
+        assert_eq!(refs[0].until, Some(500));
+        assert_eq!(refs[0].timer, Some(5));
+        assert!(is_due(&refs[0], None, 499));
+        assert!(!is_due(&refs[0], None, 500));
+        assert!(walk_line(Some(&refs[0]), None).contains("timer 5 min"));
     }
 
     #[test]

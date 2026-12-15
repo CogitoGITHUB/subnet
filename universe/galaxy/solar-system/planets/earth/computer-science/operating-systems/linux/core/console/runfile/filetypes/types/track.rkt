@@ -9,4 +9,4 @@
 ;; The track type.
 (define the-type
   (file-type "track" "a track: a title, a goal and ordered references"
-             (list "title" "paragraph" "reference" "group" "comment" "answer" "code" "repeat")))
+             (list "title" "paragraph" "reference" "group" "comment" "answer" "code" "repeat" "timer")))

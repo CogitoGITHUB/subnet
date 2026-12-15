@@ -6,6 +6,7 @@ use runfile::database_store::Store;
 static DB: Mutex<Option<Store>> = Mutex::new(None);
 static LAST: Mutex<String> = Mutex::new(String::new());
 static CHECK: Mutex<String> = Mutex::new(String::new());
+static EMBEDS: Mutex<Option<HashMap<String, Vec<(String, String, u32, u32)>>>> = Mutex::new(None);
 
 const BOX_W: f64 = 240.0;
 const BOX_H: f64 = 76.0;
@@ -573,6 +574,22 @@ fn arrange(store: &Store, width: f64) -> (Vec<Boxed>, Vec<Frame>) {
     for r in &files {
         titles.insert(r.key.clone(), r.field("title").unwrap_or("").to_string());
     }
+    let mut embeds: HashMap<String, Vec<(String, String, u32, u32)>> = HashMap::new();
+    for r in store.of_kind("link") {
+        if r.field("embed") != Some("yes") {
+            continue;
+        }
+        let target = r.field("target").unwrap_or("").trim();
+        if let Some(sp) = runfile::database_index_links::embed_span(store, target) {
+            embeds.entry(r.source.clone()).or_default().push((
+                target.to_string(),
+                sp.source,
+                sp.start,
+                sp.end,
+            ));
+        }
+    }
+    *EMBEDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(embeds);
     let recs = store.of_kind("layout-item");
     let mut rows: Vec<(String, i64, String, Item)> = Vec::new();
     for r in &recs {
@@ -786,12 +803,20 @@ pub extern "C" fn scene(width: f64) -> usize {
             b.title.clone()
         };
         o.push_str(&format!(
-            "{{\"k\":{},\"t\":{},\"d\":{},\"x\":{},\"y\":{},\"h\":{}}}",
+            "{{\"k\":{},\"t\":{},\"d\":{},\"x\":{},\"y\":{},\"h\":{},\"e\":[",
             jq(&b.key),
             jq(&t),
             jq(&desc_get(&format!("k:{}", b.key))),
             b.x, b.y, card_h(&b.key, &b.title)
         ));
+        let emb = embeds_of(&b.key);
+        for (i, (target, file, start, end)) in emb.iter().enumerate() {
+            if i > 0 {
+                o.push_str(",");
+            }
+            o.push_str(&format!("[{},{},{},{}]", jq(target), jq(file), start, end));
+        }
+        o.push_str("]}");
     }
     o.push_str("],\"l\":[");
     let mut idx: HashMap<&str, usize> = HashMap::new();
@@ -1203,7 +1228,23 @@ fn card_h_text(key: &str, title: &str, cap: &str) -> f64 {
 }
 
 fn card_h(key: &str, title: &str) -> f64 {
-    card_h_text(key, title, &desc_get(&format!("k:{}", key)))
+    let base = card_h_text(key, title, &desc_get(&format!("k:{}", key)));
+    base + embeds_of(key).iter().map(|e| embed_h(e)).sum::<f64>()
+}
+
+/// One embed link of a file: target, the file its span is read from, start and end line.
+fn embed_h(e: &(String, String, u32, u32)) -> f64 {
+    let lines = (e.3.saturating_sub(e.2) + 1).min(8) as f64;
+    14.0 + lines * 15.0 + 8.0
+}
+
+fn embeds_of(key: &str) -> Vec<(String, String, u32, u32)> {
+    EMBEDS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|m| m.get(key).cloned())
+        .unwrap_or_default()
 }
 
 fn extra_before(rows: &[(i64, f64)], py: f64) -> f64 {

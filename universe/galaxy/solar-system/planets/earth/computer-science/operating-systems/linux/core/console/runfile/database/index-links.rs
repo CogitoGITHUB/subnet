@@ -34,6 +34,7 @@ fn collect_links(
 .with_field("relation", &{ let r = get("relation"); if r.is_empty() { "reference".to_string() } else { r } })
 .with_field("mode", &{ let m = get("mode"); if m.is_empty() { "link".to_string() } else { m } })
                         .with_field("target", &get("target"))
+                        .with_field("embed", &get("embed"))
                         .with_field("line", &block.line.to_string())
                         .with_field("end-line", &end.to_string())
                         .with_field("parent", parent),
@@ -246,5 +247,13 @@ mod tests {
         let file = embed_span(&s, "book.run").unwrap();
         assert_eq!((file.start, file.end), (1, 20));
         assert!(embed_span(&s, "nowhere").is_none());
+    }
+
+    #[test]
+    fn a_link_record_keeps_its_embed_flag() {
+        let text = "link start\nname: l1\ntarget: book.run\nembed: yes\nlink end\n";
+        let recs = link_records("page.run", text);
+        assert_eq!(recs.len(), 1);
+        assert_eq!(recs[0].field("embed"), Some("yes"));
     }
 }

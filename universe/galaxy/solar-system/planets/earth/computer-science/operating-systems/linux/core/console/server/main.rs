@@ -654,28 +654,32 @@ fn theme_text() -> String {
     }
     roles.iter().map(|r| format!("{}={}\n", r.0, r.1)).collect::<String>()
 }
+fn query_key(path: &str, prefix: &str) -> Option<String> {
+    let q = path.strip_prefix(prefix)?;
+    let q = q.split('&').next().unwrap_or(q);
+    let b = q.as_bytes();
+    let mut key: Vec<u8> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == 37u8 && i + 2 < b.len() {
+            let h = std::str::from_utf8(&b[i + 1..i + 3]).ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok());
+            if let Some(v) = h {
+                key.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        key.push(b[i]);
+        i += 1;
+    }
+    Some(String::from_utf8_lossy(&key).to_string())
+}
+
 fn http_file(path: &str) -> (u16, String, Vec<u8>) {
     let clean = path.split("?").next().unwrap_or("");
     let plain = |code: u16, text: &str| (code, String::from("text/plain; charset=utf-8"), text.as_bytes().to_vec());
-    if let Some(q) = path.strip_prefix("/file?k=") {
-        let q = q.split("&w=").next().unwrap_or(q);
-        let b = q.as_bytes();
-        let mut key: Vec<u8> = Vec::new();
-        let mut i = 0;
-        while i < b.len() {
-            if b[i] == 37u8 && i + 2 < b.len() {
-                let h = std::str::from_utf8(&b[i + 1..i + 3]).ok()
-                    .and_then(|h| u8::from_str_radix(h, 16).ok());
-                if let Some(v) = h {
-                    key.push(v);
-                    i += 3;
-                    continue;
-                }
-            }
-            key.push(b[i]);
-            i += 1;
-        }
-        let key = String::from_utf8_lossy(&key).to_string();
+    if let Some(key) = query_key(path, "/file?k=") {
         if key.is_empty() || key.contains("..") || key.contains("\0")
             || key.starts_with("/")
         {
@@ -690,6 +694,21 @@ fn http_file(path: &str) -> (u16, String, Vec<u8>) {
                     Ok(t) => (200, String::from("application/json; charset=utf-8"), doc_json(&t).into_bytes()),
                     Err(e) => plain(404, &format!("error {}", e)),
                 }
+            },
+        };
+    }
+    if let Some(key) = query_key(path, "/raw?k=") {
+        if key.is_empty() || key.contains("..") || key.contains("\0")
+            || key.starts_with("/")
+        {
+            return plain(403, "error forbidden path");
+        }
+        let root = ROOT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        return match root {
+            None => plain(404, "error no folder loaded"),
+            Some(r) => match fs::read_to_string(PathBuf::from(r).join(&key)) {
+                Ok(t) => (200, String::from("text/plain; charset=utf-8"), t.into_bytes()),
+                Err(e) => plain(404, &format!("error {}", e)),
             },
         };
     }

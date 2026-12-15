@@ -262,6 +262,21 @@
           const d = mk("div", `position:absolute;box-sizing:border-box;left:${c.x}px;top:${c.y}px;width:${s.bw}px;height:${c.h || s.bh}px;padding:${sp(0, 10)}px ${sp(1, 12)}px;overflow:visible;overflow-wrap:anywhere;background:${fill};border:1px solid ${dim};border-radius:${rad}px`);
           d.appendChild(mk("div", `font-size:${sp(2, 15)}px;font-weight:600;overflow-wrap:anywhere;color:${fg}`, c.t));
           if (c.d) d.appendChild(mk("div", `margin-top:3px;font-size:${sp(3, 12)}px;line-height:1.35;color:${dim};overflow-wrap:anywhere`, c.d));
+          if (c.e && c.e.length) {
+            const emb = mk("div", `margin-top:4px;border-top:1px dashed ${dim};padding-top:3px`);
+            d.appendChild(emb);
+            c.e.forEach(async (x) => {
+              const [target, file, a, b] = x;
+              let raw = "";
+              try { raw = await (await fetch("raw?k=" + encodeURIComponent(file), { cache: "no-store" })).text(); }
+              catch (err) { raw = "error " + err; }
+              const lines = raw.split("\n").slice(a - 1, b);
+              const box = mk("div", "margin-top:2px");
+              box.appendChild(mk("div", `font-size:10px;color:${dim};overflow-wrap:anywhere`, `embed ${target}  ${file}:${a}-${b}`));
+              box.appendChild(mk("pre", `margin:0;max-height:${Math.min(lines.length, 8) * 15}px;overflow:auto;font:11px/15px ui-monospace,monospace;color:${fg};white-space:pre-wrap`, lines.join("\n")));
+              emb.appendChild(box);
+            });
+          }
           wl.appendChild(d);
         });
         showChecklist();

@@ -34,6 +34,8 @@ mod text_motion;
 mod box_shared;
 #[path = "wire-json.rs"]
 mod wire_json;
+#[path = "protocol-shared.rs"]
+mod protocol_shared;
 #[path = "rust-exports.rs"]
 mod rust_exports;
 #[path = "../send/bundle.rs"]
@@ -1184,6 +1186,77 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 ),
             }
         }
+        rust_exports::OP_PROTOCOL_REQUEST => {
+            let op = wire_json::arg(request, "op");
+            let args = json_arg(request, "args");
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    protocol_shared::write_request(&op, &args),
+                )],
+            )
+        }
+        rust_exports::OP_PROTOCOL_READ_REQUEST => {
+            match protocol_shared::read_request(&wire_json::arg(request, "line")) {
+                Ok(asked) => (
+                    true,
+                    vec![
+                        ("op".to_string(), asked.op.to_string()),
+                        ("args".to_string(), asked.args.to_string()),
+                    ],
+                ),
+                Err(what) => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "protocol-refused".to_string()),
+                        ("what".to_string(), what),
+                    ],
+                ),
+            }
+        }
+        rust_exports::OP_PROTOCOL_RESPONSE => {
+            let ok = wire_json::arg(request, "ok") == "1";
+            let data = json_arg(request, "data");
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    protocol_shared::write_response(ok, &data),
+                )],
+            )
+        }
+        rust_exports::OP_PROTOCOL_READ_RESPONSE => {
+            match protocol_shared::read_response(&wire_json::arg(request, "line")) {
+                Ok(answer) => (
+                    true,
+                    vec![
+                        (
+                            "ok".to_string(),
+                            if answer.ok { "1" } else { "0" }.to_string(),
+                        ),
+                        ("data".to_string(), answer.data.to_string()),
+                    ],
+                ),
+                Err(what) => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "protocol-refused".to_string()),
+                        ("what".to_string(), what),
+                    ],
+                ),
+            }
+        }
+        rust_exports::OP_PROTOCOL_MESSAGE => {
+            let value = json_arg(request, "value");
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    protocol_shared::write_message(&value),
+                )],
+            )
+        }
         _ => (
             false,
             vec![
@@ -1200,6 +1273,11 @@ fn index_text(index: Option<usize>) -> String {
         Some(at) => at.to_string(),
         None => String::new(),
     }
+}
+
+fn json_arg(request: &wire_json::Request, name: &str) -> serde_json::Value {
+    serde_json::from_str(&wire_json::arg(request, name))
+        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()))
 }
 
 fn refused() -> (bool, Vec<(String, String)>) {

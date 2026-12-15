@@ -167,3 +167,13 @@ pub const OP_UNDO_TREE_NEWEST: &str = "undo-tree-newest";
 pub const OP_UNDO_TREE_OLDER: &str = "undo-tree-older";
 
 pub const OP_LAYOUT_BUFFERS: &str = "layout-buffers";
+
+pub const OP_PROTOCOL_REQUEST: &str = "protocol-request";
+
+pub const OP_PROTOCOL_READ_REQUEST: &str = "protocol-read-request";
+
+pub const OP_PROTOCOL_RESPONSE: &str = "protocol-response";
+
+pub const OP_PROTOCOL_READ_RESPONSE: &str = "protocol-read-response";
+
+pub const OP_PROTOCOL_MESSAGE: &str = "protocol-message";

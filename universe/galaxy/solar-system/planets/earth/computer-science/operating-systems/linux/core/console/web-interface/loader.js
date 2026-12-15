@@ -169,7 +169,34 @@
     }
     nav.style.color = ink("dim");
     cl.style.color = ink("text");
-    cl.textContent = text;
+    if (curPanel) {
+      cl.textContent = text;
+    } else {
+      cl.textContent = "";
+      cl.appendChild(stepsView(text));
+    }
+  };
+  const stepsView = (text) => {
+    const wrap = mk("div");
+    let track = "";
+    text.split("\n").forEach((ln) => {
+      if (!ln) return;
+      const m = ln.match(/^\[( |x)\] (\S+)  \((.*)\)$/);
+      if (!m) {
+        if (!/^no tracks/.test(ln)) track = ln;
+        wrap.appendChild(mk("div", track ? "margin-top:6px;font-weight:700" : "", ln));
+        return;
+      }
+      const row = mk("div", "display:flex;align-items:center;gap:4px");
+      row.appendChild(mk("span", "flex:1;white-space:pre", `[${m[1]}] ${m[2]}  (${m[3]})`));
+      ["done", "skip", "back"].forEach((ev) => {
+        const b = mk("button", "pointer-events:auto;padding:0 4px;border:1px solid currentColor;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer", ev);
+        b.onclick = () => ws.send(ev + " " + track + " " + m[2]);
+        row.appendChild(b);
+      });
+      wrap.appendChild(row);
+    });
+    return wrap;
   };
   let hud = null;
   const showHud = (fi) => {

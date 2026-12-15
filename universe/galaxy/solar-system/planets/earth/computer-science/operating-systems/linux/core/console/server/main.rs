@@ -400,6 +400,14 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                     let value = rest.first().map(|s| s.to_string()).unwrap_or_default();
                     match runfile::model_progress::append(&ledger, step, event, &value, "server") {
                         Ok(ev) => {
+                            if let Some(store) = db.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                                let dir = PathBuf::from(&root);
+                                let _ = runfile::database_index_tracks::index_progress(store, &dir);
+                                let _ = runfile::database_file_format::save(
+                                    store,
+                                    &dir.join(".runfile").join("index.db"),
+                                );
+                            }
                             ws::broadcast("changed");
                             (format!("{} {} at {}", ev.event, ev.step, ev.at), false)
                         }

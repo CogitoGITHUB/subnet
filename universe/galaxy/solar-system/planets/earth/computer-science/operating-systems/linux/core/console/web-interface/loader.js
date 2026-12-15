@@ -32,7 +32,8 @@
     const hot = b.n === "todo" && b.d.some((p) => p[1] === "open");
     const e = mk("div", "position:relative;border:1px " + (b.n === "answer" ? "dashed " : "solid ") + (hot ? err : dim) + ";border-radius:" + rad + ";padding:20px 16px 14px;margin-top:" + (sec ? "28px" : "20px"));
     const lab = (b.l ? b.l + " \u00b7 " : "") + (sec ? (head || b.n) : b.n);
-    e.appendChild(mk("span", "position:absolute;top:-10px;left:16px;padding:0 8px;font-size:12px;background:" + bg + ";color:" + (hot ? err : dim), lab));
+    const labEl = mk("span", "position:absolute;top:-10px;left:16px;padding:0 8px;font-size:12px;background:" + bg + ";color:" + (hot ? err : dim), lab);
+    e.appendChild(labEl);
     if (b.x) {
       const code = b.n === "code", mute = b.n === "comment";
       e.appendChild(mk("div", code ? "font:13px monospace;white-space:pre;overflow-x:auto;color:" + fg : "white-space:pre-wrap;color:" + (mute ? dim + ";font-style:italic" : fg), b.x));
@@ -41,7 +42,35 @@
       if (p[0] === "name" || p[0] === "for" || p[0] === "asked") return;
       e.appendChild(mk("div", "margin-top:8px;font-size:12px;color:" + (p[1] === "open" ? err : dim), p[0] + ": " + p[1]));
     });
-    kids.forEach((k) => e.appendChild(block(k, false)));
+    if (kids.length) {
+      if (!document.getElementById("fold-css")) {
+        const s = document.createElement("style");
+        s.id = "fold-css";
+        s.textContent = ".fold{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}" +
+          ".fold::after{content:\"\";position:absolute;left:-10px;right:-10px;top:-9px;bottom:-8px}";
+        document.head.appendChild(s);
+      }
+      const wrap = mk("div");
+      kids.forEach((k) => wrap.appendChild(block(k, false)));
+      e.appendChild(wrap);
+      let open = true;
+      const mark = () => {
+        labEl.textContent = (open ? "\u25be " : "\u25b8 ") + lab;
+        wrap.style.display = open ? "" : "none";
+        labEl.setAttribute("aria-expanded", open ? "true" : "false");
+      };
+      labEl.className = "fold";
+      labEl.setAttribute("role", "button");
+      labEl.tabIndex = 0;
+      labEl.title = "collapse / expand";
+      labEl.onclick = () => { open = !open; mark(); };
+      labEl.onkeydown = (v) => {
+        if (v.key !== "Enter" && v.key !== " ") return;
+        v.preventDefault();
+        open = !open; mark();
+      };
+      mark();
+    } else kids.forEach((k) => e.appendChild(block(k, false)));
     return e;
   };
   const draw = (t) => {

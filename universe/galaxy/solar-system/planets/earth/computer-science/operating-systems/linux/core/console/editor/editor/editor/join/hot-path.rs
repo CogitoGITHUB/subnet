@@ -5,6 +5,8 @@ mod buffer;
 mod input;
 #[path = "../journal/journal.rs"]
 mod journal;
+#[path = "../security/security.rs"]
+mod security;
 #[path = "git-facts.rs"]
 mod git_facts;
 #[path = "../tui/style/style.rs"]
@@ -414,6 +416,36 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ("changed".to_string(), if changed { "1" } else { "0" }.to_string()),
                     ("file".to_string(), style::file_stamp()),
                 ],
+            )
+        }
+        rust_exports::OP_SECURITY_STATE_CHANGING => {
+            let action = wire_json::arg(request, "action");
+            (
+                true,
+                vec![(
+                    "answer".to_string(),
+                    security::state_changing(&action).to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_SECURITY_REVERSIBLE => {
+            let action = wire_json::arg(request, "action");
+            (
+                true,
+                vec![(
+                    "answer".to_string(),
+                    security::reversible(&action).to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_SECURITY_CHECKPOINT_NEEDED => {
+            let action = wire_json::arg(request, "action");
+            (
+                true,
+                vec![(
+                    "answer".to_string(),
+                    security::checkpoint_needed(&action).to_string(),
+                )],
             )
         }
         _ => (

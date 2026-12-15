@@ -43,3 +43,9 @@ pub const OP_STYLE_RGB: &str = "style-rgb";
 pub const OP_STYLE_STAMP: &str = "style-stamp";
 
 pub const OP_STYLE_REFRESH: &str = "style-refresh";
+
+pub const OP_SECURITY_STATE_CHANGING: &str = "security-state-changing";
+
+pub const OP_SECURITY_REVERSIBLE: &str = "security-reversible";
+
+pub const OP_SECURITY_CHECKPOINT_NEEDED: &str = "security-checkpoint-needed";

@@ -97,9 +97,17 @@ mod shared {
     }
 }
 
-// stays in Racket: box guarding the background git refresh
+/// `(define git-running (box #f))`: whether a background git refresh is
+/// already running.
+///
+/// A box holding a boolean is an atomic flag in Rust, so the check-and-set
+/// is one `swap`.
 static GIT_RUNNING: AtomicBool = AtomicBool::new(false);
-// stays in Racket: box remembering the layer git was last refreshed on
+
+/// `(define last-layer (box #f))`: the layer git was last refreshed on.
+///
+/// A box holding an optional string is shared mutable state, so it is a
+/// `Mutex<Option<String>>`.
 static LAST_LAYER: Mutex<Option<String>> = Mutex::new(None);
 
 /// Refreshes the git facts in the background, unless a refresh is running.
@@ -107,8 +115,8 @@ fn git_refresh_in_background() {
     if GIT_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
-    // stays in Racket: the refresh runs on its own thread and writes the
-    // shared git-info and tab-git-text boxes
+    // `thread` becomes `std::thread::spawn`; the spawned closure writes the
+    // shared git-info and tab-git-text state and clears the running flag.
     std::thread::spawn(|| {
         let row =
             shared::git_facts(&current_directory()).unwrap_or_else(|| "git unavailable".to_string());
@@ -174,7 +182,10 @@ fn handle_line(line: &str) -> Vec<String> {
     let parts: Vec<&str> = line.split('\t').collect();
     match bar_stack_from_parts(&parts) {
         Ok(rows) => rows,
-        Err(message) => vec![format!("RACKET-ERROR {message}")],
+        Err(message) => vec![format!(
+            "RACKET-ERROR {}",
+            message.lines().next().unwrap_or_default()
+        )],
     }
 }
 
@@ -195,6 +206,8 @@ fn bar_stack_from_parts(parts: &[&str]) -> Result<Vec<String>, String> {
 
 /// Reads protocol lines from stdin and writes the bar rows to stdout, until
 /// stdin reaches EOF.
+///
+/// Racket's input and output ports are `std::io` readers and writers here.
 fn serve() -> io::Result<()> {
     let stdin = io::stdin();
     let mut input = stdin.lock();
@@ -229,8 +242,10 @@ fn complete_path(short: &str) -> String {
     complete.to_string_lossy().into_owned()
 }
 
-/// `(current-directory)` as a string.
-// stays in Racket: current-directory is a parameter; Rust reads the process directory
+/// `(current-directory)`: the process working directory.
+///
+/// Racket's `current-directory` is a parameter; Rust reads the process
+/// directory instead.
 fn current_directory() -> String {
     std::env::current_dir()
         .map(|directory| directory.to_string_lossy().into_owned())

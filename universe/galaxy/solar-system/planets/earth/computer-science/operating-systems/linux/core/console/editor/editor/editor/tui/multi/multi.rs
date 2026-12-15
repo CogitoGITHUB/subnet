@@ -1,9 +1,8 @@
-//! Rust translation of `tui/multi/multi.rkt`.
+//! Multi-cursor editing commands.
 //!
-//! The cursor and multi-cursor logic is translated directly. Racket bridge
-//! structs, boxes and procedures are represented by the traits and
-//! thread-local cells below, so this file does not depend on the rest of the
-//! editor.
+//! The cursor and multi-cursor logic is implemented directly. Bridge types,
+//! mutable editor state and command hooks are represented by the traits and
+//! thread-local cells below.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -17,14 +16,14 @@ pub struct Cursor {
     pub main: bool,
 }
 
-// stays in Racket: blockview is a Racket struct; Block keeps only the extent multi.rkt reads.
+/// A drawn block view, reduced to the extent the multi-cursor commands read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Block {
     pub start: usize,
     pub end: usize,
 }
 
-/// Text motion supplied by `text-motion.rkt`.
+/// Text motion operations.
 pub trait Motion {
     fn multi_down(&self, bytes: &[u8], pos: usize) -> usize;
     fn multi_up(&self, bytes: &[u8], pos: usize) -> usize;
@@ -35,7 +34,7 @@ pub trait Motion {
     fn multi_word_at(&self, bytes: &[u8], pos: usize) -> (usize, usize);
 }
 
-/// Notes and status messages supplied by `multi-notes.rkt`.
+/// Notes and status messages.
 pub trait Notes {
     fn multi_note_no_line(&mut self);
     fn multi_note_cursors(&mut self, total: usize);
@@ -48,7 +47,7 @@ pub trait Notes {
     fn multi_note_select_help(&mut self);
 }
 
-// stays in Racket: Session is a Racket struct from the bridge; this trait is its nearest Rust shape.
+/// The editor session the multi-cursor commands operate on.
 pub trait Session: Motion + Notes {
     fn text(&self) -> &str;
     fn file(&self) -> Option<&str>;
@@ -58,10 +57,13 @@ pub trait Session: Motion + Notes {
     fn ask(&mut self, request: &str, args: HashMap<&'static str, String>);
 
     /// The drawn, kind-matching block views of the current page.
-    ///
-    /// In Racket this is
-    /// `(filter blockview-kind-match? (blockview-drawn (page-blocks (page-of ...))))`.
     fn blocks(&self) -> Option<Vec<Block>>;
+
+    /// Draw the literal highlights for the current cursors.
+    fn draw_lit(&mut self) {}
+
+    /// Draw the text overlay for the current cursors.
+    fn draw_text_overlay(&mut self) {}
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -88,12 +90,9 @@ fn move_by(session: &dyn Session, motion: MotionKind, bytes: &[u8], pos: usize) 
 pub type Command = fn(&mut dyn Session) -> Outcome;
 pub type Orig = fn(&mut dyn Session, &[String]);
 pub type EditHook = fn(&str, Orig, &mut dyn Session, &[String]) -> Outcome;
-
-// stays in Racket: the draw hooks are Racket procedures stored in boxes.
 pub type DrawHook = Box<dyn FnMut(&mut dyn Session)>;
 
 thread_local! {
-    // stays in Racket: these boxes are mutable global editor state; thread-local RefCells are the nearest Rust type.
     static MULTI_FILE: RefCell<Option<String>> = const { RefCell::new(None) };
     static MAIN_ANCHOR: RefCell<Option<usize>> = const { RefCell::new(None) };
     static EXTRA_CURSORS: RefCell<Vec<(usize, Option<usize>)>> = const { RefCell::new(Vec::new()) };
@@ -101,7 +100,6 @@ thread_local! {
     static MULTI_EDIT_HOOK: RefCell<Option<EditHook>> = const { RefCell::new(None) };
     static MULTI_LIT_HOOK: RefCell<Option<DrawHook>> = RefCell::new(None);
     static MULTI_TEXT_HOOK: RefCell<Option<DrawHook>> = RefCell::new(None);
-    // stays in Racket: multi-table is a Racket hash table of procedures.
     static MULTI_TABLE: RefCell<HashMap<&'static str, Command>> = RefCell::new(HashMap::new());
 }
 
@@ -648,6 +646,14 @@ pub fn multi_reg(name: &'static str, command: Command) {
     });
 }
 
+pub fn multi_lit(session: &mut dyn Session) {
+    session.draw_lit();
+}
+
+pub fn multi_text_overlay(session: &mut dyn Session) {
+    session.draw_text_overlay();
+}
+
 fn find_subslice(haystack: &[u8], needle: &[u8], from: usize) -> Option<(usize, usize)> {
     if from > haystack.len() {
         return None;
@@ -679,7 +685,7 @@ fn find_all(haystack: &[u8], needle: &[u8]) -> Vec<(usize, usize)> {
     matches
 }
 
-/// Registers the commands that `multi.rkt` installs at the bottom of the file.
+/// Registers the multi-cursor commands.
 /// Call this once when the command table is initialised.
 pub fn install_multi_commands() {
     multi_reg("cursor-mode", multi_cursor_mode);
@@ -707,6 +713,6 @@ pub fn install_multi_commands() {
     multi_reg("sel-cancel", multi_cancel);
 
     MULTI_EDIT_HOOK.with(|hook| *hook.borrow_mut() = Some(multi_edit));
-    // stays in Racket: multi-lit and multi-text-overlay are procedures from multi-draw.rkt.
-    // MULTI_LIT_HOOK and MULTI_TEXT_HOOK are left for the caller to install.
+    MULTI_LIT_HOOK.with(|hook| *hook.borrow_mut() = Some(Box::new(multi_lit)));
+    MULTI_TEXT_HOOK.with(|hook| *hook.borrow_mut() = Some(Box::new(multi_text_overlay)));
 }

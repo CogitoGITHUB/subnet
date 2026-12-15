@@ -31,8 +31,8 @@ pub fn stopped(state_dir: &Path) -> bool {
 pub fn throw_switch(state_dir: &Path) -> io::Result<bool> {
     // ensure-dir: make the state directory (and its parents) if missing.
     fs::create_dir_all(state_dir)?;
-    // call-with-output-file #:exists 'truncate: File::create truncates too.
-    // stays in Racket: the output port is a Racket runtime object; std::fs::File is the nearest Rust type.
+    // call-with-output-file #:exists 'truncate: File::create truncates an
+    // existing file and creates a missing one, the same as the Racket port.
     let mut file = fs::File::create(stop_file(state_dir))?;
     file.write_all(b"the stop switch is thrown\n")?;
     Ok(true)

@@ -2,9 +2,9 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// A narration event (`#:transparent` becomes `Debug`).
+/// A narration event.
 ///
-/// Racket's accessors (`event-kind`, `event-who`, ...) are the public fields here.
+/// The Racket struct's accessors (`event-kind`, `event-who`, ...) are the public fields here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     pub kind: String,
@@ -17,6 +17,10 @@ pub struct Event {
     pub redacted: bool,
 }
 
+/// Builds an event, refusing one with a blank reason.
+///
+/// `error-of` raises an exception in Racket; the Rust equivalent is returning the
+/// message as `Err` instead of building an `Event`.
 pub fn make_event(
     kind: &str,
     who: &str,
@@ -28,8 +32,6 @@ pub fn make_event(
     redacted: bool,
 ) -> Result<Event, String> {
     if why.trim().is_empty() {
-        // stays in Racket: error-of raises a Racket exception (raise-shared.rkt); the nearest Rust
-        // equivalent is returning the message as Err instead of building an Event.
         return Err(format!(
             "{who}: the event record: an event was made with no reason; \
              say why the event happened, at intent level"
@@ -47,8 +49,8 @@ pub fn make_event(
     })
 }
 
+/// The current UTC time as `YYYY-MM-DDTHH:MM:SSZ`, from the system clock.
 pub fn utc_now() -> String {
-    // stays in Racket: current-seconds is a runtime clock; nearest Rust is SystemTime.
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -65,6 +67,7 @@ pub fn utc_now() -> String {
     )
 }
 
+/// Left-pads a number below ten with a zero.
 pub fn two_digits(n: u32) -> String {
     if n < 10 {
         format!("0{n}")
@@ -73,9 +76,8 @@ pub fn two_digits(n: u32) -> String {
     }
 }
 
+/// Milliseconds since the Unix epoch, rounded to whole milliseconds.
 pub fn monotonic_ms() -> u64 {
-    // stays in Racket: current-inexact-milliseconds is a runtime clock; nearest Rust is
-    // SystemTime since the epoch, rounded to whole milliseconds.
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

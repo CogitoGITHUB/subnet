@@ -26,14 +26,18 @@ impl EventKind {
     }
 }
 
-/// The part of a narration event this module fills in.
-// stays in Racket: Event is a Racket struct; its four trailing fields are defined by events-shared.rkt.
+/// A narration event: its kind, who it concerns, why, when it happened, and
+/// the four trailing fields of the shared event record.
 #[derive(Clone, Debug)]
 pub struct Event<'a> {
     pub kind: EventKind,
     pub who: &'a str,
     pub why: &'a str,
     pub at: SystemTime,
+    /// The four trailing fields of the shared event record. A narration event
+    /// leaves all of them unset, the Rust equivalent of the Racket source's
+    /// four `#f` values.
+    pub extra: [Option<&'a str>; 4],
 }
 
 pub fn open_run(who: &str, why: &str) -> io::Result<()> {
@@ -67,6 +71,7 @@ pub fn say(kind: EventKind, who: &str, why: &str) -> io::Result<()> {
         who,
         why,
         at: utc_now(),
+        extra: [None; 4],
     })
 }
 
@@ -74,7 +79,8 @@ fn utc_now() -> SystemTime {
     SystemTime::now()
 }
 
-// stays in Racket: print-event writes through a Racket console port; StdoutLock is the nearest Rust type.
+/// Writes an event to the process's standard output: the console is the Rust
+/// equivalent of the Racket console port that the original printed through.
 fn print_event(event: &Event<'_>) -> io::Result<()> {
     let stdout = io::stdout();
     let mut out = stdout.lock();

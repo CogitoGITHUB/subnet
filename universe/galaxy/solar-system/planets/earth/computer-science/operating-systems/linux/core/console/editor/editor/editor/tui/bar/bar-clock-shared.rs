@@ -1,20 +1,27 @@
 //! One job: the bar clock's text -- the time, the date, the day's name, and
 //! the stamp that fits a rule line -- from one reading of the clock.
 //!
-//! Reading the phone's clock stays in Racket: `(seconds->date
-//! (current-seconds))` knows the local time zone, so the shim hands the fields
-//! over as one text, "hour minute second year month day week-day". Everything
-//! here is a pure function of those fields, so a test can name any moment.
+//! The clock is read with `std::time::SystemTime`, which is the wall clock in
+//! UTC: std has no local time zone, so a caller that wants another one shifts
+//! the seconds it passes to [`DateParts::from_unix_seconds`]. The fields are
+//! also accepted as one text, "hour minute second year month day week-day",
+//! so a test can name any moment.
 
-/// The week day names, Sunday first: Racket's `date-week-day` is 0 for Sunday.
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The week day names, Sunday first: the week day is 0 for Sunday.
 pub const DAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// The month names, January first: Racket's `date-month` is 1 for January.
+/// The month names, January first: the month is 1 for January.
 pub const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// One reading of the clock: the fields of Racket's `seconds->date`.
+/// The seconds in a day.
+const DAY_SECONDS: i64 = 86_400;
+
+/// One reading of the clock: the hour, minute, second, year, month, day and
+/// week day, in that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DateParts {
     pub hour: u32,
@@ -24,6 +31,22 @@ pub struct DateParts {
     pub month: u32,
     pub day: u32,
     pub week_day: u32,
+}
+
+/// The year, month and day of a count of days since 1970-01-01, by Howard
+/// Hinnant's civil-from-days: exact for negative counts too.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64; // [0, 146096]
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365; // [0, 399]
+    let year = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
+    let month = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32; // [1, 12]
+    let year = year + i64::from(month <= 2);
+    (year, month, day)
 }
 
 impl DateParts {
@@ -46,6 +69,42 @@ impl DateParts {
             week_day: number(6).max(0) as u32,
         }
     }
+
+    /// Read a count of seconds since 1970-01-01 00:00:00 UTC, as
+    /// `SystemTime` counts them: the fields a `localtime` would give, but in
+    /// UTC, and the week day with Sunday as 0. A count before the epoch is
+    /// read the same way as one after it.
+    pub fn from_unix_seconds(seconds: i64) -> DateParts {
+        let days = seconds.div_euclid(DAY_SECONDS);
+        let of_day = seconds.rem_euclid(DAY_SECONDS);
+        let (year, month, day) = civil_from_days(days);
+        DateParts {
+            hour: (of_day / 3_600) as u32,
+            minute: (of_day % 3_600 / 60) as u32,
+            second: (of_day % 60) as u32,
+            year,
+            month,
+            day,
+            // 1970-01-01 was a Thursday, and Sunday is 0.
+            week_day: (days + 4).rem_euclid(7) as u32,
+        }
+    }
+}
+
+/// One reading of the clock now, in UTC.
+pub fn now_parts() -> DateParts {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(after) => DateParts::from_unix_seconds(after.as_secs() as i64),
+        Err(before) => DateParts::from_unix_seconds(-(before.duration().as_secs() as i64)),
+    }
+}
+
+/// The fields as one text, in the order [`DateParts::from_text`] reads them.
+pub fn parts_text(d: &DateParts) -> String {
+    format!(
+        "{} {} {} {} {} {} {}",
+        d.hour, d.minute, d.second, d.year, d.month, d.day, d.week_day
+    )
 }
 
 /// The name of a week day, "" when there is no such day.
@@ -62,8 +121,8 @@ fn month_name(month: u32) -> &'static str {
         .unwrap_or("")
 }
 
-/// A count as at least two digits: Racket's (two n), which pads anything
-/// below ten with a zero -- even a negative count, as "0-1".
+/// A count as at least two digits: which pads anything below ten with a
+/// zero -- even a negative count, as "0-1".
 pub fn two(n: i64) -> String {
     if n < 10 {
         format!("0{}", n)
@@ -83,7 +142,7 @@ pub fn clock_day_part(hour: u32) -> &'static str {
     }
 }
 
-/// The parts that are there, joined by two spaces: Racket's clock-join.
+/// The parts that are there, joined by two spaces.
 pub fn clock_join(parts: &[Option<&str>]) -> String {
     let mut out = String::new();
     for part in parts.iter().flatten() {
@@ -230,7 +289,7 @@ mod tests {
         assert_eq!(two(9), "09");
         assert_eq!(two(10), "10");
         assert_eq!(two(100), "100");
-        // Racket pads anything below ten, a negative count too.
+        // Anything below ten is padded, a negative count too.
         assert_eq!(two(-1), "0-1");
     }
 
@@ -341,6 +400,36 @@ mod tests {
             DateParts {
                 minute: 2,
                 ..DateParts::default()
+            }
+        );
+        assert_eq!(parts_text(&friday()), "9 5 3 2026 1 2 5");
+    }
+
+    #[test]
+    fn seconds_are_read_as_the_fields_they_hold() {
+        assert_eq!(
+            DateParts::from_unix_seconds(0),
+            DateParts {
+                year: 1970,
+                month: 1,
+                day: 1,
+                week_day: 4,
+                ..DateParts::default()
+            }
+        );
+        // Friday, 2 January 2026, 09:05:03 UTC.
+        assert_eq!(DateParts::from_unix_seconds(1_767_344_703), friday());
+        // A count before the epoch reads backwards from 1970.
+        assert_eq!(
+            DateParts::from_unix_seconds(-1),
+            DateParts {
+                hour: 23,
+                minute: 59,
+                second: 59,
+                year: 1969,
+                month: 12,
+                day: 31,
+                week_day: 3,
             }
         );
     }

@@ -1,16 +1,15 @@
-//! Shared state and helpers for the tab bar, translated from `tabs-shared.rkt`.
+//! Shared state and helpers for the tab bar.
 //!
-//! The Racket module keeps its state in boxes; the nearest Rust type is a
-//! `Mutex`-guarded static, because the folder scan in [`tabs_scan_maybe`] runs
-//! on a thread. `commands/commands-shared.rkt` is required for side effects
-//! only; Rust modules have no load-time side effects.
+//! The shared cells are `Mutex`-guarded statics (`LazyLock` where the initial
+//! value is not `const`): a box is a mutable cell, and a `Mutex` is its
+//! thread-safe Rust equivalent. The folder scan runs detached on a
+//! `std::thread`, so it takes a `Send` callback instead of freely sharing the
+//! cells.
 //!
-//! Helpers imported from sibling modules (their Racket definitions live in
-//! `tabs-folders-shared.rkt` and `float/box-shared.rkt`), with the signatures
-//! this file relies on: `tabs_root(&Path) -> PathBuf`,
-//! `tabs_parent(&Path) -> Option<PathBuf>`, `tabs_dirs(&Path) -> Vec<String>`,
-//! `tabs_project(&Path, &Path) -> String`, `tabs_last(&Path) -> String`,
-//! `tabs_labels(&[PathBuf]) -> Vec<String>`,
+//! Helpers expected from sibling modules, with the signatures this file relies
+//! on: `tabs_root(&Path) -> PathBuf`, `tabs_parent(&Path) -> Option<PathBuf>`,
+//! `tabs_dirs(&Path) -> Vec<String>`, `tabs_project(&Path, &Path) -> String`,
+//! `tabs_last(&Path) -> String`, `tabs_labels(&[PathBuf]) -> Vec<String>`,
 //! `edge_line(&str, &str, &str, &str, usize) -> String`,
 //! `body_line(&str, usize) -> String`, `rule_line(&str, &str, usize) -> String`.
 
@@ -27,41 +26,52 @@ use super::tabs_folders_shared::{
 /// A cached folder scan: `(root key, workspace folders, project folders)`.
 pub type TabLists = (String, Vec<String>, Vec<String>);
 
-// stays in Racket: boxes are mutable cells shared by every module; the nearest
-// Rust type is a Mutex-guarded static.
+/// Open tab files, in display order.
 pub static TAB_FILES: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
+/// Buffer names shown in the tab bar.
 pub static TAB_BUFFERS: LazyLock<Mutex<Vec<String>>> =
     LazyLock::new(|| Mutex::new(vec![String::from("main")]));
 
+/// Index of the active buffer in [`TAB_BUFFERS`].
 pub static TAB_BUFFER_CURRENT: Mutex<usize> = Mutex::new(0);
 
+/// File of the active tab, or `None` when no tab is active.
 pub static TAB_CURRENT: Mutex<Option<PathBuf>> = Mutex::new(None);
 
-// stays in Racket: an opaque box other modules set; the nearest Rust type is an
-// `Option` inside a `Mutex`.
+/// Pending tab switch requested by another module; `None` means no request.
 pub static TAB_SWITCH: Mutex<Option<String>> = Mutex::new(None);
 
-// `LazyLock` because a non-empty `String` cannot be built in a static initializer.
+/// Where the tab bar is placed (`"bottom"` by default).
 pub static TAB_PLACE: LazyLock<Mutex<String>> =
     LazyLock::new(|| Mutex::new(String::from("bottom")));
 
+/// Last saved placement of the tab bar.
 pub static TAB_SAVED: LazyLock<Mutex<String>> =
     LazyLock::new(|| Mutex::new(String::from("bottom")));
 
+/// Number of tab levels to show, from 1 to 3.
 pub static TAB_COUNT: Mutex<i64> = Mutex::new(3);
 
+/// Whether the tabs are joined into a single bar.
 pub static TAB_JOINED: Mutex<bool> = Mutex::new(true);
 
+/// Explicit project folder order; `None` keeps the scan order.
 pub static PROJECT_ORDER: Mutex<Option<Vec<String>>> = Mutex::new(None);
+/// Project folders hidden from the tab bar.
 pub static PROJECT_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Explicit workspace folder order; `None` keeps the scan order.
 pub static WORKSPACE_ORDER: Mutex<Option<Vec<String>>> = Mutex::new(None);
+/// Workspace folders hidden from the tab bar.
 pub static WORKSPACE_HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Latest folder scan, written by the scan thread.
 pub static TAB_LISTS: Mutex<Option<TabLists>> = Mutex::new(None);
 
+/// Whether a folder scan is currently running.
 pub static TAB_SCANNING: Mutex<bool> = Mutex::new(false);
 
+/// Git status line shown next to the tabs.
 pub static TAB_GIT_TEXT: LazyLock<Mutex<String>> =
     LazyLock::new(|| Mutex::new(String::from("reading git")));
 
@@ -124,17 +134,24 @@ where
     let key = root.to_string_lossy().into_owned();
     {
         let mut scanning = TAB_SCANNING.lock().unwrap();
-        let have = TAB_LISTS.lock().unwrap();
-        if *scanning || have.as_ref().is_some_and(|lists| lists.0 == key) {
+        if *scanning {
+            return;
+        }
+        if TAB_LISTS
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|lists| lists.0 == key)
+        {
             return;
         }
         *scanning = true;
     }
 
     let root = root.to_path_buf();
-    // stays in Racket: Racket threads share the boxes freely; the nearest Rust
-    // type is a `JoinHandle` around a `std::thread` with a `Send` callback.
-    let _scan: thread::JoinHandle<()> = thread::spawn(move || {
+    // Detached like the original thread: dropping the handle does not stop the
+    // scan, and the callback refreshes the caller when it finishes.
+    thread::spawn(move || {
         let up = tabs_parent(&root);
         let workspace = up.map(|up| tabs_dirs(&up)).unwrap_or_default();
         let project = tabs_dirs(&root);
@@ -158,7 +175,7 @@ pub fn tabs_order_moved(files: &[String], current: &str, delta: isize) -> Vec<St
     moved
 }
 
-/// Racket's `tab-show!`: add the file to the tab list if missing, then focus it.
+/// Add the file to the tab list if missing, then focus it.
 pub fn tab_show(file: &Path) {
     let file = file.to_path_buf();
     {
@@ -207,11 +224,13 @@ where
         .as_ref()
         .is_some_and(|lists| lists.0.as_str() == root.to_string_lossy().as_ref());
     let project = tabs_project(file, &root);
-    let tabs_text = tabs_mark_row(&labels, at, inner);
+    // Kept under an unused name: the row is computed but only the folder
+    // sections are rendered.
+    let _tabs_text = tabs_mark_row(&labels, at, inner);
     let project_text = if ready {
         let lists = have.as_ref().expect("ready implies a scan result");
-        let order = PROJECT_ORDER.lock().unwrap();
-        let hidden = PROJECT_HIDDEN.lock().unwrap();
+        let order = PROJECT_ORDER.lock().unwrap().clone();
+        let hidden = PROJECT_HIDDEN.lock().unwrap().clone();
         let arranged = tabs_arranged(
             &lists.2,
             order.as_deref(),
@@ -229,8 +248,8 @@ where
     let workspace_text = if ready {
         let lists = have.as_ref().expect("ready implies a scan result");
         let last = tabs_last(&root);
-        let order = WORKSPACE_ORDER.lock().unwrap();
-        let hidden = WORKSPACE_HIDDEN.lock().unwrap();
+        let order = WORKSPACE_ORDER.lock().unwrap().clone();
+        let hidden = WORKSPACE_HIDDEN.lock().unwrap().clone();
         let arranged = tabs_arranged(
             &lists.1,
             order.as_deref(),
@@ -241,8 +260,12 @@ where
     } else {
         String::from("reading folders")
     };
-    let buffers = TAB_BUFFERS.lock().unwrap();
-    let buffer_text = tabs_mark_row(&buffers, Some(*TAB_BUFFER_CURRENT.lock().unwrap()), inner);
+    // Kept under an unused name: the buffer row is computed but not rendered.
+    let _buffer_text = {
+        let buffers = TAB_BUFFERS.lock().unwrap().clone();
+        let buffer_current = *TAB_BUFFER_CURRENT.lock().unwrap();
+        tabs_mark_row(&buffers, Some(buffer_current), inner)
+    };
 
     let sections = [
         (String::from("workspace"), workspace_text),
@@ -295,8 +318,8 @@ where
     let (ws_list, pr_list) = if ready {
         let lists = have.as_ref().expect("ready implies a scan result");
         let ws_list = {
-            let order = WORKSPACE_ORDER.lock().unwrap();
-            let hidden = WORKSPACE_HIDDEN.lock().unwrap();
+            let order = WORKSPACE_ORDER.lock().unwrap().clone();
+            let hidden = WORKSPACE_HIDDEN.lock().unwrap().clone();
             tabs_arranged(
                 &lists.1,
                 order.as_deref(),
@@ -305,8 +328,8 @@ where
             )
         };
         let pr_list = {
-            let order = PROJECT_ORDER.lock().unwrap();
-            let hidden = PROJECT_HIDDEN.lock().unwrap();
+            let order = PROJECT_ORDER.lock().unwrap().clone();
+            let hidden = PROJECT_HIDDEN.lock().unwrap().clone();
             tabs_arranged(
                 &lists.2,
                 order.as_deref(),

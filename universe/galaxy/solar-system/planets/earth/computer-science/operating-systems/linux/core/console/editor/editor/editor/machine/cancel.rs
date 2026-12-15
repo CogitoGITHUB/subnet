@@ -12,7 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 #[derive(Debug, Default)]
 struct Inner {
     closed: Mutex<bool>,
-    // stays in Racket: a semaphore is a Racket runtime object; the nearest Rust analogue for post-once/wake-waiters is a Condvar
+    // Rust's nearest equivalent of the Racket semaphore: post-once/wake-waiters.
     signal: Condvar,
 }
 

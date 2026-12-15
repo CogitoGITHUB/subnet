@@ -139,6 +139,9 @@ mod gutter;
 #[path = "../tui/split/split-state.rs"]
 mod split_state;
 
+#[path = "../drawing/screen-width.rs"]
+mod screen_width;
+
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -1873,6 +1876,16 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 vec![(
                     "text".to_string(),
                     protocol_shared::write_message(&value),
+                )],
+            )
+        }
+        rust_exports::OP_SCREEN_WIDTH => {
+            let ch = wire_json::arg(request, "ch").chars().next().unwrap_or(' ');
+            (
+                true,
+                vec![(
+                    "columns".to_string(),
+                    screen_width::char_columns(ch).to_string(),
                 )],
             )
         }

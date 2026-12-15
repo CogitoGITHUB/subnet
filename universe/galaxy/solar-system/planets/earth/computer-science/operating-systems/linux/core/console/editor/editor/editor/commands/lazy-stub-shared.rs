@@ -1,4 +1,4 @@
-//! Rust translation of `lazy-stub-shared.rkt`.
+//! Rust port of `lazy-stub-shared.rkt`.
 
 use std::any::Any;
 use std::cell::RefCell;
@@ -8,32 +8,67 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
-/// Racket's `(cons #t message)` / `(cons #f message)` command result.
+/// A command result: `(ok, message)`.
 pub type CommandResult = (bool, String);
 
 /// A command procedure taking `session` and `words`.
 pub type Command<S> = Rc<RefCell<dyn FnMut(&mut S, &[String]) -> CommandResult>>;
-// stays in Racket: procedures are runtime closures over mutable hash tables
 
-/// The mutable hash table captured by the stubs and returned to the caller.
+/// The mutable table captured by the stubs and returned to the caller.
 pub type Table<S> = Rc<RefCell<HashMap<String, Command<S>>>>;
-// stays in Racket: hash tables are mutable runtime objects shared by closures
 
-/// The shared `commands` hash from `commands-shared.rkt`.
+/// The shared `commands` table.
 pub type Commands<S> = HashMap<String, Command<S>>;
 
-/// Racket's `variable-reference` value.
+/// Identifies the module a value was defined in.
 pub trait VariableReference {
-    /// Nearest Rust equivalent of `variable-reference->module-source`.
+    /// Source path of the defining module, when it is known.
     fn module_source(&self) -> Option<&Path>;
 }
-// stays in Racket: variable-reference is a runtime object tied to Racket's module system
 
-/// Nearest Rust equivalent of Racket's `dynamic-require`.
+impl VariableReference for PathBuf {
+    fn module_source(&self) -> Option<&Path> {
+        Some(self.as_path())
+    }
+}
+
+impl VariableReference for Path {
+    fn module_source(&self) -> Option<&Path> {
+        Some(self)
+    }
+}
+
+impl VariableReference for Option<PathBuf> {
+    fn module_source(&self) -> Option<&Path> {
+        self.as_deref()
+    }
+}
+
+impl VariableReference for () {
+    fn module_source(&self) -> Option<&Path> {
+        None
+    }
+}
+
+/// Loads a module on demand.
 pub trait ModuleLoader {
     fn dynamic_require(&mut self, path: &Path) -> Result<(), String>;
 }
-// stays in Racket: dynamic-require loads and evaluates a Racket module at runtime
+
+impl<F> ModuleLoader for F
+where
+    F: FnMut(&Path) -> Result<(), String>,
+{
+    fn dynamic_require(&mut self, path: &Path) -> Result<(), String> {
+        self(path)
+    }
+}
+
+impl ModuleLoader for () {
+    fn dynamic_require(&mut self, _path: &Path) -> Result<(), String> {
+        Ok(())
+    }
+}
 
 pub type Loader = Rc<RefCell<dyn ModuleLoader>>;
 
@@ -51,7 +86,7 @@ pub fn lazy_layer<S: 'static>(
 
     let src = vref.module_source();
     let path = src.and_then(|src| {
-        // split-path: only the base directory matters here.
+        // Only the base directory of the source path matters here.
         let base = src.parent()?;
         Some(simplify_path(&base.join(file)))
     });

@@ -1,7 +1,7 @@
 //! Command dispatch shared by the editor's command sets.
 //!
 //! Translation of `commands-shared.rkt`. The Racket file's `provide` also
-//! re-exports items from sibling modules; in Rust those stay public in their own
+//! re-exports items from sibling modules; in Rust those are public in their own
 //! modules: session, make-session, session-file, session-journal, session-point,
 //! session-selection, session-layer, session-level, the-point, move-to,
 //! the-selection, select-from, select-off, selection-text, the-layer, set-layer!,
@@ -50,9 +50,10 @@ pub fn command_send(_session: &mut Session, _words: &[String]) -> Answer {
     )
 }
 
-/// `command-table`.
-/// stays in Racket: a hash literal; nearest Rust is a HashMap, never mutated here.
-static COMMAND_TABLE: LazyLock<HashMap<&'static str, Handler>> = LazyLock::new(|| {
+/// `command-table`: the command names and their handlers.
+///
+/// The Racket hash literal is a Rust `HashMap`, built once and never mutated.
+pub static COMMAND_TABLE: LazyLock<HashMap<&'static str, Handler>> = LazyLock::new(|| {
     let entries: [(&'static str, Handler); 28] = [
         ("insert", command_insert_words),
         ("type", command_type),
@@ -86,8 +87,10 @@ static COMMAND_TABLE: LazyLock<HashMap<&'static str, Handler>> = LazyLock::new(|
     entries.into_iter().collect()
 });
 
-/// `commands`.
-/// stays in Racket: a mutable hash; nearest Rust is a Mutex around a HashMap.
+/// `commands`: the lookup table used by dispatch.
+///
+/// The Racket mutable hash is a `Mutex` around a `HashMap`, so the table can be
+/// changed at runtime while still being shared by every command set.
 pub static COMMANDS: LazyLock<Mutex<HashMap<&'static str, Handler>>> =
     LazyLock::new(|| Mutex::new((*COMMAND_TABLE).clone()));
 
@@ -138,15 +141,17 @@ pub fn run_command(session: &mut Session, line: &str) -> Answer {
     }
 }
 
-/// `kind-filter`.
-/// stays in Racket: a box is mutable state shared by the module; nearest Rust is
-/// `LazyLock<Mutex<String>>`.
+/// `kind-filter`: which kind of item the visual layer is filtering on.
+///
+/// The Racket box is a `Mutex<String>`, shared by the module and mutable at
+/// runtime.
 pub static KIND_FILTER: LazyLock<Mutex<String>> =
     LazyLock::new(|| Mutex::new(String::from("any")));
 
-/// `label-hook`.
-/// stays in Racket: a box holding a procedure or `#f`; nearest Rust is
-/// `LazyLock<Mutex<Option<fn>>>`.
+/// `label-hook`: an optional function that labels a layer, or `None`.
+///
+/// The Racket box holds a procedure or `#f`; the Rust equivalent is a
+/// `Mutex<Option<fn>>` so the hook can be set or replaced at runtime.
 pub static LABEL_HOOK: LazyLock<Mutex<Option<fn(&str) -> Option<String>>>> =
     LazyLock::new(|| Mutex::new(None));
 
@@ -177,6 +182,8 @@ pub fn mode_label_base(layer: &str) -> String {
     }
 }
 
-/// `unsaved`.
-/// stays in Racket: a box of a boolean; nearest Rust is `AtomicBool`.
+/// `unsaved`: whether the current buffer has unsaved changes.
+///
+/// The Racket box of a boolean is an `AtomicBool`, so hooks and widgets can
+/// read it without taking a lock.
 pub static UNSAVED: AtomicBool = AtomicBool::new(false);

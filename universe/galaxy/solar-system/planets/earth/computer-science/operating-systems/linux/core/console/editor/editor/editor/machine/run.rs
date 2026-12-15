@@ -2,6 +2,7 @@
 
 use std::fmt::Display;
 use std::fs;
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,6 +11,9 @@ use crate::directories_shared::{ensure_dir, state_dir};
 
 /// The shell used to run programs.
 pub const SHELL: &str = "/bin/sh";
+
+/// Signal number of Ctrl-C (SIGINT) on Unix.
+const SIGINT: i32 = 2;
 
 /// The hash returned by `run-program`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +45,11 @@ pub fn run_program(command: &str, seconds: impl Display) -> RunResult {
         code_file.display()
     );
 
-    // stays in Racket: with-handlers on exn:break? catches Ctrl-C; std has no break-signal API.
-    let broke = false;
-    let _ = Command::new(SHELL).arg("-c").arg(&script).status();
+    // The Racket `with-handlers` on `exn:break?` turns Ctrl-C into `broke? = #t`.
+    // std has no signal handler API, but a child killed by SIGINT reports it in
+    // its exit status, which is the equivalent observable.
+    let status = Command::new(SHELL).arg("-c").arg(&script).status();
+    let broke = matches!(status, Ok(status) if status.signal() == Some(SIGINT));
 
     RunResult {
         out: read_text(&out_file),

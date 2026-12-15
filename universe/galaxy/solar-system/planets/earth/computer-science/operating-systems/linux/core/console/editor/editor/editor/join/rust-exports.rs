@@ -233,3 +233,5 @@ pub const OP_PROTOCOL_RESPONSE: &str = "protocol-response";
 pub const OP_PROTOCOL_READ_RESPONSE: &str = "protocol-read-response";
 
 pub const OP_PROTOCOL_MESSAGE: &str = "protocol-message";
+
+pub const OP_SCREEN_WIDTH: &str = "screen-width";

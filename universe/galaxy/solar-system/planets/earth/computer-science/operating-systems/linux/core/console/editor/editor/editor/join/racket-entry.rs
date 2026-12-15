@@ -1,19 +1,23 @@
 //! Rust translation of `racket-entry.rkt`.
 //!
-//! Racket runtime objects are represented by their nearest `std` type and
-//! marked with `// stays in Racket: ...`; functions from other Racket modules
-//! are kept as protocol boundaries rather than reimplemented here.
+//! The wire is a line-based text protocol over `std::io` ports:
+//!
+//! * a request is one line: the operation, then the arguments, each field
+//!   separated by a single space and escaped (see [`escape`]);
+//! * a response is one line: `ok` or `err`, then `key=value` fields. A value is
+//!   `#t`/`#f` for a boolean, `s:<text>` for text and `l:<arg>,<arg>` for a list
+//!   of arguments.
+//!
+//! An empty line (or end of input) ends the conversation.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Write};
 use std::sync::LazyLock;
 
-// stays in Racket: wire-in is a runtime input port; nearest Rust type is std::io::Stdin
 fn wire_in() -> io::Stdin {
     io::stdin()
 }
 
-// stays in Racket: wire-out is a runtime output port; nearest Rust type is std::io::Stdout
 fn wire_out() -> io::Stdout {
     io::stdout()
 }
@@ -52,7 +56,7 @@ pub fn operations() -> &'static HashMap<&'static str, Handler> {
     &OPERATIONS
 }
 
-// stays in Racket: exn:fail:editor carries a Racket error record; nearest Rust type is this struct
+/// The editor's error record, raised for an unknown operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorError {
     pub kind: String,
@@ -105,28 +109,111 @@ pub fn answer_op(op: &str, args: Args) -> Result<Hash, AnswerError> {
     }
 }
 
-// stays in Racket: request is a Racket struct from protocol-shared.rkt; nearest Rust type is this record
+/// A request as it travels on the wire.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     pub op: String,
     pub args: Args,
 }
 
-// stays in Racket: response is a Racket struct from protocol-shared.rkt; nearest Rust type is this record
+/// The answer to a request, as it travels on the wire.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
     pub ok: bool,
     pub data: Hash,
 }
 
-// stays in Racket: read-request parses the wire protocol; nearest Rust type is dyn BufRead
-fn read_request(_wire_in: &mut dyn BufRead) -> io::Result<Option<Request>> {
-    unimplemented!("protocol parsing stays in Racket")
+/// Escapes one protocol field so it can hold spaces, commas and newlines.
+fn escape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    for ch in field.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            ' ' => out.push_str("\\s"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            ',' => out.push_str("\\,"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
-// stays in Racket: write-response formats the wire protocol; nearest Rust type is dyn Write
-fn write_response(_wire_out: &mut dyn Write, _ok: bool, _data: &Hash) -> io::Result<()> {
-    unimplemented!("protocol writing stays in Racket")
+/// Reverses [`escape`]; an unknown escape keeps its character.
+fn unescape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut chars = field.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('s') => out.push(' '),
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// Reads one request line, or `None` when the wire is empty or closed.
+fn read_request(wire_in: &mut dyn BufRead) -> io::Result<Option<Request>> {
+    let mut line = String::new();
+    if wire_in.read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    let line = line.trim_end_matches(['\n', '\r']);
+    if line.is_empty() {
+        return Ok(None);
+    }
+
+    let mut fields = line.split(' ');
+    let op = unescape(fields.next().unwrap_or_default());
+    let args: Args = fields.map(unescape).collect();
+    Ok(Some(Request { op, args }))
+}
+
+/// Writes one value in its wire form.
+fn write_value(value: &Value, line: &mut String) {
+    match value {
+        Value::Bool(flag) => line.push_str(if *flag { "#t" } else { "#f" }),
+        Value::Text(text) => {
+            line.push_str("s:");
+            line.push_str(&escape(text));
+        }
+        Value::Args(args) => {
+            line.push_str("l:");
+            for (index, arg) in args.iter().enumerate() {
+                if index > 0 {
+                    line.push(',');
+                }
+                line.push_str(&escape(arg));
+            }
+        }
+    }
+}
+
+/// Writes one response line and flushes it.
+fn write_response(wire_out: &mut dyn Write, ok: bool, data: &Hash) -> io::Result<()> {
+    let mut line = String::new();
+    line.push_str(if ok { "ok" } else { "err" });
+
+    let mut entries: Vec<(&'static str, &Value)> =
+        data.iter().map(|(key, value)| (*key, value)).collect();
+    entries.sort_by_key(|(key, _)| *key);
+
+    for (key, value) in entries {
+        line.push(' ');
+        line.push_str(&escape(key));
+        line.push('=');
+        write_value(value, &mut line);
+    }
+
+    writeln!(wire_out, "{line}")?;
+    wire_out.flush()
 }
 
 pub fn serve(
@@ -149,14 +236,11 @@ pub fn serve(
     Ok(Some(answered))
 }
 
-// stays in Racket: narration's note writes through a Racket port; nearest Rust type is a Write
 fn note(out: &mut impl Write, who: &str, what: &str) -> io::Result<()> {
     writeln!(out, "{who}: {what}")
 }
 
 pub fn main() -> io::Result<()> {
-    // parameterize current-output-port to current-error-port
-    // stays in Racket: current-output-port is a parameter; nearest Rust type is std::io::Stderr
     let mut stderr = io::stderr();
     note(
         &mut stderr,

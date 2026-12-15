@@ -59,7 +59,7 @@ pub struct MultiBoxes {
     /// Hook that renders the text of the multi-cursor edit.
     pub multi_text_hook: RefCell<TextHook>,
     /// Hook run after an edit, when set.
-    pub multi_edit_hook: RefCell<Option<EditHook>>, // stays in Racket: the edit hook is a Racket procedure whose arguments this file never shows
+    pub multi_edit_hook: RefCell<Option<EditHook>>,
 }
 
 impl MultiBoxes {

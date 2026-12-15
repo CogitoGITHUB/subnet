@@ -76,15 +76,16 @@
           (type-findings lines who (outline-nodes o))
           (duplicate-name-findings who (outline-nodes o))
           (cross-file-duplicate-findings who)
-          (structure-findings who (outline-nodes o))
+          (structure-findings who lines (outline-nodes o))
           (table-findings who (outline-nodes o))))
 
 ;; structure-findings checks the order and count rules that hold whatever the
 ;; page type says: one abstract, before the body; evidence only in a chapter
-;; that has a claim; an exercise followed by a space.
-(define (structure-findings who nodes)
+;; that has a claim, and every claim supported; an exercise followed by a space.
+(define (structure-findings who lines nodes)
   (append (abstract-findings who nodes)
           (evidence-findings who nodes)
+          (claim-findings who lines nodes)
           (exercise-findings who nodes)))
 
 (define (block-named? n name)
@@ -127,6 +128,43 @@
                      "add the claim the evidence supports, or move the evidence"))))
     (filter (lambda (n) (block-named? n "chapter")) nodes))
    (append-map (lambda (n) (if (block-node? n) (evidence-findings who (block-node-children n)) '())) nodes)))
+
+;; A claim needs support: an evidence block inside it, or an evidence
+;; sibling that points at it with for: its name.
+(define (claim-findings who lines nodes)
+  (append
+   (append-map
+    (lambda (claim)
+      (define inside (append-map all-block-nodes (block-node-children claim)))
+      (define name (claim-name lines claim))
+      (define supported
+        (or (for/or ([n (in-list inside)]) (block-named? n "evidence"))
+            (and (not (string=? name ""))
+                 (for/or ([n (in-list nodes)])
+                   (and (block-named? n "evidence")
+                        (equal? (pointed-name n) name))))))
+      (if supported
+          '()
+          (list (finding 'rule-violated who (block-node-line claim) 0
+                         "the claim has no evidence"
+                         "add an evidence block inside it, or an evidence block with for: its name"))))
+    (filter (lambda (n) (block-named? n "claim")) nodes))
+   (append-map (lambda (n) (if (block-node? n) (claim-findings who lines (block-node-children n)) '())) nodes)))
+
+;; A claim's name is its name: declaration, else its first content line.
+(define (claim-name lines n)
+  (define declared
+    (for/first ([d (in-list (block-node-declarations n))] #:when (eq? (car d) 'name))
+      (string-trim (second d))))
+  (or declared
+      (let ([ls (block-content-lines lines n)])
+        (if (null? ls) "" (string-trim (car ls))))))
+
+;; The name an evidence block points at, through for: or target:.
+(define (pointed-name n)
+  (for/first ([d (in-list (block-node-declarations n))]
+              #:when (or (eq? (car d) 'for) (eq? (car d) 'target)))
+    (string-trim (second d))))
 
 ;; An exercise is followed by a space, room for hand work.
 (define (exercise-findings who nodes)

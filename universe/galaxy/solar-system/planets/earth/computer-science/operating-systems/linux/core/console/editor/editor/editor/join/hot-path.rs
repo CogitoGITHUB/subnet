@@ -97,6 +97,9 @@ mod clip;
 #[allow(dead_code)]
 #[path = "../entry/update/update-drive-live.rs"]
 mod update_live;
+#[allow(dead_code)]
+#[path = "../entry/update/update-drive.rs"]
+mod update_drive;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1422,6 +1425,27 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 },
             )],
         ),
+        rust_exports::OP_ARG_VALUE => {
+            let args = wire_json::arg(request, "args");
+            let list: Vec<String> = if args.is_empty() {
+                vec![]
+            } else {
+                args.split('\n').map(|a| a.to_string()).collect()
+            };
+            (
+                true,
+                {
+                    let found = update_drive::arg_value(&list, &wire_json::arg(request, "flag"));
+                    vec![
+                        (
+                            "found".to_string(),
+                            if found.is_some() { "1" } else { "0" }.to_string(),
+                        ),
+                        ("value".to_string(), found.unwrap_or_default()),
+                    ]
+                },
+            )
+        }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

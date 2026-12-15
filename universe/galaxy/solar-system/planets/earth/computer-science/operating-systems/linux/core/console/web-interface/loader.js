@@ -134,12 +134,19 @@
     text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
   } });
   e = w.instance.exports;
-  let cl = null, curPanel = "", nav = null;
+  let cl = null, curPanel = "", nav = null, searchText = "";
   const panelNames = ["steps", "rules", "facts", "cards", "routines", "practice", "coverage"];
   const showChecklist = () => {
     if (!e || !e.checklist) return;
-    let text = "";
-    if (curPanel && e.panel) {
+    let text = "", rows = null;
+    if (curPanel === "search" && e.search) {
+      const b = enc.encode(searchText);
+      const p = e.alloc(b.length);
+      new Uint8Array(e.memory.buffer).set(b, p);
+      const n = e.search(p, b.length);
+      text = n > 0 ? str(e.search_ptr(), n) : "[]";
+      try { rows = JSON.parse(text); } catch (x) { rows = null; }
+    } else if (curPanel && e.panel) {
       const b = enc.encode(curPanel);
       const p = e.alloc(b.length);
       new Uint8Array(e.memory.buffer).set(b, p);
@@ -166,10 +173,26 @@
         };
         nav.appendChild(b);
       });
+      const q = mk("input", "pointer-events:auto;width:150px;padding:2px 5px;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;font:inherit");
+      q.placeholder = "find  mark:fact  name:x  tag:y";
+      q.onkeydown = (v) => {
+        if (v.key !== "Enter") return;
+        searchText = q.value;
+        curPanel = "search";
+        [...nav.children].forEach((o) => (o.style.fontWeight = ""));
+        showChecklist();
+      };
+      nav.appendChild(q);
     }
     nav.style.color = ink("dim");
     cl.style.color = ink("text");
-    if (curPanel) {
+    if (rows) {
+      cl.textContent = "";
+      const w = mk("div");
+      if (!rows.length) w.appendChild(mk("div", "", "nothing found"));
+      rows.forEach(([t, bad]) => w.appendChild(mk("div", bad ? "color:" + ink("error") : "", t)));
+      cl.appendChild(w);
+    } else if (curPanel) {
       cl.textContent = text;
     } else {
       cl.textContent = "";

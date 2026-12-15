@@ -322,6 +322,110 @@ pub extern "C" fn panel_ptr() -> *const u8 {
     PANEL.lock().unwrap_or_else(|e| e.into_inner()).as_ptr()
 }
 
+static SEARCH: Mutex<String> = Mutex::new(String::new());
+
+/// Search names, marks and tags: "mark:KIND", "name:TEXT", "tag:TEXT" or
+/// plain text. A duplicate name is one row marked bad, with every place.
+#[no_mangle]
+pub unsafe extern "C" fn search(ptr: *const u8, len: usize) -> usize {
+    let guard = DB.lock().unwrap_or_else(|e| e.into_inner());
+    let store = match guard.as_ref() {
+        Some(s) => s,
+        None => return 0,
+    };
+    let q = std::str::from_utf8(std::slice::from_raw_parts(ptr, len))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let (head, text) = match q.split_once(':') {
+        Some((h, t)) => (h.trim(), t.trim()),
+        None => ("", q.as_str()),
+    };
+    let has = |s: &str| text.is_empty() || s.to_lowercase().contains(&text.to_lowercase());
+    let mut rows: Vec<(String, bool)> = Vec::new();
+    if head.is_empty() || head == "name" {
+        for r in store.of_kind("name-duplicate") {
+            let name = r.field("name").unwrap_or("");
+            if has(name) {
+                rows.push((
+                    format!(
+                        "duplicate {}  {} places: {}",
+                        name,
+                        r.field("count").unwrap_or("0"),
+                        r.field("places").unwrap_or("")
+                    ),
+                    true,
+                ));
+            }
+        }
+    }
+    if head.is_empty() || head == "name" {
+        for r in store.of_kind("name") {
+            let name = r.field("name").unwrap_or("");
+            if has(name) {
+                rows.push((
+                    format!(
+                        "name {}  {} {}:{}",
+                        name,
+                        r.field("block").unwrap_or(""),
+                        r.source,
+                        r.field("line").unwrap_or("0")
+                    ),
+                    false,
+                ));
+            }
+        }
+    }
+    if head.is_empty() || head == "mark" {
+        for r in store.of_kind("mark") {
+            let kind = r.field("mark").unwrap_or("");
+            let name = r.field("name").unwrap_or("");
+            let value = r.field("value").unwrap_or("");
+            let kind_ok = head == "mark" && has(kind);
+            let text_ok = head.is_empty() && (has(name) || has(value) || has(kind));
+            if kind_ok || text_ok {
+                rows.push((
+                    format!(
+                        "mark {} {}{}  {}:{}",
+                        kind,
+                        name,
+                        if value.is_empty() { String::new() } else { format!(" \"{}\"", value) },
+                        r.source,
+                        r.field("line").unwrap_or("0")
+                    ),
+                    false,
+                ));
+            }
+        }
+    }
+    if head.is_empty() || head == "tag" {
+        for r in store.of_kind("tag") {
+            let tag = r.field("tag").unwrap_or("");
+            if has(tag) {
+                rows.push((
+                    format!("tag {}  {}:{}", tag, r.source, r.field("line").unwrap_or("0")),
+                    false,
+                ));
+            }
+        }
+    }
+    let mut out = String::from("[");
+    for (i, (row, bad)) in rows.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&format!("[{},{}]", jq(row), if *bad { 1 } else { 0 }));
+    }
+    out.push(']');
+    *SEARCH.lock().unwrap_or_else(|e| e.into_inner()) = out;
+    SEARCH.lock().unwrap_or_else(|e| e.into_inner()).len()
+}
+
+#[no_mangle]
+pub extern "C" fn search_ptr() -> *const u8 {
+    SEARCH.lock().unwrap_or_else(|e| e.into_inner()).as_ptr()
+}
+
 fn parse_place(s: &str) -> Option<(f64, f64)> {
     let mut it = s.split_whitespace();
     let x = it.next()?.parse::<f64>().ok()?;

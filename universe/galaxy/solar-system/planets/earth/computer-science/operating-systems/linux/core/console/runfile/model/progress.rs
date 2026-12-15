@@ -180,7 +180,59 @@ pub struct Reference {
     /// After this time (seconds since 1970) the step is no longer due.
     pub until: Option<u64>,
     /// The minutes a nested timer block gives.
-    pub timer: Option<u32>,
+    pub timer: Option<Timer>,
+}
+
+/// The timer kinds: a countdown, a count up, work and rest, or a clock time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Timer {
+    Countdown(u32),
+    Countup(u32),
+    Interval(u32, u32),
+    Until(String),
+}
+
+/// Minutes and seconds as m:ss.
+pub fn clock(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// What a timer says at `elapsed` seconds after it started.
+pub fn timer_text(timer: &Timer, elapsed: u64) -> String {
+    match timer {
+        Timer::Countdown(m) => {
+            let total = *m as u64 * 60;
+            if elapsed >= total {
+                String::from("done")
+            } else {
+                format!("{} left", clock(total - elapsed))
+            }
+        }
+        Timer::Countup(m) => {
+            let total = *m as u64 * 60;
+            format!("{} of {}", clock(elapsed.min(total)), clock(total))
+        }
+        Timer::Interval(work, rest) => {
+            let cycle = (*work + *rest) as u64 * 60;
+            let pos = if cycle == 0 { 0 } else { elapsed % cycle };
+            if pos < *work as u64 * 60 {
+                format!("work {} left", clock(*work as u64 * 60 - pos))
+            } else {
+                format!("rest {} left", clock(cycle - pos))
+            }
+        }
+        Timer::Until(at) => format!("until {}", at),
+    }
+}
+
+/// The timer as one short word and number, for the walk line.
+pub fn timer_label(timer: &Timer) -> String {
+    match timer {
+        Timer::Countdown(m) => format!("timer {} min", m),
+        Timer::Countup(m) => format!("timer up to {} min", m),
+        Timer::Interval(w, r) => format!("timer {} work {} rest", w, r),
+        Timer::Until(at) => format!("timer until {}", at),
+    }
 }
 
 /// The repeat kinds: a number of times, forever, or spaced practice.
@@ -261,14 +313,27 @@ pub fn references(text: &str) -> Vec<Reference> {
         out
     }
 
+    /// One timer kind, from its first line: a number is a countdown of that
+    /// many minutes.
+    fn parse_timer(lines: &[String]) -> Option<Timer> {
+        let parts: Vec<&str> = lines.first()?.split_whitespace().collect();
+        match *parts.first()? {
+            "countdown" => parts.get(1)?.parse().ok().map(Timer::Countdown),
+            "countup" => parts.get(1)?.parse().ok().map(Timer::Countup),
+            "interval" => Some(Timer::Interval(parts.get(1)?.parse().ok()?, parts.get(2)?.parse().ok()?)),
+            "until" => Some(Timer::Until(parts.get(1)?.to_string())),
+            n => n.parse().ok().map(Timer::Countdown),
+        }
+    }
+
     /// The repeat, until and timer parts of a step, from its nested blocks.
     fn repeat_part(
         block: &crate::parser::Block,
         buffer: &Buffer,
-    ) -> (Option<Repeat>, Option<u64>, Option<u32>) {
+    ) -> (Option<Repeat>, Option<u64>, Option<Timer>) {
         let mut repeat: Option<Repeat> = None;
         let mut until: Option<u64> = None;
-        let mut timer: Option<u32> = None;
+        let mut timer: Option<Timer> = None;
         for child in &block.children {
             if let Node::Block(c) = child {
                 let lines = content_lines(buffer, c);
@@ -287,9 +352,7 @@ pub fn references(text: &str) -> Vec<Reference> {
                         }
                     }
                     "timer" => {
-                        if let Some(first) = lines.first() {
-                            timer = first.parse().ok();
-                        }
+                        timer = parse_timer(&lines);
                     }
                     _ => {}
                 }
@@ -638,8 +701,8 @@ pub fn walk_line(reference: Option<&Reference>, state: Option<&StepState>) -> St
         if let Some(until) = r.until {
             parts.push(format!("until {}", until));
         }
-        if let Some(m) = r.timer {
-            parts.push(format!("timer {} min", m));
+        if let Some(t) = &r.timer {
+            parts.push(timer_label(t));
         }
         if !r.note.is_empty() {
             parts.push(r.note.clone());
@@ -821,7 +884,7 @@ mod tests {
             "reference start\ntarget: stretch\nrepeat start\nforever\nuntil 500\nrepeat end\ntimer start\n5\ntimer end\nreference end\n",
         );
         assert_eq!(refs[0].until, Some(500));
-        assert_eq!(refs[0].timer, Some(5));
+        assert_eq!(refs[0].timer, Some(Timer::Countdown(5)));
         assert!(is_due(&refs[0], None, 499));
         assert!(!is_due(&refs[0], None, 500));
         assert!(walk_line(Some(&refs[0]), None).contains("timer 5 min"));
@@ -845,6 +908,16 @@ mod tests {
         assert_eq!(state_of(&states, "run").unwrap().state, "done");
         let refs = references("reference start\ntarget: warm up\nreference end\nreference start\ntarget: run\nlink start\nrelation: prerequisite\ntarget: warm up\nlink end\nreference end\n");
         assert!(is_ready(&refs[1], &states));
+    }
+
+    #[test]
+    fn a_timer_says_where_it_is() {
+        assert_eq!(timer_text(&Timer::Countdown(5), 60), "4:00 left");
+        assert_eq!(timer_text(&Timer::Countdown(5), 300), "done");
+        assert_eq!(timer_text(&Timer::Countup(5), 90), "1:30 of 5:00");
+        assert_eq!(timer_text(&Timer::Interval(1, 1), 30), "work 0:30 left");
+        assert_eq!(timer_text(&Timer::Interval(1, 1), 90), "rest 0:30 left");
+        assert_eq!(timer_text(&Timer::Until(String::from("08:00")), 0), "until 08:00");
     }
 
     #[test]

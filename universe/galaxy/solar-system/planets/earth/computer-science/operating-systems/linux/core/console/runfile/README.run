@@ -241,7 +241,9 @@ and reads every ledger, so the target may be a step in another
 file. A repeat block inside it says how the step repeats: its first
 line is a number of times, forever, or spaced (the wait grows with
 each done), and an until TIME line stops it after that time. A timer
-block's first line is minutes, shown with the step.
+block's first line is minutes, or countdown N, countup N, interval
+WORK REST or until TIME; the walk line shows it, and timer_text says
+how much is left after a number of seconds.
 paragraph end
 
 code start
@@ -345,7 +347,7 @@ stage  |  a build stage, first line is its name  |  yes
 summary  |  one line about a package  |  no
 group  |  a group of track references, such as morning or work  |  no
 repeat  |  a repeat, first line is a count, forever or spaced, then until TIME  |  no
-timer  |  a timer, first line is minutes  |  no
+timer  |  a timer: minutes, countup, interval or until  |  no
 code end
 
 paragraph start

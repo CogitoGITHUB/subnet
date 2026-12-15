@@ -225,7 +225,10 @@
           const d = Math.abs(x2 - x1) >= Math.abs(y2 - y1)
             ? `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`
             : `M${x1} ${y1}C${x1} ${my} ${x2} ${my} ${x2} ${y2}`;
-          h += `<path d="${d}" fill="none" stroke="${dim}" stroke-width="1.5"${me}/>`;
+          const bad = l[6] === 1;
+          const stroke = bad ? ink("error") : dim;
+          h += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="1.5"${bad ? ' stroke-dasharray="4 4"' : me}/>`;
+          if (bad && l[7]) h += `<text x="${x2 + 4}" y="${y2 + 4}" fill="${stroke}" font-size="11">${String(l[7]).replace(/[&<>]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]))}</text>`;
         });
         sv.innerHTML = h;
         wl.appendChild(sv);

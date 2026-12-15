@@ -655,25 +655,43 @@ pub extern "C" fn scene(width: f64) -> usize {
     }
     let names = name_map(store);
     let mut first = true;
+    let mut bad_from: HashMap<usize, usize> = HashMap::new();
     for r in store.of_kind("link") {
         let from = match idx.get(r.source.as_str()) {
             Some(i) => *i,
             None => continue,
         };
         let target = r.field("target").unwrap_or("").trim();
-        let to = match names.get(target).and_then(|k| idx.get(k.as_str())) {
-            Some(i) => *i,
-            None => continue,
+        let place = runfile::database_index_links::resolve_target(store, target);
+        let to = names.get(target).and_then(|k| idx.get(k.as_str()));
+        let row = match (place, to) {
+            (Some(_), Some(to)) if *to != from => {
+                let (ax, ay, bx, by) = anchors(&boxes[from], &boxes[*to]);
+                format!("[{},{},{},{},{},{},0]", ax, ay, bx, by, from, to)
+            }
+            (Some(_), _) => continue,
+            (None, _) => {
+                let b = &boxes[from];
+                let n = bad_from.entry(from).or_insert(0);
+                let dy = 26.0 + *n as f64 * 16.0;
+                *n += 1;
+                format!(
+                    "[{},{},{},{},{},{},1,{}]",
+                    b.x + 40.0,
+                    b.y + dy,
+                    b.x + 90.0,
+                    b.y + dy + 30.0,
+                    from,
+                    from,
+                    jq(target)
+                )
+            }
         };
-        if from == to {
-            continue;
-        }
-        let (ax, ay, bx, by) = anchors(&boxes[from], &boxes[to]);
         if !first {
             o.push_str(",");
         }
         first = false;
-        o.push_str(&format!("[{},{},{},{},{},{}]", ax, ay, bx, by, from, to));
+        o.push_str(&row);
     }
     o.push_str("]}");
     let n = o.len();

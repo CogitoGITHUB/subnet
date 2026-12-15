@@ -91,6 +91,9 @@ mod blockview_rows;
 #[allow(dead_code)]
 #[path = "../tui/blocks/blocks-view.rs"]
 mod blocks_view;
+#[allow(dead_code)]
+#[path = "../tui/text/clip.rs"]
+mod clip;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]

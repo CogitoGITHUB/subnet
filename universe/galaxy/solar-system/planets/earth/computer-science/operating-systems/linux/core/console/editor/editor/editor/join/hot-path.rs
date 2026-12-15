@@ -48,8 +48,9 @@ mod undo_git;
 mod small;
 #[path = "../tui/split/split-paint.rs"]
 mod split_paint;
-#[path = "../tui/gutter/gutter.rs"]
-mod gutter;
+
+#[path = "../tui/split/split-state.rs"]
+mod split_state;
 
 use std::env;
 use std::fs;
@@ -236,13 +237,6 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             let path = std::path::Path::new(&file);
             let asked = wire_json::arg(request, "comparison");
             (true, git_facts::diff(path, &asked))
-        }
-        rust_exports::OP_GUTTER_HUNKS => {
-            let hunks = gutter::hunks_of(&file);
-            (
-                true,
-                vec![("hunks".to_string(), gutter::hunks_text(&hunks))],
-            )
         }
         rust_exports::OP_RUNFILE => {
             let text = current_text(&file, &journal_path);
@@ -834,6 +828,15 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ],
                 ),
             }
+        }
+        rust_exports::OP_SPLIT_STATE => {
+            let (state, mut data) = split_state::call(
+                &wire_json::arg(request, "state"),
+                &wire_json::arg(request, "action"),
+                &request.args,
+            );
+            data.push(("state".to_string(), state));
+            (true, data)
         }
         rust_exports::OP_RUNFILE_LOCATION => {
             let dir = wire_json::arg(request, "dir");

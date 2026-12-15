@@ -40,8 +40,6 @@ pub const OP_GIT_DIFF: &str = "git-diff";
 
 pub const OP_GIT_HISTORY: &str = "git-history";
 
-pub const OP_GUTTER_HUNKS: &str = "gutter-hunks";
-
 pub const OP_RUNFILE_RENDER: &str = "runfile-render";
 
 pub const OP_RUNFILE_VIEW: &str = "runfile-view";
@@ -73,6 +71,8 @@ pub const OP_SPLIT_FIT_PLAIN: &str = "split-fit-plain";
 pub const OP_SPLIT_PANE_BOX: &str = "split-pane-box";
 
 pub const OP_SPLIT_COMPOSE: &str = "split-compose";
+
+pub const OP_SPLIT_STATE: &str = "split-state";
 
 pub const OP_WHERE_BLOCK_AT: &str = "where-block-at";
 

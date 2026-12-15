@@ -1,8 +1,21 @@
 #lang racket/base
 
-(require racket/list "split-layout.rkt")
+;; One job: the split panes' state: the layout tree, the focused pane, the
+;; last id handed out and the file each pane shows. The Rust hot path walks
+;; the tree and answers what an operation makes of it; this side keeps the
+;; boxes every caller reads and carries the state over the wire, as
+;; split-paint carries its values. The tree is JSON on the wire, its ids,
+;; directions and ratios written out element by element.
 
-(provide split-files split-state-file-set! split-state-file-of split-tree split-focus split-state-split! split-state-close! split-state-focus! split-state-swap! split-state-resize! split-state-flip! split-state-turn! split-state-equalise!)
+(require json
+         racket/list
+         "split-layout.rkt"
+         "../../join/hot-path-shared.rkt"
+         "../../join/protocol-shared.rkt")
+
+(provide split-files split-state-file-set! split-state-file-of split-tree split-focus
+         split-state-split! split-state-close! split-state-focus! split-state-swap!
+         split-state-resize! split-state-flip! split-state-turn! split-state-equalise!)
 
 (define split-tree (box (split-layout-single 1)))
 
@@ -12,56 +25,83 @@
 
 (define split-files (box (hash)))
 
+;; The state as the request's arguments: the tree and the files as JSON, the
+;; focus and last id as numbers, and the action with its own fields.
+(define (state-args action extra)
+  (define args
+    (for/fold ([args (hasheq 'state
+                             (jsexpr->string
+                              (hasheq 'tree (unbox split-tree)
+                                      'focus (unbox split-focus)
+                                      'last-id (unbox split-last-id)
+                                      'files (for/list ([(id file) (in-hash (unbox split-files))])
+                                               (list id file))))
+                             'action action)])
+              ([(name value) (in-hash extra)])
+      (hash-set args name value)))
+  args)
+
+;; What the hot path answered: the new state goes back into the boxes.
+(define (apply-state! data)
+  (define state (string->jsexpr (hash-ref data 'state "{}")))
+  (set-box! split-tree (hash-ref state 'tree (split-layout-single 1)))
+  (set-box! split-focus (hash-ref state 'focus 1))
+  (set-box! split-last-id (hash-ref state 'last-id 1))
+  (set-box! split-files
+            (for/hash ([(id file) (in-list (hash-ref state 'files '()))])
+              (values id file))))
+
+;; One answer's data from the hot path, or #f when it refused.
+(define (ask-state action [extra (hasheq)])
+  (define answer (ask-hot "split-state" (state-args action extra)))
+  (define data (and (response-ok answer) (response-data answer)))
+  (when data
+    (apply-state! data))
+  data)
+
+(define (answer-field data name default)
+  (if data (hash-ref data name default) default))
+
+(define (answer-ok? data)
+  (equal? (answer-field data 'ok "0") "1"))
+
 (define (split-state-file-set! file)
-  (set-box! split-files (hash-set (unbox split-files) (unbox split-focus) file)))
+  (ask-state "file-set"
+             (hasheq 'file (if file file "")
+                     'has-file (if file "1" "0")))
+  (void))
 
 (define (split-state-file-of id)
-  (hash-ref (unbox split-files) id #f))
-
-(define split-screen-size 1000)
+  (define data (ask-state "file-of" (hasheq 'id (number->string id))))
+  (and (equal? (answer-field data 'has-file "0") "1")
+       (answer-field data 'file "")))
 
 (define (split-state-split! direction)
-  (define id (add1 (unbox split-last-id)))
-  (set-box! split-last-id id)
-  (set-box! split-files (hash-set (unbox split-files) id (split-state-file-of (unbox split-focus))))
-  (set-box! split-tree (split-layout-split (unbox split-tree) (unbox split-focus) id direction))
-  (set-box! split-focus id)
-  id)
+  (define data (ask-state "split" (hasheq 'direction direction)))
+  (and data (string->number (hash-ref data 'id "0"))))
 
 (define (split-state-close!)
-  (define rest (split-layout-close (unbox split-tree) (unbox split-focus)))
-  (cond
-    [(not rest) #f]
-    [else
-     (set-box! split-files (hash-remove (unbox split-files) (unbox split-focus)))
-     (set-box! split-tree rest)
-     (set-box! split-focus (car (split-layout-ids rest)))
-     #t]))
-
-(define (split-state-neighbour direction)
-  (split-layout-neighbour (unbox split-tree) (unbox split-focus) direction split-screen-size split-screen-size))
+  (answer-ok? (ask-state "close")))
 
 (define (split-state-focus! direction)
-  (define other (split-state-neighbour direction))
-  (and other (begin (set-box! split-focus other) #t)))
+  (answer-ok? (ask-state "focus" (hasheq 'direction direction))))
 
 (define (split-state-swap! direction)
-  (define other (split-state-neighbour direction))
-  (and other (begin (set-box! split-tree (split-layout-swap (unbox split-tree) (unbox split-focus) other)) #t)))
+  (answer-ok? (ask-state "swap" (hasheq 'direction direction))))
 
 (define (split-state-resize! axis delta)
-  (define before (unbox split-tree))
-  (set-box! split-tree (split-layout-resize before (unbox split-focus) axis delta))
-  (not (equal? before (unbox split-tree))))
+  (answer-ok? (ask-state "resize"
+                         (hasheq 'axis axis
+                                 'delta (number->string delta)))))
 
 (define (split-state-flip!)
-  (set-box! split-tree (split-layout-flip (unbox split-tree) (unbox split-focus)))
+  (ask-state "flip")
   #t)
 
 (define (split-state-turn!)
-  (set-box! split-tree (split-layout-turn (unbox split-tree) (unbox split-focus)))
+  (ask-state "turn")
   #t)
 
 (define (split-state-equalise!)
-  (set-box! split-tree (split-layout-equalise (unbox split-tree)))
+  (ask-state "equalise")
   #t)

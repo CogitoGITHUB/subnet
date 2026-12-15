@@ -1,15 +1,6 @@
 #lang racket/base
 
-;; One job: the hunks of a file's Git diff, for the gutter.
-;;
-;; The diff and its hunk headers are read by the Rust hot path, which answers
-;; the hunks as a Racket-readable list. This side keeps what only this process
-;; can: the last answer, the file it was for, when it was read, whether a read
-;; is running, and the thread that reads.
-
-(require (only-in "../float/box-shared.rkt" paint-ready)
-         "../../join/hot-path-shared.rkt"
-         "../../join/protocol-shared.rkt")
+(require (only-in "../float/box-shared.rkt" paint-ready))
 
 (define kept (box null))
 
@@ -19,32 +10,42 @@
 
 (define stamp (box 0))
 
-;; One answer from the hot path, or #f when it refused.
-(define (ask-data op args)
-  (define answer (ask-hot op args))
-  (and (response-ok answer) (response-data answer)))
-
-;; The hunks of a file, read by the hot path: a list of (at end mark).
-(define (read-hunks file)
-  (define data (ask-data "gutter-hunks" (hasheq 'file file)))
-  (if data
-      (read (open-input-string (hash-ref data 'hunks "()")))
-      null))
-
 (define (gutter-hunks file)
   (if (equal? (unbox kept-file) file) (unbox kept) null))
+
+(define (git-diff file)
+  (define git (find-executable-path "git"))
+  (define-values (base name dir?) (split-path (path->complete-path file)))
+  (if (and git (path? base) (path? name))
+      (let-values ([(sp out in err) (subprocess #f #f #f git "-C" (path->string base) "diff" "-U0" "--no-color" "--" (path->string name))])
+        (close-output-port in)
+        (let ([s (read-string 200000 out)])
+          (close-input-port out)
+          (close-input-port err)
+          (subprocess-wait sp)
+          (if (string? s) s "")))
+      ""))
+
+(define (parse-hunks text)
+  (for/list ([m (in-list (regexp-match* #px"(?m:^@@ -[0-9]+(?:,([0-9]+))? \\+([0-9]+)(?:,([0-9]+))? @@)" text #:match-select values))])
+    (define old (if (cadr m) (string->number (cadr m)) 1))
+    (define at (string->number (caddr m)))
+    (define new (if (cadddr m) (string->number (cadddr m)) 1))
+    (cond [(= new 0) (list at at "-")]
+          [(= old 0) (list at (+ at new -1) "+")]
+          [else (list at (+ at new -1) "=")])))
 
 (define (gutter-refresh-maybe file again)
   (when (and (unbox paint-ready) (not (unbox busy))
              (or (not (equal? (unbox kept-file) file))
                  (>= (- (current-seconds) (unbox stamp)) 15)))
+    (define first? (zero? (unbox stamp)))
     (set-box! busy #t)
     (set-box! stamp (current-seconds))
     (thread
      (lambda ()
-       (define hunks
-         (with-handlers ([(lambda (e) #t) (lambda (e) null)])
-           (read-hunks file)))
+       (void)
+       (define hunks (with-handlers ([(lambda (e) #t) (lambda (e) null)]) (parse-hunks (git-diff file))))
        (define changed? (not (and (equal? (unbox kept-file) file) (equal? hunks (unbox kept)))))
        (set-box! kept hunks)
        (set-box! kept-file file)

@@ -1,23 +1,27 @@
 #lang racket/base
 
-(define tab-keys
-  (list (list "h" "tab-prev")
-        (list "t" "tab-next") (list "left" "tab-prev") (list "right" "tab-next")
-        (list "o" "tab-open")
-        (list "m" "tab-move-mode") (list "r" "tab-rename") (list "d" "tab-close") (list "s" "tab-next") (list "H" "tab-move-left")
-        (list "T" "tab-move-right")
-        (list "c" "tab-close")
-        (list "p" "tab-place-next")
-        (list "u" "tab-top")
-        (list "b" "tab-bottom")
-        (list "j" "tab-join")
-        (list "x" "tab-hide")
-        (list "v" "tab-level-mode")
-        (list "escape" "visual-mode")))
+;; One job: the keys of the tabs and of their level mode, kept in Rust
+;; (tui/tabs/tabs-keys-shared.rs). This side asks the hot path for them
+;; once, as lines of "key command".
 
-(define tab-level-keys
-  (list (list "h" "tab-less")
-        (list "t" "tab-more") (list "left" "tab-less") (list "right" "tab-more")
-        (list "escape" "tab-mode")))
+(require racket/string
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+(define (pairs-of text)
+  (for/list ([line (in-list (string-split text "\n"))])
+    (string-split line)))
+
+(define (tab-keys-from-hot-path)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "tab-keys"
+                            'args (hasheq))))
+  (define data (response-data answer))
+  (values (pairs-of (hash-ref data 'keys ""))
+          (pairs-of (hash-ref data 'level ""))))
+
+(define-values (tab-keys tab-level-keys) (tab-keys-from-hot-path))
 
 (provide tab-keys tab-level-keys)

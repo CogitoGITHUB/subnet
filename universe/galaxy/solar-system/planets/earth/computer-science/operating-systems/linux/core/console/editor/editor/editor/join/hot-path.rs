@@ -49,6 +49,9 @@ mod split_keys;
 #[allow(dead_code)]
 #[path = "../tui/tabs/finder-keys-shared.rs"]
 mod finder_keys;
+#[allow(dead_code)]
+#[path = "../tui/tabs/tabs-keys-shared.rs"]
+mod tab_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -976,6 +979,16 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
         rust_exports::OP_FINDER_KEYS => (
             true,
             vec![("text".to_string(), finder_keys::find_keys_text())],
+        ),
+        rust_exports::OP_TAB_KEYS => (
+            true,
+            vec![
+                ("keys".to_string(), tab_keys::lines_of(tab_keys::TAB_KEYS)),
+                (
+                    "level".to_string(),
+                    tab_keys::lines_of(tab_keys::TAB_LEVEL_KEYS),
+                ),
+            ],
         ),
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,

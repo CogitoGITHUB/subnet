@@ -2878,6 +2878,27 @@ asked: Does the paragraph make one point?
 answer end
 paragraph end
 
+paragraph start
+name: paragraph-json-round-trip
+A page goes to JSON as an array of block objects, one key each:
+title, paragraph, table, code, or data for every other type.
+Coming back, the words and the tables survive, but comments are
+dropped and the formatting is normalized: every block is written
+in the three-line form with one blank line between blocks, so the
+original spacing and the line breaks inside a paragraph do not
+come back. The block list round trips exactly, which json.test
+beside json.rkt records.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
 chapter end
 
 chapter start

@@ -24,6 +24,8 @@ mod git_facts;
 mod document_shared;
 #[path = "../bridge/where-shared.rs"]
 mod where_shared;
+#[path = "../plugins/seam.rs"]
+mod seam;
 #[path = "../tui/style/style.rs"]
 mod style;
 #[path = "../tui/text/text-motion.rs"]
@@ -520,6 +522,73 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ("file".to_string(), style::file_stamp()),
                 ],
             )
+        }
+        rust_exports::OP_SEAM_CALL_NAMES => (
+            true,
+            vec![("names".to_string(), seam::call_names().join(" "))],
+        ),
+        rust_exports::OP_SEAM_KNOWN => {
+            let call = wire_json::arg(request, "call");
+            (
+                true,
+                vec![(
+                    "answer".to_string(),
+                    if seam::known(&call) { "1" } else { "0" }.to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_SEAM_MEANING => {
+            let call = wire_json::arg(request, "call");
+            (
+                true,
+                vec![(
+                    "meaning".to_string(),
+                    seam::meaning(&call).unwrap_or("").to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_SEAM_REQUEST => {
+            let path = wire_json::arg(request, "path");
+            let call = wire_json::arg(request, "call");
+            let args = wire_json::arg(request, "args");
+            match seam::request(&path, &call, &args) {
+                Ok(saved) => (true, vec![("path".to_string(), saved)]),
+                Err(why) => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "err-seam-request".to_string()),
+                        ("what".to_string(), why),
+                        (
+                            "what_to_do".to_string(),
+                            "check the path and give the arguments as JSON".to_string(),
+                        ),
+                    ],
+                ),
+            }
+        }
+        rust_exports::OP_SEAM_ANSWER => {
+            let path = wire_json::arg(request, "path");
+            (
+                true,
+                vec![("answer".to_string(), seam::answer(&path).unwrap_or_default())],
+            )
+        }
+        rust_exports::OP_ENSURE_PLACE => {
+            let path = wire_json::arg(request, "path");
+            match seam::ensure_place(&path) {
+                Ok(placed) => (true, vec![("path".to_string(), placed)]),
+                Err(why) => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "err-no-place".to_string()),
+                        ("what".to_string(), why),
+                        (
+                            "what_to_do".to_string(),
+                            "check the path and its permissions".to_string(),
+                        ),
+                    ],
+                ),
+            }
         }
         rust_exports::OP_WHERE_BLOCK_AT => {
             let page = where_shared::page_from_json(&wire_json::arg(request, "page"));

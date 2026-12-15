@@ -54,6 +54,18 @@ pub const OP_STYLE_STAMP: &str = "style-stamp";
 
 pub const OP_STYLE_REFRESH: &str = "style-refresh";
 
+pub const OP_SEAM_CALL_NAMES: &str = "seam-call-names";
+
+pub const OP_SEAM_KNOWN: &str = "seam-known";
+
+pub const OP_SEAM_MEANING: &str = "seam-meaning";
+
+pub const OP_SEAM_REQUEST: &str = "seam-request";
+
+pub const OP_SEAM_ANSWER: &str = "seam-answer";
+
+pub const OP_ENSURE_PLACE: &str = "ensure-place";
+
 pub const OP_WHERE_BLOCK_AT: &str = "where-block-at";
 
 pub const OP_WHERE_BLOCK_LINE: &str = "where-block-line";

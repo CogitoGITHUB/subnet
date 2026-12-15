@@ -7,7 +7,7 @@ use crate::database_index_files::index_file;
 use crate::database_index_links::{broken_links, index_links};
 use crate::database_index_layouts::index_layouts;
 use crate::database_index_marks::index_marks;
-use crate::database_index_names::{duplicate_names, index_names};
+use crate::database_index_names::{duplicate_names, index_duplicates, index_names};
 use crate::database_index_tags::index_tags;
 use crate::database_index_todos::index_todos;
 use crate::database_store::Store;
@@ -62,6 +62,7 @@ pub fn index_one(root: &Path, path: &Path, store: &mut Store) -> Result<(), Stri
     index_layouts(store, &source, &text)?;
     index_marks(store, &source, &text)?;
     index_names(store, &source, &text)?;
+    index_duplicates(store)?;
     let database = root.join(".runfile").join("index.db");
     save(store, &database).map_err(|e| format!("cannot save {}: {}", database.display(), e))
 }

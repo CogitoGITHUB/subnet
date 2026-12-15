@@ -62,3 +62,51 @@ pub fn duplicate_names(store: &Store) -> Vec<(String, Vec<String>)> {
     out
 }
 
+const DUP_KIND: &str = "name-duplicate";
+
+/// Store one record per duplicate name, with every place, so a check
+/// reads it from the database and not only from a stderr line.
+pub fn index_duplicates(store: &mut Store) -> Result<Vec<(String, Vec<String>)>, String> {
+    let dups = duplicate_names(store);
+    let records: Vec<Record> = dups
+        .iter()
+        .map(|(name, places)| {
+            Record::new(DUP_KIND, name, "index")
+                .with_field("name", name)
+                .with_field("count", &places.len().to_string())
+                .with_field("places", &places.join(", "))
+        })
+        .collect();
+    store.replace_source("index", DUP_KIND, records)?;
+    Ok(dups)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_used_twice_becomes_one_record_with_its_places() {
+        let mut store = Store::new();
+        index_names(&mut store, "one.run", "paragraph start\nname: shared\nparagraph end\n").unwrap();
+        index_names(&mut store, "two.run", "paragraph start\nname: shared\nparagraph end\n").unwrap();
+        let dups = index_duplicates(&mut store).unwrap();
+        assert_eq!(dups.len(), 1);
+        assert_eq!(dups[0].0, "shared");
+        assert_eq!(dups[0].1.len(), 2);
+        let records = store.of_kind("name-duplicate");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].field("count"), Some("2"));
+        assert!(records[0].field("places").unwrap().contains("one.run"));
+        assert!(records[0].field("places").unwrap().contains("two.run"));
+    }
+
+    #[test]
+    fn no_duplicate_no_record() {
+        let mut store = Store::new();
+        index_names(&mut store, "one.run", "paragraph start\nname: alone\nparagraph end\n").unwrap();
+        assert!(index_duplicates(&mut store).unwrap().is_empty());
+        assert!(store.of_kind("name-duplicate").is_empty());
+    }
+}
+

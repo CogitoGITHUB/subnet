@@ -101,3 +101,13 @@ pub const OP_BAR_KNAME: &str = "bar-kname";
 pub const OP_BAR_STATE: &str = "bar-state";
 
 pub const OP_RUNFILE_LOCATION: &str = "runfile-location";
+
+pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
+
+pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";
+
+pub const OP_SMALL_FIND_RELATIVE_PATH: &str = "small-find-relative-path";
+
+pub const OP_SMALL_LINES: &str = "small-lines";
+
+pub const OP_SMALL_DECODE_UTF8: &str = "small-decode-utf8";

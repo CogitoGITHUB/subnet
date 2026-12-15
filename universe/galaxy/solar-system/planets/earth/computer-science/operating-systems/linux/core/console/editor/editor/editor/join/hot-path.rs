@@ -38,6 +38,8 @@ mod wire_json;
 mod rust_exports;
 #[path = "../tui/bar/bar-state-shared.rs"]
 mod bar_state;
+#[path = "../machine/small.rs"]
+mod small;
 
 use std::env;
 use std::fs;
@@ -763,6 +765,48 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     "bin".to_string(),
                     location::runfile_bin_from(&dir).unwrap_or_default(),
                 )],
+            )
+        }
+        rust_exports::OP_SMALL_FILE_NAME_FROM_PATH => (
+            true,
+            vec![(
+                "path".to_string(),
+                small::file_name_from_path(&wire_json::arg(request, "p")).unwrap_or_default(),
+            )],
+        ),
+        rust_exports::OP_SMALL_PATH_ONLY => (
+            true,
+            vec![(
+                "path".to_string(),
+                small::path_only(&wire_json::arg(request, "p")).unwrap_or_default(),
+            )],
+        ),
+        rust_exports::OP_SMALL_FIND_RELATIVE_PATH => (
+            true,
+            vec![(
+                "path".to_string(),
+                small::find_relative_path(
+                    &wire_json::arg(request, "root"),
+                    &wire_json::arg(request, "file"),
+                ),
+            )],
+        ),
+        rust_exports::OP_SMALL_LINES => {
+            let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
+            let lines = small::lines_of(&bytes);
+            (
+                true,
+                vec![
+                    ("count".to_string(), lines.len().to_string()),
+                    ("lines".to_string(), lines.join("\n")),
+                ],
+            )
+        }
+        rust_exports::OP_SMALL_DECODE_UTF8 => {
+            let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
+            (
+                true,
+                vec![("text".to_string(), small::bytes_to_string(&bytes))],
             )
         }
         _ => (

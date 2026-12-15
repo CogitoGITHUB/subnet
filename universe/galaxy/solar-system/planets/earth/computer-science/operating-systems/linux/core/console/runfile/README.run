@@ -238,7 +238,9 @@ step it replaces. A link inside it with relation: prerequisite
 makes that step wait until the target is done. The due check
 compiles the track with its includes, chain and parallel tracks,
 and reads every ledger, so the target may be a step in another
-file.
+file. A repeat block inside it says how many times the step may be
+done: its first line is the number, and the step comes back after
+each done until the number is reached.
 paragraph end
 
 code start
@@ -341,6 +343,7 @@ settings  |  sizes, spacing and arrow curve of the master view  |  no
 stage  |  a build stage, first line is its name  |  yes
 summary  |  one line about a package  |  no
 group  |  a group of track references, such as morning or work  |  no
+repeat  |  a repeat, first line is how many times  |  no
 code end
 
 paragraph start

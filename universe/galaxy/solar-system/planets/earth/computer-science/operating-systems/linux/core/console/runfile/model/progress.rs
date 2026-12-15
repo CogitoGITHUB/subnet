@@ -108,6 +108,8 @@ pub struct StepState {
     pub state: String,
     pub level: Option<u32>,
     pub at: u64,
+    /// How many times the step was done, for a repeat.
+    pub done: u32,
 }
 
 /// Fold the events into one state per step: the last event wins.
@@ -120,12 +122,16 @@ pub fn states(events: &[Event]) -> Vec<StepState> {
                 state: String::from("pending"),
                 level: None,
                 at: 0,
+                done: 0,
             });
         }
         let entry = out.iter_mut().find(|s| s.step == ev.step).expect("just added");
         entry.at = ev.at;
         match ev.event.as_str() {
-            "done" => entry.state = String::from("done"),
+            "done" => {
+                entry.state = String::from("done");
+                entry.done += 1;
+            }
             "skip" => entry.state = String::from("skipped"),
             "back" => entry.state = String::from("pending"),
             "pause" => entry.state = String::from("paused"),
@@ -165,6 +171,8 @@ pub struct Reference {
     pub replaces: String,
     /// Steps that must be done first: nested link blocks with relation prerequisite.
     pub after: Vec<String>,
+    /// How many times the step may be done, from a nested repeat block.
+    pub times: Option<u32>,
 }
 
 /// The references a track file holds, in order.
@@ -181,7 +189,7 @@ pub fn references(text: &str) -> Vec<Reference> {
             .unwrap_or_default()
     }
 
-    fn walk(nodes: &[Node], out: &mut Vec<Reference>) {
+    fn walk(nodes: &[Node], buffer: &Buffer, out: &mut Vec<Reference>) {
         for node in nodes {
             if let Node::Block(block) = node {
                 if block.name == "reference" {
@@ -198,12 +206,41 @@ pub fn references(text: &str) -> Vec<Reference> {
                             note: get(block, "note"),
                             replaces: get(block, "replaces"),
                             after,
+                            times: repeat_times(block, buffer),
                         });
                     }
                 }
-                walk(&block.children, out);
+                walk(&block.children, buffer, out);
             }
         }
+    }
+
+    /// A repeat block inside a step says how many times: its first line.
+    fn repeat_times(block: &crate::parser::Block, buffer: &Buffer) -> Option<u32> {
+        for child in &block.children {
+            if let Node::Block(c) = child {
+                if c.name == "repeat" {
+                    let raw = String::from_utf8_lossy(buffer.slice(c.span.start, c.span.end)).to_string();
+                    let end = format!("{} end", c.name);
+                    for line in raw.lines().skip(1) {
+                        let t = line.trim();
+                        if t.is_empty() {
+                            continue;
+                        }
+                        if t == end {
+                            break;
+                        }
+                        if let Some((key, _)) = t.split_once(':') {
+                            if crate::parser::DECLARATION_KEYWORDS.contains(&key) {
+                                continue;
+                            }
+                        }
+                        return t.parse().ok();
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// A link block with relation prerequisite names a step to wait for.
@@ -227,7 +264,7 @@ pub fn references(text: &str) -> Vec<Reference> {
     let buffer = Buffer::from_text(text);
     let tree = parse(&buffer);
     let mut out: Vec<Reference> = Vec::new();
-    walk(&tree.nodes, &mut out);
+    walk(&tree.nodes, &buffer, &mut out);
     out
 }
 
@@ -272,6 +309,12 @@ pub fn every_seconds(every: &str) -> Option<u64> {
 /// True when a step should come up now: it has a period and its last
 /// done is older than one period, or it was never done.
 pub fn is_due(reference: &Reference, state: Option<&StepState>, now: u64) -> bool {
+    if let Some(times) = reference.times {
+        let done = state.map(|s| s.done).unwrap_or(0);
+        if done < times {
+            return state.map(|s| s.state != "paused").unwrap_or(true);
+        }
+    }
     match every_seconds(&reference.every) {
         None => state.map(|s| s.state != "done").unwrap_or(true),
         Some(period) => match state {
@@ -640,6 +683,25 @@ mod tests {
         let done = states(&[Event { at: 1, step: "warm up".into(), event: "done".into(), value: "".into(), by: "".into() }]);
         assert!(is_ready(&refs[1], &done));
         assert_eq!(due_steps(&refs, &done, 1, 0), vec!["run"]);
+    }
+
+    #[test]
+    fn a_repeat_brings_a_step_back() {
+        let text = "reference start\ntarget: push-ups\nrepeat start\n3\nrepeat end\nreference end\n";
+        let refs = references(text);
+        assert_eq!(refs[0].times, Some(3));
+        let done = |at: u64| Event {
+            at,
+            step: "push-ups".into(),
+            event: "done".into(),
+            value: "".into(),
+            by: "".into(),
+        };
+        let once = states(&[done(1)]);
+        assert!(is_due(&refs[0], state_of(&once, "push-ups"), 0));
+        let thrice = states(&[done(1), done(2), done(3)]);
+        assert_eq!(state_of(&thrice, "push-ups").unwrap().done, 3);
+        assert!(!is_due(&refs[0], state_of(&thrice, "push-ups"), 0));
     }
 
     #[test]

@@ -44,9 +44,6 @@
      (emit (list "RUNTD UPDATE" "RED") (list "the editor folder with gate was not found"))
      1]
     [else
-     (unless (getenv "PLTCOMPILEDROOTS")
-       (putenv "PLTCOMPILEDROOTS"
-               (path->string (build-path (find-system-path (quote home-dir)) "run-compiled"))))
      (define t-all (current-inexact-milliseconds))
      (define raco (raco-path))
      (define records (list))

@@ -154,6 +154,8 @@ pub const OP_ERR_LINE: &str = "err-line";
 
 pub const OP_FLOAT_STATE: &str = "float-state";
 
+pub const OP_CLIP_NOTE: &str = "clip-note";
+
 pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
 
 pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";

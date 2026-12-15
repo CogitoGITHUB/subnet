@@ -58,6 +58,9 @@ mod render_shared;
 #[allow(dead_code)]
 #[path = "../tui/float/float-state-shared.rs"]
 mod float_state;
+#[allow(dead_code)]
+#[path = "../tui/text/clip-notes.rs"]
+mod clip_notes;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1020,6 +1023,14 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 _ => vec![],
             };
             (true, out)
+        }
+        rust_exports::OP_CLIP_NOTE => {
+            let action = wire_json::arg(request, "action");
+            let n = wire_json::arg(request, "n").parse::<i64>().unwrap_or(0);
+            (
+                true,
+                vec![("text".to_string(), clip_notes::note(&action, n))],
+            )
         }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);

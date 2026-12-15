@@ -17,6 +17,8 @@ mod err_shared;
 mod git_facts;
 #[path = "../tui/style/style.rs"]
 mod style;
+#[path = "../tui/text/text-motion.rs"]
+mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
 mod box_shared;
 #[path = "wire-json.rs"]
@@ -506,6 +508,78 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ("changed".to_string(), if changed { "1" } else { "0" }.to_string()),
                     ("file".to_string(), style::file_stamp()),
                 ],
+            )
+        }
+        rust_exports::OP_TEXT_MOTION => {
+            let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
+            let at = wire_json::arg(request, "at")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let moved = match wire_json::arg(request, "motion").as_str() {
+                "left" => text_motion::multi_left(&bytes, at),
+                "right" => text_motion::multi_right(&bytes, at),
+                "line-start" => text_motion::multi_line_start(&bytes, at),
+                "line-end" => text_motion::multi_line_end(&bytes, at),
+                "col" => text_motion::multi_col(&bytes, at),
+                "up" => text_motion::multi_up(&bytes, at),
+                "down" => text_motion::multi_down(&bytes, at),
+                "word-fwd" => text_motion::multi_word_fwd(&bytes, at),
+                "word-back" => text_motion::multi_word_back(&bytes, at),
+                _ => at,
+            };
+            (true, vec![("at".to_string(), moved.to_string())])
+        }
+        rust_exports::OP_TEXT_MOTION_AT_COL => {
+            let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
+            let number = |name: &str| {
+                wire_json::arg(request, name)
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap_or(0)
+            };
+            let start = number("start");
+            let end = number("end");
+            let col = number("col");
+            (
+                true,
+                vec![(
+                    "at".to_string(),
+                    text_motion::multi_at_col(&bytes, start, end, col).to_string(),
+                )],
+            )
+        }
+        rust_exports::OP_TEXT_MOTION_WORD_AT => {
+            let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
+            let at = wire_json::arg(request, "at")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let (start, end) = text_motion::multi_word_at(&bytes, at);
+            (
+                true,
+                vec![
+                    ("start".to_string(), start.to_string()),
+                    ("end".to_string(), end.to_string()),
+                ],
+            )
+        }
+        rust_exports::OP_TEXT_MOTION_PREDICATE => {
+            let b = wire_json::arg(request, "byte")
+                .trim()
+                .parse::<u8>()
+                .unwrap_or(0);
+            let value = match wire_json::arg(request, "kind").as_str() {
+                "cont" => text_motion::multi_cont(b),
+                "word" => text_motion::multi_word(b),
+                _ => false,
+            };
+            (
+                true,
+                vec![(
+                    "value".to_string(),
+                    if value { "1" } else { "0" }.to_string(),
+                )],
             )
         }
         rust_exports::OP_SECURITY_STATE_CHANGING => {

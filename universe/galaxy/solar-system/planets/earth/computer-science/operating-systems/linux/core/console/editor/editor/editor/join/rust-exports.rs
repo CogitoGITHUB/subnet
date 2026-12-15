@@ -54,6 +54,14 @@ pub const OP_STYLE_STAMP: &str = "style-stamp";
 
 pub const OP_STYLE_REFRESH: &str = "style-refresh";
 
+pub const OP_TEXT_MOTION: &str = "text-motion";
+
+pub const OP_TEXT_MOTION_AT_COL: &str = "text-motion-at-col";
+
+pub const OP_TEXT_MOTION_WORD_AT: &str = "text-motion-word-at";
+
+pub const OP_TEXT_MOTION_PREDICATE: &str = "text-motion-predicate";
+
 pub const OP_SECURITY_STATE_CHANGING: &str = "security-state-changing";
 
 pub const OP_SECURITY_REVERSIBLE: &str = "security-reversible";

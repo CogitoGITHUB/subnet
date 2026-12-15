@@ -193,14 +193,16 @@
     });
     doc.outline.forEach((o) => {
       const row = doc.rows.get(o.path);
-      if (row) row.style.display = !s || o.label.toLowerCase().includes(s) ? "" : "none";
+      if (!row) return;
+      const r = doc.blocks.get(o.path);
+      const body = r ? (r.b.x || "") : "";
+      row.style.display = !s || o.label.toLowerCase().includes(s) || body.toLowerCase().includes(s) ? "" : "none";
     });
   };
   const jumpFirst = () => {
     if (!doc) return;
-    const row = doc.outline.find((o) => doc.rows.get(o.path).style.display !== "none");
-    const p = row ? row.path : doc.matches[0];
-    if (p) goto(p, true);
+    const row = doc.outline.find((o) => { const r = doc.rows.get(o.path); return r && r.style.display !== "none"; });
+    if (row) goto(row.path, true);
   };
   const move = (dir) => {
     if (!doc) return;
@@ -227,26 +229,29 @@
     doc.search.focus();
     doc.search.select();
   };
-  const heading = (b, depth) => {
+  const blockLabel = (b) => {
     const sec = b.n === "chapter" || b.n === "appendix" || b.n === "part";
     if (sec) {
       const t = (b.c || []).find((x) => x.n === "title");
       return (b.l ? b.l + " \u00b7 " : "") + (t && t.x ? t.x : b.n);
     }
-    if (b.n === "section") { const t = (b.c || []).find((x) => x.n === "title"); return t && t.x ? t.x : ""; }
-    if (b.n === "title" && depth === 0) return b.x || "";
-    return "";
+    if (b.n === "section") { const t = (b.c || []).find((x) => x.n === "title"); return t && t.x ? t.x : b.n; }
+    if (b.n === "title") return (b.x || b.n).trim();
+    const first = (b.x || "").split("\n").map((l) => l.trim()).find((l) => l) || "";
+    if (!first && !b.l) return "";
+    return (b.l ? b.l + " \u00b7 " : "") + (first || b.n);
   };
   const buildOutline = (t) => {
     let j = null;
     try { j = JSON.parse(t); } catch (x) { j = null; }
     if (!Array.isArray(j)) return;
+    const dm = readable(ink("dim"), T.bg && T.bg !== "none" ? T.bg : "Canvas");
     const walk = (b, path, depth) => {
-      const h = heading(b, depth);
+      const h = blockLabel(b);
       if (h) {
         doc.outline.push({ path: path, label: h, depth: depth });
-        const row = mk("div", "min-height:40px;box-sizing:border-box;display:flex;align-items:center;padding:8px 12px 8px " + (12 + Math.min(depth, 6) * 12) + "px;cursor:pointer;color:" + ink("dim") + ";border-left:3px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis");
-        row.textContent = h;
+        const row = mk("div", "height:40px;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:0 12px 0 " + (12 + Math.min(depth, 7) * 12) + "px;cursor:pointer;color:" + dm + ";border-left:3px solid transparent;white-space:nowrap;overflow:hidden");
+        row.appendChild(mk("span", "flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis", h));
         row.title = h;
         row.dataset.b = path;
         row.onclick = () => { goto(path, true); if (!wide()) setOutline(false); };
@@ -360,6 +365,28 @@
     g.stroke();
   };
   const ink = (r) => (T[r] && T[r] !== "none" ? T[r] : "CanvasText");
+  const rgbOf = (() => {
+    const cache = new Map();
+    return (c) => {
+      if (cache.has(c)) return cache.get(c);
+      const d = document.createElement("div");
+      d.style.color = c;
+      document.body.appendChild(d);
+      const v = getComputedStyle(d).color;
+      d.remove();
+      const m = (v.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+      cache.set(c, m);
+      return m;
+    };
+  })();
+  const lumOf = (c) => {
+    const [r, g, b] = rgbOf(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const readable = (c, on) => {
+    const a = lumOf(c), b = lumOf(on);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3 ? c : (b > 0.4 ? "#111111" : "#ffffff");
+  };
   const readTheme = async () => {
     try {
       const t = await (await fetch("theme", { cache: "no-store" })).text();
@@ -410,6 +437,7 @@
   let cl = null, curPanel = "", searchText = "";
   const panelNames = ["steps", "rules", "facts", "cards", "routines", "practice", "coverage"];
   let menu = null, menuBtn = null, menuOpen = false, searchInput = null, panelBtns = [], panelToggle = null, panelHidden = false;
+  let mfg = "#111111", mdm = "#6e6e6e";
   const closeMenu = () => {
     if (!menu) return;
     menuOpen = false;
@@ -425,32 +453,37 @@
   const syncPanels = () => {
     panelBtns.forEach(([nm, b]) => {
       const on = nm === (curPanel || "steps");
-      b.style.borderColor = on ? ink("text") : ink("dim");
-      b.style.color = on ? ink("text") : ink("dim");
+      b.style.borderColor = on ? mfg : mdm;
+      b.style.color = on ? mfg : mdm;
       b.style.fontWeight = on ? "700" : "";
     });
     if (searchInput) {
-      searchInput.style.borderColor = curPanel === "search" ? ink("text") : ink("dim");
+      searchInput.style.borderColor = curPanel === "search" ? mfg : mdm;
       if (curPanel === "search" && document.activeElement !== searchInput) searchInput.value = searchText;
     }
     if (panelToggle) panelToggle.textContent = panelHidden ? "show panel" : "hide panel";
   };
   const buildMenu = () => {
     const bg = T.bg && T.bg !== "none" ? T.bg : "Canvas";
+    mfg = readable(ink("text"), bg);
+    mdm = readable(ink("dim"), bg);
     const rad = T.corner === "square" ? "0" : "12px";
-    const btnCss = "min-height:40px;padding:6px 10px;box-sizing:border-box;border:1px solid " + ink("dim") + ";border-radius:8px;background:transparent;color:" + ink("dim") + ";font:13px/1.3 system-ui,sans-serif;cursor:pointer;touch-action:manipulation";
-    menuBtn = mk("button", "position:fixed;top:8px;left:8px;width:40px;height:40px;padding:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid " + ink("dim") + ";border-radius:8px;background:" + bg + ";color:" + ink("text") + ";font:20px/1 system-ui,sans-serif;cursor:pointer;z-index:7;touch-action:manipulation", "\u2630");
+    const btnCss = "min-height:40px;padding:6px 10px;box-sizing:border-box;border:1px solid " + mdm + ";border-radius:8px;background:transparent;color:" + mdm + ";font:13px/1.3 system-ui,sans-serif;cursor:pointer;touch-action:manipulation";
+    menuBtn = mk("button", "position:fixed;top:8px;left:8px;width:40px;height:40px;padding:0;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid " + mdm + ";border-radius:8px;background:" + bg + ";color:" + mfg + ";cursor:pointer;z-index:7;touch-action:manipulation");
     menuBtn.id = "menu-btn";
     menuBtn.setAttribute("aria-label", "menu");
     menuBtn.setAttribute("aria-haspopup", "true");
     menuBtn.setAttribute("aria-expanded", "false");
     menuBtn.onclick = (v) => { v.stopPropagation(); if (menuOpen) closeMenu(); else openMenu(); };
+    const icon = mk("span", "display:block;position:relative;width:18px;height:12px");
+    [0, 5, 10].forEach((t) => icon.appendChild(mk("span", "position:absolute;left:0;right:0;top:" + t + "px;height:2px;border-radius:1px;background:currentColor")));
+    menuBtn.appendChild(icon);
     document.body.appendChild(menuBtn);
-    menu = mk("div", "position:fixed;top:56px;left:8px;width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px;border:1px solid " + ink("dim") + ";border-radius:" + rad + ";background:" + bg + ";color:" + ink("text") + ";font:13px/1.4 system-ui,sans-serif;z-index:7;display:none;-webkit-overflow-scrolling:touch");
+    menu = mk("div", "position:fixed;top:56px;left:8px;width:min(320px,calc(100vw - 16px));max-height:calc(100vh - 72px);overflow:auto;box-sizing:border-box;padding:12px;border:1px solid " + mdm + ";border-radius:" + rad + ";background:" + bg + ";color:" + mfg + ";font:13px/1.4 system-ui,sans-serif;z-index:7;display:none;-webkit-overflow-scrolling:touch");
     menu.id = "menu";
     menu.setAttribute("role", "menu");
     document.body.appendChild(menu);
-    const group = (t) => menu.appendChild(mk("div", "margin:10px 2px 6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:" + ink("dim"), t));
+    const group = (t) => menu.appendChild(mk("div", "margin:10px 2px 6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:" + mdm, t));
     group("view");
     const grid = mk("div", "display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px");
     menu.appendChild(grid);
@@ -469,7 +502,7 @@
     fit.onclick = () => { userView = false; fitView(); paint(); closeMenu(); };
     menu.appendChild(fit);
     group("find");
-    searchInput = mk("input", "width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid " + ink("dim") + ";border-radius:8px;background:transparent;color:" + ink("text") + ";font:13px/1.4 system-ui,sans-serif;outline:none");
+    searchInput = mk("input", "width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid " + mdm + ";border-radius:8px;background:" + bg + ";color:" + mfg + ";font:13px/1.4 system-ui,sans-serif;outline:none");
     searchInput.placeholder = "mark:fact  name:x  tag:y";
     searchInput.setAttribute("aria-label", "find");
     searchInput.onkeydown = (v) => {
@@ -512,20 +545,23 @@
       text = n > 0 ? str(e.checklist_ptr(), n) : "";
     }
     const bg = T.bg && T.bg !== "none" ? T.bg : "Canvas";
+    mfg = readable(ink("text"), bg);
+    mdm = readable(ink("dim"), bg);
     if (!cl) {
-      cl = mk("div", "position:fixed;top:0;right:0;max-width:46vw;max-height:60vh;overflow:auto;padding:10px 14px;font:12px/1.5 ui-monospace,monospace;white-space:pre;pointer-events:none");
+      cl = mk("div", "position:fixed;top:0;right:0;max-width:46vw;max-height:60vh;overflow-y:auto;overflow-x:hidden;padding:10px 14px;font:12px/1.5 ui-monospace,monospace;white-space:pre;pointer-events:none;box-sizing:border-box");
       cl.id = "checklist";
       document.body.appendChild(cl);
     }
     if (!menu) buildMenu();
     menu.style.background = bg;
-    menu.style.color = ink("text");
-    menu.style.borderColor = ink("dim");
+    menu.style.color = mfg;
+    menu.style.borderColor = mdm;
     menuBtn.style.background = bg;
-    menuBtn.style.color = ink("text");
-    menuBtn.style.borderColor = ink("dim");
+    menuBtn.style.color = mfg;
+    menuBtn.style.borderColor = mdm;
     cl.style.display = panelHidden ? "none" : "";
-    cl.style.color = ink("text");
+    cl.style.background = bg;
+    cl.style.color = mfg;
     syncPanels();
     if (rows) {
       cl.textContent = "";
@@ -543,6 +579,7 @@
   const stepsView = (text) => {
     const wrap = mk("div");
     let track = "";
+    const live = ws.readyState === 1;
     text.split("\n").forEach((ln) => {
       if (!ln) return;
       const m = ln.match(/^\[( |x)\] (\S+)  \((.*)\)$/);
@@ -551,15 +588,18 @@
         wrap.appendChild(mk("div", track ? "margin-top:6px;font-weight:700" : "", ln));
         return;
       }
-      const row = mk("div", "display:flex;align-items:center;gap:4px");
-      row.appendChild(mk("span", "flex:1;white-space:pre", `[${m[1]}] ${m[2]}  (${m[3]})`));
+      const rowTrack = track;
+      const row = mk("div", "display:flex;flex-wrap:wrap;align-items:center;gap:4px");
+      row.appendChild(mk("span", "flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere", `[${m[1]}] ${m[2]}  (${m[3]})`));
       ["done", "skip", "back"].forEach((ev) => {
-        const b = mk("button", "pointer-events:auto;padding:0 4px;border:1px solid currentColor;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer", ev);
-        b.onclick = () => ws.send(ev + " " + track + " " + m[2]);
+        const b = mk("button", "pointer-events:auto;padding:0 4px;border:1px solid currentColor;border-radius:3px;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:" + (live ? "1" : "0.4"), ev);
+        b.disabled = !live;
+        b.onclick = () => { if (ws.readyState === 1) ws.send(ev + " " + rowTrack + " " + m[2]); };
         row.appendChild(b);
       });
       wrap.appendChild(row);
     });
+    if (!live && !/^no tracks/.test(text)) wrap.appendChild(mk("div", "margin-top:4px;font-size:11px;color:" + ink("error"), "read-only: not connected to the server"));
     return wrap;
   };
   let hud = null;

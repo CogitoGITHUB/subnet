@@ -27,7 +27,8 @@
 (define frames-dir (box #f))
 
 (define (face-bin)
-  (build-path (target-dir) "debug" "face"))
+  ;; The face sits next to the hot path: the same build writes both.
+  (build-path (path-only (hot-path-bin)) "face"))
 
 (define (face-on?)
   (and (getenv "CONSOLE_FACE") (file-exists? (face-bin))))

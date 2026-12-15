@@ -10,6 +10,73 @@ struct L {
     sep: bool,
 }
 
+/// One block the drawing put on the page, with where it came from and where it landed.
+struct Drawn {
+    kind: String,
+    start: usize,
+    end: usize,
+    first_line: usize,
+    last_line: usize,
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
+}
+
+/// One styled run of a drawn line: its raw byte range in the line, its visible byte offset,
+/// and the index of its style in the page's style table.
+#[derive(Clone, Copy)]
+struct Run {
+    raw: (usize, usize),
+    at: usize,
+    style: u32,
+}
+
+/// The styles a page's runs name, each written once however often it repeats.
+#[derive(Default)]
+struct StyleTable {
+    rows: Vec<String>,
+    seen: std::collections::HashMap<Vec<u32>, u32>,
+}
+
+impl StyleTable {
+    /// The index of the style for these SGR codes, writing it on first sight.
+    fn index(&mut self, codes: &[u32]) -> u32 {
+        if let Some(&i) = self.seen.get(codes) {
+            return i;
+        }
+        let mut s = String::new();
+        style_into(&mut s, codes);
+        let i = self.rows.len() as u32;
+        self.rows.push(s);
+        self.seen.insert(codes.to_vec(), i);
+        i
+    }
+
+    fn text(&self, i: u32) -> &str {
+        &self.rows[i as usize]
+    }
+}
+
+/// One styled run of a block, with its byte range in the block's rendered text (its lines joined by a newline).
+#[derive(Debug, Clone)]
+pub struct OutSpan {
+    pub text: String,
+    pub style: String,
+    pub range: (usize, usize),
+}
+
+/// One block of the structured view: its kind, where it is in the file, where it is on the page, and its runs.
+#[derive(Debug, Clone)]
+pub struct OutBlock {
+    pub index: usize,
+    pub kind: String,
+    pub range: (usize, usize),
+    pub lines: (usize, usize),
+    pub rect: (usize, usize, usize, usize),
+    pub spans: Vec<OutSpan>,
+}
+
 /// One contract of a file type, as its contract file holds it; for a question, arg is the question text.
 struct Contract {
     rule: bool,
@@ -37,6 +104,9 @@ struct Boxes {
     unchecked: usize,
     names: Vec<(String, String, String)>,
     embeds: Vec<String>,
+    // kept only for the JSON view: every block drawn, in drawing order
+    record: bool,
+    drawn: Vec<Drawn>,
 }
 
 
@@ -324,7 +394,7 @@ impl Boxes {
     }
 
     /// The drawing of a named block in this page, for an embed link.
-    fn embedded(&mut self, target: &str, width: usize) -> Option<Vec<L>> {
+    fn embedded(&mut self, target: &str, width: usize, at: usize) -> Option<Vec<L>> {
         let buffer = Buffer::from_text(&self.text);
         let tree = parse(&buffer);
         fn find<'a>(nodes: &'a [Node], target: &str) -> Option<&'a Block> {
@@ -345,11 +415,12 @@ impl Boxes {
             None
         }
         let found = find(&tree.nodes, target)?;
-        Some(self.draw(found, "", 0, width))
+        Some(self.draw(found, "", 0, width, at))
     }
 
     /// Draw a run of nodes as stacked boxes; the node that starts at byte skip is left out.
-    fn nodes(&mut self, ns: &[Node], skip: usize, sec: &str, depth: usize, width: usize) -> Vec<L> {
+    /// `base` is the page line the first line of the result will land on.
+    fn nodes(&mut self, ns: &[Node], skip: usize, sec: &str, depth: usize, width: usize, base: usize) -> Vec<L> {
         let mut out: Vec<L> = Vec::new();
         for n in ns {
             match n {
@@ -359,11 +430,21 @@ impl Boxes {
                     }
                     let aside = b.name == "aside";
                     let w2 = if aside { width.saturating_sub(4) } else { width };
-                    let mut one = self.draw(b, sec, depth, w2);
+                    if depth == 0 && !out.is_empty() && !aside {
+                        out.push(self.line(&[], ""));
+                    }
+                    let at = base + out.len();
+                    let before = self.drawn.len();
+                    let mut one = self.draw(b, sec, depth, w2, at);
                     if aside {
                         for l in one.iter_mut() {
                             l.s = format!("  {}  ", l.s);
                             l.n += 4;
+                        }
+                        if self.record {
+                            for r in &mut self.drawn[before..] {
+                                r.x += 2;
+                            }
                         }
                     }
                     if edition_on() {
@@ -374,9 +455,6 @@ impl Boxes {
                             let m = format!("\u{E001}{}", one.len());
                             one.insert(0, self.line(&[], &m));
                         }
-                    }
-                    if depth == 0 && !out.is_empty() && !aside {
-                        out.push(self.line(&[], ""));
                     }
                     out.append(&mut one);
                 }
@@ -393,7 +471,7 @@ impl Boxes {
     }
 
     /// Draw a section as a box holding its title rows, then its blocks, each in a box of its own.
-    fn section(&mut self, b: &Block, depth: usize, width: usize) -> Vec<L> {
+    fn section(&mut self, b: &Block, depth: usize, width: usize, at: usize) -> Vec<L> {
         let d = (depth + 1).min(11);
         let num = self.numbers.number_at(b.line).unwrap_or("").to_string();
         let title = b.children.iter().find_map(|n| match n { Node::Block(c) if c.name == "title" => Some(c), _ => None });
@@ -420,7 +498,9 @@ impl Boxes {
             }
         }
         let dk = if b.name == "part" { depth } else { d };
-        let kids = self.nodes(&b.children, skip, &ttext, dk, iw);
+        // the frame adds its top line, and a divider sits between the title rows and the blocks
+        let kids_at = at + 1 + head.len() + if head.is_empty() { 0 } else { 1 };
+        let kids = self.nodes(&b.children, skip, &ttext, dk, iw, kids_at);
         let mut inner: Vec<L> = Vec::new();
         let has_head = !head.is_empty();
         inner.extend(head);
@@ -440,7 +520,8 @@ impl Boxes {
     }
 
     /// Draw one block as a box, with its contract rows under it when contracts are shown.
-    fn draw(&mut self, b: &Block, sec: &str, depth: usize, width: usize) -> Vec<L> {
+    /// `at` is the page line the box's top edge will land on.
+    fn draw(&mut self, b: &Block, sec: &str, depth: usize, width: usize, at: usize) -> Vec<L> {
         let todo = decl(b, "todo");
         let iw = width.saturating_sub(4);
         let mut inner: Vec<L> = Vec::new();
@@ -449,7 +530,9 @@ impl Boxes {
             runfile::block_registry::style_codes(&b.name).unwrap_or_else(|| vec![1]);
         match b.name.as_str() {
             "chapter" | "appendix" | "part" => {
-                return self.section(b, depth, width);
+                let out = self.section(b, depth, width, at);
+                self.note(b, at, 0, width, &out);
+                return out;
             }
             "title" => {
                 let text = self.text_of(b);
@@ -493,7 +576,7 @@ impl Boxes {
                     let name = target.trim().to_string();
                     if !self.embeds.contains(&name) {
                         self.embeds.push(name.clone());
-                        let out = self.embedded(&name, iw);
+                        let out = self.embedded(&name, iw, at + 1 + inner.len());
                         self.embeds.pop();
                         match out {
                             Some(lines) => inner.extend(lines),
@@ -710,7 +793,9 @@ impl Boxes {
             }
         }
         if b.children.iter().any(|n| matches!(n, Node::Block(_))) {
-            let kids = self.nodes(&b.children, usize::MAX, sec, depth + 1, iw);
+            // the frame adds its top line, and a blank line goes before the children when there is text above
+            let kids_at = at + 1 + inner.len() + if inner.is_empty() { 0 } else { 1 };
+            let kids = self.nodes(&b.children, usize::MAX, sec, depth + 1, iw, kids_at);
             if !kids.is_empty() {
                 if !inner.is_empty() {
                     inner.push(self.line(&[], ""));
@@ -733,10 +818,31 @@ impl Boxes {
         }
 let shown = match self.numbers.block_number_at(b.line) { Some(n) if !is_read() => format!("{} · {}", n, named(b, &label)), _ => named(b, &label) };
         let center = b.name != "code" && b.name != "contents";
-        match todo {
+        let out = match todo {
             Some(v) => self.todo_side(&shown, &tcodes, inner, width, center, &v),
             None => self.frame(&shown, &tcodes, inner, width, false, center),
+        };
+        self.note(b, at, 0, width, &out);
+        out
+    }
+
+    /// Remember one drawn block for the JSON view: where it came from, and where its box landed.
+    fn note(&mut self, b: &Block, at: usize, x: usize, w: usize, lines: &[L]) {
+        if !self.record {
+            return;
         }
+        let last = b.span.end.saturating_sub(1).min(self.text.len().saturating_sub(1));
+        self.drawn.push(Drawn {
+            kind: b.name.clone(),
+            start: b.span.start,
+            end: b.span.end,
+            first_line: self.line_of(b.span.start),
+            last_line: self.line_of(last),
+            x,
+            y: at,
+            w: w.max(10),
+            h: lines.len(),
+        });
     }
 
     /// Draw a block box with TODO or DONE in its top-right corner and, when there is a description, a tray hung on its bottom edge.
@@ -777,6 +883,120 @@ let shown = match self.numbers.block_number_at(b.line) { Some(n) if !is_read() =
 
 /// The page drawn as boxes for a terminal of the given width, with colour unless plain and contracts on their blocks when asked.
 pub fn render_boxes(text: &str, width: usize, plain: bool, contracts: bool) -> String {
+    render_page(text, width, plain, contracts, false).0
+}
+
+/// The page drawn as boxes, as JSON: every block with its source range, its box, and its styled runs.
+/// The layout is the one `render_boxes` draws, so the two cannot drift.
+///
+/// The document is `{"blocks":[...],"lines":n}`. A block is
+/// `{"index":i,"kind":"name","range":[startByte,endByte],"lines":[firstLine,lastLine],
+/// "rect":{"x":x,"y":y,"w":w,"h":h},"spans":[{"text":"...","style":"...","range":[s,e]}]}`:
+/// `range` is the parser's span in the file, `lines` the file lines it covers, `rect` the box
+/// on the drawn page (y is the first drawn line, 0-based), and a span's `range` is byte offsets
+/// into the block's rendered text (its lines joined by a newline, colour codes left out).
+/// A style is space-separated words: bold, dim, italic, underline, reverse, color:n, bg:n,
+/// fg:n or fg:#rrggbb.
+pub fn render_json(text: &str, width: usize, plain: bool, contracts: bool) -> String {
+    let (_, page, drawn) = render_page(text, width, plain, contracts, true);
+    let blocks = structured(&page, &drawn);
+    json_blocks(&blocks, page.len())
+}
+
+/// Write one string as a JSON string literal.
+fn json_quote(out: &mut String, s: &str) {
+    // the common case: nothing JSON must escape, so the whole string goes in one piece
+    if s.bytes().all(|b| b >= 0x20 && b != b'"' && b != b'\\') {
+        out.push('"');
+        out.push_str(s);
+        out.push('"');
+        return;
+    }
+    out.push('"');
+    let mut start = 0usize;
+    for (i, c) in s.char_indices() {
+        let esc = match c {
+            '"' => "\\\"",
+            '\\' => "\\\\",
+            '\n' => "\\n",
+            '\r' => "\\r",
+            '\t' => "\\t",
+            c if (c as u32) < 0x20 => "",
+            _ => continue,
+        };
+        out.push_str(&s[start..i]);
+        if esc.is_empty() {
+            out.push_str("\\u00");
+            push_hex2(out, c as u32);
+        } else {
+            out.push_str(esc);
+        }
+        start = i + c.len_utf8();
+    }
+    out.push_str(&s[start..]);
+    out.push('"');
+}
+
+/// Write a pair [a,b] as JSON.
+fn push_pair(out: &mut String, a: usize, b: usize) {
+    out.push('[');
+    push_num(out, a);
+    out.push(',');
+    push_num(out, b);
+    out.push(']');
+}
+
+/// The JSON document of structured blocks and the drawn line count.
+fn json_blocks(blocks: &[OutBlock], lines: usize) -> String {
+    let room: usize = blocks
+        .iter()
+        .map(|b| 96 + b.spans.iter().map(|s| s.text.len() + s.style.len() + 40).sum::<usize>())
+        .sum();
+    let mut out = String::with_capacity(room);
+    out.push_str("{\"blocks\":[");
+    for (i, b) in blocks.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"index\":");
+        push_num(&mut out, b.index);
+        out.push_str(",\"kind\":");
+        json_quote(&mut out, &b.kind);
+        out.push_str(",\"range\":");
+        push_pair(&mut out, b.range.0, b.range.1);
+        out.push_str(",\"lines\":");
+        push_pair(&mut out, b.lines.0, b.lines.1);
+        out.push_str(",\"rect\":{\"x\":");
+        push_num(&mut out, b.rect.0);
+        out.push_str(",\"y\":");
+        push_num(&mut out, b.rect.1);
+        out.push_str(",\"w\":");
+        push_num(&mut out, b.rect.2);
+        out.push_str(",\"h\":");
+        push_num(&mut out, b.rect.3);
+        out.push_str("},\"spans\":[");
+        for (k, s) in b.spans.iter().enumerate() {
+            if k > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"text\":");
+            json_quote(&mut out, &s.text);
+            out.push_str(",\"style\":");
+            json_quote(&mut out, &s.style);
+            out.push_str(",\"range\":");
+            push_pair(&mut out, s.range.0, s.range.1);
+            out.push('}');
+        }
+        out.push_str("]}");
+    }
+    out.push_str("],\"lines\":");
+    push_num(&mut out, lines);
+    out.push('}');
+    out
+}
+
+/// Draw the page once; when `record` is set, keep where every block landed so the JSON view can be built.
+fn render_page(text: &str, width: usize, plain: bool, contracts: bool, record: bool) -> (String, Vec<L>, Vec<Drawn>) {
     let reading = is_read();
     let stripped = if reading { strip_hidden(text) } else { String::new() };
     let text: &str = if reading { stripped.as_str() } else { text };
@@ -823,6 +1043,8 @@ pub fn render_boxes(text: &str, width: usize, plain: bool, contracts: bool) -> S
         unchecked: 0,
         names: Vec::new(),
         embeds: Vec::new(),
+        record,
+        drawn: Vec::new(),
     };
     let mut present: Vec<(String, String)> = Vec::new();
     let mut nm: Vec<(String, String, String)> = Vec::new();
@@ -830,7 +1052,7 @@ pub fn render_boxes(text: &str, width: usize, plain: bool, contracts: bool) -> S
     v.names = nm;
     v.collect(&tree.nodes, "", &mut present);
     let wd = v.width;
-    let page = v.nodes(&tree.nodes, usize::MAX, "", 0, wd);
+    let page = v.nodes(&tree.nodes, usize::MAX, "", 0, wd, 0);
     let has_title = tree.nodes.iter().any(|n| matches!(n, Node::Block(b) if b.name == "title"));
     if !has_title {
         v.problems.push("line 1: the file has no title block".to_string());
@@ -880,7 +1102,209 @@ pub fn render_boxes(text: &str, width: usize, plain: bool, contracts: bool) -> S
         }
         out.push_str(&format!("{}\n", v.sgr(&[2], "run: run check FILE   for the full check")));
     }
+    (out, page, v.drawn)
+}
+
+/// Split one drawn line into runs: the text between SGR codes, with the style each run carries.
+/// Styles are interned in `styles`, so a repeated style is named once for the whole page.
+fn runs_into(line: &str, styles: &mut StyleTable) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    let mut codes: Vec<u32> = Vec::new();
+    let mut raw_at = 0usize;
+    let mut text_at = 0usize;
+    let mut visible = 0usize;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == 27 && bytes.get(i + 1) == Some(&b'[') {
+            if raw_at < i {
+                let style = styles.index(&codes);
+                out.push(Run { raw: (raw_at, i), at: text_at, style });
+            }
+            let mut j = i + 2;
+            let mut n = 0u32;
+            let mut any = false;
+            while j < bytes.len() {
+                match bytes[j] {
+                    b';' => {
+                        if any && n != 0 { codes.push(n); } else { codes.clear(); }
+                        n = 0;
+                        any = false;
+                    }
+                    b'm' => {
+                        if any && n != 0 { codes.push(n); } else { codes.clear(); }
+                        break;
+                    }
+                    c if c.is_ascii_digit() => {
+                        n = n * 10 + (c - b'0') as u32;
+                        any = true;
+                    }
+                    _ => {}
+                }
+                j += 1;
+            }
+            i = j + 1;
+            raw_at = i;
+            text_at = visible;
+            continue;
+        }
+        let ch = line[i..].chars().next().unwrap();
+        visible += ch.len_utf8();
+        i += ch.len_utf8();
+    }
+    if raw_at < line.len() {
+        let style = styles.index(&codes);
+        out.push(Run { raw: (raw_at, line.len()), at: text_at, style });
+    }
     out
+}
+
+/// Write a number in decimal, without the formatting machinery.
+fn push_num(out: &mut String, mut n: usize) {
+    if n == 0 {
+        out.push('0');
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    while n > 0 {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    out.push_str(std::str::from_utf8(&buf[i..]).unwrap());
+}
+
+/// Write a byte as two hex digits.
+fn push_hex2(out: &mut String, n: u32) {
+    const H: &[u8; 16] = b"0123456789abcdef";
+    out.push(H[((n >> 4) & 15) as usize] as char);
+    out.push(H[(n & 15) as usize] as char);
+}
+
+/// Write the style words of the SGR codes a run carries into `out`: bold, dim, italic,
+/// underline, reverse, color:n for a foreground, bg:n for a background,
+/// fg:n (or fg:#rrggbb) for an extended one.
+fn style_into(out: &mut String, codes: &[u32]) {
+    let mut first = true;
+    macro_rules! word {
+        ($w:expr) => {{
+            if !first {
+                out.push(' ');
+            }
+            first = false;
+            out.push_str($w);
+        }};
+    }
+    macro_rules! num {
+        ($lead:expr, $n:expr) => {{
+            if !first {
+                out.push(' ');
+            }
+            first = false;
+            out.push_str($lead);
+            push_num(out, $n as usize);
+        }};
+    }
+    let mut i = 0usize;
+    while i < codes.len() {
+        let c = codes[i];
+        match c {
+            1 => word!("bold"),
+            2 => word!("dim"),
+            3 => word!("italic"),
+            4 => word!("underline"),
+            7 => word!("reverse"),
+            30..=37 | 90..=97 => num!("color:", c),
+            40..=47 | 100..=107 => num!("bg:", c),
+            38 | 48 => {
+                let lead = if c == 38 { "fg:" } else { "bg:" };
+                if codes.get(i + 1) == Some(&5) {
+                    if let Some(n) = codes.get(i + 2) {
+                        num!(lead, *n);
+                    }
+                    i += 2;
+                } else if codes.get(i + 1) == Some(&2) {
+                    if let (Some(r), Some(g), Some(b)) = (codes.get(i + 2), codes.get(i + 3), codes.get(i + 4)) {
+                        if !first {
+                            out.push(' ');
+                        }
+                        first = false;
+                        out.push_str(lead);
+                        out.push('#');
+                        push_hex2(out, *r);
+                        push_hex2(out, *g);
+                        push_hex2(out, *b);
+                    }
+                    i += 4;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
+/// The blocks of a drawn page as data: each one's kind, source range, source lines, box and runs.
+/// A block owns the lines of its box that no block nested in it owns, so every drawn line has one owner.
+fn structured(page: &[L], drawn: &[Drawn]) -> Vec<OutBlock> {
+    let mut order: Vec<usize> = (0..drawn.len()).collect();
+    order.sort_by(|&a, &b| drawn[a].y.cmp(&drawn[b].y).then(drawn[b].h.cmp(&drawn[a].h)));
+    // a drawn line is split once, not once per box that holds it
+    let mut styles = StyleTable::default();
+    let parsed: Vec<Vec<Run>> = page.iter().map(|l| runs_into(&l.s, &mut styles)).collect();
+    let shown: Vec<usize> = parsed.iter().map(|rs| rs.last().map(|r| r.at + r.raw.1 - r.raw.0).unwrap_or(0)).collect();
+    // the innermost box owns each drawn line: the smallest box that covers it claims it first
+    let mut owner: Vec<usize> = vec![usize::MAX; page.len()];
+    let mut by_size: Vec<usize> = (0..drawn.len()).collect();
+    by_size.sort_by_key(|&i| (drawn[i].h, std::cmp::Reverse(drawn[i].y)));
+    for &i in &by_size {
+        let d = &drawn[i];
+        for k in d.y..(d.y + d.h).min(page.len()) {
+            if owner[k] == usize::MAX {
+                owner[k] = i;
+            }
+        }
+    }
+    let mut blocks: Vec<OutBlock> = Vec::new();
+    for (index, &i) in order.iter().enumerate() {
+        let d = &drawn[i];
+        let y0 = d.y.min(page.len());
+        let end = (d.y + d.h).min(page.len());
+        let mut spans: Vec<OutSpan> = Vec::new();
+        let mut at = 0usize;
+        for k in y0..end {
+            if owner[k] == i {
+                for r in &parsed[k] {
+                    let start = at + r.at;
+                    let text = &page[k].s[r.raw.0..r.raw.1];
+                    spans.push(OutSpan {
+                        text: text.to_string(),
+                        style: styles.text(r.style).to_string(),
+                        range: (start, start + text.len()),
+                    });
+                }
+            }
+            // the rendered text is the visible text: the SGR codes take no room
+            at += shown[k] + 1;
+        }
+        blocks.push(OutBlock {
+            index,
+            kind: d.kind.clone(),
+            range: (d.start, d.end),
+            lines: (d.first_line, d.last_line),
+            rect: (d.x, d.y, d.w, d.h),
+            spans,
+        });
+    }
+    blocks
+}
+
+/// The JSON document of a drawn page: its blocks and the number of drawn lines.
+#[cfg(test)]
+fn json(page: &[L], drawn: &[Drawn]) -> String {
+    let blocks = structured(page, drawn);
+    json_blocks(&blocks, page.len())
 }
 
 /// The drawing methods that find the answer slots a page lacks.
@@ -1150,6 +1574,8 @@ pub fn fill_page(text: &str) -> Result<(String, Vec<String>), String> {
         unchecked: 0,
         names: Vec::new(),
         embeds: Vec::new(),
+        record: false,
+        drawn: Vec::new(),
     };
     let mut add: Vec<(usize, String)> = Vec::new();
     let mut rep: Vec<String> = Vec::new();
@@ -1411,5 +1837,134 @@ impl Boxes {
         let mut rows: Vec<String> = Vec::new();
         self.walk_refs(&tree.nodes, &mut rows);
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A small .run page: a title, a chapter holding a title, a styled paragraph
+    // that wraps at the test width, and a list.
+    const PAGE: &str = "\
+title start
+name: sample
+kind: default
+Sample page
+title end
+chapter start
+title start
+Chapter one
+title end
+paragraph start
+style: bold
+A short paragraph that wraps at a narrow width because it has many words in it.
+paragraph end
+list start
+one
+two
+list end
+chapter end
+";
+
+    fn line_of(text: &str, at: usize) -> usize {
+        text[..at].matches('\n').count() + 1
+    }
+
+    /// The visible text of drawn lines, joined as the spans' ranges count it.
+    fn visible(lines: &[L]) -> String {
+        let mut styles = StyleTable::default();
+        lines
+            .iter()
+            .map(|l| {
+                runs_into(&l.s, &mut styles)
+                    .iter()
+                    .map(|r| &l.s[r.raw.0..r.raw.1])
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn the_json_view_is_the_box_view_as_data() {
+        let width = 30;
+        let (_, page, drawn) = render_page(PAGE, width, false, false, true);
+        let blocks = structured(&page, &drawn);
+
+        // every box drawn, in page order: the title, the chapter, the paragraph, the list
+        let kinds: Vec<&str> = blocks.iter().map(|b| b.kind.as_str()).collect();
+        assert_eq!(kinds, vec!["title", "chapter", "paragraph", "list"]);
+        assert_eq!(blocks.iter().map(|b| b.index).collect::<Vec<_>>(), vec![0, 1, 2, 3]);
+
+        // a block's byte range is the parser's span, and its lines are the file lines it covers
+        let paragraph = blocks.iter().find(|b| b.kind == "paragraph").unwrap();
+        let start = PAGE.find("paragraph start").unwrap();
+        let end = PAGE.find("paragraph end").unwrap() + "paragraph end".len();
+        assert_eq!(paragraph.range, (start, end));
+        assert_eq!(paragraph.lines, (line_of(PAGE, start), line_of(PAGE, end - 1)));
+
+        // the long paragraph is wrapped, so its box is taller than one line of text plus its frame
+        assert_eq!(paragraph.rect.0, 0);
+        assert!(paragraph.rect.3 > 3, "the paragraph wraps: {:?}", paragraph.rect);
+        // and the chapter's box holds the boxes of the blocks in it
+        let chapter = blocks.iter().find(|b| b.kind == "chapter").unwrap();
+        assert!(chapter.rect.1 < paragraph.rect.1 && chapter.rect.1 + chapter.rect.3 > paragraph.rect.1 + paragraph.rect.3);
+
+        // every span's range names its text in the block's rendered text
+        for b in &blocks {
+            let joined = visible(&page[b.rect.1..b.rect.1 + b.rect.3]);
+            for s in &b.spans {
+                match joined.get(s.range.0..s.range.1) {
+                    Some(piece) => assert_eq!(piece, s.text, "span of {} at {:?}: {:?}", b.kind, b.rect, s),
+                    None => panic!(
+                        "span of {} at {:?} is not on a boundary: {:?} in {:?}",
+                        b.kind,
+                        b.rect,
+                        s,
+                        &joined[..s.range.0.min(joined.len()).min(24)]
+                    ),
+                }
+            }
+        }
+
+        // the styled paragraph carries a bold run
+        assert!(
+            paragraph.spans.iter().any(|s| s.style.split_whitespace().any(|t| t == "bold")),
+            "the bold paragraph has a bold span: {:?}",
+            paragraph.spans.iter().map(|s| &s.style).collect::<Vec<_>>()
+        );
+
+        // the JSON document names every block and the drawn line count
+        let doc = json(&page, &drawn);
+        assert!(doc.starts_with("{\"blocks\":[{\"index\":0,"));
+        assert!(doc.ends_with(&format!("],\"lines\":{}}}", page.len())));
+        for b in &blocks {
+            assert!(doc.contains(&format!("\"kind\":\"{}\"", b.kind)));
+        }
+    }
+
+    #[test]
+    fn the_json_text_rebuilds_the_text_view() {
+        let width = 30;
+        // draw with style, so the runs are split by the SGR codes the text renderer emits
+        let (_, page, drawn) = render_page(PAGE, width, false, false, true);
+        let blocks = structured(&page, &drawn);
+        let text_view = render_boxes(PAGE, width, true, false);
+
+        // put every span back where its range says, line by line
+        let mut rebuilt: Vec<String> = vec![String::new(); page.len()];
+        for b in &blocks {
+            let joined = visible(&page[b.rect.1..b.rect.1 + b.rect.3]);
+            for s in &b.spans {
+                let before = &joined[..s.range.0];
+                let row = before.matches('\n').count();
+                let col = before.rfind('\n').map(|p| s.range.0 - p - 1).unwrap_or(s.range.0);
+                let line = &mut rebuilt[b.rect.1 + row];
+                assert_eq!(line.len(), col, "runs come in order on line {}", b.rect.1 + row);
+                line.push_str(&s.text);
+            }
+        }
+        assert_eq!(rebuilt.join("\n") + "\n", text_view);
     }
 }

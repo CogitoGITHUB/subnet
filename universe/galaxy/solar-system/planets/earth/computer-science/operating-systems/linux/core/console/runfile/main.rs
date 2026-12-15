@@ -41,11 +41,26 @@ fn usage() {
     eprintln!("       runfile marks FILE  or  runfile overview FILE [--level N]");
     eprintln!("       runfile history FILE  or  runfile week FILE  or  runfile chain FILE");
     eprintln!("       runfile numbers FILE");
+    eprintln!("       runfile view FILE [--json] [--width N] [--plain] [--contracts] [--read] [--flat]");
 }
 // main reads the command and the file, and hands the work to the one
 // command that knows it.
 
 /// Read the file, run the one command named, and exit with the code it earns.
+/// The file a view command names, wherever it sits among the view's options.
+fn view_path(args: &[String]) -> Option<String> {
+    let mut i = 2usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--plain" | "--contracts" | "--flat" | "--read" | "--keep-pins" | "--json" => i += 1,
+            "--width" => i += 2,
+            a if a.starts_with("--") => i += 1,
+            a => return Some(a.to_string()),
+        }
+    }
+    None
+}
+
 fn page_anchor(path: &str) -> std::path::PathBuf {
     match std::env::var("CONSOLE_PAGE_DIR") {
         Ok(d) if !d.is_empty() => std::path::PathBuf::from(d).join("page.run"),
@@ -203,7 +218,17 @@ fn main() {
         return;
     }
     let command = args[1].clone();
-    let path = args[2].clone();
+    let path = if command == "view" {
+        match view_path(&args) {
+            Some(p) => p,
+            None => {
+                usage();
+                std::process::exit(2);
+            }
+        }
+    } else {
+        args[2].clone()
+    };
     contract_files::set_page(&path);
     if let Some(folder) = runfile::block_registry::load_near(&page_anchor(&path)) {
         eprintln!("runfile: block types from {}", folder);
@@ -222,15 +247,18 @@ fn main() {
         // so the document can be redirected to a file and still be parseable.
         // Print the page formatted for a terminal: numbers, frames, colour.
         "view" => {
-            let (mut width, mut plain, mut i) = (56usize, false, 3usize);
+            let (mut width, mut plain, mut i) = (56usize, false, 2usize);
             let mut contracts = false;
             let mut flat = false;
+            let mut json = false;
             while i < args.len() {
-                if args[i] == "--plain" { plain = true; } else if args[i] == "--contracts" { contracts = true; } else if args[i] == "--flat" { flat = true; } else if args[i] == "--read" { boxview::set_read(true); } else if args[i] == "--keep-pins" { boxview::set_keep(true); }
+                if args[i] == path { i += 1; continue; }
+                if args[i] == "--plain" { plain = true; } else if args[i] == "--contracts" { contracts = true; } else if args[i] == "--flat" { flat = true; } else if args[i] == "--json" { json = true; } else if args[i] == "--read" { boxview::set_read(true); } else if args[i] == "--keep-pins" { boxview::set_keep(true); }
                 else if args[i] == "--width" && i + 1 < args.len() { width = args[i + 1].parse().unwrap_or(56); i += 1; }
                 i += 1;
             }
-            if flat { print!("{}", view::render_view(&text, width, plain, contracts)); } else { print!("{}", boxview::render_boxes(&text, width, plain, contracts)); }
+            if json { print!("{}", boxview::render_json(&text, width, plain, contracts)); }
+            else if flat { print!("{}", view::render_view(&text, width, plain, contracts)); } else { print!("{}", boxview::render_boxes(&text, width, plain, contracts)); }
         }
         "contracts" => {
             let text = match boxview::fill_page(&text) {

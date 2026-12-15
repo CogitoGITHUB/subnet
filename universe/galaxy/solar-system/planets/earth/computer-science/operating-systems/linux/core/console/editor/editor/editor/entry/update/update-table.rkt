@@ -1,5 +1,10 @@
 #lang racket/base
-(require racket/system racket/string racket/list racket/file racket/path)
+(require racket/system racket/string racket/list racket/file racket/path
+         "../../join/protocol-shared.rkt" "../../join/transport-shared.rkt" "../../machine/directories-shared.rkt")
+
+;; One job: the update table. The text of the table is Rust
+;; (entry/update/update-table.rs); this side captures the shell, reads the
+;; terminal width and the timings log, and prints.
 
 (define here-dir
   (let ([src (variable-reference->module-source (#%variable-reference))])
@@ -17,6 +22,13 @@
 (require "../../bridge/location.rkt")
 
 (define (runfile-bin) (runfile-bin-from here-dir))
+
+(define (ask-table action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "update-table"
+                            'args (hash-set args 'action action))))
+  (hash-ref (response-data answer) 'text ""))
 
 (define (capture dir exe args)
   (define out (open-output-string))
@@ -58,9 +70,7 @@
      (if (and (= code 0) (not (string=? (string-trim text) ""))) text plain)]))
 
 (define (wrap-line s w)
-  (if (or (< w 1) (<= (string-length s) w))
-      (list s)
-      (cons (substring s 0 w) (wrap-line (substring s w) w))))
+  (string-split (ask-table "wrap" (hasheq 's s 'w (number->string w))) "\n"))
 
 (define (emit head details)
   (newline)
@@ -104,16 +114,13 @@
       (lambda (o) (fprintf o "~a ~a ~a ~a\n" (current-seconds) level name s)))))
 
 (define (pad s)
-  (string-append s (make-string (max 1 (- 24 (string-length s))) #\space)))
+  (ask-table "pad" (hasheq 's s)))
 
 (define (fit s w)
-  (if (> (string-length s) w)
-      (string-append (substring s 0 (max 0 (- w 1))) "…")
-      (string-append s (make-string (- w (string-length s)) #\space))))
+  (ask-table "fit" (hasheq 's s 'w (number->string w))))
 
 (define (fit-right s w)
-  (define t (if (> (string-length s) w) (substring s 0 w) s))
-  (string-append (make-string (- w (string-length t)) #\space) t))
+  (ask-table "fit-right" (hasheq 's s 'w (number->string w))))
 
 (define (name-width) (max 12 (- (term-width) 31)))
 
@@ -130,29 +137,9 @@
                  right))
 
 (define (table-lines details)
-  (define inner (+ (name-width) 27))
-  (define out (list))
-  (define state (quote none))
-  (define (add! l) (set! out (cons l out)))
-  (for ([d (in-list details)])
-    (cond
-      [(regexp-match? #rx"^│" d)
-       (cond [(eq? state (quote none))
-              (add! (border "╭" "┬" "╮" #t))
-              (add! (row-line "step" "stat" "secs" "prev"))
-              (add! (border "├" "┼" "┤" #t))]
-             [(eq? state (quote text)) (add! (border "├" "┬" "┤" #t))])
-       (add! d)
-       (set! state (quote cols))]
-      [else
-       (cond [(eq? state (quote none)) (add! (border "╭" "─" "╮" #f))]
-             [(eq? state (quote cols)) (add! (border "├" "┴" "┤" #t))])
-       (for ([l (in-list (wrap-line d inner))])
-         (add! (string-append "│ " (fit l inner) " │")))
-       (set! state (quote text))]))
-  (cond [(eq? state (quote cols)) (add! (border "╰" "┴" "╯" #t))]
-        [(eq? state (quote text)) (add! (border "╰" "─" "╯" #f))])
-  (reverse out))
+  (string-split (ask-table "table" (hasheq 'details (string-join details "\n")
+                                           'width (number->string (name-width))))
+                "\n"))
 
 (define (step-line name s ok?)
   (define prev (previous-secs name))

@@ -182,6 +182,8 @@ pub const OP_LIVE_WANTED: &str = "live-wanted";
 
 pub const OP_ARG_VALUE: &str = "arg-value";
 
+pub const OP_UPDATE_TABLE: &str = "update-table";
+
 pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
 
 pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";

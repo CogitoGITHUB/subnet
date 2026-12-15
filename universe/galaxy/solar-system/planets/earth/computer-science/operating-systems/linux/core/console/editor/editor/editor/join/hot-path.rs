@@ -100,6 +100,9 @@ mod update_live;
 #[allow(dead_code)]
 #[path = "../entry/update/update-drive.rs"]
 mod update_drive;
+#[allow(dead_code)]
+#[path = "../entry/update/update-table.rs"]
+mod update_table;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1445,6 +1448,42 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ]
                 },
             )
+        }
+        rust_exports::OP_UPDATE_TABLE => {
+            let action = wire_json::arg(request, "action");
+            let n = |name: &str| wire_json::arg(request, name).parse::<i64>().unwrap_or(0);
+            let out = match action.as_str() {
+                "wrap" => vec![(
+                    "text".to_string(),
+                    update_table::wrap_line(&wire_json::arg(request, "s"), n("w")).join("\n"),
+                )],
+                "fit" => vec![(
+                    "text".to_string(),
+                    update_table::fit(&wire_json::arg(request, "s"), n("w")),
+                )],
+                "fit-right" => vec![(
+                    "text".to_string(),
+                    update_table::fit_right(&wire_json::arg(request, "s"), n("w")),
+                )],
+                "pad" => vec![(
+                    "text".to_string(),
+                    update_table::pad(&wire_json::arg(request, "s")),
+                )],
+                "table" => {
+                    let details = wire_json::arg(request, "details");
+                    let list: Vec<String> = if details.is_empty() {
+                        vec![]
+                    } else {
+                        details.split('\n').map(|d| d.to_string()).collect()
+                    };
+                    vec![(
+                        "text".to_string(),
+                        update_table::table_lines(&list, n("width")).join("\n"),
+                    )]
+                }
+                _ => vec![],
+            };
+            (true, out)
         }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);

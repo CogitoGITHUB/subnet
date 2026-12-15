@@ -409,6 +409,39 @@ pub unsafe extern "C" fn search(ptr: *const u8, len: usize) -> usize {
             }
         }
     }
+    if head.is_empty() || head == "ref" || head == "reference" {
+        for r in store.of_kind("reference") {
+            let target = r.field("target").unwrap_or("");
+            let name = r.field("name").unwrap_or("");
+            if has(target) || has(name) {
+                rows.push((
+                    format!(
+                        "reference {}{}  {}:{}",
+                        target,
+                        if name.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" ({})", name)
+                        },
+                        r.source,
+                        r.field("line").unwrap_or("0")
+                    ),
+                    false,
+                ));
+            }
+        }
+    }
+    if head.is_empty() || head == "todo" {
+        for r in store.of_kind("todo") {
+            let text = r.field("text").unwrap_or("");
+            if has(text) {
+                rows.push((
+                    format!("todo {}  {}:{}", text, r.source, r.field("line").unwrap_or("0")),
+                    false,
+                ));
+            }
+        }
+    }
     let mut out = String::from("[");
     for (i, (row, bad)) in rows.iter().enumerate() {
         if i > 0 {

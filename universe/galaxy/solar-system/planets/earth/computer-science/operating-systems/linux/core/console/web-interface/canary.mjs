@@ -48,6 +48,16 @@ assert.equal(search[0][1], 1, "a duplicate is marked bad");
 assert.match(search[0][0], /page\.run:2/, "the duplicate lists the first place");
 assert.match(search[0][0], /other\.run:2/, "the duplicate lists the second place");
 
+const [rp, rn] = put("ref:other");
+const refs = JSON.parse(take(() => e.search(rp, rn), e.search_ptr));
+assert.equal(refs.length, 1, "one reference");
+assert.match(refs[0][0], /^reference other \(see-other\) {2}page\.run:10$/, "a reference with its place");
+
+const [tp, tn] = put("todo:");
+const todos = JSON.parse(take(() => e.search(tp, tn), e.search_ptr));
+assert.equal(todos.length, 1, "one todo");
+assert.match(todos[0][0], /^todo finish the canary {2}page\.run:12$/, "a todo with its place");
+
 const scene = JSON.parse(take(() => e.scene(800), e.scene_ptr));
 assert.equal(scene.c.length, 2, "two cards in the layout");
 const normal = scene.l.filter((l) => l[6] === 0);

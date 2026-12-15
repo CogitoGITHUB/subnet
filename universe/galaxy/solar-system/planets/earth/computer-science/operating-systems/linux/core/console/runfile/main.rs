@@ -33,7 +33,7 @@ const RICH_DEFAULT_WIDTH: usize = 40;
 /// Say how to call the binary: the five commands and the one file path they take.
 fn usage() {
     eprintln!("usage: runfile <parse|render|render-rich|roundtrip|todos> <file>  or  runfile index <folder>");
-    eprintln!("       runfile <load|reload|links|backlinks|broken|names|resolve|embed|rules|facts|cards> [args]  or  runfile new FILE (text on stdin)");
+    eprintln!("       runfile <load|reload|links|backlinks|broken|names|resolve|embed|rules|facts|cards|routines> [args]  or  runfile new FILE (text on stdin)");
     eprintln!("       runfile bibliography FOLDER  or  runfile cite FOLDER NAME [--title]");
     eprintln!("       runfile progress FILE [--level N] [done|skip|back|pause|resume|level STEP [VALUE]]");
     eprintln!("       runfile due FILE [--level N]  or  runfile alerts FILE [--notify]");
@@ -105,7 +105,7 @@ fn write_file(path: &str, text: &str) -> Result<(), String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let server_cmds = ["load", "reload", "links", "backlinks", "broken", "names", "resolve", "embed", "rules", "facts", "cards"];
+    let server_cmds = ["load", "reload", "links", "backlinks", "broken", "names", "resolve", "embed", "rules", "facts", "cards", "routines"];
     if args.len() >= 2 && server_cmds.contains(&args[1].as_str()) {
         let mut parts: Vec<String> = args[1..].to_vec();
         if args[1] == "load" && parts.len() > 1 {

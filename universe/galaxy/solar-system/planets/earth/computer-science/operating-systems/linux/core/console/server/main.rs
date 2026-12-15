@@ -249,6 +249,13 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 .collect();
             format!("cards {} {}", rows.len(), rows.join(";"))
         }), false),
+        ["routines"] => (read_db(db, |s| {
+            let rows: Vec<String> = s.of_kind("track-item").iter()
+                .filter(|r| !r.field("every").unwrap_or("").is_empty())
+                .map(|r| format!("{}:{} {} {}", r.source, r.field("line").unwrap_or("0"), r.field("target").unwrap_or(""), r.field("every").unwrap_or("")))
+                .collect();
+            format!("routines {} {}", rows.len(), rows.join(";"))
+        }), false),
         ["resolve", rest @ ..] if !rest.is_empty() => {
             let target = rest.join(" ");
             (read_db(db, |s| {

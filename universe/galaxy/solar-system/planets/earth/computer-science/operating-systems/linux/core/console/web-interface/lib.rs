@@ -5,6 +5,7 @@ use runfile::database_store::Store;
 
 static DB: Mutex<Option<Store>> = Mutex::new(None);
 static LAST: Mutex<String> = Mutex::new(String::new());
+static CHECK: Mutex<String> = Mutex::new(String::new());
 
 const BOX_W: f64 = 240.0;
 const BOX_H: f64 = 76.0;
@@ -87,6 +88,71 @@ pub extern "C" fn answer_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn answer_len() -> usize {
     LAST.lock().unwrap_or_else(|e| e.into_inner()).len()
+}
+
+/// Build the checklist text from the track-item and progress-event records
+/// of the loaded index: one track, then its steps with their state.
+#[no_mangle]
+pub extern "C" fn checklist() -> usize {
+    let guard = DB.lock().unwrap_or_else(|e| e.into_inner());
+    let store = match guard.as_ref() {
+        Some(s) => s,
+        None => return 0,
+    };
+    let mut events: Vec<runfile::model_progress::Event> = Vec::new();
+    for r in store.of_kind("progress-event") {
+        let (Some(step), Some(event), Some(at)) =
+            (r.field("step"), r.field("event"), r.field("at"))
+        else {
+            continue;
+        };
+        events.push(runfile::model_progress::Event {
+            at: at.parse().unwrap_or(0),
+            step: step.to_string(),
+            event: event.to_string(),
+            value: r.field("value").unwrap_or("").to_string(),
+            by: String::new(),
+        });
+    }
+    let states = runfile::model_progress::states(&events);
+    let mut out = String::new();
+    let items = store.of_kind("track-item");
+    if items.is_empty() {
+        out.push_str("no tracks\n");
+    }
+    let mut tracks: Vec<String> = items.iter().map(|r| r.source.clone()).collect();
+    tracks.sort();
+    tracks.dedup();
+    for track in tracks {
+        out.push_str(&format!("{}\n", track));
+        let mut rows: Vec<(u32, String, String)> = Vec::new();
+        for r in &items {
+            if r.source != track {
+                continue;
+            }
+            let target = r.field("target").unwrap_or("").to_string();
+            if target.is_empty() {
+                continue;
+            }
+            let order: u32 = r.field("order").and_then(|o| o.parse().ok()).unwrap_or(0);
+            let state = runfile::model_progress::state_of(&states, &target)
+                .map(|s| s.state.clone())
+                .unwrap_or_else(|| String::from("pending"));
+            rows.push((order, target, state));
+        }
+        rows.sort();
+        for (_, target, state) in rows {
+            let box_ = if state == "done" { "x" } else { " " };
+            out.push_str(&format!("[{}] {}  ({})\n", box_, target, state));
+        }
+    }
+    *CHECK.lock().unwrap_or_else(|e| e.into_inner()) = out;
+    CHECK.lock().unwrap_or_else(|e| e.into_inner()).len()
+}
+
+#[no_mangle]
+pub extern "C" fn checklist_ptr() -> *const u8 {
+    CHECK.lock().unwrap_or_else(|e| e.into_inner()).as_ptr()
 }
 
 fn parse_place(s: &str) -> Option<(f64, f64)> {

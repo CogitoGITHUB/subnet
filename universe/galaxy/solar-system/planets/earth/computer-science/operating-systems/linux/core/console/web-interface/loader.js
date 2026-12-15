@@ -134,6 +134,18 @@
     text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
   } });
   e = w.instance.exports;
+  let cl = null;
+  const showChecklist = () => {
+    if (!e || !e.checklist) return;
+    const n = e.checklist();
+    const text = n > 0 ? str(e.checklist_ptr(), n) : "";
+    if (!cl) {
+      cl = mk("div", "position:fixed;top:0;right:0;max-width:46vw;max-height:60vh;overflow:auto;padding:10px 14px;font:12px/1.5 ui-monospace,monospace;white-space:pre;pointer-events:none");
+      document.body.appendChild(cl);
+    }
+    cl.style.color = ink("text");
+    cl.textContent = text;
+  };
   let hud = null;
   const showHud = (fi) => {
     if (!hud) {
@@ -224,6 +236,7 @@
           if (c.d) d.appendChild(mk("div", `margin-top:3px;font-size:${sp(3, 12)}px;line-height:1.35;color:${dim};overflow-wrap:anywhere`, c.d));
           wl.appendChild(d);
         });
+        showChecklist();
       }
     }
     applyFocus();

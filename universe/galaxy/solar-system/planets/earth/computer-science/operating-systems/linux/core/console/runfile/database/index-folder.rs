@@ -71,6 +71,42 @@ pub fn index_one(root: &Path, path: &Path, store: &mut Store) -> Result<(), Stri
     save(store, &database).map_err(|e| format!("cannot save {}: {}", database.display(), e))
 }
 
+/// Every folder under root that holds a .run file but no README.run, the
+/// introduction that controls it. The root itself is ".".
+pub fn folders_without_introduction(root: &Path) -> Vec<String> {
+    fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) {
+        let mut has_run = false;
+        let mut has_intro = false;
+        let mut children: Vec<PathBuf> = Vec::new();
+        if let Ok(entries) = fs::read_dir(dir) {
+            for entry in entries.filter_map(|e| e.ok()) {
+                let path = entry.path();
+                let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                if path.is_dir() {
+                    if !skipped_folder(&name) {
+                        children.push(path);
+                    }
+                } else if name == "README.run" {
+                    has_intro = true;
+                } else if name.ends_with(".run") {
+                    has_run = true;
+                }
+            }
+        }
+        if has_run && !has_intro {
+            let name = source_name(root, dir);
+            out.push(if name.is_empty() { String::from(".") } else { name });
+        }
+        for child in children {
+            walk(&child, root, out);
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
 pub fn index_folder(root: &Path) -> Result<String, String> {
     let mut files: Vec<PathBuf> = Vec::new();
     collect_run_files(root, &mut files)?;
@@ -116,14 +152,36 @@ pub fn index_folder(root: &Path) -> Result<String, String> {
     index_progress(&mut store, root)?;
     let database = root.join(".runfile").join("index.db");
     save(&store, &database).map_err(|e| format!("cannot save {}: {}", database.display(), e))?;
+    let without = folders_without_introduction(root);
+    for folder in &without {
+        eprintln!("runfile: folder {} has no README.run introduction", folder);
+    }
     Ok(format!(
-        "indexed {} files, {} records, {} unreadable, {} duplicate names, {} broken links, saved {}",
+        "indexed {} files, {} records, {} unreadable, {} duplicate names, {} broken links, {} dirs without an introduction, saved {}",
         indexed,
         store.len(),
         unreadable,
         dups,
         broken.len(),
+        without.len(),
         database.display()
     ))
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_a_page_and_no_introduction_is_reported() {
+        let dir = std::env::temp_dir().join(format!("runfile-intro-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let inner = dir.join("inner");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(inner.join("a.run"), "title start\nA\ntitle end\n").unwrap();
+        assert_eq!(folders_without_introduction(&dir), vec![String::from("inner")]);
+        fs::write(inner.join("README.run"), "title start\nInner\ntitle end\n").unwrap();
+        assert!(folders_without_introduction(&dir).is_empty());
+    }
+}

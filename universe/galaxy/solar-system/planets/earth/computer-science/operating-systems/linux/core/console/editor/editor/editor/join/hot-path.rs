@@ -28,6 +28,9 @@ mod where_shared;
 mod seam;
 #[path = "../tui/style/style.rs"]
 mod style;
+#[allow(dead_code)]
+#[path = "../tui/blocks/blocks-keys-shared.rs"]
+mod blocks_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -913,6 +916,10 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 )],
             )
         }
+        rust_exports::OP_BLOCKS_MOVE_KEYS => (
+            true,
+            vec![("text".to_string(), blocks_keys::move_keys_text())],
+        ),
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,
             vec![

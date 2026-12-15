@@ -32,7 +32,9 @@
                       (subprocess (open-output-file answer-path #:exists 'truncate)
                                   (open-input-file request-path)
                                   (open-output-file voice-path #:exists 'truncate)
-                                  (hot-path-bin))])
+                                  (hot-path-bin)
+                                  request-path
+                                  answer-path)])
           (subprocess-wait sub)))
       (define answer
         (and (file-exists? answer-path)

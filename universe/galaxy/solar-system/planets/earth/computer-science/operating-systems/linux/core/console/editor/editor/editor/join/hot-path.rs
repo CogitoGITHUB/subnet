@@ -67,6 +67,9 @@ mod multi_notes;
 #[allow(dead_code)]
 #[path = "../tui/bar/bar-git-shared.rs"]
 mod bar_git;
+#[allow(dead_code)]
+#[path = "../tui/blocks/blocks-kind.rs"]
+mod blocks_kind;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1063,6 +1066,13 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             };
             (true, out)
         }
+        rust_exports::OP_BLOCKS_KIND => (
+            true,
+            vec![(
+                "text".to_string(),
+                blocks_kind::kind_commands_text(),
+            )],
+        ),
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

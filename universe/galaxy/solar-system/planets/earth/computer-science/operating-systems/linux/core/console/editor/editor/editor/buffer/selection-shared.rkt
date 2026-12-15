@@ -1,5 +1,15 @@
 #lang racket/base
 
+;; One job: the Racket side of the selection seam. A region keeps the anchor
+;; (where a selection started) and the point (where it is now); growing and
+;; shrinking move only the point, and region-from orders the two ends. The hot
+;; path keeps the same region in Rust (buffer/selection.rs) for its own use.
+;;
+;; The selected text is not read here: region-text hands the ordered ends to
+;; `ask`, the request the meaning side answers, so this side never needs the
+;; buffer. A region's ends are numbers, and they cross the wire as their text,
+;; like every other number on it.
+
 (require racket/list
          racket/string)
 

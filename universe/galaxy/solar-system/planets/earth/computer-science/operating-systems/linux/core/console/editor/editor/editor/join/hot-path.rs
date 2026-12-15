@@ -1,6 +1,9 @@
 
 #[path = "../buffer/buffer.rs"]
 mod buffer;
+#[allow(dead_code)]
+#[path = "../buffer/selection.rs"]
+mod selection;
 #[path = "../input/read.rs"]
 mod input;
 #[path = "../journal/journal.rs"]

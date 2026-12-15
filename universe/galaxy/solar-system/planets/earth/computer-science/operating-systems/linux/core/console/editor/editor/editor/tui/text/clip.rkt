@@ -1,8 +1,14 @@
 #lang racket/base
 
+;; One job: copy, cut and paste over the cursors. The byte arithmetic is Rust
+;; (tui/text/clip.rs); this side keeps the session, the ring and the terminal.
+
 (require "../../commands/commands-shared.rkt"
          "../../bridge/document-shared.rkt"
          "../../bridge/host-shared.rkt"
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt"
          (only-in racket/string string-join)
          (only-in net/base64 base64-encode)
          (only-in "../blocks/blockview.rkt" blockview-inside blockview-drawn)
@@ -11,14 +17,26 @@
 
 (define cp-ring (list))
 
+(define (ask-clip action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "clip"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
 (define (cp-first n l) (if (or (<= n 0) (null? l)) (list) (cons (car l) (cp-first (sub1 n) (cdr l)))))
 
-(define (cp-bytes session) (string->bytes/utf-8 (session-text session)))
+;; The text of the page; the Rust side takes its bytes.
+(define (cp-bytes session) (session-text session))
 
 (define (cp-slice bs lo hi)
-  (bytes->string/utf-8 (subbytes bs (min lo (bytes-length bs)) (min hi (bytes-length bs))) #\?))
+  (hash-ref (ask-clip "slice" (hasheq 'text bs
+                                     'lo (number->string lo)
+                                     'hi (number->string hi)))
+            'text ""))
 
-(define (cp-blen s) (bytes-length (string->bytes/utf-8 s)))
+(define (cp-blen s)
+  (string->number (hash-ref (ask-clip "blen" (hasheq 'text s)) 'n "0")))
 
 (define (cp-items session)
   (let* ([mine? (equal? (unbox multi-file) (session-file session))]
@@ -27,18 +45,21 @@
     (sort (cons main more) < #:key (lambda (c) (vector-ref c 0)))))
 
 (define (cp-range c)
-  (let ([h (vector-ref c 0)] [a (vector-ref c 1)])
-    (if (and a (not (= a h))) (cons (min a h) (max a h)) (cons h h))))
+  (define anchor (vector-ref c 1))
+  (define data
+    (ask-clip "range" (hasheq 'head (number->string (vector-ref c 0))
+                              'anchor (if anchor (number->string anchor) ""))))
+  (cons (string->number (hash-ref data 'lo "0"))
+        (string->number (hash-ref data 'hi "0"))))
 
 (define (cp-selected session)
   (filter (lambda (r) (< (car r) (cdr r))) (map cp-range (cp-items session))))
 
 (define (cp-line-bounds bs i)
-  (let* ([n (bytes-length bs)]
-         [p (min i n)]
-         [ls (let loop ([j p]) (if (or (<= j 0) (= (bytes-ref bs (sub1 j)) 10)) j (loop (sub1 j))))]
-         [le (let loop ([j p]) (if (or (>= j n) (= (bytes-ref bs j) 10)) j (loop (add1 j))))])
-    (cons ls le)))
+  (define data
+    (ask-clip "line-bounds" (hasheq 'text bs 'at (number->string i))))
+  (cons (string->number (hash-ref data 'start "0"))
+        (string->number (hash-ref data 'end "0"))))
 
 (define (cp-fallback session bs)
   (let* ([got (page-of (session-file session) (session-journal session))]

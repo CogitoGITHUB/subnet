@@ -6,7 +6,7 @@
          "../../machine/terminal.rkt"
          "../../bridge/document-shared.rkt"
          "../../bridge/host-shared.rkt"
-         "../float/pins.rkt" "blocks-kind.rkt" "blockview-boxes.rkt")
+         "../float/pins.rkt" "blocks-kind.rkt" (rename-in "blockview-boxes.rkt" [blockview-ranges blockview-ranges-uncached]))
 
 (define edit-start (box #f))
 
@@ -17,6 +17,35 @@
 (define top-line (box 1))
 
 (define view-cache (box #f))
+
+;; The split of the drawn page and the block ranges over it, kept because a
+;; repaint asks for them several times and moving the cursor changes neither.
+(define lines-cache (box #f))
+
+(define (drawn-lines session raw width)
+  (define drawn (drawn-view session raw width))
+  (define hit (unbox lines-cache))
+  (if (and hit (eq? (car hit) drawn))
+      (cdr hit)
+      (let ([ls (string-split drawn "\n" #:trim? #f)])
+        (set-box! lines-cache (cons drawn ls))
+        ls)))
+
+(define ranges-cache (box '()))
+(define ranges-cache-limit 4)
+
+(define (blockview-ranges got lines)
+  (define key (list lines (page-blocks got) (unbox read-mode) (unbox hide-spans)))
+  (define hit (for/first ([e (in-list (unbox ranges-cache))] #:when (equal? (car e) key)) e))
+  (if hit
+      (cdr hit)
+      (let ([r (blockview-ranges-uncached got lines)])
+        (set-box! ranges-cache
+                  (cons (cons key r)
+                        (if (>= (length (unbox ranges-cache)) ranges-cache-limit)
+                            (take (unbox ranges-cache) (sub1 ranges-cache-limit))
+                            (unbox ranges-cache))))
+        r)))
 
 (define read-mode (box #t))
 
@@ -282,4 +311,4 @@
                  (multi-drop-selections!)
                  r))))
 
-(provide blockview-follow blockview-kind-line blockview-multi-lit blockview-place blockview-plain blockview-prefix blockview-target blockview-kids blockview-width edit-mode edit-start edit-lo free-block lit-range top-line (struct-out blockview-box))
+(provide blockview-follow blockview-kind-line blockview-multi-lit blockview-place blockview-plain blockview-prefix blockview-target blockview-kids blockview-width edit-mode edit-start edit-lo free-block lit-range top-line (struct-out blockview-box) drawn-lines)

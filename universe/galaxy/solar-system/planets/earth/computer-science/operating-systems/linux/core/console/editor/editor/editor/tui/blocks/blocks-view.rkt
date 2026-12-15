@@ -5,69 +5,82 @@
 (require (only-in "../style/style.rkt" style-sgr))
 (provide block-overlay auto-pins)
 
-(define (blockview-view-overlay-base session raw width height got)
-  (define lines (string-split (drawn-view session raw width) "\n" #:trim? #f))
-  (define ranges (blockview-ranges got lines))
-  (define target (blockview-target (page-blocks got) (the-point session) ranges))
+(define (blockview-view-overlay-base session height got lines ranges target)
   (define range (and target (hash-ref ranges (block-start target))))
   (and range
-       (list (string-join
-              (for/list ([l (in-list lines)] [i (in-naturals)])
-                (let ([lit? (or (<= (car range) i (cdr range)) (ormap (lambda (r) (<= (car r) i (cdr r))) (blockview-multi-lit session got ranges)))]) (if (and (getenv "CONSOLE_FOCUS_COLOURS") (not lit?)) (blockview-kind-line got target range i) (if lit? (string-append (style-sgr "text") l "\u001b[0m") (string-append (style-sgr "dim") (blockview-plain l) "\u001b[0m")))))
-              "\n")
-             (the-point session)
-             (blockview-place (add1 (car range)) (add1 (cdr range)) (max 1 (- height 1))))))
+       (let ([focus? (and (getenv "CONSOLE_FOCUS_COLOURS") #t)]
+             [multi (blockview-multi-lit session got ranges)])
+         (list (for/list ([l (in-list lines)] [i (in-naturals)])
+                 (define lit? (or (<= (car range) i (cdr range))
+                                  (ormap (lambda (r) (<= (car r) i (cdr r))) multi)))
+                 (if (and focus? (not lit?))
+                     (blockview-kind-line got target range i)
+                     (if lit?
+                         (string-append (style-sgr "text") l "\u001b[0m")
+                         (string-append (style-sgr "dim") (blockview-plain l) "\u001b[0m"))))
+               (the-point session)
+               (blockview-place (add1 (car range)) (add1 (cdr range)) (max 1 (- height 1)))))))
 
 (define (blockview-view-overlay session raw width height got)
-  (define lines (string-split (drawn-view session raw width) "\n" #:trim? #f))
+  (define lines (drawn-lines session raw width))
   (define ranges (blockview-ranges got lines))
   (define bl (page-blocks got))
   (define target (blockview-target bl (the-point session) ranges))
   (set-box! cur-start (and target (block-start target)))
   (when (pair? bl) (set-box! first-start (block-start (car bl))))
-  (define r (blockview-view-overlay-float session raw width height got))
+  (define r (blockview-view-overlay-float session height got
+                                         (blockview-view-overlay-base session height got lines ranges target)))
   (define focus? (and (getenv "CONSOLE_FOCUS_COLOURS") #t))
-  (cond
-    [(and r (pair? (pins-now)))
-     (define ls0 (list->vector (string-split (car r) "\n" #:trim? #f)))
-     (define lv (list->vector lines))
-     (define top (caddr r))
-     (define visible (max 1 (- height 1)))
-     (define lo (- top 1))
-     (define hi (+ lo visible -1))
-     (define v (make-vector (max (vector-length ls0) (+ hi 1)) ""))
-     (for ([i (in-range (vector-length ls0))]) (vector-set! v i (vector-ref ls0 i)))
-     (let loop ([all (pins-now)] [i 0] [to 0] [bo 0])
-       (unless (null? all)
-         (define p (car all))
-         (define rng (hash-ref ranges (car p) #f))
-         (define shown? (and rng (not (caddr p)) (or (not focus?) (cadddr p)) (not (and (equal? (car p) (unbox first-start)) (pair? (unbox title-rows))))))
-         (define k (if rng (+ (- (cdr rng) (car rng)) 1) 0))
-         (define inside? (and rng (>= (car rng) lo) (<= (cdr rng) hi)))
-         (cond
-           [(and shown? (or (= (length p) 5) (not inside?)) (<= (+ to bo k) visible))
-            (define top? (equal? (cadr p) "top"))
-            (define start (if top? (+ lo to) (+ (- hi bo k) 1)))
-            (define colour (if (= i (unbox pin-sel)) (style-sgr "text") (style-sgr "dim")))
-            (for ([j (in-range k)])
-              (define idx (+ (car rng) j))
-              (vector-set! v (+ start j) (if (< idx (vector-length lv)) (string-append colour (blockview-plain (vector-ref lv idx)) "\u001b[0m") "")))
-            (loop (cdr all) (add1 i) (if top? (+ to k) to) (if top? bo (+ bo k)))]
-           [else (loop (cdr all) (add1 i) to bo)])))
-     (list (string-join (vector->list v) "\n") (cadr r) top)]
-    [else r]))
+  (define out
+    (cond
+      [(and r (pair? (pins-now)))
+       (define ls0 (list->vector (car r)))
+       (define lv (list->vector lines))
+       (define plain-cache (make-vector (vector-length lv) #f))
+       (define (plain-at idx)
+         (or (vector-ref plain-cache idx)
+             (let ([p (blockview-plain (vector-ref lv idx))])
+               (vector-set! plain-cache idx p)
+               p)))
+       (define top (caddr r))
+       (define visible (max 1 (- height 1)))
+       (define lo (- top 1))
+       (define hi (+ lo visible -1))
+       (define v (make-vector (max (vector-length ls0) (+ hi 1)) ""))
+       (for ([i (in-range (vector-length ls0))]) (vector-set! v i (vector-ref ls0 i)))
+       (let loop ([all (pins-now)] [i 0] [to 0] [bo 0])
+         (unless (null? all)
+           (define p (car all))
+           (define rng (hash-ref ranges (car p) #f))
+           (define shown? (and rng (not (caddr p)) (or (not focus?) (cadddr p)) (not (and (equal? (car p) (unbox first-start)) (pair? (unbox title-rows))))))
+           (define k (if rng (+ (- (cdr rng) (car rng)) 1) 0))
+           (define inside? (and rng (>= (car rng) lo) (<= (cdr rng) hi)))
+           (cond
+             [(and shown? (or (= (length p) 5) (not inside?)) (<= (+ to bo k) visible))
+              (define top? (equal? (cadr p) "top"))
+              (define start (if top? (+ lo to) (+ (- hi bo k) 1)))
+              (define colour (if (= i (unbox pin-sel)) (style-sgr "text") (style-sgr "dim")))
+              (for ([j (in-range k)])
+                (define idx (+ (car rng) j))
+                (vector-set! v (+ start j) (if (< idx (vector-length lv)) (string-append colour (plain-at idx) "\u001b[0m") "")))
+              (loop (cdr all) (add1 i) (if top? (+ to k) to) (if top? bo (+ bo k)))]
+             [else (loop (cdr all) (add1 i) to bo)])))
+       (vector->list v)]
+      [r (car r)]
+      [else #f]))
+  (and out
+       (list (string-join out "\n") (cadr r) (caddr r))))
 
 (require (only-in "../bar/bar-state-shared.rkt" title-rows))
 
-(define (blockview-view-overlay-float session raw width height got)
-  (define r (blockview-view-overlay-base session raw width height got))
+(define (blockview-view-overlay-float session height got base)
   (define rng (unbox lit-range))
   (cond
-    [(and r (unbox free-block) rng)
-     (define ls (list->vector (string-split (car r) "\n" #:trim? #f)))
+    [(and base (unbox free-block) rng)
+     (define ls (list->vector (car base)))
      (define n (vector-length ls))
      (define visible (max 1 (- height 1)))
-     (define top (max 1 (min (caddr r) (max 1 n))))
+     (define top (max 1 (min (caddr base) (max 1 n))))
      (set-box! top-line top)
      (define from (car rng))
      (define to (cdr rng))
@@ -82,15 +95,15 @@
      (when start
        (for ([j (in-range k)])
          (vector-set! v (+ start j) (if (< (+ (- from 1) j) n) (vector-ref ls (+ (- from 1) j)) ""))))
-     (list (string-join (vector->list v) "\n") (cadr r) top)]
-    [else r]))
+     (list (vector->list v) (cadr base) top)]
+    [else base]))
 
 (define (blockview-edit-overlay session raw width height got)
   (define start (unbox edit-start))
   (define b
     (for/first ([x (in-list (page-blocks got))] #:when (= (block-start x) start))
       x))
-  (define lines (string-split (drawn-view session raw width) "\n" #:trim? #f))
+  (define lines (drawn-lines session raw width))
   (define range (and b (hash-ref (blockview-ranges got lines) start #f)))
   (cond
     [(not range)
@@ -172,7 +185,7 @@
   (define got (and r (getenv "CONSOLE_FOCUS_COLOURS") (string=? (the-layer session) "write") (unbox edit-start) (page-of (session-file session) (session-journal session))))
   (cond
     [(and got (page? got))
-     (define lines (string-split (drawn-view session raw width) "\n" #:trim? #f))
+     (define lines (drawn-lines session raw width))
      (define range (hash-ref (blockview-ranges got lines) (unbox edit-start) #f))
      (cond
        [range

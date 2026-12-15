@@ -67,7 +67,7 @@
        (let ([ups (filter (lambda (b) (and (member (block-name b) (list "chapter" "appendix")) (<= (block-start b) cs) (< cs (block-end b)))) (page-blocks got))])
          (and (pair? ups)
               (let* ([ch (argmax block-depth ups)]
-                     [lines (string-split (drawn-view session raw width) "\n" #:trim? #f)]
+                     [lines (drawn-lines session raw width)]
                      [rng (hash-ref (blockview-ranges got lines) (block-start ch) #f)])
                 (and rng (< (car rng) (length lines))
                      (let ([m (regexp-match #rx"┤ (.*?) ├" (blockview-plain (list-ref lines (car rng))))])
@@ -84,10 +84,28 @@
 
 (define pending-keys (box (list)))
 
+
+;; TEMP profiling (CONSOLE_PROFILE=1 appends to /tmp/opencode/repaint-profile.log)
+(define profile? (and (getenv "CONSOLE_PROFILE") #t))
+(define profile-points (box '()))
+(define (mark! label)
+  (when profile?
+    (set-box! profile-points (cons (cons label (current-inexact-milliseconds)) (unbox profile-points)))))
+(define (flush-marks!)
+  (when (and profile? (pair? (unbox profile-points)))
+    (define pts (reverse (unbox profile-points)))
+    (set-box! profile-points '())
+    (with-handlers ([void void])
+      (call-with-output-file "/tmp/opencode/repaint-profile.log" #:exists 'append
+        (lambda (o)
+          (for ([pair (in-list (cdr pts))] [prev (in-list pts)])
+            (fprintf o "~a ~a\n" (car pair) (- (cdr pair) (cdr prev)))))))))
+
 (define (repaint session viewport)
   (call-with-semaphore paint-lock (lambda () (repaint-now session viewport))))
 
 (define (repaint-now session viewport)
+  (mark! "start")
   (define-values (full-width full-height) (terminal-size))
   (define panes? (pair? (cdr (split-layout-ids (unbox split-tree)))))
   (set-box! split-panes-on panes?)
@@ -113,6 +131,7 @@
     (and
          (string-suffix? name ".run")
          (not (multi-raw? session)) (block-overlay session raw width render-height)))
+  (mark! "overlay")
   (define plain-text
     (cond
           [(or writing? (multi-raw? session)) raw]
@@ -120,7 +139,9 @@
   (define pending (unbox pending-keys))
   (define menu (and #f (or (pair? pending) (member (the-layer session) (list "bar" "bar-level" "tab" "tab-level" "find" "pin"))) (menu-float (menu-text (the-layer session) pending (min width 66)) width)))
   (define text0 (if overlay (car overlay) plain-text))
+  (mark! "plain")
   (define text (if (and gut? (not writing?) (not (multi-raw? session))) (gutter-apply session text0) text0))
+  (mark! "gutter")
   (define-values (row column) (point-line raw (the-point session)))
   (define plain-top
     (if (or writing? (multi-raw? session)) (viewport-top viewport row (max 1 (- render-height 1)))
@@ -157,6 +178,7 @@
                 (format "  ~a  ~a blocks" (if b (block-name b) "-") (length (page-blocks got))))
               ""))
         ""))
+  (mark! "where")
   (display
    (paint text-shown (if menu (cdr (menu-screen menu top height)) (if overlay (cadr overlay) (the-point session))) width height top
           (if (bar-plan-line? plan) (format "~a  ~a  ~a:~a~a" (file-name-from-path (session-file session))
@@ -164,7 +186,10 @@
           writing?
           (or (and menu #t) (and overlay #t) (and (not writing?) (not (multi-raw? session)) (string-suffix? name ".run")))
           #:offset (+ (bar-plan-top plan) pane-offset-extra) #:left (+ (bar-plan-left plan) pane-left-extra) #:full full-width #:overlay (string-append (bar-plan-overlay plan) pane-overlay float-overlay-text (live-multi-overlay session raw top (if panes? render-height height) (+ (bar-plan-top plan) pane-offset-extra) (+ (bar-plan-left plan) pane-left-extra) width (and (not menu) (not overlay) (or writing? (not (string-suffix? name ".run")) (multi-raw? session)) #t)) (notify-overlay width height (+ 1 (bar-plan-top plan))))))
-  (flush-output))
+  (mark! "paint+display")
+  (flush-output)
+  (mark! "flush")
+  (flush-marks!))
 
 (define (viewport-top viewport row visible)
   (define shown (unbox viewport))

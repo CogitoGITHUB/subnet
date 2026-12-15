@@ -631,17 +631,10 @@ impl Boxes {
             "list" | "steps" => {
                 label = b.name.clone();
                 tcodes = vec![1, 36];
-                let mut n = 0;
-                for l in self.body(b) {
-                    if l.trim().is_empty() { continue; }
-                    n += 1;
-                    let mark = if b.name == "steps" {
-                        format!("{}.", n)
-                    } else {
-                        "•".to_string()
-                    };
-                    let item = format!("{} {}", mark, l.trim());
-                    inner.extend(self.wrapped(&[], &item, iw));
+                for item in runfile::model_nested_items::nested_items(&self.body(b), b.name == "steps") {
+                    let pad = "  ".repeat(item.level);
+                    let text = format!("{}{} {}", pad, item.mark, item.text);
+                    inner.extend(self.wrapped(&[], &text, iw));
                 }
             }
             "formula" => {

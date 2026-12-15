@@ -54,6 +54,10 @@ pub mod model_progress;
 #[path = "model/references.rs"]
 pub mod model_references;
 
+// list and steps items nest by indentation.
+#[path = "model/nested-items.rs"]
+pub mod model_nested_items;
+
 // track files read a track from disk and follow its includes and chains.
 #[path = "machine/track-files.rs"]
 pub mod machine_track_files;

@@ -201,19 +201,13 @@ self.tag(b);
         }
     }
 
-    /// Items one per line: bullets for a list, numbers for steps.
+    /// Items one per line: bullets for a list, numbers for steps, nested by
+    /// indentation so an item holds sub-items.
     fn content_items(&mut self, b: &Block) {
         self.tag(b);
-        let mut n = 0;
-        for l in self.body(b) {
-            if l.trim().is_empty() { continue; }
-            n += 1;
-            let mark = if b.name == "steps" {
-                format!("{}.", n)
-            } else {
-                "•".to_string()
-            };
-            self.wrapped(&[], &format!("{} {}", mark, l.trim()));
+        for item in runfile::model_nested_items::nested_items(&self.body(b), b.name == "steps") {
+            let pad = "  ".repeat(item.level);
+            self.wrapped(&[], &format!("{}{} {}", pad, item.mark, item.text));
         }
     }
 

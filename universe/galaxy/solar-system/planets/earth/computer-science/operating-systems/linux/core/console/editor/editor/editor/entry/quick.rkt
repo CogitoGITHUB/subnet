@@ -17,11 +17,19 @@
             (if (eof-object? text) "" text))))
       ""))
 
+;; One job: the frame's text is Rust (entry/quick.rs); this side runs stty,
+;; reads the file and writes to the terminal.
+(define (ask-quick action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "quick"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
 (define (size-of text)
-  (define m (regexp-match #px"(\\d+)\\s+(\\d+)" text))
-  (if m
-      (values (string->number (cadr m)) (string->number (caddr m)))
-      (values 24 80)))
+  (define data (ask-quick "size" (hasheq 'text text)))
+  (values (string->number (hash-ref data 'rows "24"))
+          (string->number (hash-ref data 'cols "80"))))
 
 (define (head-of file)
   (with-handlers ([exn:fail? (lambda (why) "")])
@@ -30,35 +38,18 @@
         (let ([text (read-string 20000 in)])
           (if (eof-object? text) "" text))))))
 
-(define (fit line cols)
-  (define clean (regexp-replace* #rx"\t" line "    "))
-  (if (> (string-length clean) cols) (substring clean 0 cols) clean))
-
-(define (first-rows lines n)
-  (let loop ([rest lines] [left n] [out null])
-    (if (or (null? rest) (<= left 0))
-        (reverse out)
-        (loop (cdr rest) (sub1 left) (cons (car rest) out)))))
-
 (define (frame lines rows cols name)
-  (define shown (first-rows lines (max 1 (- rows 1))))
-  (define label (string-append " " name ""))
-  (define mode
-    (if (> (string-length label) cols)
-        (substring label 0 cols)
-        (string-append label (make-string (- cols (string-length label)) #\space))))
-  (string-append "\u001b[?1049h\u001b[2J\u001b[H\u001b[?25l"
-                 (apply string-append
-                        (let loop ([rest shown] [out null])
-                          (cond
-                            [(null? rest) (reverse out)]
-                            [else (loop (cdr rest)
-                                        (cons (string-append (fit (car rest) cols)
-                                                             (if (null? (cdr rest)) "" "\r\n"))
-                                              out))])))
-                 (format "\u001b[~a;1H\u001b[7m~a\u001b[27m" rows mode)))
+  (hash-ref (ask-quick "frame" (hasheq 'lines (string-join lines "\n")
+                                       'rows (number->string rows)
+                                       'cols (number->string cols)
+                                       'name name))
+            'text ""))
 
-(require "../bridge/location.rkt")
+(require "../bridge/location.rkt"
+         racket/string
+         "../join/protocol-shared.rkt"
+         "../join/transport-shared.rkt"
+         "../machine/directories-shared.rkt")
 
 (define (runfile-path)
   (define s (runfile-bin-from (current-directory)))

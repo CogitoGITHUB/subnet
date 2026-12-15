@@ -82,6 +82,9 @@ mod bar_rows;
 #[allow(dead_code)]
 #[path = "../commands/tasks.rs"]
 mod tasks_logic;
+#[allow(dead_code)]
+#[path = "../entry/quick.rs"]
+mod quick;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1179,6 +1182,33 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     vec![(
                         "text".to_string(),
                         tasks_logic::no_task(&wire_json::arg(request, "name"), &list),
+                    )]
+                }
+                _ => vec![],
+            };
+            (true, out)
+        }
+        rust_exports::OP_QUICK => {
+            let action = wire_json::arg(request, "action");
+            let out = match action.as_str() {
+                "size" => {
+                    let (rows, cols) = quick::size_of(&wire_json::arg(request, "text"));
+                    vec![
+                        ("rows".to_string(), rows.to_string()),
+                        ("cols".to_string(), cols.to_string()),
+                    ]
+                }
+                "frame" => {
+                    let lines = wire_json::arg(request, "lines");
+                    let list: Vec<&str> = if lines.is_empty() {
+                        vec![]
+                    } else {
+                        lines.split('\n').collect()
+                    };
+                    let n = |name: &str| wire_json::arg(request, name).parse::<i64>().unwrap_or(0);
+                    vec![(
+                        "text".to_string(),
+                        quick::frame(&list, n("rows"), n("cols"), &wire_json::arg(request, "name")),
                     )]
                 }
                 _ => vec![],

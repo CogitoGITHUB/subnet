@@ -170,6 +170,8 @@ pub const OP_BAR_ROWS: &str = "bar-rows";
 
 pub const OP_TASKS: &str = "tasks";
 
+pub const OP_QUICK: &str = "quick";
+
 pub const OP_SMALL_FILE_NAME_FROM_PATH: &str = "small-file-name-from-path";
 
 pub const OP_SMALL_PATH_ONLY: &str = "small-path-only";

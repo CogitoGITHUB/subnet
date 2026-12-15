@@ -419,7 +419,8 @@ impl Boxes {
         let iw = width.saturating_sub(4);
         let mut inner: Vec<L> = Vec::new();
         let mut label = b.name.clone();
-        let mut tcodes: Vec<u32> = vec![1];
+        let mut tcodes: Vec<u32> =
+            runfile::block_registry::style_codes(&b.name).unwrap_or_else(|| vec![1]);
         match b.name.as_str() {
             "chapter" | "appendix" | "part" => {
                 return self.section(b, depth, width);
@@ -631,7 +632,6 @@ impl Boxes {
             }
             "figure" => {
                 label = "figure".to_string();
-                tcodes = vec![1, 36];
                 let cap = decl(b, "caption").unwrap_or_default();
                 let mut q: Vec<String> = Vec::new();
                 if !cap.is_empty() {
@@ -648,7 +648,6 @@ impl Boxes {
             }
             "summary" | "description" | "notes" => {
                 label = b.name.clone();
-                tcodes = vec![1, 36];
                 for g in groups(&self.body(b)) {
                     inner.extend(self.wrapped(&[], &g, iw));
                 }
@@ -656,7 +655,6 @@ impl Boxes {
             "identity" | "origin" | "forge" | "stage"
             | "deliver" | "proof" | "needs" => {
                 label = b.name.clone();
-                tcodes = vec![1, 36];
                 let w = (iw as usize).max(1);
                 for l in self.body(b) {
                     let c: Vec<char> =
@@ -668,8 +666,10 @@ impl Boxes {
                 }
             }
             other => {
-                label = format!("unknown block: {}", other);
-                tcodes = vec![2, 33];
+                if !runfile::block_registry::is_registered(other) {
+                    label = format!("unknown block: {}", other);
+                    tcodes = vec![2, 33];
+                }
                 for g in groups(&self.body(b)) {
                     inner.extend(self.wrapped(&[], &g, iw));
                 }

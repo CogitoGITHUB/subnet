@@ -6,6 +6,8 @@ struct Active {
     names: Vec<String>,
     opaque: Vec<String>,
     marks: Vec<String>,
+    styles: Vec<(String, Vec<u32>)>,
+    centers: Vec<String>,
 }
 
 static ACTIVE: RwLock<Option<Active>> = RwLock::new(None);
@@ -47,6 +49,21 @@ pub fn mark_kinds() -> Vec<String> {
     with_active(|a| a.marks.clone())
 }
 
+/// The drawing color codes a type declares, if it declares any.
+pub fn style_codes(name: &str) -> Option<Vec<u32>> {
+    with_active(|a| {
+        a.styles
+            .iter()
+            .find(|s| s.0 == name)
+            .map(|s| s.1.clone())
+    })
+}
+
+/// True when a type declares that its label is centered.
+pub fn is_centered(name: &str) -> bool {
+    with_active(|a| a.centers.iter().any(|n| n == name))
+}
+
 fn blocktype_paths(folder: &Path) -> Vec<std::path::PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
@@ -86,10 +103,14 @@ fn read_marks_folder(folder: &Path) -> Vec<String> {
 fn read_folder(folder: &Path) -> Option<Active> {
     let mut names: Vec<String> = Vec::new();
     let mut opaque: Vec<String> = Vec::new();
+    let mut styles: Vec<(String, Vec<u32>)> = Vec::new();
+    let mut centers: Vec<String> = Vec::new();
     for path in blocktype_paths(folder) {
         let text = fs::read_to_string(&path).ok()?;
         let mut name: Option<String> = None;
         let mut is_opaque = false;
+        let mut color: Option<Vec<u32>> = None;
+        let mut centered = false;
         for line in text.lines() {
             if let Some(v) = line.strip_prefix("name:") {
                 name = Some(v.trim().to_string());
@@ -97,10 +118,28 @@ fn read_folder(folder: &Path) -> Option<Active> {
             if let Some(v) = line.strip_prefix("opaque:") {
                 is_opaque = v.trim() == "yes";
             }
+            if let Some(v) = line.strip_prefix("color:") {
+                let codes: Vec<u32> = v
+                    .split_whitespace()
+                    .filter_map(|c| c.parse().ok())
+                    .collect();
+                if !codes.is_empty() {
+                    color = Some(codes);
+                }
+            }
+            if let Some(v) = line.strip_prefix("center:") {
+                centered = v.trim() == "yes";
+            }
         }
         if let Some(name) = name {
             if is_opaque {
                 opaque.push(name.clone());
+            }
+            if let Some(c) = color {
+                styles.push((name.clone(), c));
+            }
+            if centered {
+                centers.push(name.clone());
             }
             names.push(name);
         }
@@ -109,7 +148,7 @@ fn read_folder(folder: &Path) -> Option<Active> {
     if names.is_empty() && marks.is_empty() {
         None
     } else {
-        Some(Active { names, opaque, marks })
+        Some(Active { names, opaque, marks, styles, centers })
     }
 }
 
@@ -126,12 +165,16 @@ pub fn load_near(file: &Path) -> Option<String> {
                     names: Vec::new(),
                     opaque: Vec::new(),
                     marks: Vec::new(),
+                    styles: Vec::new(),
+                    centers: Vec::new(),
                 })
             } else {
                 Active {
                     names: Vec::new(),
                     opaque: Vec::new(),
                     marks: Vec::new(),
+                    styles: Vec::new(),
+                    centers: Vec::new(),
                 }
             };
             for m in read_marks_folder(&marks_folder) {
@@ -152,6 +195,16 @@ pub fn load_near(file: &Path) -> Option<String> {
                     active.marks.push(m.clone());
                 }
             }
+            for (n, codes) in &default_active().styles {
+                if !active.styles.iter().any(|s| &s.0 == n) {
+                    active.styles.push((n.clone(), codes.clone()));
+                }
+            }
+            for n in &default_active().centers {
+                if !active.centers.contains(n) {
+                    active.centers.push(n.clone());
+                }
+            }
             *ACTIVE.write().unwrap() = Some(active);
             let shown = if folder.is_dir() { folder } else { marks_folder };
             return Some(shown.display().to_string());
@@ -159,4 +212,25 @@ pub fn load_near(file: &Path) -> Option<String> {
         dir = d.parent().map(|p| p.to_path_buf());
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_type_file_carries_its_drawing() {
+        let dir = std::env::temp_dir().join(format!("runfile-registry-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("banner.blocktype"),
+            "name: banner\ncolor: 1 36\ncenter: yes\nopaque: no\n",
+        )
+        .unwrap();
+        let active = read_folder(&dir).unwrap();
+        assert_eq!(active.styles, vec![("banner".to_string(), vec![1, 36])]);
+        assert_eq!(active.centers, vec!["banner".to_string()]);
+        assert!(active.names.contains(&"banner".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -19,7 +19,7 @@
 
 (define (usage why)
   (print-line (format "the editor: ~a" why))
-  (print-line "usage: racket cli.rkt edit FILE | routes | tasks | task | keys | git | git-diff | git-history | bake | send | agent | permit")
+  (print-line "usage: racket cli.rkt edit FILE | routes | tasks | task | keys | git | git-diff | git-history | bake | send | agent | audit | audit-accept | audit-undo | permit | agent-end | checkpoint | rollback | stop | plugin | plugin-register | plugin-install | plugin-call")
   (exit exit-refusal))
 
 (provide main)

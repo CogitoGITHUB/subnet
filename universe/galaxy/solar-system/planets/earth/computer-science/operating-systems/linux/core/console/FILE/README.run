@@ -466,7 +466,42 @@ name: paragraph-block-types-are
 Block types are .blocktype files. The default folder
 runfile/blocktypes loads first, the nearest one adds. The parser needs
 only the file to accept a new type. Drawing a type still lives
-in code.
+in code. Mark kinds are .blocktype files too, in a marks subfolder:
+blocktypes/marks by default, and .runfile/marks for your own.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-marks
+A mark says this block matters for a purpose. mark: rule, step
+puts two marks on one block, and each kind is a .blocktype file
+in the marks folder. The index keeps one record per mark with
+the block name and the line.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-a-reference
+A reference block points at a block by name and carries the track
+fields: level, every, minutes, note and replaces. At level N a walk
+shows the references up to N, and a step with replaces hides the
+step it replaces.
 contract start
 id: q94fc72
 question: Does the paragraph make one point?
@@ -599,6 +634,27 @@ formula  |  an equation, text the parser does not read  |  yes
 callout  |  a boxed remark, first line is note, warning or tip  |  no
 pin  |  keeps its blocks on screen, first line is top or bottom, then write or read, then hide  |  no
 link  |  a link to a block or file, with face and target  |  no
+aside  |  a small note drawn under its block  |  no
+box  |  a nested layout shown as a box inside a layout box, with place  |  no
+card  |  a file shown as a card inside a layout box, with place  |  no
+claim  |  a claim, first line is its name  |  no
+deliver  |  what gets installed and where  |  yes
+description  |  the full story of a package  |  no
+evidence  |  evidence, first line is its name  |  no
+forge  |  how a package is built  |  no
+hypothesis  |  a hypothesis, first line is its name  |  no
+identity  |  version, license and home  |  yes
+layout  |  one box of the map: holds cards and nested boxes  |  no
+needs  |  what a package depends on  |  yes
+notes  |  free remarks on a package  |  no
+origin  |  where the source comes from  |  yes
+proof  |  a command that shows it works  |  yes
+quote  |  a quotation, last line is the attribution  |  no
+remark  |  a remark, first line is its name  |  no
+settings  |  sizes, spacing and arrow curve of the master view  |  no
+stage  |  a build stage, first line is its name  |  yes
+summary  |  one line about a package  |  no
+group  |  a group of track references, such as morning or work  |  no
 contract start
 id: qaf213d
 question: Does the code do what the text around it says?
@@ -674,7 +730,7 @@ title end
 
 table start
 name: table-2
-caption: The 26 registered declarations
+caption: The 38 registered declarations
 column: keyword text
 column: used on text
 column: meaning text
@@ -730,6 +786,18 @@ target  |  link  |  the name of the block or file it points to
 face  |  link  |  the text the reader sees, optional
 relation  |  link  |  reference or prerequisite, reference if missing
 mode  |  link  |  link, live or copy, link if missing
+place  |  layout  |  where the item sits in the layout box
+mark  |  any block  |  a purpose this block matters for, comma separated
+level  |  reference  |  the level where the step enters
+every  |  reference  |  how often the step comes due
+minutes  |  reference  |  how long the step takes
+note  |  reference  |  a short note on the step
+replaces  |  reference  |  the step this one replaces at a higher level
+next  |  title  |  the track that starts after this one
+include  |  title  |  tracks whose steps appear in this one
+parallel  |  title  |  tracks that run beside this one
+goal  |  title  |  what the track is for
+sort  |  title  |  the kind of track: routine, learn, test, care or anything
 contract start
 id: qaf213d
 question: Does the code do what the text around it says?
@@ -923,7 +991,7 @@ title end
 
 table start
 name: table-3
-caption: The nine page types
+caption: The eleven page types
 column: type text
 column: what it is for text
 header start
@@ -957,6 +1025,8 @@ plan  |  chapters Goal, Steps, Done when, Open questions
 module  |  chapters Purpose, Code
 research  |  investigate a question and report results
 book  |  long writing, allows the book parts
+package  |  one software package
+track  |  a track: a title, a goal and ordered references
 contract start
 id: qaf213d
 question: Does the code do what the text around it says?
@@ -1819,9 +1889,10 @@ title end
 
 paragraph start
 name: paragraph-the-runfile-binary
-The runfile binary is built only through the ecosystem PM, and
-runs from ~/run-target/live/runfile/release/runfile after
-the live build. Never run cargo or raco by hand.
+The runfile binary is built with cargo (runfile/tools/run.nu
+builds it); the live build runs it from
+~/run-target/live/runfile/release/runfile. raco is not used
+for runfile.
 contract start
 id: q94fc72
 question: Does the paragraph make one point?
@@ -1869,27 +1940,37 @@ runfile roundtrip FILE  |  prove the print back is identical
 runfile todos FILE  |  list every todo with its line
 runfile edition FILE  |  pages; flags --width W --lines L
 runfile index FOLDER  |  build .runfile/index.db for the folder
-subnet-server load FOLDER  |  server indexes and keeps the index
-subnet-server links FILE  |  links written in a file of the index
-subnet-server backlinks NAME  |  links that point to a block name
-subnet-server broken  |  links whose target does not exist
-subnet-server names  |  every block name with its file
-subnet-server reload  |  reindex the folder of the last load
+runfile progress FILE  |  the checklist of a track, from its references and events
+runfile progress FILE done STEP  |  also skip, back, pause, resume, level STEP VALUE
+runfile due FILE  |  the steps due now, --level N for a walk at level N
+runfile marks FILE  |  every mark in the page, grouped by kind
+runfile overview FILE  |  the track by levels, --level N cuts it
+runfile history FILE  |  done and skipped per day, from the ledger
+runfile week FILE  |  the last seven days as a grid
+runfile walk FILE  |  the current step; done, skip, back, pause, resume, level act on it
+runfile chain FILE  |  the tracks that follow this one, and the ones beside
+runfile alerts FILE  |  what is due now, --notify sends it to the phone
+console-server load FOLDER  |  server indexes and keeps the index
+console-server links FILE  |  links written in a file of the index
+console-server backlinks NAME  |  links that point to a block name
+console-server broken  |  links whose target does not exist
+console-server names  |  every block name with its file
+console-server reload  |  reindex the folder of the last load
 runfile links FILE  |  load reload links backlinks broken names: the CLI sends them to the server, no server exits 1
 runfile new FILE  |  page text on stdin, the server writes it and commits
 runfile contracts FILE  |  and fill write through the server too, no server: direct write
-subnet-server git FILE  |  repo, git name and email, clean or dirty
-SUBNET_SERVER_PORT  |  HTTP port on 127.0.0.1, default 8080
-SUBNET_WEB_INTERFACE_DIR  |  folder the HTTP door serves, default web-interface
+console-server git FILE  |  repo, git name and email, clean or dirty
+CONSOLE_SERVER_PORT  |  HTTP port on 127.0.0.1, default 8080
+CONSOLE_WEB_INTERFACE_DIR  |  folder the HTTP door serves, default web-interface
 ws://127.0.0.1:PORT  |  WebSocket door, one command per text message
 changed  |  text pushed to every WebSocket client after a reindex
-subnet live runfile-wasm  |  build runfile.wasm for the browser
-subnet live run-web-interface  |  build bridge.wasm, the web-interface wasm
+console-entry live runfile-wasm  |  build runfile.wasm for the browser
+console-entry live run-web-interface  |  build bridge.wasm, the web-interface wasm
 bridge command(ptr,len)  |  wasm export, sends one command to the server
 bridge answer_ptr, answer_len  |  wasm exports, the last answer text
-subnet-server write PATH  |  text on the next lines, writes the file and commits
-subnet-server delete PATH  |  saves in a commit, deletes, commits again
-subnet-server move FROM  |  target on the next line, moves and commits
+console-server write PATH  |  text on the next lines, writes the file and commits
+console-server delete PATH  |  saves in a commit, deletes, commits again
+console-server move FROM  |  target on the next line, moves and commits
 runtd FILE  |  open in the editor, needs a real tty
 runtd update  |  compile, tests at a level, docs
 runtd test --level N  |  run tests; --only NAME for one
@@ -2032,7 +2113,7 @@ paragraph end
 paragraph start
 name: paragraph-the-server-http
 The server has a second door: HTTP on 127.0.0.1, port 8080 or
-SUBNET_SERVER_PORT. Why: the web-interface is wasm in a browser and a
+CONSOLE_SERVER_PORT. Why: the web-interface is wasm in a browser and a
 browser cannot use the Unix socket. GET /index.db returns the
 saved index of the last load. GET of any other path serves a
 file from the web-interface folder, and a path with two dots is
@@ -2077,7 +2158,7 @@ name: paragraph-the-runfile-wasm
 The runfile crate also builds to WebAssembly. Why: the web-interface
 runs the same parser and index code in the browser, so it reads
 index.db with no second implementation to keep in step. The
-command subnet live runfile-wasm runs cargo build for the
+command console-entry live runfile-wasm runs cargo build for the
 target wasm32-unknown-unknown and links runfile.wasm into the
 package bin folder. No source change was needed: file and
 environment calls compile for wasm and only fail when called, and
@@ -2310,7 +2391,7 @@ chapter start
 name: section-planned-not-usable
 title start
 name: title-planned-not-usable
-Planned, not usable yet
+Not finished yet
 contract start
 id: qd2fa77
 question: Does the title say what the page is about?
@@ -2639,6 +2720,141 @@ asked: Does the paragraph make one point?
 
 answer end
 paragraph end
+
+chapter start
+name: section-more-it-can-do
+title start
+name: title-more-it-can-do
+More it can do
+contract start
+id: qd2fa77
+question: Does the title say what the page is about?
+contract end
+answer start
+for: qd2fa77
+asked: Does the title say what the page is about?
+
+answer end
+title end
+
+paragraph start
+name: paragraph-literate-chunks
+In a code block, chunk: names a chunk, into: says where it
+goes and depends: says what it waits on. literate scans the
+graph, send prints the plan, and nothing is written before
+the plan is shown.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-commands-exit-codes
+check, literate, send, json and from-json are the Racket
+commands. They exit 0 when clean, 1 when they find something
+and 2 when they refuse. view --keep-pins keeps pins on
+screen, and contracts fills missing contract and answer rows
+(--all lists every open one).
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-json-round-trip
+json turns a page into JSON and from-json turns JSON back
+into a page, so another program can read and write the same
+document.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-a-write-is-refused
+A target is a whole file or a place in one. A write is
+refused when the target is absolute, a directory, outside the
+document's folder, the document itself, or a file this
+document never wrote.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-the-index-file
+runfile index writes .runfile/index.db: a header line, then
+one tab-separated record per file, block, tag, todo, link,
+layout item and name.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-environment-names
+CONSOLE_PAGE_DIR points the page at a folder, and
+CONSOLE_SERVER_PORT sets the port runfile asks the server on
+(127.0.0.1, default 8080).
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+paragraph start
+name: paragraph-progress-ledger
+Progress is an append-only log. runfile progress FILE done STEP
+writes one event line under .runfile/progress, and the checklist
+is computed from the events, so nothing is lost and a new event
+kind reads the old lines.
+contract start
+id: q94fc72
+question: Does the paragraph make one point?
+contract end
+answer start
+for: q94fc72
+asked: Does the paragraph make one point?
+
+answer end
+paragraph end
+
+chapter end
 
 chapter start
 name: section-packages

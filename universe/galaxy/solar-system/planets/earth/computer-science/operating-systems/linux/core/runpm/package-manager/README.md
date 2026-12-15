@@ -7,17 +7,17 @@
 
 ## Todo / live and dev readiness
 - After install, every package must be live/dev ready: source edits build through the shared cache (state/cache/<name>) without a second full compile.
-- The install TUI (console/entry/packages/packages-tui.rkt) gets live and dev columns per package, next to installed.
+- The install TUI gets live and dev columns per package, next to installed. console/entry/packages/packages-ready.rkt computes them; no TUI consumes it yet.
 - Needs: definition of ready per package kind (cargo with --target-dir, racket exe), read from console.rkt do-live-one, do-live-racket, do-dev.
 
 ## Done / live and dev columns
 - console/entry/packages/packages-ready.rkt computes per-package readiness, read-only: same manifest and shared cache (state/cache/<name>/<target-dir>) that console.rkt do-live-one uses.
 - live column: on (current link points at live), ready (source folder exists and the built binary is in the cache, or racket package linkable), build (source ok, nothing compiled in the cache yet), no (no source folder or no cargo target dir), - (not installed).
 - dev column: ready (installed and source folder exists), linked (listed in dev-links.rktd), no, -.
-- packages-tui.rkt shows both columns next to the install state, and the selected package's command (console-entry live NAME / dev NAME) on the detail line.
+- Planned TUI: show both columns next to the install state, and the selected package's command (console-entry live NAME / dev NAME) on the detail line. packages-ready.rkt exists; nothing reads it yet.
 
 ## Clean start / column widths
-- Clean start wipes state/prefix, store, cache, work, journal, run-install-work, the packed subnet-pm and every cargo target dir inside console (found by CACHEDIR.TAG). It keeps vault, manifest.rktd, events and run-compiled. install.sh then repacks subnet-pm and installs everything.
+- Clean start (planned; no script does this yet): wipes state/prefix, store, cache, work, journal, run-install-work, the packed subnet-pm and every cargo target dir inside console (found by CACHEDIR.TAG), keeping vault, manifest.rktd, events and run-compiled; install.sh then repacks subnet-pm and installs everything. Today install.sh only repacks subnet-pm and installs.
 - The journal goes with work: a journal that says the export is done while work is gone skips the export and the build fails.
 - TUI columns widened (state 11, live 7, dev 7, took 8) so values no longer run together.
 - Todo: after the clean install every installed package must show live ready or on and dev ready. A package still on build means its compile missed the shared cache.
@@ -58,7 +58,7 @@
 - Done: quit box is a modal dialog (dimmed backdrop, Quit/Stay buttons, tab or h t switch focus, enter chooses, n or escape stays). Pane edge labels are styled chips (server and dev markers, error count in the error colour).
 - Next (step 2): bars. bar-lines-server-shared.rkt must return structured data instead of ANSI lines, and the bars, key menu, name prompt and tab boxes are drawn with widgets in the main process (no subprocess text, no re-parse in bar-cell-rows).
 - Next (step 3): shell inside the multiplexer: command blocks and info boxes drawn as widgets.
-- Finding: mux.rkt looks for console-server and orbit under ~/.local/share/pm/prefix, but the package manager installs under ~/.local/share/state/prefix. console.rkt prefix-dir is (data-home)/pm/prefix, data-home not read yet. This explains server shown as not installed and no orbit float at start.
+- Finding: mux.rkt looks for console-server and orbit under ~/.local/share/pm/prefix, but the package manager installs under ~/.local/share/state/prefix. console.rkt prefix-dir is (data-home)/state/prefix and data-home reads XDG_DATA_HOME (console.rkt 34-41); the mux path is the stale one. This explains server shown as not installed and no orbit float at start.
 
 ## Widgets / step 2 (bars)
 - The bar server (tui/bar/bar-lines-server-shared.rkt) sends data, not text rows: boxes with tabs, input, line, table and group children. bar-menu-shared.rkt gets menu-data (same choices as menu-text, as data).
@@ -113,22 +113,17 @@ Code: console/runpm. Spec: console/state/manifests/runpm.rktd.
 1. Build view: runpm dev|live NAME runs console-entry and shows
    the command box, the error box and the output box. Notifies
    at the end. Full log in TMPDIR/runpm-NAME.log.
-2. Journal view: runpm with no argument reads the PM journal.
-3. Install zellij with runpm and see it run.
-
-runpm is the PM name: no argument opens the TUI.
-
+runpm is the PM name: no argument opens the TUI (the Packages screen; the journal is one screen among packages, builds, journal, dev).
 runpm screens, notation box style: packages, builds,
 journal, dev. Root path file: ~/.config/run/pm-root.
-Not done: update and apply keys, verbs not verified.
+Not done: apply key, verbs not verified. Update keys exist: a (update one) and u (update all) in runpm/src/main.rs.
 
-PM fix: package-state also checks
-state/prefix/NAME/current/bin. prefix-dir is unchanged
-(live links use it). Open: dev prints FAILED on exit 0.
+PM fact: package-state and package-healthy? only look at
+prefix-dir/NAME/current (no state/prefix fallback).
+Open: dev prints FAILED on exit 0.
 
-PM fix: package-healthy? falls back to
-state/prefix. Open: before and flip-link! still use
-prefix-dir, so rollback on a real failure is unverified.
+PM open: before and flip-link! use prefix-dir, so rollback
+on a real failure is unverified.
 
 ## TODO: package definitions in .run
 - New file type: literate package definition in runfile.
@@ -139,11 +134,11 @@ prefix-dir, so rollback on a real failure is unverified.
 - runpm: add a package from a template, in the editor.
 - Later: git repos as sources.
 - Declarations stay as code, inside code blocks.
-- .run replaces every .rktd package file, old ones deleted.
+- Goal: .run replaces every .rktd package file. Today install.sh still installs both *.rktd and *.run.
 
 ## runpm
 - `runpm dev NAME` builds and shows progress.
-- enter search, e edit, o open, ? keys.
+- s or / search, enter opens a box, e edit, o open, ? keys, a and u update.
 
 ## TODO: Build and History
 - Parked: runpm log shows a cadr crash in console.rkt
@@ -170,3 +165,25 @@ prefix-dir, so rollback on a real failure is unverified.
   shows the raw engine log, e again goes back.
 - Code: runpm/src/views.rs. Past builds are read from
   state/events, one file per run.
+
+## Facts / package manager CLI (state)
+- Verbs (runpm/package-manager/src/entry/dispatch.rkt
+  command-table): plan, lock, fetch, apply, update, activate,
+  rollback, remove, hold, why, owner, verify, status, held,
+  outdated; plus check and help.
+- Flags: --format sexp|json, --lock, --confirm; activate
+  takes --lock too.
+- JSON envelope: {"name", "format", "operands", ...}
+  (dispatch.rkt command-envelope).
+- Env: XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, HOME
+  (machine/directories.rkt); PM_TRACE=0 (narration/event-text.rkt);
+  RUNPM_LIVE (process/run.rkt, process/drain.rkt);
+  CONSOLE_SOURCE_ROOT, CONSOLE_RACKET_BIN, CONSOLE_PM_CLI,
+  RUNFILE_BIN, PREFIX (runpm/entry/console.rkt).
+- Files: <state>/events/<run-id>.jsonl, holds.rktd,
+  manifest.rktd, the lockfile.
+- Exit codes (errors/error-type.rkt): spec 3, resolve 4,
+  fetch 5, verify 6, build 7, install 8, activate 9,
+  config 78, cancelled 130, internal 70; check returns 3.
+- More surfaces: MCP tools (entry/mcp-tools.rkt) and the
+  doctor report (entry/doctor-report.rkt).

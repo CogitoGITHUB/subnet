@@ -1359,6 +1359,52 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             };
             (true, out)
         }
+        rust_exports::OP_CLIP => {
+            let action = wire_json::arg(request, "action");
+            let n = |name: &str| wire_json::arg(request, name).parse::<i64>().unwrap_or(0);
+            let out = match action.as_str() {
+                "first" => {
+                    let items = wire_json::arg(request, "items");
+                    let list: Vec<String> = if items.is_empty() {
+                        vec![]
+                    } else {
+                        items.split('\n').map(|s| s.to_string()).collect()
+                    };
+                    vec![("items".to_string(), clip::first(n("n"), &list).join("\n"))]
+                }
+                "slice" => vec![(
+                    "text".to_string(),
+                    clip::slice(&wire_json::arg(request, "text"), n("lo"), n("hi")),
+                )],
+                "blen" => vec![(
+                    "n".to_string(),
+                    clip::blen(&wire_json::arg(request, "text")).to_string(),
+                )],
+                "line-bounds" => {
+                    let (start, end) =
+                        clip::line_bounds(&wire_json::arg(request, "text"), n("at"));
+                    vec![
+                        ("start".to_string(), start.to_string()),
+                        ("end".to_string(), end.to_string()),
+                    ]
+                }
+                "range" => {
+                    let anchor = wire_json::arg(request, "anchor");
+                    let anchor = if anchor.is_empty() {
+                        None
+                    } else {
+                        anchor.parse().ok()
+                    };
+                    let (lo, hi) = clip::range(n("head"), anchor);
+                    vec![
+                        ("lo".to_string(), lo.to_string()),
+                        ("hi".to_string(), hi.to_string()),
+                    ]
+                }
+                _ => vec![],
+            };
+            (true, out)
+        }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

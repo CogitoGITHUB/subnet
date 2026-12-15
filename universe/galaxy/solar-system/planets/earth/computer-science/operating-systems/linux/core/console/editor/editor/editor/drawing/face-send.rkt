@@ -19,6 +19,7 @@
 (provide face-start
          face-stop
          face-on?
+         face-reset!
          face-send!)
 
 (define process (box #f))
@@ -52,8 +53,7 @@
 
 (define (face-stop)
   (when (unbox to-face)
-    (with-handlers ([void void]) (close-output-port (unbox to-face))))
-  (when (unbox process)
+    (with-handlers ([void void]) (close-output-port (unbox to-face))))  (when (unbox process)
     (with-handlers ([void void])
       (unless (sync/timeout 0.5 (unbox process))
         (subprocess-kill (unbox process) #t))))
@@ -62,6 +62,13 @@
   (set-box! to-face #f)
   (set-box! process #f)
   (set-box! frames-dir #f))
+
+(define (face-reset!)
+  (define port (unbox to-face))
+  (when port
+    (display "{\"reset\":true}" port)
+    (newline port)
+    (flush-output port)))
 
 ;; One style string (a chain of SGR sequences) as the parameters a terminal
 ;; would apply in order: "\e[1m\e[31m" is "1;31".

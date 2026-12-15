@@ -43,8 +43,7 @@ fn number(v: &Value, key: &str) -> u16 {
     v.get(key).and_then(|n| n.as_u64()).unwrap_or(0) as u16
 }
 
-fn parse_frame(line: &str) -> Option<Frame> {
-    let v: Value = serde_json::from_str(line).ok()?;
+fn parse_frame(v: &Value) -> Option<Frame> {
     let rows = v.get("rows")?.as_array()?;
     let mut out: Vec<Vec<Run>> = Vec::with_capacity(rows.len());
     for row in rows {
@@ -65,8 +64,7 @@ fn parse_frame(line: &str) -> Option<Frame> {
         w: number(&v, "w"),
         h: number(&v, "h"),
         cx: number(&v, "cx"),
-        cy: number(&v, "cy"),
-        shown: v.get("shown").and_then(|b| b.as_bool()).unwrap_or(false),
+        cy: number(&v, "cy"),        shown: v.get("shown").and_then(|b| b.as_bool()).unwrap_or(false),
         rows: out,
     })
 }
@@ -192,6 +190,21 @@ fn draw_frame<B: Backend>(terminal: &mut Terminal<B>, frame: &Frame) -> Result<(
     Ok(())
 }
 
+/// One line from the meaning side: a frame to draw, or a reset after
+/// something else wrote the screen (a picker, a shell command).
+fn handle_line<B: Backend>(terminal: &mut Terminal<B>, line: &str) -> Result<(), B::Error> {
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return Ok(());
+    };
+    if v.get("reset").and_then(|b| b.as_bool()).unwrap_or(false) {
+        return terminal.clear();
+    }
+    match parse_frame(&v) {
+        Some(frame) => draw_frame(terminal, &frame),
+        None => Ok(()),
+    }
+}
+
 fn main() -> io::Result<()> {
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
@@ -204,9 +217,7 @@ fn main() -> io::Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(frame) = parse_frame(&line) {
-            draw_frame(&mut terminal, &frame)?;
-        }
+        handle_line(&mut terminal, &line)?;
     }
     terminal.show_cursor()?;
     Ok(())
@@ -218,7 +229,7 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     fn draw(line: &str, w: u16, h: u16) -> Terminal<TestBackend> {
-        let frame = parse_frame(line).expect("the frame parses");
+        let frame = parse_frame(&serde_json::from_str(line).unwrap()).expect("the frame parses");
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
         draw_frame(&mut terminal, &frame).unwrap();
         terminal
@@ -266,5 +277,18 @@ mod tests {
         let buffer = terminal.backend().buffer();
         assert_eq!(buffer[(0, 0)].symbol(), "日");
         assert_eq!(buffer[(2, 0)].symbol(), "x");
+    }
+
+    #[test]
+    fn a_reset_forgets_the_cells_before_it() {
+        let mut terminal = Terminal::new(TestBackend::new(6, 1)).unwrap();
+        handle_line(
+            &mut terminal,
+            r#"{"w":6,"h":1,"cx":0,"cy":0,"shown":false,"rows":[[["abc",""]]]}"#,
+        )
+        .unwrap();
+        assert_eq!(terminal.backend().buffer()[(0, 0)].symbol(), "a");
+        handle_line(&mut terminal, r#"{"reset":true}"#).unwrap();
+        assert_eq!(terminal.backend().buffer()[(0, 0)].symbol(), " ");
     }
 }

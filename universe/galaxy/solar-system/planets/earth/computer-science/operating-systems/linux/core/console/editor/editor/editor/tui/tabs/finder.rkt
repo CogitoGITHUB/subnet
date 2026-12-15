@@ -5,6 +5,7 @@
          racket/path
          "../../commands/commands-shared.rkt"
          "../../machine/terminal.rkt" (only-in "../../drawing/screen-diff.rkt" screen-forget!)
+         (only-in "../../drawing/face-send.rkt" face-reset!)
          "tabs-shared.rkt")
 
 (define find-jump (box #f))
@@ -71,6 +72,7 @@
   (with-handlers ([(lambda (e) #t) void]) (delete-file preview-path))
   (raw-mode)
   (screen-forget!)
+  (face-reset!)
   (display "\u001b[?1049h\u001b[?25l")
   (flush-output)
   text)

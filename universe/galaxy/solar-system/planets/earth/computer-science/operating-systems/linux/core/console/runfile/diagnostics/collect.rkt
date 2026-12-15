@@ -75,7 +75,69 @@
   (append (append-map (lambda (n) (walk-node lines who targets n)) (outline-nodes o))
           (type-findings lines who (outline-nodes o))
           (duplicate-name-findings who (outline-nodes o))
-          (cross-file-duplicate-findings who)))
+          (cross-file-duplicate-findings who)
+          (structure-findings who (outline-nodes o))))
+
+;; structure-findings checks the order and count rules that hold whatever the
+;; page type says: one abstract, before the body; evidence only in a chapter
+;; that has a claim; an exercise followed by a space.
+(define (structure-findings who nodes)
+  (append (abstract-findings who nodes)
+          (evidence-findings who nodes)
+          (exercise-findings who nodes)))
+
+(define (block-named? n name)
+  (and (block-node? n) (string=? (symbol->string (block-node-name n)) name)))
+
+(define (all-block-nodes n)
+  (if (block-node? n)
+      (cons n (append-map all-block-nodes (block-node-children n)))
+      '()))
+
+;; One abstract, and it comes before the body.
+(define (abstract-findings who nodes)
+  (define every (append-map all-block-nodes nodes))
+  (define abstracts (filter (lambda (n) (block-named? n "abstract")) every))
+  (define first-chapter (for/first ([n (in-list every)] #:when (block-named? n "chapter")) n))
+  (append
+   (for/list ([a (in-list (cdr abstracts))])
+     (finding 'rule-violated who (block-node-line a) 0
+              "the page already has an abstract"
+              "keep one abstract and remove this one"))
+   (for/list ([a (in-list abstracts)]
+              #:when (and first-chapter
+                          (> (block-node-line a) (block-node-line first-chapter))))
+     (finding 'rule-violated who (block-node-line a) 0
+              "the abstract comes after the body"
+              "move the abstract before the first chapter"))))
+
+;; Evidence only inside a chapter that has a claim.
+(define (evidence-findings who nodes)
+  (append
+   (append-map
+    (lambda (chapter)
+      (define inside (append-map all-block-nodes (block-node-children chapter)))
+      (define has-claim (for/or ([n (in-list inside)]) (block-named? n "claim")))
+      (if has-claim
+          '()
+          (for/list ([n (in-list inside)] #:when (block-named? n "evidence"))
+            (finding 'rule-violated who (block-node-line n) 0
+                     "the chapter has evidence but no claim"
+                     "add the claim the evidence supports, or move the evidence"))))
+    (filter (lambda (n) (block-named? n "chapter")) nodes))
+   (append-map (lambda (n) (if (block-node? n) (evidence-findings who (block-node-children n)) '())) nodes)))
+
+;; An exercise is followed by a space, room for hand work.
+(define (exercise-findings who nodes)
+  (define pairs (for/list ([n (in-list nodes)] [rest (in-list (if (null? nodes) '() (cdr nodes)))]) (list n rest)))
+  (append
+   (for/list ([pair (in-list pairs)]
+              #:when (and (block-named? (first pair) "exercise")
+                          (not (block-named? (second pair) "space"))))
+     (finding 'rule-violated who (block-node-line (first pair)) 0
+              "the exercise is not followed by a space"
+              "add a space block after the exercise, for hand work"))
+   (append-map (lambda (n) (if (block-node? n) (exercise-findings who (block-node-children n)) '())) nodes)))
 
 ;; duplicate-name-findings reports a block whose name: is already used by an
 ;; earlier block of the same page. A block that carries a target is a link:

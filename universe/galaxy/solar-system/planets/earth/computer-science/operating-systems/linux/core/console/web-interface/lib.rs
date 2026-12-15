@@ -176,6 +176,151 @@ pub extern "C" fn checklist_ptr() -> *const u8 {
     CHECK.lock().unwrap_or_else(|e| e.into_inner()).as_ptr()
 }
 
+static PANEL: Mutex<String> = Mutex::new(String::new());
+
+fn mark_rows(store: &Store, kind: &str) -> Vec<String> {
+    store
+        .of_kind("mark")
+        .iter()
+        .filter(|r| r.field("mark") == Some(kind))
+        .map(|r| {
+            format!(
+                "{}:{} {}",
+                r.source,
+                r.field("line").unwrap_or("0"),
+                r.field("name").unwrap_or("")
+            )
+        })
+        .collect()
+}
+
+fn last_done(store: &Store, name: &str) -> Option<u64> {
+    store
+        .of_kind("progress-event")
+        .iter()
+        .filter(|e| e.field("step") == Some(name) && e.field("event") == Some("done"))
+        .filter_map(|e| e.field("at").and_then(|a| a.parse::<u64>().ok()))
+        .max()
+}
+
+/// One compiled list, with the same rules as the server commands.
+#[no_mangle]
+pub unsafe extern "C" fn panel(ptr: *const u8, len: usize) -> usize {
+    let guard = DB.lock().unwrap_or_else(|e| e.into_inner());
+    let store = match guard.as_ref() {
+        Some(s) => s,
+        None => return 0,
+    };
+    let name = std::str::from_utf8(std::slice::from_raw_parts(ptr, len))
+        .unwrap_or("")
+        .trim();
+    let rows: Vec<String> = match name {
+        "rules" => mark_rows(store, "rule"),
+        "facts" => mark_rows(store, "fact"),
+        "cards" => mark_rows(store, "card"),
+        "routines" => store
+            .of_kind("track-item")
+            .iter()
+            .filter(|r| !r.field("every").unwrap_or("").is_empty())
+            .map(|r| {
+                format!(
+                    "{}:{} {} {}",
+                    r.source,
+                    r.field("line").unwrap_or("0"),
+                    r.field("target").unwrap_or(""),
+                    r.field("every").unwrap_or("")
+                )
+            })
+            .collect(),
+        "practice" => store
+            .of_kind("mark")
+            .iter()
+            .filter(|r| r.field("mark") == Some("card"))
+            .map(|r| {
+                let n = r.field("name").unwrap_or("");
+                format!(
+                    "{}:{} {} {}",
+                    r.source,
+                    r.field("line").unwrap_or("0"),
+                    n,
+                    last_done(store, n)
+                        .map(|a| a.to_string())
+                        .unwrap_or_else(|| String::from("never"))
+                )
+            })
+            .collect(),
+        "coverage" => {
+            let steps: HashSet<String> = store
+                .of_kind("track-item")
+                .iter()
+                .filter_map(|r| r.field("target"))
+                .map(|t| t.to_string())
+                .collect();
+            let covered: HashSet<String> = store
+                .of_kind("mark")
+                .iter()
+                .filter(|r| r.field("mark") == Some("card"))
+                .filter_map(|r| r.field("name"))
+                .map(|n| n.to_string())
+                .collect();
+            let uncovered = |kind: &str, covered: &HashSet<String>| -> Vec<String> {
+                store
+                    .of_kind("mark")
+                    .iter()
+                    .filter(|r| r.field("mark") == Some(kind))
+                    .map(|r| r.field("name").unwrap_or("").to_string())
+                    .filter(|n| !covered.contains(n))
+                    .collect()
+            };
+            let list = |v: &[String]| {
+                if v.is_empty() {
+                    String::from("-")
+                } else {
+                    v.join(",")
+                }
+            };
+            let rules = uncovered("rule", &steps);
+            let facts = uncovered("fact", &covered);
+            let marks = store.of_kind("mark");
+            let chapters: Vec<String> = store
+                .of_kind("block")
+                .iter()
+                .filter(|b| b.field("block") == Some("chapter"))
+                .filter(|b| {
+                    let start = b.field("line").and_then(|l| l.parse::<u32>().ok()).unwrap_or(0);
+                    let end = b.field("end-line").and_then(|l| l.parse::<u32>().ok()).unwrap_or(0);
+                    !marks.iter().any(|m| {
+                        m.source == b.source
+                            && m.field("line")
+                                .and_then(|l| l.parse::<u32>().ok())
+                                .map(|l| l >= start && l <= end)
+                                .unwrap_or(false)
+                    })
+                })
+                .map(|b| format!("{}:{}", b.source, b.field("line").unwrap_or("0")))
+                .collect();
+            vec![
+                format!("rules {}", list(&rules)),
+                format!("facts {}", list(&facts)),
+                format!("chapters {} {}", chapters.len(), list(&chapters)),
+            ]
+        }
+        _ => Vec::new(),
+    };
+    let mut out = format!("{} {}\n", name, rows.len());
+    for row in rows {
+        out.push_str(&row);
+        out.push('\n');
+    }
+    *PANEL.lock().unwrap_or_else(|e| e.into_inner()) = out;
+    PANEL.lock().unwrap_or_else(|e| e.into_inner()).len()
+}
+
+#[no_mangle]
+pub extern "C" fn panel_ptr() -> *const u8 {
+    PANEL.lock().unwrap_or_else(|e| e.into_inner()).as_ptr()
+}
+
 fn parse_place(s: &str) -> Option<(f64, f64)> {
     let mut it = s.split_whitespace();
     let x = it.next()?.parse::<f64>().ok()?;

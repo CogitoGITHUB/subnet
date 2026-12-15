@@ -134,15 +134,40 @@
     text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
   } });
   e = w.instance.exports;
-  let cl = null;
+  let cl = null, curPanel = "", nav = null;
+  const panelNames = ["steps", "rules", "facts", "cards", "routines", "practice", "coverage"];
   const showChecklist = () => {
     if (!e || !e.checklist) return;
-    const n = e.checklist();
-    const text = n > 0 ? str(e.checklist_ptr(), n) : "";
+    let text = "";
+    if (curPanel && e.panel) {
+      const b = enc.encode(curPanel);
+      const p = e.alloc(b.length);
+      new Uint8Array(e.memory.buffer).set(b, p);
+      const n = e.panel(p, b.length);
+      text = n > 0 ? str(e.panel_ptr(), n) : "";
+    } else {
+      const n = e.checklist();
+      text = n > 0 ? str(e.checklist_ptr(), n) : "";
+    }
     if (!cl) {
       cl = mk("div", "position:fixed;top:0;right:0;max-width:46vw;max-height:60vh;overflow:auto;padding:10px 14px;font:12px/1.5 ui-monospace,monospace;white-space:pre;pointer-events:none");
       document.body.appendChild(cl);
     }
+    if (!nav) {
+      nav = mk("div", "position:fixed;top:0;left:0;display:flex;flex-wrap:wrap;gap:4px;padding:8px;font:11px/1.2 ui-monospace,monospace");
+      document.body.appendChild(nav);
+      panelNames.forEach((nm) => {
+        const b = mk("button", "padding:2px 6px;border:1px solid;border-radius:4px;background:transparent;font:inherit;cursor:pointer", nm);
+        b.onclick = () => {
+          curPanel = nm === "steps" ? "" : nm;
+          [...nav.children].forEach((o) => (o.style.fontWeight = ""));
+          b.style.fontWeight = "700";
+          showChecklist();
+        };
+        nav.appendChild(b);
+      });
+    }
+    nav.style.color = ink("dim");
     cl.style.color = ink("text");
     cl.textContent = text;
   };

@@ -85,6 +85,9 @@ mod tasks_logic;
 #[allow(dead_code)]
 #[path = "../entry/quick.rs"]
 mod quick;
+#[allow(dead_code)]
+#[path = "../tui/blocks/blockview-boxes.rs"]
+mod blockview_rows;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1211,6 +1214,57 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                         quick::frame(&list, n("rows"), n("cols"), &wire_json::arg(request, "name")),
                     )]
                 }
+                _ => vec![],
+            };
+            (true, out)
+        }
+        rust_exports::OP_BLOCKVIEW_ROWS => {
+            let action = wire_json::arg(request, "action");
+            let blocks =
+                blockview_rows::parse_blocks(&wire_json::arg(request, "blocks"));
+            let point = wire_json::arg(request, "point")
+                .parse::<i64>()
+                .unwrap_or(0);
+            let out = match action.as_str() {
+                "inside" => vec![(
+                    "index".to_string(),
+                    blockview_rows::inside(&blocks, point)
+                        .map(|i| i.to_string())
+                        .unwrap_or_default(),
+                )],
+                "target" => {
+                    let starts = wire_json::arg(request, "starts");
+                    let list: Vec<i64> = if starts.is_empty() {
+                        vec![]
+                    } else {
+                        starts.split('\n').filter_map(|s| s.parse().ok()).collect()
+                    };
+                    vec![(
+                        "start".to_string(),
+                        blockview_rows::target(&blocks, point, &list)
+                            .map(|s| s.to_string())
+                            .unwrap_or_default(),
+                    )]
+                }
+                "parent" => {
+                    let index = wire_json::arg(request, "index")
+                        .parse::<usize>()
+                        .unwrap_or(0);
+                    vec![(
+                        "index".to_string(),
+                        blockview_rows::parent(&blocks, index)
+                            .map(|i| i.to_string())
+                            .unwrap_or_default(),
+                    )]
+                }
+                "drawn" => vec![(
+                    "indices".to_string(),
+                    blockview_rows::drawn(&blocks)
+                        .iter()
+                        .map(|i| i.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                )],
                 _ => vec![],
             };
             (true, out)

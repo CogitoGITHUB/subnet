@@ -225,28 +225,22 @@
     [else (blockview-view-overlay session raw width height got)]))
 
 
+(define (rows-of-blocks blocks)
+  (string-join
+   (for/list ([b (in-list blocks)])
+     (format "~a\t~a\t~a\t~a\t0\t~a" (block-name b) (block-depth b) (block-start b) (block-end b) (block-start-line b)))
+   "\n"))
+
 (define (auto-pins session raw bl)
   (define manual (pins-now))
-  (define lines (list->vector (string-split raw "\n" #:trim? #f)))
   (define now (if (unbox read-mode) "read" "write"))
-  (define (words b)
-    (define n (block-start-line b))
-    (or (for/first ([i (in-range n (min (vector-length lines) (+ n 3)))]
-                    #:when (let ([ws (string-split (vector-ref lines i))])
-                             (and (pair? ws) (member (car ws) (list "top" "bottom")))))
-          (string-split (vector-ref lines i)))
-        (list "top")))
-  (define (mode-of ws)
-    (if (and (pair? (cdr ws)) (member (cadr ws) (list "read" "write")))
-        (cadr ws)
-        "both"))
-  (define mine
-    (for/list ([b (in-list bl)]
-               #:when (and (string=? (block-name b) "pin")
-                           (not (ormap (lambda (p) (equal? (car p) (block-start b))) manual))
-                           (member (mode-of (words b)) (list "both" now))))
-      (cons b (words b))))
-  (define (make e) (list (block-start (car e)) (cadr e) #f #t (quote auto)))
-  (append (map make (filter (lambda (e) (string=? (mode-of (cdr e)) "both")) mine))
-          (map make (filter (lambda (e) (not (string=? (mode-of (cdr e)) "both"))) mine))
-          manual))
+  (define data (ask-view "auto-pins" (hasheq 'raw raw
+                                            'blocks (rows-of-blocks bl)
+                                            'manual (string-join (map (lambda (p) (number->string (car p))) manual) "\n")
+                                            'now now)))
+  (define auto
+    (for/list ([line (in-list (string-split (hash-ref data 'pins "") "\n"))]
+               #:unless (string=? line ""))
+      (define p (string-split line "\t"))
+      (list (string->number (car p)) (cadr p) #f #t 'auto)))
+  (append auto manual))

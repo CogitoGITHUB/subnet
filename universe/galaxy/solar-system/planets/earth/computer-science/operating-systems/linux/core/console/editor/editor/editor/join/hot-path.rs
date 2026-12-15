@@ -1325,6 +1325,29 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                             .collect::<String>(),
                     )]
                 }
+                "auto-pins" => {
+                    let blocks =
+                        blockview_rows::parse_blocks(&wire_json::arg(request, "blocks"));
+                    let manual = wire_json::arg(request, "manual");
+                    let manual_list: Vec<i64> = if manual.is_empty() {
+                        vec![]
+                    } else {
+                        manual.split('\n').filter_map(|s| s.parse().ok()).collect()
+                    };
+                    vec![(
+                        "pins".to_string(),
+                        blocks_view::auto_pins(
+                            &wire_json::arg(request, "raw"),
+                            &blocks,
+                            &manual_list,
+                            &wire_json::arg(request, "now"),
+                        )
+                        .iter()
+                        .map(|(start, word)| format!("{start}\t{word}"))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    )]
+                }
                 "focus-top" => vec![(
                     "top".to_string(),
                     blocks_view::focus_top(n("from"), n("to"), n("height"), n("top")).to_string(),

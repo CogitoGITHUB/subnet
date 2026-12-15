@@ -11,6 +11,7 @@ pub struct BlockRow {
     pub start: i64,
     pub end: i64,
     pub hidden: bool,
+    pub line: i64,
 }
 
 pub fn parse_blocks(text: &str) -> Vec<BlockRow> {
@@ -26,6 +27,7 @@ pub fn parse_blocks(text: &str) -> Vec<BlockRow> {
                 start: parts[2].parse().ok()?,
                 end: parts[3].parse().ok()?,
                 hidden: parts.get(4) == Some(&"1"),
+                line: parts.get(5).and_then(|l| l.parse().ok()).unwrap_or(0),
             })
         })
         .collect()

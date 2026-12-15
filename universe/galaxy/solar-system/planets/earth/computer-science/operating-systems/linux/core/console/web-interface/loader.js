@@ -134,6 +134,19 @@
     text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
   } });
   e = w.instance.exports;
+  let hud = null;
+  const showHud = (fi) => {
+    if (!hud) {
+      hud = mk("div", "position:fixed;bottom:0;left:0;right:0;padding:10px 16px;font:13px/1.4 system-ui,sans-serif;pointer-events:none");
+      document.body.appendChild(hud);
+    }
+    hud.style.color = ink("dim");
+    if (fi < 0 || !lastS) { hud.textContent = ""; return; }
+    const c = lastS.c[fi];
+    const out = lastS.l.filter((l) => l[4] === fi).length;
+    const inn = lastS.l.filter((l) => l[5] === fi).length;
+    hud.textContent = (c.t || c.k) + "   out: " + out + "   in: " + inn;
+  };
   const applyFocus = () => {
     if (!lastS || !wl) return;
     const ks = wl.children, base = lastS.f.length + 1;
@@ -146,6 +159,7 @@
         if (l[5] === fi) lit.add(l[4]);
       });
     }
+    showHud(fi);
     lastS.c.forEach((c, i) => {
       const n = ks[base + i];
       if (n) n.style.opacity = (fi < 0 || lit.has(i)) ? '1' : '0.25';

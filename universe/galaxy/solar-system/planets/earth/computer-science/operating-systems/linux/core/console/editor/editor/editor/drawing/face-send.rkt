@@ -9,6 +9,7 @@
 ;; alternate screen and the keyboard.
 
 (require racket/file
+         racket/path
          racket/port
          racket/string
          racket/system

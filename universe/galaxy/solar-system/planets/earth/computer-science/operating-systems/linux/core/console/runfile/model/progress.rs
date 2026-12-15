@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The event kinds. They are open: a new kind needs no change to the others.
-pub const EVENTS: [&str; 6] = ["done", "skip", "back", "pause", "resume", "level"];
+pub const EVENTS: [&str; 7] = ["done", "skip", "back", "pause", "resume", "level", "rename"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
@@ -118,6 +118,25 @@ pub struct StepState {
 pub fn states(events: &[Event]) -> Vec<StepState> {
     let mut out: Vec<StepState> = Vec::new();
     for ev in events {
+        if ev.event == "rename" {
+            let new = ev.value.trim().to_string();
+            if !new.is_empty() {
+                let old = out.iter().position(|s| s.step == ev.step);
+                let already = out.iter().position(|s| s.step == new);
+                match (old, already) {
+                    (Some(o), Some(n)) => {
+                        let done = out[o].done;
+                        let last = out[o].last_done;
+                        out[n].done += done;
+                        out[n].last_done = out[n].last_done.max(last);
+                        out.remove(o);
+                    }
+                    (Some(o), None) => out[o].step = new,
+                    _ => {}
+                }
+            }
+            continue;
+        }
         if !out.iter().any(|s| s.step == ev.step) {
             out.push(StepState {
                 step: ev.step.clone(),
@@ -918,6 +937,19 @@ mod tests {
         assert_eq!(timer_text(&Timer::Interval(1, 1), 30), "work 0:30 left");
         assert_eq!(timer_text(&Timer::Interval(1, 1), 90), "rest 0:30 left");
         assert_eq!(timer_text(&Timer::Until(String::from("08:00")), 0), "until 08:00");
+    }
+
+    #[test]
+    fn a_rename_moves_the_progress() {
+        let events = vec![
+            Event { at: 1, step: "old".into(), event: "done".into(), value: "".into(), by: "".into() },
+            Event { at: 2, step: "old".into(), event: "rename".into(), value: "new".into(), by: "".into() },
+            Event { at: 3, step: "new".into(), event: "done".into(), value: "".into(), by: "".into() },
+        ];
+        let s = states(&events);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].step, "new");
+        assert_eq!(s[0].done, 2);
     }
 
     #[test]

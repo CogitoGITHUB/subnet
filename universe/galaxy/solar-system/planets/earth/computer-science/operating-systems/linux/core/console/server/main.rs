@@ -385,7 +385,7 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
             }
         }
         [event, name, step, rest @ ..]
-            if ["done", "skip", "back", "pause", "resume", "level"].contains(&event) =>
+            if ["done", "skip", "back", "pause", "resume", "level", "rename"].contains(&event) =>
         {
             let root = ROOT.lock().unwrap_or_else(|e| e.into_inner()).clone();
             match root {

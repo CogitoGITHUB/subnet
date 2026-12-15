@@ -1148,7 +1148,7 @@ runfile todos FILE  |  list every todo with its line
 runfile edition FILE  |  pages; flags --width W --lines L
 runfile index FOLDER  |  build .runfile/index.db for the folder
 runfile progress FILE  |  the checklist of a track, from its references and events
-runfile progress FILE done STEP  |  also skip, back, pause, resume, level STEP VALUE
+runfile progress FILE done STEP  |  also skip, back, pause, resume, level STEP VALUE, rename OLD NEW
 runfile due FILE  |  the steps due now, --level N for a walk at level N
 runfile marks FILE  |  every mark in the page, grouped by kind
 runfile overview FILE  |  the track by levels, --level N cuts it
@@ -1627,7 +1627,9 @@ name: paragraph-progress-ledger
 Progress is an append-only log. runfile progress FILE done STEP
 writes one event line under .runfile/progress, and the checklist
 is computed from the events, so nothing is lost and a new event
-kind reads the old lines.
+kind reads the old lines. The events are done, skip, back, pause,
+resume, level and rename. rename OLD NEW moves the progress of a
+renamed block to its new name, so history follows the block.
 paragraph end
 
 paragraph start

@@ -163,3 +163,5 @@ pub const OP_UNDO_TREE_NEXT: &str = "undo-tree-next";
 pub const OP_UNDO_TREE_NEWEST: &str = "undo-tree-newest";
 
 pub const OP_UNDO_TREE_OLDER: &str = "undo-tree-older";
+
+pub const OP_LAYOUT_BUFFERS: &str = "layout-buffers";

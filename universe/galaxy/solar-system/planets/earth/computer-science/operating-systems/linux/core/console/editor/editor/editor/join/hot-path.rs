@@ -50,6 +50,8 @@ mod undo_tree;
 mod small;
 #[path = "../tui/split/split-paint.rs"]
 mod split_paint;
+#[path = "../tui/layout/layout-buffers-shared.rs"]
+mod layout_buffers;
 #[path = "../tui/gutter/gutter.rs"]
 mod gutter;
 
@@ -1136,6 +1138,37 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     if answer { "1" } else { "0" }.to_string(),
                 )],
             )
+        }
+        rust_exports::OP_LAYOUT_BUFFERS => {
+            let action = wire_json::arg(request, "action");
+            let delta = wire_json::arg(request, "delta")
+                .trim()
+                .parse::<i64>()
+                .unwrap_or(0);
+            match layout_buffers::answer(
+                &action,
+                &wire_json::arg(request, "state"),
+                &wire_json::arg(request, "name"),
+                &wire_json::arg(request, "layout"),
+                delta,
+            ) {
+                Some((key, value)) => (true, vec![(key.to_string(), value)]),
+                None => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "err-unknown-op".to_string()),
+                        (
+                            "what".to_string(),
+                            format!("there is no layout buffers action named {}", action),
+                        ),
+                        (
+                            "what_to_do".to_string(),
+                            "ask for new, update-current, add, next, previous, close, rename, names, current-index, tab-ids or move"
+                                .to_string(),
+                        ),
+                    ],
+                ),
+            }
         }
         _ => (
             false,

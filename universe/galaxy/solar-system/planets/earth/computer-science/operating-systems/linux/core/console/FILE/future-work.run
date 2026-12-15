@@ -488,11 +488,6 @@ Decided, backlinks: the places a block is linked from are shown next to the bloc
 paragraph end
 
 paragraph start
-name: paragraph-decided-jump-trail
-Decided, jump trail: following a link marks the spot you left. A back key returns to that spot. If you jump several times, the trail keeps every spot, and two keys exist: back goes one jump at a time, and original goes straight to the place where the trail started, however many jumps were made. The trail is progress, kept outside the page. It holds at most 100 places, oldest dropped first, and it lives as long as the editor session: closing the editor ends it. Each place is the file, line and column of the spot, because buffer.rs holds no cursor to reuse.
-paragraph end
-
-paragraph start
 name: paragraph-decided-link-writing
 Decided, link writing: a link is written as a block, link start and link end, like every other block. Completion in the editor, like code completion, offers the existing names while the link is typed. When one is chosen, the editor closes the block with link end. The file stores only the target name. The editor draws the target in parentheses after the text, for example: bla bla (target). The block is the stored form and the parentheses are only drawn.
 paragraph end
@@ -509,7 +504,7 @@ paragraph end
 
 paragraph start
 name: paragraph-holes-left-whether
-Holes left: whether a link can be a prerequisite in a checklist across files, decided when compiled checklists are built. How a link to a whole book differs from a link to one chapter or one step. How long the trail is kept and whether it survives closing the editor. Whether buffer.rs holds a cursor position the trail can reuse.
+Holes left: whether a link can be a prerequisite in a checklist across files, decided when compiled checklists are built.
 paragraph end
 chapter end
 
@@ -569,42 +564,4 @@ todo: links holes to decide: prerequisite across files in compiled
 checklists, decided when compiled checklists are built.
 Planned.
 paragraph end
-paragraph start
-name: paragraph-or-chapter-inside
-todo: links embed: a link block with embed: yes draws the target block
-or chapter inside this file, live from the original. embed and mode are
-registered declarations, and console-server embed TARGET finds the
-source file and the span of the target block. What is left is the
-editor: draw the box and keep it live.
-Planned.
-paragraph end
-paragraph start
-name: paragraph-original-the-change
-todo: links edit in place: in an embedded box the cursor edits the
-original. The change is written into the source file at the span of
-the target block, then the file is reindexed. Both files show one
-text.
-Planned.
-paragraph end
-paragraph start
-name: paragraph-with-its-from
-todo: links edit here only: mode copy stores a local copy in this file
-with its from: target. It shows when it differs from the original,
-with keys to pull the original or push the copy.
-Planned.
-paragraph end
-paragraph start
-name: paragraph-renamed-a-write
-todo: links embed holes: source open in another buffer, target moved or
-renamed, a write that fails halfway, nested embeds and loops, safe
-delete warning for a block embedded elsewhere, git view of an edit
-made through another file.
-Planned.
-paragraph end
 chapter end
-
-paragraph start
-name: paragraph-planned-8
-todo: LSP style server: suggests names while typing a link and shows errors and warnings in other editors; editor integration first, server later
-Planned.
-paragraph end

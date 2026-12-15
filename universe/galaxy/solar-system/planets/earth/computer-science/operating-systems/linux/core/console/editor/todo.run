@@ -32,13 +32,46 @@ paragraph end
 paragraph start
 todo: link jump trail: keys back and original. Back goes one jump,
 original goes to where the trail started. The trail is progress,
-kept outside the page. Check if buffer.rs holds a cursor position
-the trail can reuse.
+kept outside the page: at most 100 places, oldest dropped first,
+for the editor session only. Each place is a file, line and column,
+because buffer.rs holds no cursor to reuse.
+Planned.
+paragraph end
+paragraph start
+todo: link embed: a link block with embed: yes draws the target block
+or chapter inside this file, live from the original. embed and mode are
+registered declarations, and console-server embed TARGET gives the
+source file and the span of the target block. Draw the box and keep it
+live.
+Planned.
+paragraph end
+paragraph start
+todo: link edit in place: in an embedded box the cursor edits the
+original. The change is written into the source file at the span of
+the target block, then the file is reindexed. Both files show one
+text.
+Planned.
+paragraph end
+paragraph start
+todo: link edit here only: mode copy stores a local copy in this file
+with its from: target. Show when it differs from the original, with
+keys to pull the original or push the copy.
+Planned.
+paragraph end
+paragraph start
+todo: link embed holes: source open in another buffer, target moved or
+renamed, a write that fails halfway, nested embeds and loops, safe
+delete warning for a block embedded elsewhere, git view of an edit
+made through another file.
 Planned.
 paragraph end
 paragraph start
 todo: link backlinks: draw the places a block is linked from next to
 the block, computed from the database, never typed.
+Planned.
+paragraph end
+paragraph start
+todo: LSP style server: suggests names while typing a link and shows errors and warnings in other editors; editor integration first, server later.
 Planned.
 paragraph end
 chapter end

@@ -1966,6 +1966,11 @@ name: row-61
 cell: runfile parse FILE
 cell: the parsed document and the parse time
 row end
+row start
+name: row-62
+cell: console-server resolve TARGET
+cell: where a link target leads: its scope, file and line
+row end
 table end
 
 code start
@@ -1996,7 +2001,7 @@ console-server backlinks NAME  |  links that point to a block name
 console-server broken  |  links whose target does not exist
 console-server names  |  every block name with its file
 console-server reload  |  reindex the folder of the last load
-runfile links FILE  |  load reload links backlinks broken names: the CLI sends them to the server, no server exits 1
+runfile links FILE  |  load reload links backlinks broken names resolve: the CLI sends them to the server, no server exits 1
 runfile new FILE  |  page text on stdin, the server writes it and commits
 runfile contracts FILE  |  and fill write through the server too, no server: direct write
 console-server git FILE  |  repo, git name and email, clean or dirty
@@ -2107,9 +2112,11 @@ paragraph end
 
 paragraph start
 name: paragraph-the-server-reads
-The server reads the loaded index with four commands. links FILE
+The server reads the loaded index with five commands. links FILE
 lists the links written in one file, by the path the index uses,
-with target, relation and mode. backlinks NAME lists every link
+with target, relation and mode. resolve TARGET says where a target
+leads: its scope (step, chapter, book, page or block), its file and
+its line. backlinks NAME lists every link
 that points to the block NAME, so when page 2 links to page 1,
 page 1 shows it at once. Backlinks are computed on every ask and
 never stored, so they cannot go stale. broken lists links whose

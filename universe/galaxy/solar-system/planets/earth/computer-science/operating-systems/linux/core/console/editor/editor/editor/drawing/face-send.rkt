@@ -76,30 +76,39 @@
     (flush-output port)))
 
 ;; One style string (a chain of SGR sequences) as the parameters a terminal
-;; would apply in order: "\e[1m\e[31m" is "1;31".
+;; would apply in order: "\e[1m\e[31m" is "1;31". The same few style strings
+;; repeat across the whole screen, so each is worked out once.
+(define style-params-cache (make-hash))
+
 (define (style-params style)
-  (string-join
-   (regexp-match* #rx"\u001b\\[([0-9;]*)m" style #:match-select cadr)
-   ";"))
+  (define hit (hash-ref style-params-cache style #f))
+  (or hit
+      (let ([params
+             (string-join
+              (regexp-match* #rx"\u001b\\[([0-9;]*)m" style #:match-select cadr)
+              ";")])
+        (hash-set! style-params-cache style params)
+        params)))
 
 ;; One row of cells as runs of [text params], dropping the empty right half
-;; of a wide character: the face lays the text out by its width.
+;; of a wide character: the face lays the text out by its width. A run's text
+;; is collected as characters and made a string once, not appended per cell.
 (define (row-runs cells)
   (define runs '())
-  (define text "")
+  (define chars '())
   (define style #f)
   (define (flush!)
-    (when (> (string-length text) 0)
-      (set! runs (cons (list text (style-params style)) runs))))
+    (unless (null? chars)
+      (set! runs (cons (list (list->string (reverse chars)) (style-params style)) runs))
+      (set! chars '())))
   (for ([cell (in-vector cells)])
     (define ch (car cell))
     (define cell-style (cdr cell))
     (unless (char=? ch #\nul)
-      (when (and style (not (equal? cell-style style)))
-        (flush!)
-        (set! text ""))
+      (when (and style (not (eq? cell-style style)) (not (equal? cell-style style)))
+        (flush!))
       (set! style cell-style)
-      (set! text (string-append text (string ch)))))
+      (set! chars (cons ch chars))))
   (flush!)
   (reverse runs))
 

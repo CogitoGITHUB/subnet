@@ -8,16 +8,19 @@
 (define (blockview-view-overlay-base session height got lines ranges target)
   (define range (and target (hash-ref ranges (block-start target))))
   (and range
-       (let ([focus? (and (getenv "CONSOLE_FOCUS_COLOURS") #t)]
-             [multi (blockview-multi-lit session got ranges)])
-         (list (for/list ([l (in-list lines)] [i (in-naturals)])
-                 (define lit? (or (<= (car range) i (cdr range))
-                                  (ormap (lambda (r) (<= (car r) i (cdr r))) multi)))
-                 (if (and focus? (not lit?))
-                     (blockview-kind-line got target range i)
-                     (if lit?
-                         (string-append (style-sgr "text") l "\u001b[0m")
-                         (string-append (style-sgr "dim") (blockview-plain l) "\u001b[0m"))))
+       (let* ([focus? (and (getenv "CONSOLE_FOCUS_COLOURS") #t)]
+              [multi (blockview-multi-lit session got ranges)]
+              [flags (hash-ref (ask-view "lit" (hasheq 'from (number->string (car range))
+                                                       'to (number->string (cdr range))
+                                                       'count (number->string (length lines))
+                                                       'multi (string-join (for/list ([r multi]) (format "~a\t~a" (car r) (cdr r))) "\n")))
+                                'flags "")])
+         (list (for/list ([l (in-list lines)] [i (in-naturals)] [flag (in-string flags)])
+                 (define lit? (char=? flag #\1))
+                 (cond
+                   [(and focus? (not lit?)) (blockview-kind-line got target range i)]
+                   [lit? (string-append (style-sgr "text") l "\u001b[0m")]
+                   [else (string-append (style-sgr "dim") (blockview-plain l) "\u001b[0m")]))
                (the-point session)
                (blockview-place (add1 (car range)) (add1 (cdr range)) (max 1 (- height 1)))))))
 

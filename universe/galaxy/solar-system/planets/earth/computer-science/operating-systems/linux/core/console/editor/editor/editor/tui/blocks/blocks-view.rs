@@ -28,6 +28,17 @@ pub fn focus_pad(
     )
 }
 
+/// For each line, whether it is lit: inside the target range or inside any
+/// of the multi ranges (each a (from . to)).
+pub fn lit_flags(from_range: i64, to_range: i64, multi: &[(i64, i64)], count: usize) -> Vec<bool> {
+    (0..count as i64)
+        .map(|i| {
+            (from_range <= i && i <= to_range)
+                || multi.iter().any(|(from, to)| *from <= i && i <= *to)
+        })
+        .collect()
+}
+
 /// The first line to show so the range is centred, or the given top when the
 /// range already fills the window.
 pub fn focus_top(from_range: i64, to_range: i64, height: i64, top: i64) -> i64 {
@@ -71,5 +82,16 @@ mod tests {
         assert_eq!(focus_top(5, 7, 10, 6), 3);
         // never below 1
         assert_eq!(focus_top(0, 1, 10, 0), 1);
+    }
+
+    #[test]
+    fn a_line_is_lit_in_the_range_or_in_a_multi_range() {
+        let flags = lit_flags(2, 3, &[(5, 5)], 7);
+        assert_eq!(flags, vec![false, false, true, true, false, true, false]);
+    }
+
+    #[test]
+    fn no_multi_ranges_still_lights_the_range() {
+        assert_eq!(lit_flags(0, 0, &[], 2), vec![true, false]);
     }
 }

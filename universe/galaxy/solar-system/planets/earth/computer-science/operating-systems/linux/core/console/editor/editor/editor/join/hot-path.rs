@@ -1307,6 +1307,24 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                         ("top".to_string(), top.to_string()),
                     ]
                 }
+                "lit" => {
+                    let from = n("from");
+                    let to = n("to");
+                    let count = n("count").max(0) as usize;
+                    let multi_text = wire_json::arg(request, "multi");
+                    let multi: Vec<(i64, i64)> = multi_text
+                        .lines()
+                        .filter_map(|line| line.split_once('\t'))
+                        .filter_map(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)))
+                        .collect();
+                    vec![(
+                        "flags".to_string(),
+                        blocks_view::lit_flags(from, to, &multi, count)
+                            .iter()
+                            .map(|lit| if *lit { '1' } else { '0' })
+                            .collect::<String>(),
+                    )]
+                }
                 "focus-top" => vec![(
                     "top".to_string(),
                     blocks_view::focus_top(n("from"), n("to"), n("height"), n("top")).to_string(),

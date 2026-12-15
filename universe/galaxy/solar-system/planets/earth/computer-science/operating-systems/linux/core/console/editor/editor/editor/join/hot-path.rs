@@ -88,6 +88,9 @@ mod quick;
 #[allow(dead_code)]
 #[path = "../tui/blocks/blockview-boxes.rs"]
 mod blockview_rows;
+#[allow(dead_code)]
+#[path = "../tui/blocks/blocks-view.rs"]
+mod blocks_view;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1280,6 +1283,33 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                         .map(|i| i.to_string())
                         .collect::<Vec<_>>()
                         .join("\n"),
+                )],
+                _ => vec![],
+            };
+            (true, out)
+        }
+        rust_exports::OP_BLOCKS_VIEW => {
+            let action = wire_json::arg(request, "action");
+            let n = |name: &str| wire_json::arg(request, name).parse::<i64>().unwrap_or(0);
+            let out = match action.as_str() {
+                "focus-pad" => {
+                    let (text, at, top) = blocks_view::focus_pad(
+                        n("from"),
+                        n("to"),
+                        n("height"),
+                        &wire_json::arg(request, "text"),
+                        n("at"),
+                        n("top"),
+                    );
+                    vec![
+                        ("text".to_string(), text),
+                        ("at".to_string(), at.to_string()),
+                        ("top".to_string(), top.to_string()),
+                    ]
+                }
+                "focus-top" => vec![(
+                    "top".to_string(),
+                    blocks_view::focus_top(n("from"), n("to"), n("height"), n("top")).to_string(),
                 )],
                 _ => vec![],
             };

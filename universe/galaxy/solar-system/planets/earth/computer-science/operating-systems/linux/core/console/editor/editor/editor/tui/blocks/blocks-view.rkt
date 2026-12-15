@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require racket/list racket/string "../../commands/commands-shared.rkt" "../../machine/terminal.rkt" "../../bridge/document-shared.rkt" "../../bridge/host-shared.rkt" "../float/pins.rkt" "blocks-kind.rkt" "blockview.rkt" "blocks-text.rkt")
+(require racket/list racket/string "../../join/protocol-shared.rkt" "../../join/transport-shared.rkt" "../../machine/directories-shared.rkt" "../../commands/commands-shared.rkt" "../../machine/terminal.rkt" "../../bridge/document-shared.rkt" "../../bridge/host-shared.rkt" "../float/pins.rkt" "blocks-kind.rkt" "blockview.rkt" "blocks-text.rkt")
 
 (require (only-in "../style/style.rkt" style-sgr))
 (provide block-overlay auto-pins)
@@ -159,25 +159,31 @@
            (+ head-bytes pre-bytes at-bytes)
            (blockview-follow row row (max 1 (- height 1))))]))
 
+;; One job: the focus numbers are Rust (tui/blocks/blocks-view.rs); this side
+;; keeps the session and the overlay strings.
+(define (ask-view action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "blocks-view"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
 (define (blockview-focus-pad range height res)
-  (define visible (max 1 (- height 1)))
-  (define from (+ (car range) 1))
-  (define h (+ (- (cdr range) (car range)) 1))
-  (define want (quotient (- visible h) 2))
-  (cond
-    [(>= h visible) res]
-    [else
-     (define pad (max 0 (- want (- from 1))))
-     (list (string-append (make-string pad #\newline) (car res))
-           (+ (cadr res) pad)
-           (max 1 (- from want)))]))
+  (define data (ask-view "focus-pad" (hasheq 'from (number->string (car range))
+                                             'to (number->string (cdr range))
+                                             'height (number->string height)
+                                             'text (car res)
+                                             'at (number->string (cadr res))
+                                             'top (number->string (caddr res)))))
+  (list (hash-ref data 'text "")
+        (string->number (hash-ref data 'at "0"))
+        (string->number (hash-ref data 'top "0"))))
 (define (blockview-focus-top r range height)
-  (define visible (max 1 (- height 1)))
-  (define from (+ (car range) 1))
-  (define to (+ (cdr range) 1))
-  (if (>= (- to from) visible)
-      (caddr r)
-      (max 1 (- (quotient (+ from to) 2) (quotient visible 2)))))
+  (hash-ref (ask-view "focus-top" (hasheq 'from (number->string (car range))
+                                          'to (number->string (cdr range))
+                                          'height (number->string height)
+                                          'top (number->string (caddr r))))
+            'top 0))
 (define (block-overlay session raw width height)
   (define r0 (block-overlay-base session raw width height))
   (define pg (and (not r0) (getenv "CONSOLE_FOCUS_COLOURS") (string=? (the-layer session) "write") (page-of (session-file session) (session-journal session))))

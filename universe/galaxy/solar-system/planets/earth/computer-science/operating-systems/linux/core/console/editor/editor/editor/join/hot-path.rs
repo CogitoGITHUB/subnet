@@ -1257,6 +1257,22 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                             .unwrap_or_default(),
                     )]
                 }
+                "ranges" => {
+                    let text = wire_json::arg(request, "lines");
+                    let list: Vec<String> = if text.is_empty() {
+                        vec![]
+                    } else {
+                        text.split('\n').map(|l| l.to_string()).collect()
+                    };
+                    vec![(
+                        "ranges".to_string(),
+                        blockview_rows::ranges(&blocks, &list)
+                            .iter()
+                            .map(|(start, from, to)| format!("{start}\t{from}\t{to}"))
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    )]
+                }
                 "drawn" => vec![(
                     "indices".to_string(),
                     blockview_rows::drawn(&blocks)

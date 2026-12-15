@@ -68,13 +68,14 @@
       ranges))
 
 (define (blockview-ranges got lines)
-  (define plain (list->vector (map blockview-plain lines)))
-  (define blocks (page-blocks got))
-  (define top
-    (filter (lambda (b)
-              (and (= (block-depth b) 0) (not (string=? (block-name b) "answer")) (not ((unbox hide-hook) b))))
-            blocks))
-  (blockview-assign blocks top (blockview-boxes plain 0 (vector-length plain) 0) (hash)))
+  (define data
+    (ask-rows "ranges" (hasheq 'blocks (rows-of (page-blocks got))
+                              'lines (string-join lines "\n"))))
+  (for/hash ([line (in-list (string-split (hash-ref data 'ranges "") "\n"))]
+             #:unless (string=? line ""))
+    (define parts (string-split line "\t"))
+    (values (string->number (car parts))
+            (cons (string->number (cadr parts)) (string->number (caddr parts))))))
 
 (define (ask-rows action args)
   (define answer

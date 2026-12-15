@@ -110,6 +110,132 @@ pub fn drawn(blocks: &[BlockRow]) -> Vec<usize> {
         .collect()
 }
 
+/// One drawn box: its first and last line, and the boxes inside it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnBox {
+    pub from: usize,
+    pub to: usize,
+    pub kids: Vec<DrawnBox>,
+}
+
+fn prefix_of(depth: usize) -> String {
+    "│ ".repeat(depth)
+}
+
+fn label_after(rest: &str) -> bool {
+    match rest.strip_prefix("╰─") {
+        Some(after) => match after.strip_prefix('┤') {
+            Some(after2) => after2.starts_with(' '),
+            None => after.starts_with(' '),
+        },
+        None => false,
+    }
+}
+
+fn end_of(lines: &[String], from: usize, limit: usize, depth: usize) -> Option<usize> {
+    let prefix = prefix_of(depth);
+    let mut labelled = false;
+    let mut j = from + 1;
+    while j < limit {
+        let line = &lines[j];
+        if let Some(rest) = line.strip_prefix(&prefix) {
+            if rest.starts_with('╰') {
+                if !labelled && label_after(rest) {
+                    labelled = true;
+                    j += 1;
+                    continue;
+                }
+                return Some(j);
+            }
+        }
+        j += 1;
+    }
+    None
+}
+
+/// The boxes drawn in the lines, nested, starting at the given depth.
+pub fn boxes(lines: &[String], from: usize, limit: usize, depth: usize) -> Vec<DrawnBox> {
+    let top = format!("{}╭─", prefix_of(depth));
+    let mut out: Vec<DrawnBox> = Vec::new();
+    let mut i = from;
+    while i < limit {
+        if lines[i].starts_with(&top) {
+            match end_of(lines, i, limit, depth) {
+                Some(end) => {
+                    out.push(DrawnBox {
+                        from: i,
+                        to: end,
+                        kids: boxes(lines, i + 1, end, depth + 1),
+                    });
+                    i = end + 1;
+                }
+                None => i += 1,
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn kids(blocks: &[BlockRow], b: usize) -> Vec<usize> {
+    let parent = &blocks[b];
+    blocks
+        .iter()
+        .enumerate()
+        .filter(|(i, k)| {
+            *i != b
+                && k.depth == parent.depth + 1
+                && k.start >= parent.start
+                && k.end <= parent.end
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+fn seen(blocks: &[BlockRow], b: usize) -> Vec<usize> {
+    let mut shown: Vec<usize> = kids(blocks, b)
+        .into_iter()
+        .filter(|k| !blocks[*k].hidden)
+        .collect();
+    if blocks[b].name == "chapter" && !shown.is_empty() && blocks[shown[0]].name == "title" {
+        shown.remove(0);
+    }
+    shown
+}
+
+fn assign(
+    blocks: &[BlockRow],
+    wanted: &[usize],
+    drawn: &[DrawnBox],
+    ranges: &mut Vec<(i64, usize, usize)>,
+) {
+    if wanted.len() != drawn.len() {
+        return;
+    }
+    for (b, bx) in wanted.iter().zip(drawn.iter()) {
+        ranges.push((blocks[*b].start, bx.from, bx.to));
+        if !bx.kids.is_empty() {
+            assign(blocks, &seen(blocks, *b), &bx.kids, ranges);
+        }
+    }
+}
+
+/// Each top block's start with the drawn lines its box covers: the ranges
+/// the view works with, as (start, from, to).
+pub fn ranges(blocks: &[BlockRow], lines: &[String]) -> Vec<(i64, usize, usize)> {
+    let drawn = boxes(lines, 0, lines.len(), 0);
+    let top: Vec<usize> = blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.depth == 0 && b.name != "answer" && !b.hidden)
+        .map(|(i, _)| i)
+        .collect();
+    let mut ranges = Vec::new();
+    assign(blocks, &top, &drawn, &mut ranges);
+    ranges
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +290,55 @@ mod tests {
     fn a_hidden_row_is_not_drawn() {
         let b = parse_blocks("title\t0\t0\t5\t1\nparagraph\t1\t1\t3");
         assert_eq!(drawn(&b), vec![1]);
+    }
+
+    fn lines(text: &str) -> Vec<String> {
+        text.split('\n').map(|l| l.to_string()).collect()
+    }
+
+    #[test]
+    fn a_box_is_from_its_top_to_its_close() {
+        let l = lines("╭─┤ a ├──╮\n│ hello\n╰───────╯\ntext");
+        let b = boxes(&l, 0, l.len(), 0);
+        assert_eq!(b.len(), 1);
+        assert_eq!((b[0].from, b[0].to), (0, 2));
+        assert!(b[0].kids.is_empty());
+    }
+
+    #[test]
+    fn a_box_inside_a_box_is_a_kid() {
+        let l = lines("╭─┤ a ├──╮\n│ ╭─┤ b ├╮\n│ ╰─────╯\n╰───────╯");
+        let b = boxes(&l, 0, l.len(), 0);
+        assert_eq!((b[0].from, b[0].to), (0, 3));
+        assert_eq!((b[0].kids[0].from, b[0].kids[0].to), (1, 2));
+    }
+
+    #[test]
+    fn a_labelled_close_is_not_the_end() {
+        let l = lines("╭─┤ a ├──╮\n│ text\n╰─┤ label ├╮\n╰─────────╯");
+        let b = boxes(&l, 0, l.len(), 0);
+        assert_eq!((b[0].from, b[0].to), (0, 3));
+    }
+
+    #[test]
+    fn a_top_block_takes_its_box() {
+        let l = lines("╭─┤ a ├──╮\n│ hello\n╰───────╯");
+        let b = parse_blocks("paragraph\t0\t0\t2");
+        assert_eq!(ranges(&b, &l), vec![(0, 0, 2)]);
+    }
+
+    #[test]
+    fn a_chapter_drops_its_title_kid() {
+        let l = lines("╭─┤ a ├──╮\n│ ╭─┤ t ├╮\n│ ╰─────╯\n╰───────╯");
+        let b = parse_blocks("chapter\t0\t0\t3\ntitle\t1\t1\t2");
+        // the chapter is assigned; seen drops the title, so the kid box has no block
+        assert_eq!(ranges(&b, &l), vec![(0, 0, 3)]);
+    }
+
+    #[test]
+    fn an_answer_is_not_a_top_block() {
+        let l = lines("╭─┤ a ├──╮\n│ hello\n╰───────╯");
+        let b = parse_blocks("answer\t0\t0\t2");
+        assert_eq!(ranges(&b, &l), vec![]);
     }
 }

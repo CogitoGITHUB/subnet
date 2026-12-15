@@ -43,6 +43,9 @@ mod bar_keys;
 #[allow(dead_code)]
 #[path = "../tui/multi/multi-keys-shared.rs"]
 mod multi_keys;
+#[allow(dead_code)]
+#[path = "../tui/split/split-keys-shared.rs"]
+mod split_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -962,6 +965,10 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     multi_keys::lines_of(multi_keys::CURSOR_KEYS),
                 ),
             ],
+        ),
+        rust_exports::OP_SPLIT_KEYS => (
+            true,
+            vec![("text".to_string(), split_keys::split_keys_text())],
         ),
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,

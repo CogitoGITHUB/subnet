@@ -1,31 +1,22 @@
 #lang racket/base
 
-(define split-keys
-  (list (list "n" "pane-focus-left")
-        (list "s" "pane-focus-right")
-        (list "h" "pane-focus-up")
-        (list "t" "pane-focus-down")
-        (list "left" "pane-swap-left")
-        (list "right" "pane-swap-right")
-        (list "up" "pane-swap-up")
-        (list "down" "pane-swap-down")
-        (list "r" "pane-split-right")
-        (list "d" "pane-split-down")
-        (list "c" "pane-close")
-        (list "g" "pane-grow-width")
-        (list "l" "pane-shrink-width")
-        (list "k" "pane-grow-height")
-        (list "j" "pane-shrink-height")
-        (list "f" "pane-flip")
-        (list "u" "pane-turn")
-        (list "e" "pane-equalise")
-        (list "1" "float-todo")
-        (list "2" "float-journal")
-        (list "3" "float-notes")
-        (list "0" "float-back")
-          (list "z" "float-size")
-          (list "m" "float-grow")
-          (list "b" "float-shrink")
-        (list "escape" "visual-mode")))
+;; One job: the keys of split mode, kept in Rust
+;; (tui/split/split-keys-shared.rs). This side asks the hot path for them
+;; once, as lines of "key command".
+
+(require racket/string
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+(define (split-keys-from-hot-path)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "split-keys"
+                            'args (hasheq))))
+  (for/list ([line (in-list (string-split (hash-ref (response-data answer) 'text "") "\n"))])
+    (string-split line)))
+
+(define split-keys (split-keys-from-hot-path))
 
 (provide split-keys)

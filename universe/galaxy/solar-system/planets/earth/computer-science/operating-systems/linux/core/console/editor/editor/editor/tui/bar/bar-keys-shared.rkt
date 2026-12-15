@@ -1,20 +1,27 @@
 #lang racket/base
 
-(define bar-keys
-  (list (list "p" "bar-place-next")
-        (list "b" "bar-bottom")
-        (list "u" "bar-top")
-        (list "l" "bar-left")
-        (list "r" "bar-right")
-        (list "s" "bar-sides")
-        (list "d" "bar-style")
-        (list "x" "bar-hide") (list "left" "bar-left") (list "right" "bar-right") (list "up" "bar-top") (list "down" "bar-bottom")
-        (list "v" "bar-level-mode")
-        (list "escape" "visual-mode")))
+;; One job: the keys of the bar and of its level mode, kept in Rust
+;; (tui/bar/bar-keys-shared.rs). This side asks the hot path for them
+;; once, as lines of "key command".
 
-(define bar-level-keys
-  (list (list "h" "bar-less")
-        (list "t" "bar-more") (list "left" "bar-less") (list "right" "bar-more")
-        (list "escape" "bar-mode")))
+(require racket/string
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+(define (pairs-of text)
+  (for/list ([line (in-list (string-split text "\n"))])
+    (string-split line)))
+
+(define (bar-keys-from-hot-path)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "bar-keys"
+                            'args (hasheq))))
+  (define data (response-data answer))
+  (values (pairs-of (hash-ref data 'keys ""))
+          (pairs-of (hash-ref data 'level ""))))
+
+(define-values (bar-keys bar-level-keys) (bar-keys-from-hot-path))
 
 (provide bar-keys bar-level-keys)

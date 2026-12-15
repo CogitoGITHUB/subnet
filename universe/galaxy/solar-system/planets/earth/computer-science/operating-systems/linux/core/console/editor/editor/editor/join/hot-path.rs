@@ -37,6 +37,9 @@ mod undo_keys;
 #[allow(dead_code)]
 #[path = "../tui/float/pins-keys-shared.rs"]
 mod pin_keys;
+#[allow(dead_code)]
+#[path = "../tui/bar/bar-keys-shared.rs"]
+mod bar_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -933,6 +936,16 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
         rust_exports::OP_PIN_KEYS => (
             true,
             vec![("text".to_string(), pin_keys::pin_keys_text())],
+        ),
+        rust_exports::OP_BAR_KEYS => (
+            true,
+            vec![
+                ("keys".to_string(), bar_keys::lines_of(bar_keys::BAR_KEYS)),
+                (
+                    "level".to_string(),
+                    bar_keys::lines_of(bar_keys::BAR_LEVEL_KEYS),
+                ),
+            ],
         ),
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,

@@ -61,6 +61,9 @@ mod float_state;
 #[allow(dead_code)]
 #[path = "../tui/text/clip-notes.rs"]
 mod clip_notes;
+#[allow(dead_code)]
+#[path = "../tui/multi/multi-notes.rs"]
+mod multi_notes;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1030,6 +1033,14 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             (
                 true,
                 vec![("text".to_string(), clip_notes::note(&action, n))],
+            )
+        }
+        rust_exports::OP_MULTI_NOTE => {
+            let action = wire_json::arg(request, "action");
+            let n = wire_json::arg(request, "n").parse::<i64>().unwrap_or(0);
+            (
+                true,
+                vec![("text".to_string(), multi_notes::note(&action, n))],
             )
         }
         rust_exports::OP_ERR_LINE => {

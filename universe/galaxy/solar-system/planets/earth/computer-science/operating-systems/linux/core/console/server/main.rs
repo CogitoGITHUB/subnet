@@ -256,6 +256,40 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 .collect();
             format!("routines {} {}", rows.len(), rows.join(";"))
         }), false),
+        ["coverage"] => (read_db(db, |s| {
+            use std::collections::HashSet;
+            let marks = s.of_kind("mark");
+            let steps: HashSet<String> = s.of_kind("track-item").iter()
+                .filter_map(|r| r.field("target")).map(|t| t.to_string()).collect();
+            let cards: HashSet<String> = marks.iter()
+                .filter(|r| r.field("mark") == Some("card"))
+                .filter_map(|r| r.field("name")).map(|n| n.to_string()).collect();
+            let named = |kind: &str| -> Vec<String> {
+                marks.iter().filter(|r| r.field("mark") == Some(kind))
+                    .map(|r| r.field("name").unwrap_or("").to_string()).collect()
+            };
+            let uncovered = |all: Vec<String>, covered: &HashSet<String>| -> Vec<String> {
+                all.into_iter().filter(|n| !covered.contains(n)).collect()
+            };
+            let rules = uncovered(named("rule"), &steps);
+            let facts = uncovered(named("fact"), &cards);
+            let empty_chapters: Vec<String> = s.of_kind("block").iter()
+                .filter(|b| b.field("block") == Some("chapter"))
+                .filter(|b| {
+                    let start = b.field("line").and_then(|l| l.parse::<u32>().ok()).unwrap_or(0);
+                    let end = b.field("end-line").and_then(|l| l.parse::<u32>().ok()).unwrap_or(0);
+                    !marks.iter().any(|m| {
+                        m.source == b.source
+                            && m.field("line").and_then(|l| l.parse::<u32>().ok())
+                                .map(|l| l >= start && l <= end).unwrap_or(false)
+                    })
+                })
+                .map(|b| format!("{}:{}", b.source, b.field("line").unwrap_or("0")))
+                .collect();
+            let list = |names: &[String]| if names.is_empty() { String::from("-") } else { names.join(",") };
+            format!("coverage rules {} facts {} chapters {} {}",
+                    list(&rules), list(&facts), empty_chapters.len(), list(&empty_chapters))
+        }), false),
         ["practice"] => (read_db(db, |s| {
             let rows: Vec<String> = s.of_kind("mark").iter()
                 .filter(|r| r.field("mark") == Some("card"))

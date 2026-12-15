@@ -156,12 +156,45 @@
              #:when (string=? (symbol->string (first d)) key))
     (second d)))
 
-;; (list name required?) per column, in order.
+;; (list name required? type) per column, in order.
 (define (table-columns table)
   (for/list ([c (in-list (decls-named table "column"))])
     (define parts (string-split c))
     (list (if (pair? parts) (first parts) "")
-          (not (and (member "optional" parts) #t)))))
+          (not (and (member "optional" parts) #t))
+          (if (and (pair? parts) (pair? (cdr parts))) (second parts) "text"))))
+
+;; A row whose row-id is total is computed: each number cell must be the sum
+;; of that column in the other rows.
+(define (total-findings who table rows columns)
+  (define total-rows (filter (lambda (r) (member "total" (decls-named r "row-id"))) rows))
+  (define others (filter (lambda (r) (not (member r total-rows))) rows))
+  (define (cell-at r i)
+    (define cells (decls-named r "cell"))
+    (if (< i (length cells)) (list-ref cells i) ""))
+  (define (column-sum i)
+    (for/fold ([s 0.0]) ([r (in-list others)])
+      (define n (string->number (string-trim (cell-at r i))))
+      (if n (+ s n) s)))
+  (append*
+   (for/list ([tr (in-list total-rows)])
+     (append*
+      (for/list ([col (in-list columns)] [i (in-naturals)]
+                 #:when (and (pair? col) (pair? (cddr col))
+                             (string=? (third col) "number")))
+        (define text (string-trim (cell-at tr i)))
+        (define n (string->number text))
+        (define sum (column-sum i))
+        (cond
+          [(not n)
+           (list (finding 'rule-violated who (block-node-line tr) 0
+                          (format "the total cell of ~a is not a number: ~a" (first col) text)
+                          "write the sum, or leave the cell away"))]
+          [(> (abs (- n sum)) 1e-6)
+           (list (finding 'rule-violated who (block-node-line tr) 0
+                          (format "the total of ~a is ~a and the cell says ~a" (first col) sum n)
+                          "make the total the sum of the column, or remove the row"))]
+          [else '()]))))))
 
 (define (one-table-findings who table)
   (define columns (table-columns table))
@@ -187,7 +220,8 @@
              (list (finding 'rule-violated who (block-node-line r) 0
                             (format "the column ~a is required and this row has no cell" (first c))
                             "add the cell, or mark the column optional"))
-             '())))))))
+             '())))))
+   (total-findings who table rows columns)))
 
 ;; duplicate-name-findings reports a block whose name: is already used by an
 ;; earlier block of the same page. A block that carries a target is a link:

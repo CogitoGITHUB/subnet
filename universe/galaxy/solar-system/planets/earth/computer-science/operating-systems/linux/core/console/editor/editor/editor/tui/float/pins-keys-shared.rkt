@@ -1,8 +1,22 @@
 #lang racket/base
 
-(define pin-keys
-  (list (list "a" "pin-add") (list "d" "pin-delete") (list "h" "pin-prev") (list "t" "pin-next")
-        (list "u" "pin-top") (list "b" "pin-bottom") (list "n" "pin-earlier") (list "s" "pin-later")
-        (list "x" "pin-hide") (list "left" "pin-prev") (list "up" "pin-prev") (list "right" "pin-next") (list "down" "pin-next") (list "f" "pin-keep") (list "escape" "visual-mode")))
+;; One job: the keys of the pin overlay, kept in Rust
+;; (tui/float/pins-keys-shared.rs). This side asks the hot path for them
+;; once, as lines of "key command".
+
+(require racket/string
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
+
+(define (pin-keys-from-hot-path)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "pin-keys"
+                            'args (hasheq))))
+  (for/list ([line (in-list (string-split (hash-ref (response-data answer) 'text "") "\n"))])
+    (string-split line)))
+
+(define pin-keys (pin-keys-from-hot-path))
 
 (provide pin-keys)

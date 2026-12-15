@@ -12,13 +12,13 @@
     (define up (simplify-path (build-path at "..")))
     (cond
       [(and (directory-exists? (build-path at "editor"))
-            (directory-exists? (build-path at "docs")))
+            (directory-exists? (build-path at "runfile")))
        at]
       [(string=? (path->string at) (path->string up)) at]
       [else (loop up)])))
 
 (define types-dir
-  (simplify-path (build-path project-dir ".." ".." "runfile" "types")))
+  (simplify-path (build-path project-dir "runfile" "types")))
 
 (define scratch-journal
   (build-path (find-system-path 'temp-dir) "runfile-check.journal"))

@@ -50,6 +50,8 @@ mod undo_tree;
 mod small;
 #[path = "../tui/split/split-paint.rs"]
 mod split_paint;
+#[path = "../commands/session-shared.rs"]
+mod session_shared;
 #[path = "../tui/layout/layout-buffers-shared.rs"]
 mod layout_buffers;
 #[path = "../tui/gutter/gutter.rs"]
@@ -865,6 +867,18 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             let what = wire_json::arg(request, "what");
             let text = wire_json::arg(request, "bundle");
             (true, bundle::answer(&what, &text))
+        }
+        rust_exports::OP_SESSION_ANSWER_LINE => {
+            let ok = wire_json::arg(request, "ok") == "1";
+            let refused = wire_json::arg(request, "what");
+            let pairs = session_shared::pairs_from_json(&wire_json::arg(request, "pairs"));
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    session_shared::answer_line(ok, &pairs, &refused),
+                )],
+            )
         }
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,

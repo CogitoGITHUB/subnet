@@ -46,6 +46,9 @@ mod multi_keys;
 #[allow(dead_code)]
 #[path = "../tui/split/split-keys-shared.rs"]
 mod split_keys;
+#[allow(dead_code)]
+#[path = "../tui/tabs/finder-keys-shared.rs"]
+mod finder_keys;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -969,6 +972,10 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
         rust_exports::OP_SPLIT_KEYS => (
             true,
             vec![("text".to_string(), split_keys::split_keys_text())],
+        ),
+        rust_exports::OP_FINDER_KEYS => (
+            true,
+            vec![("text".to_string(), finder_keys::find_keys_text())],
         ),
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,

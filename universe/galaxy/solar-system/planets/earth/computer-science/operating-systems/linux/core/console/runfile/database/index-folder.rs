@@ -101,6 +101,7 @@ pub fn index_folder(root: &Path) -> Result<String, String> {
         index_tracks(&mut store, &source, &text)?;
         index_references(&mut store, &source, &text)?;
         index_names(&mut store, &source, &text)?;
+        index_duplicates(&mut store)?;
         indexed += 1;
     }
     for (name, places) in duplicate_names(&store) {

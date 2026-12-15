@@ -15,6 +15,8 @@
 
 (require racket/list
          racket/string
+         racket/file
+         racket/path
          "../errors/raise.rkt"
          "../elements/literals.rkt"
          "../elements/register.rkt"
@@ -72,7 +74,8 @@
   (define targets (link-targets who (outline-nodes o)))
   (append (append-map (lambda (n) (walk-node lines who targets n)) (outline-nodes o))
           (type-findings lines who (outline-nodes o))
-          (duplicate-name-findings who (outline-nodes o))))
+          (duplicate-name-findings who (outline-nodes o))
+          (cross-file-duplicate-findings who)))
 
 ;; duplicate-name-findings reports a block whose name: is already used by an
 ;; earlier block of the same page. A block that carries a target is a link:
@@ -97,6 +100,82 @@
             (append-map visit (block-node-children n))))]
       [else (list)]))
   (append-map visit nodes))
+
+;; cross-file-duplicate-findings reports a name this page uses that another
+;; file of the same index uses too. The index is .runfile/index.db above the
+;; page, written by the runfile binary: one name-duplicate record per name
+;; used twice, with every place. A page outside an index has none.
+(define (cross-file-duplicate-findings who)
+  (define path (and (string? who) (file-exists? who) (path->complete-path who)))
+  (and path
+       (let ([db (nearest-index path)])
+         (if db (index-duplicate-findings db path) '()))))
+
+;; nearest-index walks up from the page to the first .runfile/index.db.
+(define (nearest-index path)
+  (let loop ([at (path-only path)])
+    (define db (build-path at ".runfile" "index.db"))
+    (cond
+      [(file-exists? db) db]
+      [else
+       (define up (simplify-path (build-path at "..")))
+       (if (equal? (path->string up) (path->string at)) #f (loop up))])))
+
+;; index-records reads index.db: a line "R kind key source" opens a record and
+;; each following "F field value" line adds a field to it.
+(define (index-records db)
+  (define (close out current)
+    (if current
+        (cons (list (first current) (second current) (third current)
+                    (reverse (fourth current)))
+              out)
+        out))
+  (let loop ([lines (file->lines db)] [out '()] [current #f])
+    (cond
+      [(null? lines) (reverse (close out current))]
+      [else
+       (define parts (string-split (car lines) "\t" #:trim? #f))
+       (cond
+         [(and (= 4 (length parts)) (string=? (first parts) "R"))
+          (loop (cdr lines) (close out current)
+                (list (second parts) (third parts) (fourth parts) '()))]
+         [(and (= 3 (length parts)) (string=? (first parts) "F") current)
+          (define r current)
+          (loop (cdr lines) out
+                (list (first r) (second r) (third r)
+                      (cons (cons (second parts) (third parts)) (fourth r))))]
+         [else (loop (cdr lines) out current)])])))
+
+;; record-field answers one field of a record, or #f.
+(define (record-field r key)
+  (define found (assoc key (fourth r)))
+  (and found (cdr found)))
+
+;; place-is-page? says whether an index place "source:line" names this page.
+(define (place-is-page? place page)
+  (define m (regexp-match #px"^(.*):([0-9]+)$" place))
+  (and m
+       (let ([source (second m)])
+         (or (string=? source page)
+             (string-suffix? page (string-append "/" source))))))
+
+;; index-duplicate-findings turns every name-duplicate record that names this
+;; page into one finding, at the line of this page's own use.
+(define (index-duplicate-findings db page)
+  (define page-string (path->string page))
+  (for/list ([r (in-list (index-records db))]
+             #:when (string=? (first r) "name-duplicate"))
+    (define places (for/list ([p (in-list (string-split (or (record-field r "places") "") ", "))]
+                              #:unless (string=? p ""))
+                     p))
+    (define mine (for/first ([p (in-list places)] #:when (place-is-page? p page-string)) p))
+    (define line (if mine
+                    (string->number (second (regexp-match #px":([0-9]+)$" mine)))
+                    0))
+    (define others (filter (lambda (p) (not (equal? p mine))) places))
+    (finding 'duplicate-name page line 0
+             (format "the name ~a is also used at ~a" (second r) (string-join others ", "))
+             "a name is the link target across the ecosystem; give one block another name")))
 
 ;; type-findings checks a page against the file type it declares with kind: on its
 ;; first block. A page with no kind: is not checked, so every old page stays valid.

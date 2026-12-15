@@ -52,6 +52,9 @@ mod finder_keys;
 #[allow(dead_code)]
 #[path = "../tui/tabs/tabs-keys-shared.rs"]
 mod tab_keys;
+#[allow(dead_code)]
+#[path = "../errors/render-shared.rs"]
+mod render_shared;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -990,6 +993,22 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 ),
             ],
         ),
+        rust_exports::OP_ERR_LINE => {
+            let arg = |name: &str| wire_json::arg(request, name);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    render_shared::err_line(
+                        &arg("who"),
+                        &arg("where"),
+                        &arg("kind"),
+                        &arg("what"),
+                        &arg("todo"),
+                    ),
+                )],
+            )
+        }
         rust_exports::OP_BAR_CLOCK_NAMES => (
             true,
             vec![

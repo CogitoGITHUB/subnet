@@ -192,37 +192,55 @@ fn draw_frame<B: Backend>(terminal: &mut Terminal<B>, frame: &Frame) -> Result<(
 
 /// One line from the meaning side: a frame to draw, or a reset after
 /// something else wrote the screen (a picker, a shell command).
-fn handle_line<B: Backend>(terminal: &mut Terminal<B>, line: &str) -> Result<(), B::Error> {
-    let Ok(v) = serde_json::from_str::<Value>(line) else {
-        return Ok(());
-    };
-    if v.get("reset").and_then(|b| b.as_bool()).unwrap_or(false) {
-        return terminal.clear();
-    }
-    match parse_frame(&v) {
-        Some(frame) => draw_frame(terminal, &frame),
-        None => Ok(()),
-    }
-}
-
 fn main() -> io::Result<()> {
     let backend = CrosstermBackend::new(io::stdout());
     let mut terminal = Terminal::new(backend)?;
-    let input: Box<dyn BufRead> = match std::env::args().nth(1) {
+    let input: Box<dyn BufRead + Send> = match std::env::args().nth(1) {
         Some(path) => Box::new(io::BufReader::new(std::fs::File::open(path)?)),
-        None => Box::new(io::stdin().lock()),
+        None => Box::new(io::BufReader::new(io::stdin())),
     };
-    for line in input.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+    // Read ahead on a thread and draw only the latest message: when keys come
+    // in a burst, the screen catches up instead of replaying every frame.
+    let (send, receive) = std::sync::mpsc::channel::<Msg>();
+    std::thread::spawn(move || {
+        for line in input.lines().map_while(Result::ok) {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            let msg = if v.get("reset").and_then(|b| b.as_bool()).unwrap_or(false) {
+                Msg::Reset
+            } else if let Some(frame) = parse_frame(&v) {
+                Msg::Frame(frame)
+            } else {
+                continue;
+            };
+            if send.send(msg).is_err() {
+                break;
+            }
         }
-        handle_line(&mut terminal, &line)?;
+    });
+    while let Ok(first) = receive.recv() {
+        let mut latest = first;
+        while let Ok(next) = receive.try_recv() {
+            latest = next;
+        }
+        match latest {
+            Msg::Frame(frame) => draw_frame(&mut terminal, &frame)?,
+            Msg::Reset => terminal.clear()?,
+        }
     }
     terminal.show_cursor()?;
     Ok(())
 }
 
+/// One message from the meaning side.
+enum Msg {
+    Frame(Frame),
+    Reset,
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,13 +300,16 @@ mod tests {
     #[test]
     fn a_reset_forgets_the_cells_before_it() {
         let mut terminal = Terminal::new(TestBackend::new(6, 1)).unwrap();
-        handle_line(
-            &mut terminal,
-            r#"{"w":6,"h":1,"cx":0,"cy":0,"shown":false,"rows":[[["abc",""]]]}"#,
+        let frame = parse_frame(
+            &serde_json::from_str(
+                r#"{"w":6,"h":1,"cx":0,"cy":0,"shown":false,"rows":[[["abc",""]]]}"#,
+            )
+            .unwrap(),
         )
         .unwrap();
+        draw_frame(&mut terminal, &frame).unwrap();
         assert_eq!(terminal.backend().buffer()[(0, 0)].symbol(), "a");
-        handle_line(&mut terminal, r#"{"reset":true}"#).unwrap();
+        terminal.clear().unwrap();
         assert_eq!(terminal.backend().buffer()[(0, 0)].symbol(), " ");
     }
 }

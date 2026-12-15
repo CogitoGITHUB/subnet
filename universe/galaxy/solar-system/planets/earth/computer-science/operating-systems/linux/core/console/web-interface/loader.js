@@ -379,22 +379,33 @@
   const mem = (p, n) => new Uint8Array(e.memory.buffer, p, n);
   const put = (b) => { const p = e.alloc(b.length); mem(p, b.length).set(b); return p; };
   const str = (p, n) => dec.decode(mem(p, n));
-  const w = await WebAssembly.instantiateStreaming(fetch("bridge.wasm"), { env: {
-    send: (p, n) => ws.send(str(p, n)),
-    rect: (x, y, a, b) => {
-      if (T.bg && T.bg !== "none") { g.fillStyle = T.bg; g.fillRect(x, y, a, b); }
-      frame({ x: x, y: y, a: a, b: b }, 0, 0);
-    },
-    line: (x, y, a, b) => {
-      g.strokeStyle = ink("dim"); g.beginPath(); g.moveTo(x, y); g.lineTo(a, b);
-      if (T.arrow === "none" || T.arrow === "plain") { g.stroke(); return; }
-      const t = Math.atan2(b - y, a - x), h = 10;
-      g.moveTo(a, b); g.lineTo(a - h * Math.cos(t - 0.4), b - h * Math.sin(t - 0.4));
-      g.moveTo(a, b); g.lineTo(a - h * Math.cos(t + 0.4), b - h * Math.sin(t + 0.4));
-      g.stroke();
-    },
-    text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
-  } });
+  const w = await (async () => {
+    const imports = { env: {
+      send: (p, n) => ws.send(str(p, n)),
+      rect: (x, y, a, b) => {
+        if (T.bg && T.bg !== "none") { g.fillStyle = T.bg; g.fillRect(x, y, a, b); }
+        frame({ x: x, y: y, a: a, b: b }, 0, 0);
+      },
+      line: (x, y, a, b) => {
+        g.strokeStyle = ink("dim"); g.beginPath(); g.moveTo(x, y); g.lineTo(a, b);
+        if (T.arrow === "none" || T.arrow === "plain") { g.stroke(); return; }
+        const t = Math.atan2(b - y, a - x), h = 10;
+        g.moveTo(a, b); g.lineTo(a - h * Math.cos(t - 0.4), b - h * Math.sin(t - 0.4));
+        g.moveTo(a, b); g.lineTo(a - h * Math.cos(t + 0.4), b - h * Math.sin(t + 0.4));
+        g.stroke();
+      },
+      text: (p, n, x, y) => { g.fillStyle = ink("text"); g.fillText(str(p, n), x, y); },
+    } };
+    let bad = null;
+    for (const u of ["bridge.wasm", "target/wasm32-unknown-unknown/release/bridge.wasm"]) {
+      try {
+        const r = await fetch(u, { cache: "no-store" });
+        if (!r.ok) { bad = new Error(u + ": HTTP " + r.status); continue; }
+        return await WebAssembly.instantiate(await r.arrayBuffer(), imports);
+      } catch (x) { bad = x; }
+    }
+    throw bad || new Error("bridge.wasm did not load");
+  })();
   e = w.instance.exports;
   let cl = null, curPanel = "", searchText = "";
   const panelNames = ["steps", "rules", "facts", "cards", "routines", "practice", "coverage"];
@@ -882,4 +893,10 @@
   addEventListener("hashchange", fromHash);
   fromHash();
   setInterval(async () => { if (await readTheme()) paint(); }, 1000);
-})();
+})().catch((x) => {
+  const msg = String((x && x.message) || x);
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;font:14px/1.5 system-ui,sans-serif";
+  d.textContent = "console cannot start: " + msg;
+  document.body.appendChild(d);
+});

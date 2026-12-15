@@ -331,19 +331,20 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                     } else {
                         PathBuf::from(&root).join(name)
                     };
-                    let ledger = runfile::model_progress::ledger_path(&path);
-                    let events = runfile::model_progress::read_events(&ledger);
-                    let states = runfile::model_progress::states(&events);
                     let level: u32 = rest.first().and_then(|s| s.parse().ok()).unwrap_or(1);
-                    match runfile::machine_track_files::expand(&path, &mut Vec::new()) {
+                    match runfile::machine_track_files::compiled(&path) {
                         Err(e) => (format!("error {}", e.replace("\n", " ")), false),
-                        Ok(refs) => {
-                            let now = SystemTime::now()
-                                .duration_since(UNIX_EPOCH)
-                                .map(|d| d.as_secs())
-                                .unwrap_or(0);
-                            let due = runfile::model_progress::due_steps(&refs, &states, level, now);
-                            (format!("due {} {}", due.len(), due.join(";")), false)
+                        Ok(tracks) => match runfile::machine_track_files::expand(&path, &mut Vec::new()) {
+                            Err(e) => (format!("error {}", e.replace("\n", " ")), false),
+                            Ok(refs) => {
+                                let states = runfile::model_progress::compiled_states(&tracks);
+                                let now = SystemTime::now()
+                                    .duration_since(UNIX_EPOCH)
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0);
+                                let due = runfile::model_progress::due_steps(&refs, &states, level, now);
+                                (format!("due {} {}", due.len(), due.join(";")), false)
+                            }
                         }
                     }
                 }

@@ -141,6 +141,17 @@ pub fn state_of<'a>(states: &'a [StepState], step: &str) -> Option<&'a StepState
     states.iter().find(|s| s.step == step)
 }
 
+/// The state of every step of a compiled checklist: the events of every
+/// track's ledger, in time order, so the last event wins across files.
+pub fn compiled_states(tracks: &[PathBuf]) -> Vec<StepState> {
+    let mut events: Vec<Event> = Vec::new();
+    for track in tracks {
+        events.extend(read_events(&ledger_path(track)));
+    }
+    events.sort_by_key(|e| e.at);
+    states(&events)
+}
+
 /// One reference block of a track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference {
@@ -629,6 +640,26 @@ mod tests {
         let done = states(&[Event { at: 1, step: "warm up".into(), event: "done".into(), value: "".into(), by: "".into() }]);
         assert!(is_ready(&refs[1], &done));
         assert_eq!(due_steps(&refs, &done, 1, 0), vec!["run"]);
+    }
+
+    #[test]
+    fn a_compiled_checklist_reads_every_ledger() {
+        let dir = std::env::temp_dir().join(format!("runfile-compiled-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.run");
+        let b = dir.join("b.run");
+        std::fs::write(&a, "").unwrap();
+        std::fs::write(&b, "").unwrap();
+        let la = ledger_path(&a);
+        let lb = ledger_path(&b);
+        std::fs::create_dir_all(la.parent().unwrap()).unwrap();
+        std::fs::write(&la, "10\twarm up\tdone\t\tme\n").unwrap();
+        std::fs::write(&lb, "5\trun\tback\t\tme\n20\trun\tdone\t\tme\n").unwrap();
+        let states = compiled_states(&[a, b]);
+        assert_eq!(state_of(&states, "warm up").unwrap().state, "done");
+        assert_eq!(state_of(&states, "run").unwrap().state, "done");
+        let refs = references("reference start\ntarget: warm up\nreference end\nreference start\ntarget: run\nlink start\nrelation: prerequisite\ntarget: warm up\nlink end\nreference end\n");
+        assert!(is_ready(&refs[1], &states));
     }
 
     #[test]

@@ -235,7 +235,10 @@ A reference block points at a block by name and carries the track
 fields: level, every, minutes, note and replaces. At level N a walk
 shows the references up to N, and a step with replaces hides the
 step it replaces. A link inside it with relation: prerequisite
-makes that step wait until the target is done.
+makes that step wait until the target is done. The due check
+compiles the track with its includes, chain and parallel tracks,
+and reads every ledger, so the target may be a step in another
+file.
 paragraph end
 
 code start

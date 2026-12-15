@@ -94,6 +94,49 @@ pub fn parallel(path: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(track.parallel.iter().map(|p| folder.join(p)).collect())
 }
 
+/// Every track a compiled checklist reads: the start, what it includes,
+/// what follows it in a chain, and what runs beside it. A loop or the
+/// depth limit is refused, and each track is listed once.
+pub fn compiled(start: &Path) -> Result<Vec<PathBuf>, String> {
+    fn add(
+        path: &Path,
+        out: &mut Vec<PathBuf>,
+        stack: &mut Vec<PathBuf>,
+    ) -> Result<(), String> {
+        let here = canonical(path);
+        if stack.contains(&here) {
+            return Err(loop_error("compiled", stack, path));
+        }
+        if stack.len() >= DEPTH_LIMIT {
+            return Err(format!(
+                "compiled depth limit {} reached at {}",
+                DEPTH_LIMIT,
+                path.display()
+            ));
+        }
+        stack.push(here);
+        let track = load(path)?;
+        let folder = path.parent().unwrap_or_else(|| Path::new("."));
+        for include in &track.include {
+            add(&folder.join(include), out, stack)?;
+        }
+        if !out.iter().any(|o| canonical(o) == canonical(path)) {
+            out.push(path.to_path_buf());
+        }
+        for next in &track.next {
+            add(&folder.join(next), out, stack)?;
+        }
+        for beside in &track.parallel {
+            add(&folder.join(beside), out, stack)?;
+        }
+        stack.pop();
+        Ok(())
+    }
+    let mut out: Vec<PathBuf> = Vec::new();
+    add(start, &mut out, &mut Vec::new())?;
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +157,46 @@ mod tests {
         let refs = expand(&outer, &mut stack).unwrap();
         let targets: Vec<String> = refs.into_iter().map(|r| r.target).collect();
         assert_eq!(targets, vec!["inner-step", "outer-step"]);
+    }
+
+    #[test]
+    fn a_compiled_checklist_reads_every_track() {
+        let inner = write("compiled-inner.run", "title start\nInner\ntitle end\n");
+        let beside = write("compiled-beside.run", "title start\nBeside\ntitle end\n");
+        let next = write("compiled-next.run", "title start\nNext\ntitle end\n");
+        let outer = write(
+            "compiled-outer.run",
+            "title start\ninclude: compiled-inner.run\nparallel: compiled-beside.run\nnext: compiled-next.run\nOuter\ntitle end\n",
+        );
+        let tracks = compiled(&outer).unwrap();
+        let names: Vec<String> = tracks
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["compiled-inner.run", "compiled-outer.run", "compiled-next.run", "compiled-beside.run"]
+        );
+    }
+
+    #[test]
+    fn a_prerequisite_across_files_is_ready() {
+        use crate::model_progress::{compiled_states, due_steps};
+        let body = write("cross-body.run", "title start\nBody\ntitle end\nreference start\ntarget: warm-up\nreference end\n");
+        let day = write(
+            "cross-day.run",
+            "title start\ninclude: cross-body.run\nDay\ntitle end\nreference start\ntarget: run\nlink start\nrelation: prerequisite\ntarget: warm-up\nlink end\nreference end\n",
+        );
+        let refs = expand(&day, &mut Vec::new()).unwrap();
+        let targets: Vec<&str> = refs.iter().map(|r| r.target.as_str()).collect();
+        assert_eq!(targets, vec!["warm-up", "run"]);
+        let ledger = crate::model_progress::ledger_path(&body);
+        std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+        std::fs::write(&ledger, "1700000000\twarm-up\tdone\t\tme\n").unwrap();
+        let tracks = compiled(&day).unwrap();
+        let states = compiled_states(&tracks);
+        assert_eq!(due_steps(&refs, &states, 1, 0), vec!["run"]);
+        std::fs::remove_file(&ledger).unwrap();
     }
 
     #[test]

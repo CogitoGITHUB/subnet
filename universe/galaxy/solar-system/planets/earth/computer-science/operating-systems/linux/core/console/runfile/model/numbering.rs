@@ -254,4 +254,20 @@ mod tests {
         assert_eq!(numbers.label_at(1), Some(("table", "1")));
         assert_eq!(numbers.label_at(2), None);
     }
+
+    #[test]
+    fn chapters_number_in_order_and_nest() {
+        let text = "chapter start\ntitle start\nOne\ntitle end\nparagraph start\ntext\nparagraph end\nchapter start\ntitle start\nInner\ntitle end\nchapter end\nchapter end\nchapter start\ntitle start\nTwo\ntitle end\nchapter end\n";
+        let buffer = Buffer::from_text(text);
+        let tree = parse(&buffer);
+        let numbers = HeadingNumbers::of(&tree);
+        let entries: Vec<String> = numbers
+            .entries()
+            .iter()
+            .map(|h| format!("{} at {}", h.number, h.line))
+            .collect();
+        assert_eq!(entries, vec!["1 at 1", "1.1 at 8", "2 at 14"]);
+        assert_eq!(numbers.number_at(8), Some("1.1"));
+        assert_eq!(numbers.number_at(14), Some("2"));
+    }
 }

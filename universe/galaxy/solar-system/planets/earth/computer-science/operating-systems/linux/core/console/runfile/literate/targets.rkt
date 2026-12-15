@@ -4,11 +4,11 @@
 ;; A target is written after into:, in one of three forms:
 ;;
 ;;   into: docs/example.run
-;;   into: docs/example.run at heading The tree
+;;   into: docs/example.run at title The tree
 ;;   into: docs/example.run at block literate
 ;;
 ;; The three places are the ones the README names: the whole
-;; file, a heading, or a block, with heading the recommended default and a
+;; file, a title, or a block, with title the recommended default and a
 ;; block the override. A path that itself holds " at " is read as the first
 ;; form, and this file says so rather than counting the spaces and deciding.
 ;;
@@ -32,7 +32,7 @@
 
 
 ;; A target: the path as written, and the place inside that file. The place is
-;; the symbol file for the whole file, or a pair whose car is heading or block
+;; the symbol file for the whole file, or a pair whose car is title or block
 ;; and whose cdr is the name written there.
 (struct target (path place) #:transparent)
 
@@ -63,18 +63,18 @@
      (define place (place-of tail))
      (unless place
        (raise-err 'targets "targets.rkt"
-                  (format "the place \"~a\" is not a place; write \"at heading NAME\" or \"at block NAME\" after the path" tail)))
+                  (format "the place \"~a\" is not a place; write \"at title NAME\" or \"at block NAME\" after the path" tail)))
      (target (writable-path (car parts) value) place)]
     [else
      (raise-err 'targets "targets.rkt"
                 (format "\"~a\" holds \"~a\" twice; the place is read only up to the first one" at-word value))]))
 
 ;; place-of reads what follows " at ": a word and a name. The name may hold
-;; spaces — a heading is a phrase — so only the first word is the place.
+;; spaces — a title is a phrase — so only the first word is the place.
 (define (place-of tail)
   (define trimmed (string-trim tail))
   (cond
-    [(string-prefix? trimmed "heading ") (cons 'heading (string-trim (substring trimmed 8)))]
+    [(string-prefix? trimmed "title ") (cons 'title (string-trim (substring trimmed 6)))]
     [(string-prefix? trimmed "block ") (cons 'block (string-trim (substring trimmed 6)))]
     [else #f]))
 
@@ -114,11 +114,11 @@
   (define place (target-place t))
   (cond
     [(eq? place 'file) (format "~a, the whole file" path)]
-    [(eq? (car place) 'heading) (format "~a at heading \"~a\"" path (cdr place))]
+    [(eq? (car place) 'title) (format "~a at title \"~a\"" path (cdr place))]
     [else (format "~a at block \"~a\"" path (cdr place))]))
 
 ;; target-place-word is the place as a word and a name, for the content hash:
-;; sending a chunk to a heading is a different act from sending it to a block,
+;; sending a chunk to a title is a different act from sending it to a block,
 ;; so the two may never share a hash.
 (define (target-place-word t)
   (define place (target-place t))
@@ -128,11 +128,11 @@
 
 ;; whole-file-target? says whether this run may write the target: a chunk sent
 ;; into a whole file replaces that file's content, which is a file runfile
-;; owns from then on. A heading or a block place names a place inside a file
+;; owns from then on. A title or a block place names a place inside a file
 ;; somebody else wrote, and this run does not splice into it yet.
 ;;
 ;; That gap is named rather than hidden. The README recommends
-;; heading as the default and a block as the override, and it is a skeleton
+;; title as the default and a block as the override, and it is a skeleton
 ;; page: the exact design is still the owner's. scan.rkt reports every target
 ;; of this kind as a finding, and a run that meets one loads the chunk in
 ;; place and writes nothing for it, saying so.

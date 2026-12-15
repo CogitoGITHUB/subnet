@@ -106,6 +106,18 @@ pub const OP_BAR_KNAME: &str = "bar-kname";
 
 pub const OP_BAR_STATE: &str = "bar-state";
 
+pub const OP_BAR_CLOCK_NAMES: &str = "bar-clock-names";
+
+pub const OP_BAR_CLOCK_TWO: &str = "bar-clock-two";
+
+pub const OP_BAR_CLOCK_TIME: &str = "bar-clock-time";
+
+pub const OP_BAR_CLOCK_DATE: &str = "bar-clock-date";
+
+pub const OP_BAR_CLOCK_STAMP: &str = "bar-clock-stamp";
+
+pub const OP_BAR_CLOCK_RULE_LINE: &str = "bar-clock-rule-line";
+
 pub const OP_RUNFILE_LOCATION: &str = "runfile-location";
 
 pub const OP_BUNDLE: &str = "bundle";

@@ -40,6 +40,8 @@ mod rust_exports;
 mod bundle;
 #[path = "../tui/bar/bar-state-shared.rs"]
 mod bar_state;
+#[path = "../tui/bar/bar-clock-shared.rs"]
+mod bar_clock;
 #[path = "../tui/undo/undo-git.rs"]
 mod undo_git;
 #[path = "../machine/small.rs"]
@@ -838,6 +840,67 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             let what = wire_json::arg(request, "what");
             let text = wire_json::arg(request, "bundle");
             (true, bundle::answer(&what, &text))
+        }
+        rust_exports::OP_BAR_CLOCK_NAMES => (
+            true,
+            vec![
+                ("days".to_string(), bar_clock::DAY_NAMES.join(" ")),
+                ("months".to_string(), bar_clock::MONTH_NAMES.join(" ")),
+            ],
+        ),
+        rust_exports::OP_BAR_CLOCK_TWO => {
+            let n = wire_json::arg(request, "n")
+                .trim()
+                .parse::<i64>()
+                .unwrap_or(0);
+            (true, vec![("text".to_string(), bar_clock::two(n))])
+        }
+        rust_exports::OP_BAR_CLOCK_TIME => {
+            let d = bar_clock::DateParts::from_text(&wire_json::arg(request, "parts"));
+            (true, vec![("text".to_string(), bar_clock::clock_time(&d))])
+        }
+        rust_exports::OP_BAR_CLOCK_DATE => {
+            let d = bar_clock::DateParts::from_text(&wire_json::arg(request, "parts"));
+            (true, vec![("text".to_string(), bar_clock::clock_date(&d))])
+        }
+        rust_exports::OP_BAR_CLOCK_STAMP => {
+            let d = bar_clock::DateParts::from_text(&wire_json::arg(request, "parts"));
+            let room = wire_json::arg(request, "room")
+                .trim()
+                .parse::<isize>()
+                .unwrap_or(0);
+            let time = wire_json::arg(request, "time") == "1";
+            let date = wire_json::arg(request, "date") == "1";
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    bar_clock::clock_stamp(room, time, date, &d),
+                )],
+            )
+        }
+        rust_exports::OP_BAR_CLOCK_RULE_LINE => {
+            let d = bar_clock::DateParts::from_text(&wire_json::arg(request, "parts"));
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let time = wire_json::arg(request, "time") == "1";
+            let date = wire_json::arg(request, "date") == "1";
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    bar_clock::clock_rule_line(
+                        &wire_json::arg(request, "l"),
+                        &wire_json::arg(request, "r"),
+                        width,
+                        time,
+                        date,
+                        &d,
+                    ),
+                )],
+            )
         }
         rust_exports::OP_SMALL_FILE_NAME_FROM_PATH => (
             true,

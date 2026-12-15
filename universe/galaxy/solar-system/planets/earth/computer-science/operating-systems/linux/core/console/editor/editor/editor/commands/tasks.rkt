@@ -4,6 +4,9 @@
          racket/list
          racket/runtime-path
          racket/string
+         "../join/protocol-shared.rkt"
+         "../join/transport-shared.rkt"
+         "../machine/directories-shared.rkt"
          "../narration/print-console-shared.rkt"
          "../commands/commands-shared.rkt")
 
@@ -12,6 +15,16 @@
 (define dry-run? (make-parameter #f))
 
 (define source-lines (if (file-exists? tasks-source) (file->lines tasks-source) (list)))
+(define source-text (string-join source-lines "\n"))
+
+;; One job: the wording is Rust (commands/tasks.rs); this side keeps the task
+;; table and the effects.
+(define (ask-tasks action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "tasks"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
 
 (define (task-say session args)
   (string-join args " "))
@@ -29,35 +42,26 @@
 (define task-names
   (sort (hash-keys tasks) string<?))
 
-(define (definition-index name)
-  (define wanted (string-append "(define (" name " "))
-  (let loop ([lines source-lines] [at 0])
-    (cond
-      [(null? lines) #f]
-      [(string-prefix? (car lines) wanted) at]
-      [else (loop (cdr lines) (+ at 1))])))
-
 (define (doc-line-of name)
-  (define index (definition-index name))
-  (and index
-       (let loop ([at (- index 1)] [parts '()])
-         (cond
-           [(< at 0) (if (null? parts) #f (string-join parts " "))]
-           [(string-prefix? (list-ref source-lines at) ";;")
-            (loop (- at 1)
-                  (cons (string-trim (substring (list-ref source-lines at) 2)) parts))]
-           [else (if (null? parts) #f (string-join parts " "))]))))
+  (define data (ask-tasks "doc-line" (hasheq 'source source-text 'name name)))
+  (and (equal? (hash-ref data 'found "0") "1")
+       (hash-ref data 'doc "")))
 
 (define (task-lines)
   (for/list ([name (in-list task-names)])
-    (format "~a — ~a" name (or (doc-line-of name) "no doc line"))))
+    (define doc (doc-line-of name))
+    (hash-ref (ask-tasks "task-line" (hasheq 'name name
+                                             'found (if doc "1" "0")
+                                             'doc (or doc "")))
+              'line "")))
 
 (define (run-task session name args)
   (define task (hash-ref tasks name #f))
   (if task
       (task session args)
-      (format "there is no task named ~a; ask for one of: ~a"
-              name (string-join task-names ", "))))
+      (hash-ref (ask-tasks "no-task" (hasheq 'name name
+                                             'names (string-join task-names "\n")))
+                'text "")))
 
 (define (run-tasks session groups)
   (for/list ([group (in-list groups)])

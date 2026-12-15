@@ -79,6 +79,9 @@ mod wait_door;
 #[allow(dead_code)]
 #[path = "../tui/bar/bar-rows-shared.rs"]
 mod bar_rows;
+#[allow(dead_code)]
+#[path = "../commands/tasks.rs"]
+mod tasks_logic;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1134,6 +1137,50 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                         width,
                     ),
                 )],
+                _ => vec![],
+            };
+            (true, out)
+        }
+        rust_exports::OP_TASKS => {
+            let action = wire_json::arg(request, "action");
+            let out = match action.as_str() {
+                "doc-line" => {
+                    let source = wire_json::arg(request, "source");
+                    let name = wire_json::arg(request, "name");
+                    match tasks_logic::doc_line(&source, &name) {
+                        Some(doc) => vec![
+                            ("found".to_string(), "1".to_string()),
+                            ("doc".to_string(), doc),
+                        ],
+                        None => vec![
+                            ("found".to_string(), "0".to_string()),
+                            ("doc".to_string(), String::new()),
+                        ],
+                    }
+                }
+                "task-line" => {
+                    let doc = wire_json::arg(request, "doc");
+                    let found = wire_json::arg(request, "found") == "1";
+                    vec![(
+                        "line".to_string(),
+                        tasks_logic::task_line(
+                            &wire_json::arg(request, "name"),
+                            if found { Some(doc.as_str()) } else { None },
+                        ),
+                    )]
+                }
+                "no-task" => {
+                    let names = wire_json::arg(request, "names");
+                    let list: Vec<&str> = if names.is_empty() {
+                        vec![]
+                    } else {
+                        names.split('\n').collect()
+                    };
+                    vec![(
+                        "text".to_string(),
+                        tasks_logic::no_task(&wire_json::arg(request, "name"), &list),
+                    )]
+                }
                 _ => vec![],
             };
             (true, out)

@@ -48,8 +48,8 @@
   (set-box! split-focus (hash-ref state 'focus 1))
   (set-box! split-last-id (hash-ref state 'last-id 1))
   (set-box! split-files
-            (for/hash ([(id file) (in-list (hash-ref state 'files '()))])
-              (values id file))))
+            (for/hash ([pair (in-list (hash-ref state 'files '()))])
+              (values (car pair) (cadr pair)))))
 
 ;; One answer's data from the hot path, or #f when it refused.
 (define (ask-state action [extra (hasheq)])

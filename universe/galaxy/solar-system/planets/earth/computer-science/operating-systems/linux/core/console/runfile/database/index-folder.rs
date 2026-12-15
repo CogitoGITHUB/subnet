@@ -7,6 +7,7 @@ use crate::database_index_files::index_file;
 use crate::database_index_links::{broken_links, index_links};
 use crate::database_index_layouts::index_layouts;
 use crate::database_index_marks::index_marks;
+use crate::database_index_tracks::{index_progress, index_tracks};
 use crate::database_index_names::{duplicate_names, index_duplicates, index_names};
 use crate::database_index_tags::index_tags;
 use crate::database_index_todos::index_todos;
@@ -61,6 +62,7 @@ pub fn index_one(root: &Path, path: &Path, store: &mut Store) -> Result<(), Stri
     index_links(store, &source, &text)?;
     index_layouts(store, &source, &text)?;
     index_marks(store, &source, &text)?;
+    index_tracks(store, &source, &text)?;
     index_names(store, &source, &text)?;
     index_duplicates(store)?;
     let database = root.join(".runfile").join("index.db");
@@ -94,6 +96,7 @@ pub fn index_folder(root: &Path) -> Result<String, String> {
         index_links(&mut store, &source, &text)?;
         index_layouts(&mut store, &source, &text)?;
         index_marks(&mut store, &source, &text)?;
+        index_tracks(&mut store, &source, &text)?;
         index_names(&mut store, &source, &text)?;
         indexed += 1;
     }
@@ -106,6 +109,7 @@ pub fn index_folder(root: &Path) -> Result<String, String> {
         eprintln!("runfile: broken link to {} at {}", shown, place);
     }
     let dups = duplicate_names(&store).len();
+    index_progress(&mut store, root)?;
     let database = root.join(".runfile").join("index.db");
     save(&store, &database).map_err(|e| format!("cannot save {}: {}", database.display(), e))?;
     Ok(format!(

@@ -84,6 +84,9 @@ pub mod database_index_layouts;
 #[path = "database/index-marks.rs"]
 pub mod database_index_marks;
 
+#[path = "database/index-tracks.rs"]
+pub mod database_index_tracks;
+
 #[path = "database/index-names.rs"]
 pub mod database_index_names;
 

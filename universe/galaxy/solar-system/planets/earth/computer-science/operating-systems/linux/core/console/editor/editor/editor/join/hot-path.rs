@@ -42,6 +42,8 @@ mod bar_state;
 mod undo_git;
 #[path = "../machine/small.rs"]
 mod small;
+#[path = "../tui/split/split-paint.rs"]
+mod split_paint;
 
 use std::env;
 use std::fs;
@@ -758,6 +760,67 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     security::checkpoint_needed(&action).to_string(),
                 )],
             )
+        }
+        rust_exports::OP_SPLIT_FIT_PLAIN => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    split_paint::fit_plain(&wire_json::arg(request, "text"), width),
+                )],
+            )
+        }
+        rust_exports::OP_SPLIT_PANE_BOX => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let height = wire_json::arg(request, "height")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let focused = wire_json::arg(request, "focused") == "1";
+            let lines = split_paint::lines_from_json(&wire_json::arg(request, "lines"));
+            let boxed = split_paint::pane_box(
+                &wire_json::arg(request, "title"),
+                &lines,
+                width,
+                height,
+                focused,
+            );
+            (
+                true,
+                vec![("lines".to_string(), split_paint::lines_to_json(&boxed))],
+            )
+        }
+        rust_exports::OP_SPLIT_COMPOSE => {
+            let height = wire_json::arg(request, "height")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let rects = split_paint::rects_from_json(&wire_json::arg(request, "rects"));
+            let boxes = split_paint::boxes_from_json(&wire_json::arg(request, "boxes"));
+            match split_paint::compose(&rects, &boxes, height) {
+                Some(text) => (true, vec![("text".to_string(), text)]),
+                None => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "err-no-pane-line".to_string()),
+                        (
+                            "what".to_string(),
+                            "a pane has no box or no line at that row".to_string(),
+                        ),
+                        (
+                            "what_to_do".to_string(),
+                            "give every rectangle a box with enough lines".to_string(),
+                        ),
+                    ],
+                ),
+            }
         }
         rust_exports::OP_RUNFILE_LOCATION => {
             let dir = wire_json::arg(request, "dir");

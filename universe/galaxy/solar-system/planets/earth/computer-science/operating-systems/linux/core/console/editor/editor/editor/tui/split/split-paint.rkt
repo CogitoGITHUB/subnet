@@ -1,16 +1,53 @@
 #lang racket/base
 
-(require racket/list racket/string "split-layout.rkt")
+;; One job: the painted pieces of split panes, answered by the Rust hot path.
+;; A line is fitted to a width, a pane becomes a titled box, and the panes
+;; covering a row become that row of the frame. The Rust side does the
+;; counting and drawing; this side only carries the values over the wire and
+;; keeps the split layout it re-exports. A fit function cannot cross the
+;; wire, so a box asked for with another fit is painted here.
+
+(require json
+         racket/list
+         racket/string
+         "split-layout.rkt"
+         "../../join/hot-path-shared.rkt"
+         "../../join/protocol-shared.rkt")
 
 (provide (all-from-out "split-layout.rkt") split-paint-fit-plain split-pane-box split-compose)
 
+;; One answer from the hot path, or #f when it refused.
+(define (ask-data op args)
+  (define answer (ask-hot op args))
+  (and (response-ok answer) (response-data answer)))
+
+(define (number->wire n)
+  (number->string (inexact->exact n)))
+
 (define (split-paint-fit-plain text width)
-  (define size (string-length text))
-  (cond
-    [(> size width) (substring text 0 width)]
-    [else (string-append text (make-string (- width size) #\space))]))
+  (define data (ask-data "split-fit-plain" (hasheq 'text text 'width (number->wire width))))
+  (if data
+      (hash-ref data 'text "")
+      (if (> (string-length text) width)
+          (substring text 0 width)
+          (string-append text (make-string (- width (string-length text)) #\space)))))
 
 (define (split-pane-box fit title lines width height focused?)
+  (define data
+    (and (eq? fit split-paint-fit-plain)
+         (ask-data "split-pane-box"
+                   (hasheq 'title title
+                           'lines (jsexpr->string lines)
+                           'width (number->wire width)
+                           'height (number->wire height)
+                           'focused (if focused? "1" "0")))))
+  (cond
+    [data (string->jsexpr (hash-ref data 'lines "[]"))]
+    [(eq? fit split-paint-fit-plain) '()]
+    [else (paint-pane-box fit title lines width height focused?)]))
+
+;; The box as it is painted when the fit is not the plain one.
+(define (paint-pane-box fit title lines width height focused?)
   (define inner (max 1 (- width 2)))
   (define corner-left-top (if focused? "┏" "╭"))
   (define corner-right-top (if focused? "┓" "╮"))
@@ -33,10 +70,9 @@
           (list bottom-line)))
 
 (define (split-compose rects boxes height)
-  (string-join
-   (for/list ([y (in-range height)])
-     (apply string-append
-            (for/list ([rect (in-list (sort (filter (lambda (r) (and (>= y (caddr r)) (< y (+ (caddr r) (list-ref r 4))))) rects)
-                                            < #:key cadr))])
-              (list-ref (hash-ref boxes (car rect)) (- y (caddr rect))))))
-   "\n"))
+  (define data
+    (ask-data "split-compose"
+              (hasheq 'rects (jsexpr->string rects)
+                      'boxes (jsexpr->string boxes)
+                      'height (number->wire height))))
+  (if data (hash-ref data 'text "") ""))

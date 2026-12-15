@@ -66,6 +66,12 @@ pub const OP_SEAM_ANSWER: &str = "seam-answer";
 
 pub const OP_ENSURE_PLACE: &str = "ensure-place";
 
+pub const OP_SPLIT_FIT_PLAIN: &str = "split-fit-plain";
+
+pub const OP_SPLIT_PANE_BOX: &str = "split-pane-box";
+
+pub const OP_SPLIT_COMPOSE: &str = "split-compose";
+
 pub const OP_WHERE_BLOCK_AT: &str = "where-block-at";
 
 pub const OP_WHERE_BLOCK_LINE: &str = "where-block-line";

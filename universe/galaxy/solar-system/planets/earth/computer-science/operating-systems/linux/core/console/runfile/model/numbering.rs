@@ -12,6 +12,7 @@ pub struct NumberedLabel {
     pub kind: String,
     pub number: String,
     pub line: usize,
+    pub caption: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -170,10 +171,17 @@ fn walk_labels(nodes: &[Node], counts: &mut Vec<(String, u32)>, out: &mut Vec<Nu
                     .find(|c| c.0 == block.name)
                     .expect("just added");
                 entry.1 += 1;
+                let caption = block
+                    .declarations
+                    .iter()
+                    .find(|d| d.keyword == "caption")
+                    .map(|d| d.value.trim().to_string())
+                    .unwrap_or_default();
                 out.push(NumberedLabel {
                     kind: block.name.clone(),
                     number: entry.1.to_string(),
                     line: block.line,
+                    caption,
                 });
             }
             walk_labels(&block.children, counts, out);

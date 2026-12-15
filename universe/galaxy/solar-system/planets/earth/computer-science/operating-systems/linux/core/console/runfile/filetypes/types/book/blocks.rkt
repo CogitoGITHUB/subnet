@@ -4,4 +4,4 @@
 (provide book-blocks)
 
 ;; The block names a book may use.
-(define book-blocks (list "title" "chapter" "paragraph" "code" "comment" "answer" "cover" "title-page" "copyright" "preface" "contents" "figure" "footnote" "reference" "bibliography" "index" "volume" "list" "steps" "definition" "example" "exercise" "space" "formula" "callout" "pin" "part" "appendix" "glossary" "abstract" "dedication" "epigraph" "acknowledgments" "claim" "evidence" "hypothesis" "remark" "quote" "aside" "link"))
+(define book-blocks (list "title" "chapter" "paragraph" "code" "comment" "answer" "cover" "title-page" "copyright" "preface" "contents" "figures" "tables" "figure" "footnote" "reference" "bibliography" "index" "volume" "list" "steps" "definition" "example" "exercise" "space" "formula" "callout" "pin" "part" "appendix" "glossary" "abstract" "dedication" "epigraph" "acknowledgments" "claim" "evidence" "hypothesis" "remark" "quote" "aside" "link"))

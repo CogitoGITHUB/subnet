@@ -493,6 +493,19 @@ impl Boxes {
                     inner.extend(self.wrapped(&[], &g, iw));
                 }
             }
+            "figures" | "tables" => {
+                let kind = if b.name == "figures" { "figure" } else { "table" };
+                label = b.name.clone();
+                tcodes = vec![1, 36];
+                for e in self.numbers.labels().iter().filter(|l| l.kind == kind) {
+                    let row = if e.caption.is_empty() {
+                        format!("{} {}", e.number, "")
+                    } else {
+                        format!("{}: {}", e.number, e.caption)
+                    };
+                    inner.push(self.line(&[], &clip(&format!("{} {}", e.kind, row), iw)));
+                }
+            }
             "contents" => {
                 label = "contents".to_string();
                 tcodes = vec![1, 36];

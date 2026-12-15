@@ -648,7 +648,7 @@ fn main() {
                 println!("nothing counted");
             }
             for l in numbers.labels() {
-                println!("{} {}  line {}", l.kind, l.number, l.line);
+                println!("{} {}  line {}  {}", l.kind, l.number, l.line, l.caption);
             }
         }
         other => {

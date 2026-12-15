@@ -2,6 +2,9 @@
 (require racket/list
          racket/string
          racket/path
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt"
          "../../commands/commands-shared.rkt"
          "../../commands/lazy-stub-shared.rkt"
          "../../routes/keymaps-shared.rkt"
@@ -12,19 +15,23 @@
          "bar-state-shared.rkt")
 
 
+;; One job: the string layout is answered by Rust (tui/bar/bar-rows-shared.rs);
+;; this side gathers the names and draws with the answers.
+(define (ask-rows action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "bar-rows"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
 (define (layer-keys-line layer width)
   (define names (remove-duplicates (for/list ([b (in-list (keys-of layer))]) (string-append (string-join (map bar-kname (sequence-of (car b))) " ") " " (menu-label-of (cadr b))))))
-  (define all (string-join names "  "))
-  (define room (max 1 width))
-  (if (> (string-length all) room) (string-append (substring all 0 (max 0 (- room 1))) "…") all))
+  (hash-ref (ask-rows "keys-line" (hasheq 'all (string-join names "  ") 'width (number->string width))) 'line ""))
 
 (define (layer-key-rows layer width)
   (define names (remove-duplicates (for/list ([b (in-list (keys-of layer))]) (string-append (string-join (map bar-kname (sequence-of (car b))) " ") " " (menu-label-of (cadr b))))))
-  (let loop ([rest names] [row ""] [acc null])
-    (cond [(null? rest) (reverse (if (string=? row "") acc (cons row acc)))]
-          [(string=? row "") (loop (cdr rest) (car rest) acc)]
-          [(> (+ (string-length row) 2 (string-length (car rest))) width) (loop rest "" (cons row acc))]
-          [else (loop (cdr rest) (string-append row "  " (car rest)) acc)])))
+  (define rows (hash-ref (ask-rows "key-rows" (hasheq 'names (string-join names "\n") 'width (number->string width))) 'rows ""))
+  (if (string=? rows "") '() (string-split rows "\n")))
 
 (define (bar-rows layer short pending g width names)
   (define p (unbox name-prompt))
@@ -36,10 +43,7 @@
       (bar-rows-plain layer short pending g width names)))
 
 (define (center-edge l r text width)
-  (define room (max 0 (- width 2 (string-length text) 4)))
-  (define left (quotient room 2))
-  (string-append l (make-string left #\─) "┤ " text " ├"
-                 (make-string (- room left) #\─) r))
+  (hash-ref (ask-rows "center-edge" (hasheq 'l l 'r r 'text text 'width (number->string width))) 'text ""))
 
 (define (git-row g width)
   (define t (with-handlers ([void (lambda (e) "git")]) (git-text g)))

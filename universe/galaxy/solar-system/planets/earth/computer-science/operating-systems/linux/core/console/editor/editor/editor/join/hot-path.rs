@@ -76,6 +76,9 @@ mod replay_report;
 #[allow(dead_code)]
 #[path = "../narration/wait-door.rs"]
 mod wait_door;
+#[allow(dead_code)]
+#[path = "../tui/bar/bar-rows-shared.rs"]
+mod bar_rows;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -1101,6 +1104,39 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 _ => String::new(),
             };
             (true, vec![("text".to_string(), text)])
+        }
+        rust_exports::OP_BAR_ROWS => {
+            let action = wire_json::arg(request, "action");
+            let width: i64 = wire_json::arg(request, "width").parse().unwrap_or(0);
+            let out = match action.as_str() {
+                "keys-line" => vec![(
+                    "line".to_string(),
+                    bar_rows::keys_line(&wire_json::arg(request, "all"), width),
+                )],
+                "key-rows" => {
+                    let names = wire_json::arg(request, "names");
+                    let list: Vec<&str> = if names.is_empty() {
+                        vec![]
+                    } else {
+                        names.split('\n').collect()
+                    };
+                    vec![(
+                        "rows".to_string(),
+                        bar_rows::key_rows(&list, width).join("\n"),
+                    )]
+                }
+                "center-edge" => vec![(
+                    "text".to_string(),
+                    bar_rows::center_edge(
+                        &wire_json::arg(request, "l"),
+                        &wire_json::arg(request, "r"),
+                        &wire_json::arg(request, "text"),
+                        width,
+                    ),
+                )],
+                _ => vec![],
+            };
+            (true, out)
         }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);

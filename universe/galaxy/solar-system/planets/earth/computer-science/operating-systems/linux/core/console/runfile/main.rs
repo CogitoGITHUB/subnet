@@ -431,6 +431,9 @@ fn main() {
                 }
             };
             let mut steps = runfile::model_progress::visible_steps(&refs, level);
+            for cycle in runfile::model_progress::prerequisite_cycles(&refs) {
+                eprintln!("runfile: prerequisite cycle: {}", cycle.join(" -> "));
+            }
             for s in &states {
                 if !steps.contains(&s.step) {
                     steps.push(s.step.clone());

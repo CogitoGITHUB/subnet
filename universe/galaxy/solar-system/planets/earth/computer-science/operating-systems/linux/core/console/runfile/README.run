@@ -235,7 +235,9 @@ A reference block points at a block by name and carries the track
 fields: level, every, minutes, note and replaces. At level N a walk
 shows the references up to N, and a step with replaces hides the
 step it replaces. A link inside it with relation: prerequisite
-makes that step wait until the target is done. The due check
+makes that step wait until the target is done, and leads-to is the
+other side: the named step waits for this one. A cycle is reported.
+The due check
 compiles the track with its includes, chain and parallel tracks,
 and reads every ledger, so the target may be a step in another
 file. A repeat block inside it says how the step repeats: its first
@@ -639,7 +641,7 @@ term  |  any block  |  index terms, comma separated
 break  |  any block  |  before or keep, edition only
 target  |  link  |  the name of the block or file it points to
 face  |  link  |  the text the reader sees, optional
-relation  |  link  |  reference or prerequisite, reference if missing
+relation  |  link  |  reference, prerequisite or leads-to, reference if missing
 mode  |  link  |  link, live or copy, link if missing
 place  |  layout  |  where the item sits in the layout box
 mark  |  any block  |  a purpose this block matters for, comma separated

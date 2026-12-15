@@ -194,6 +194,8 @@ pub struct Reference {
     pub replaces: String,
     /// Steps that must be done first: nested link blocks with relation prerequisite.
     pub after: Vec<String>,
+    /// Steps that wait for this one: nested link blocks with relation leads-to.
+    pub leads_to: Vec<String>,
     /// How the step repeats, from a nested repeat block.
     pub repeat: Option<Repeat>,
     /// After this time (seconds since 1970) the step is no longer due.
@@ -286,7 +288,9 @@ pub fn references(text: &str) -> Vec<Reference> {
                     let target = get(block, "target");
                     if !target.is_empty() {
                         let mut after: Vec<String> = Vec::new();
-                        prerequisites(&block.children, &mut after);
+                        linked(&block.children, "prerequisite", &mut after);
+                        let mut leads: Vec<String> = Vec::new();
+                        linked(&block.children, "leads-to", &mut leads);
                         let (repeat, until, timer) = repeat_part(block, buffer);
                         out.push(Reference {
                             target,
@@ -297,6 +301,7 @@ pub fn references(text: &str) -> Vec<Reference> {
                             note: get(block, "note"),
                             replaces: get(block, "replaces"),
                             after,
+                            leads_to: leads,
                             repeat,
                             until,
                             timer,
@@ -380,20 +385,18 @@ pub fn references(text: &str) -> Vec<Reference> {
         (repeat, until, timer)
     }
 
-    /// A link block with relation prerequisite names a step to wait for.
-    fn prerequisites(nodes: &[Node], out: &mut Vec<String>) {
+    /// A link block with the relation names a step: prerequisite is a step
+    /// to wait for, leads-to is a step that waits for this one.
+    fn linked(nodes: &[Node], relation: &str, out: &mut Vec<String>) {
         for node in nodes {
             if let Node::Block(block) = node {
-                if block.name == "link" {
-                    let relation = get(block, "relation");
-                    if relation == "prerequisite" {
-                        let target = get(block, "target");
-                        if !target.is_empty() && !out.contains(&target) {
-                            out.push(target);
-                        }
+                if block.name == "link" && get(block, "relation") == relation {
+                    let target = get(block, "target");
+                    if !target.is_empty() && !out.contains(&target) {
+                        out.push(target);
                     }
                 }
-                prerequisites(&block.children, out);
+                linked(&block.children, relation, out);
             }
         }
     }
@@ -402,7 +405,52 @@ pub fn references(text: &str) -> Vec<Reference> {
     let tree = parse(&buffer);
     let mut out: Vec<Reference> = Vec::new();
     walk(&tree.nodes, &buffer, &mut out);
+    // leads-to is the other side of prerequisite: the named step waits.
+    let edges: Vec<(String, String)> = out
+        .iter()
+        .flat_map(|r| r.leads_to.iter().map(move |t| (r.target.clone(), t.clone())))
+        .collect();
+    for (from, to) in edges {
+        if let Some(r) = out.iter_mut().find(|r| r.target == to) {
+            if !r.after.contains(&from) {
+                r.after.push(from);
+            }
+        }
+    }
     out
+}
+
+/// The prerequisite cycles of a track, each as its steps and back to the
+/// first, such as a -> b -> a. Empty when there is none.
+pub fn prerequisite_cycles(refs: &[Reference]) -> Vec<Vec<String>> {
+    let mut cycles: Vec<Vec<String>> = Vec::new();
+    for r in refs {
+        let mut path: Vec<String> = vec![r.target.clone()];
+        let mut at = r.target.clone();
+        loop {
+            let next = refs
+                .iter()
+                .find(|x| x.target == at)
+                .and_then(|x| x.after.first().cloned());
+            match next {
+                Some(n) if path.contains(&n) => {
+                    let from = path.iter().position(|p| *p == n).unwrap();
+                    let mut cycle: Vec<String> = path[from..].to_vec();
+                    cycle.push(n);
+                    if !cycles.iter().any(|c| c.len() == cycle.len() && c.iter().all(|x| cycle.contains(x))) {
+                        cycles.push(cycle);
+                    }
+                    break;
+                }
+                Some(n) => {
+                    path.push(n.clone());
+                    at = n;
+                }
+                None => break,
+            }
+        }
+    }
+    cycles
 }
 
 /// The steps a walk at `level` shows, in order: every reference up to
@@ -937,6 +985,25 @@ mod tests {
         assert_eq!(timer_text(&Timer::Interval(1, 1), 30), "work 0:30 left");
         assert_eq!(timer_text(&Timer::Interval(1, 1), 90), "rest 0:30 left");
         assert_eq!(timer_text(&Timer::Until(String::from("08:00")), 0), "until 08:00");
+    }
+
+    #[test]
+    fn leads_to_waits_for_the_step_it_names() {
+        let text = "reference start\ntarget: warm up\nlink start\nrelation: leads-to\ntarget: run\nlink end\nreference end\nreference start\ntarget: run\nreference end\n";
+        let refs = references(text);
+        assert_eq!(refs[1].after, vec!["warm up"]);
+        assert!(!is_ready(&refs[1], &[]));
+        assert_eq!(due_steps(&refs, &[], 1, 0), vec!["warm up"]);
+    }
+
+    #[test]
+    fn a_prerequisite_cycle_is_found() {
+        let text = "reference start\ntarget: a\nlink start\nrelation: prerequisite\ntarget: b\nlink end\nreference end\nreference start\ntarget: b\nlink start\nrelation: prerequisite\ntarget: a\nlink end\nreference end\n";
+        let refs = references(text);
+        assert_eq!(
+            prerequisite_cycles(&refs),
+            vec![vec!["a".to_string(), "b".to_string(), "a".to_string()]]
+        );
     }
 
     #[test]

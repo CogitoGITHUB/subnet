@@ -1,0 +1,125 @@
+title start
+tags: web interface plan runfile
+The website plan: read the whole notation
+title end
+
+chapter start
+title start
+What the website is now
+title end
+
+paragraph start
+The website is three files: index.html is one canvas and loader.js,
+loader.js loads bridge.wasm, talks to the console server and draws,
+and lib.rs is the wasm that reads the index and builds what is drawn.
+paragraph end
+
+paragraph start
+Done today: the mind map draws one box per file in scope, with a curve
+per link whose target resolves to a file or a name, a focus HUD with
+the links in and out, and the mark kinds of a file in its description.
+The document view draws a page as boxes, the checklist panel draws the
+steps of a track with their state from track-item and progress-event,
+and pick, draw, curve and style handle the screen.
+paragraph end
+
+paragraph start
+The wasm reads the file, name, block, link, mark, track-item,
+progress-event, layout-item and settings records. That is the index as
+it was when the website was written.
+paragraph end
+chapter end
+
+chapter start
+title start
+What the notation added since
+title end
+
+paragraph start
+The index now holds much more, and the website reads little of it:
+inline marks (where: inline, with value and column), name-duplicates,
+references, tags and todos, and rename events in the progress ledger.
+Repeat, until and timer are read by the CLI but are not indexed on the
+track-item records at all, and the compiled lists (rules, facts, cards,
+routines, practice, coverage) and the link resolution (step, chapter,
+book, page, block) and embed spans live only in the server commands.
+Numbering of chapters, figures, tables and examples is computed by the
+engine and not shown in the web scene.
+paragraph end
+chapter end
+
+chapter start
+title start
+The plan, in order
+title end
+
+paragraph start
+1. Data first: index repeat, until, timer and prerequisite (after) on
+the track-item records, so the website sees what the CLI sees. No new
+record kind, only fields.
+paragraph end
+
+paragraph start
+2. Marks where they are: draw the inline marks of a block with their
+kind, value and column, and keep the per-file summary too.
+paragraph end
+
+paragraph start
+3. One checklist across files: build the states from every
+progress-event and the steps from every track-item of the compiled
+tracks, so a prerequisite in another file works, and show repeats and
+timers on the step line.
+paragraph end
+
+paragraph start
+4. Links that know what they point at: a step link opens the track at
+the step, a chapter link the chapter, a book or page link the page
+start, a block link the block. A broken link is drawn in the error
+color, with its target.
+paragraph end
+
+paragraph start
+5. The compiled lists as panels: rules, facts, cards, routines,
+practice and coverage, read from the index with the same rules as the
+server commands, each row with its place.
+paragraph end
+
+paragraph start
+6. Embeds: when a link has embed: yes, draw the target block's span
+inside the linking box, live from the source file the index names.
+paragraph end
+
+paragraph start
+7. Actions from the checklist: done, skip and back send the same
+commands the CLI sends, and the panel redraws from the answer.
+paragraph end
+
+paragraph start
+8. Search and filters: by mark kind, by name, by tag, with a duplicate
+name shown in the error color and the two places listed.
+paragraph end
+
+paragraph start
+9. Tests: a node canary that loads a recorded index and checks the
+scene text, the checklist text and one panel, so the wasm is proven
+without a browser.
+paragraph end
+
+paragraph start
+Order: 1, 2, 3, 4, 5, 6, 7, 8, 9. The data fields come first because
+every later step reads them, and the canary comes last so it covers
+all of them.
+paragraph end
+chapter end
+
+chapter start
+title start
+What not to do
+title end
+
+paragraph start
+The website never becomes the truth. It reads the index the server
+writes and sends commands back; it never writes a file itself, and it
+holds no state that the files do not have.
+paragraph end
+chapter end

@@ -1,108 +1,93 @@
 #lang racket/base
-(require racket/file racket/string)
+
+;; One job: the style roles of the terminal, answered by the Rust hot path.
+;; A role ("text", "dim", "error", "bg", ...) becomes an SGR sequence, or its
+;; red, green and blue. The Rust side reads the active style file, keeps the
+;; defaults and remembers what it read; this side only asks for the answers
+;; and keeps the ones it got, so a repaint does not ask twice for one role.
+;; The file is looked at again at most every 150 ms, like the Rust side does.
+
+(require racket/string
+         "../../join/hot-path-shared.rkt"
+         "../../join/protocol-shared.rkt")
+
 (provide style-sgr style-rgb style-stamp style-refresh! style-reset)
 
+;; The same constant the Rust side writes: SGR that turns every style off.
 (define style-reset "\e[0m")
-(define defaults
-  (make-hash (list (cons "text" "white") (cons "dim" "#6e6e6e")
-                   (cons "error" "red") (cons "bg" "none"))))
-(define names
-  (make-hash (list (cons "black" 30) (cons "red" 31) (cons "green" 32)
-                   (cons "yellow" 33) (cons "blue" 34)
-                   (cons "magenta" 35) (cons "cyan" 36)
-                   (cons "white" 97) (cons "gray" 90))))
-(define rgbs
-  (make-hash (list (cons "black" (list 0 0 0))
-                   (cons "red" (list 220 40 40))
-                   (cons "green" (list 40 200 40))
-                   (cons "yellow" (list 220 200 40))
-                   (cons "blue" (list 60 100 230))
-                   (cons "magenta" (list 200 60 200))
-                   (cons "cyan" (list 40 200 200))
-                   (cons "white" (list 255 255 255))
-                   (cons "gray" (list 110 110 110)))))
 
-(define cache (make-hash))
-(define stamp (box #f))
 (define checked (box 0.0))
 (define version (box 0))
+(define file-stamp (box #f))
+(define memo (make-hash))
+(define memo-rgb (make-hash))
 
-(define (style-dir)
-  (define env (getenv "CONSOLE_STYLE_DIR"))
-  (cond
-    [(and env (directory-exists? env)) env]
-    [else
-     (define f (build-path (find-system-path (quote home-dir)) ".config" "run" "style-dir"))
-     (and (file-exists? f)
-          (let ([d (string-trim (file->string f))])
-            (and (directory-exists? d) d)))]))
+;; One answer from the hot path, or #f when it refused.
+(define (ask-data op args)
+  (define answer (ask-hot op args))
+  (and (response-ok answer) (response-data answer)))
 
-(define (style-path)
-  (define d (style-dir))
-  (define act (and d (build-path d "active")))
-  (define nm (and act (file-exists? act) (string-trim (file->string act))))
-  (and nm (regexp-match? #px"^[A-Za-z0-9_-]+$" nm)
-       (build-path d (string-append nm ".style"))))
+(define (hex->string hex)
+  (bytes->string/utf-8
+   (list->bytes
+    (for/list ([at (in-range 0 (string-length hex) 2)])
+      (string->number (substring hex at (+ at 2)) 16)))))
 
-(define (stamp-of p)
-  (and p (file-exists? p)
-       (list p (file-or-directory-modify-seconds p) (file-size p))))
+(define (forget-memo!)
+  (hash-clear! memo)
+  (hash-clear! memo-rgb))
 
-(define (parse-line s)
-  (define m (regexp-match #px"^\\s*([a-z-]+)\\s*=\\s*(\\S+)\\s*$" s))
-  (and m (cons (cadr m) (caddr m))))
-
-(define (style-refresh!)
-  (define p (with-handlers ([void (lambda (e) #f)]) (style-path)))
-  (define s (with-handlers ([void (lambda (e) #f)]) (stamp-of p)))
-  (unless (equal? s (unbox stamp))
-    (set-box! stamp s)
-    (hash-clear! cache)
-    (when s
-      (with-handlers ([void void])
-        (for ([ln (in-list (file->lines p))])
-          (define kv (parse-line ln))
-          (when kv (hash-set! cache (car kv) (cdr kv))))))
-    (set-box! version (add1 (unbox version)))))
+;; Take the version and the file stamp of an answer: a changed file (or a
+;; restarted hot path that reports another stamp) drops every kept answer.
+(define (take-version! data)
+  (set-box! version (string->number (hash-ref data 'stamp "0")))
+  (define now (hash-ref data 'file ""))
+  (unless (equal? now (unbox file-stamp))
+    (set-box! file-stamp now)
+    (forget-memo!))
+  (unbox version))
 
 (define (maybe-refresh!)
   (define now (current-inexact-milliseconds))
   (when (> (- now (unbox checked)) 150.0)
     (set-box! checked now)
-    (style-refresh!)))
+    (define data (ask-data "style-stamp" (hasheq)))
+    (when data (take-version! data))))
+
+(define (style-sgr role)
+  (maybe-refresh!)
+  (hash-ref
+   memo role
+   (lambda ()
+     (define data (ask-data "style-sgr" (hasheq 'role role)))
+     (define text (hex->string (if data (hash-ref data 'sgr "") "")))
+     (hash-set! memo role text)
+     text)))
+
+(define (style-rgb role)
+  (maybe-refresh!)
+  (hash-ref
+   memo-rgb role
+   (lambda ()
+     (define data (ask-data "style-rgb" (hasheq 'role role)))
+     (define text (if data (hash-ref data 'rgb "") ""))
+     (define value
+       (if (string=? text "")
+           #f
+           (map string->number (string-split text " "))))
+     (hash-set! memo-rgb role value)
+     value)))
 
 (define (style-stamp)
   (maybe-refresh!)
   (unbox version))
 
-(define (role-value role)
-  (maybe-refresh!)
-  (hash-ref cache role (lambda () (hash-ref defaults role "none"))))
-
-(define (hex->rgb v)
-  (define m (regexp-match
-             #px"^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$" v))
-  (and m (map (lambda (x) (string->number x 16)) (cdr m))))
-
-(define (rgb-of v) (or (hex->rgb v) (hash-ref rgbs v #f)))
-
-(define (style-rgb role)
-  (or (rgb-of (role-value role))
-      (rgb-of (hash-ref defaults role "none"))))
-
-(define (code v bg?)
+(define (style-refresh!)
+  (define data (ask-data "style-refresh" (hasheq)))
   (cond
-    [(string=? v "none") ""]
-    [(hex->rgb v)
-     => (lambda (c)
-          (format "\e[~a;2;~a;~a;~am" (if bg? 48 38)
-                  (car c) (cadr c) (caddr c)))]
-    [(hash-ref names v #f)
-     => (lambda (n) (format "\e[~am" (if bg? (+ n 10) n)))]
-    [else #f]))
-
-(define (style-sgr role)
-  (define bg? (string=? role "bg"))
-  (or (code (role-value role) bg?)
-      (code (hash-ref defaults role "none") bg?)
-      ""))
+    [(not data) (void)]
+    [else
+     (define new-version (take-version! data))
+     (if (string=? (hash-ref data 'changed "0") "1")
+         new-version
+         (void))]))

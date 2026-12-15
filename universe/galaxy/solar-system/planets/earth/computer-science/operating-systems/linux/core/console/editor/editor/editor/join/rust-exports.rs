@@ -35,3 +35,11 @@ pub const OP_RUNFILE_RENDER: &str = "runfile-render";
 pub const OP_RUNFILE_VIEW: &str = "runfile-view";
 
 pub const OP_RUNFILE: &str = "runfile";
+
+pub const OP_STYLE_SGR: &str = "style-sgr";
+
+pub const OP_STYLE_RGB: &str = "style-rgb";
+
+pub const OP_STYLE_STAMP: &str = "style-stamp";
+
+pub const OP_STYLE_REFRESH: &str = "style-refresh";

@@ -7,6 +7,8 @@ mod input;
 mod journal;
 #[path = "git-facts.rs"]
 mod git_facts;
+#[path = "../tui/style/style.rs"]
+mod style;
 #[path = "wire-json.rs"]
 mod wire_json;
 #[path = "rust-exports.rs"]
@@ -383,6 +385,36 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                     ],
                 ),
             }
+        }
+        rust_exports::OP_STYLE_SGR => {
+            let role = wire_json::arg(request, "role");
+            (true, vec![("sgr".to_string(), style::hex(&style::sgr(&role)))])
+        }
+        rust_exports::OP_STYLE_RGB => {
+            let role = wire_json::arg(request, "role");
+            let rgb = match style::rgb(&role) {
+                Some((r, g, b)) => format!("{} {} {}", r, g, b),
+                None => String::new(),
+            };
+            (true, vec![("rgb".to_string(), rgb)])
+        }
+        rust_exports::OP_STYLE_STAMP => (
+            true,
+            vec![
+                ("stamp".to_string(), style::stamp().to_string()),
+                ("file".to_string(), style::file_stamp()),
+            ],
+        ),
+        rust_exports::OP_STYLE_REFRESH => {
+            let (stamp, changed) = style::refresh_now();
+            (
+                true,
+                vec![
+                    ("stamp".to_string(), stamp.to_string()),
+                    ("changed".to_string(), if changed { "1" } else { "0" }.to_string()),
+                    ("file".to_string(), style::file_stamp()),
+                ],
+            )
         }
         _ => (
             false,

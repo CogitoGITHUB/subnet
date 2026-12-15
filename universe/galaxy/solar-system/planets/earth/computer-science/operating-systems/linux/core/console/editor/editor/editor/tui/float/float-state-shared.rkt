@@ -1,37 +1,46 @@
 #lang racket/base
-(require racket/string racket/file)
+(require racket/string racket/file
+         "../../join/protocol-shared.rkt"
+         "../../join/transport-shared.rkt"
+         "../../machine/directories-shared.rkt")
 (provide float-names float-preset-names float-rect float-next-preset float-next-share float-grow-share float-shrink-share float-pane-id-of float-tabs-text float-file-path float-visible float-active float-share float-root float-current-file)
+
+;; One job: the pure part of the float state is answered by Rust
+;; (tui/float/float-state-shared.rs); this side keeps the shared boxes, the
+;; local date and the files it creates.
 
 (define float-names (quote ("todo" "journal" "notes")))
 (define float-preset-names (quote ("small" "medium" "large" "full")))
-(define float-preset-shares (quote (40 60 80 100)))
 
-(define (float-next-preset preset) (modulo (add1 preset) (length float-preset-shares)))
-(define (float-pane-id-of index) (- -1 index))
-(define (float-next-share share)
-  (or (for/first ([s (in-list float-preset-shares)] #:when (> s share)) s) (car float-preset-shares)))
-(define (float-grow-share share) (min 100 (+ share 10)))
-(define (float-shrink-share share) (max 30 (- share 10)))
+(define (ask-float action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "float-state"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
+(define (ask-number action n)
+  (string->number (hash-ref (ask-float action (hasheq 'n (number->string n))) 'n "0")))
+
+(define (float-next-preset preset) (ask-number "next-preset" preset))
+(define (float-pane-id-of index) (ask-number "pane-id" index))
+(define (float-next-share share) (ask-number "next-share" share))
+(define (float-grow-share share) (ask-number "grow" share))
+(define (float-shrink-share share) (ask-number "shrink" share))
 
 (define (float-rect preset columns rows)
-  (define share preset)
-  (define narrow? (< columns 100))
-  (define width
-    (max (min columns 12)
-         (cond
-           [(= share 100) columns]
-           [narrow? (- columns 2)]
-           [else (quotient (* columns share) 100)])))
-  (define height (max (min rows 5) (quotient (* rows share) 100)))
-  (values (quotient (- columns width) 2) (quotient (- rows height) 2) width height))
+  (define data (ask-float "rect" (hasheq 'preset (number->string preset)
+                                        'columns (number->string columns)
+                                        'rows (number->string rows))))
+  (values (string->number (hash-ref data 'x "0"))
+          (string->number (hash-ref data 'y "0"))
+          (string->number (hash-ref data 'w "0"))
+          (string->number (hash-ref data 'h "0"))))
 
 (define (float-tabs-text active)
-  (string-join
-   (for/list ([name (in-list float-names)] [i (in-naturals)])
-     (if (= i active) (string-append "[" name "]") name))
-   " "))
+  (hash-ref (ask-float "tabs-text" (hasheq 'active (number->string active))) 'text ""))
 
-(define (two-digits n) (if (< n 10) (string-append "0" (number->string n)) (number->string n)))
+(define (two-digits n) (hash-ref (ask-float "two-digits" (hasheq 'n (number->string n))) 'text ""))
 
 (define (today-text)
   (define d (seconds->date (current-seconds)))

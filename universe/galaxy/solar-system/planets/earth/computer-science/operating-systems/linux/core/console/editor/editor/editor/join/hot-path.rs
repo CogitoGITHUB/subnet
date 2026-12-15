@@ -55,6 +55,9 @@ mod tab_keys;
 #[allow(dead_code)]
 #[path = "../errors/render-shared.rs"]
 mod render_shared;
+#[allow(dead_code)]
+#[path = "../tui/float/float-state-shared.rs"]
+mod float_state;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
 #[path = "../tui/float/box-shared.rs"]
@@ -993,6 +996,31 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 ),
             ],
         ),
+        rust_exports::OP_FLOAT_STATE => {
+            let action = wire_json::arg(request, "action");
+            let n = |name: &str| wire_json::arg(request, name).parse::<i64>().unwrap_or(0);
+            let number = |value: i64| vec![("n".to_string(), value.to_string())];
+            let out = match action.as_str() {
+                "next-preset" => number(float_state::next_preset(n("n"))),
+                "pane-id" => number(float_state::pane_id_of(n("n"))),
+                "next-share" => number(float_state::next_share(n("n"))),
+                "grow" => number(float_state::grow_share(n("n"))),
+                "shrink" => number(float_state::shrink_share(n("n"))),
+                "rect" => {
+                    let (x, y, w, h) = float_state::rect(n("preset"), n("columns"), n("rows"));
+                    vec![
+                        ("x".to_string(), x.to_string()),
+                        ("y".to_string(), y.to_string()),
+                        ("w".to_string(), w.to_string()),
+                        ("h".to_string(), h.to_string()),
+                    ]
+                }
+                "tabs-text" => vec![("text".to_string(), float_state::tabs_text(n("active")))],
+                "two-digits" => vec![("text".to_string(), float_state::two_digits(n("n")))],
+                _ => vec![],
+            };
+            (true, out)
+        }
         rust_exports::OP_ERR_LINE => {
             let arg = |name: &str| wire_json::arg(request, name);
             (

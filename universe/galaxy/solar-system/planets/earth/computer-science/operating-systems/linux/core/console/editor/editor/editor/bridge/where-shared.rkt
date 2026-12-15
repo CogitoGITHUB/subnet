@@ -1,90 +1,16 @@
 #lang racket/base
 
-(require racket/list
-         racket/string
-         "document-shared.rkt")
+;; One job: where things are in a page, answered by the Rust hot path.
+;; A page is a file's blocks and faults; this side keeps the structs every
+;; caller matches on and asks the Rust side (bridge/where-shared.rs) for the
+;; answers, one request per call. The page crosses as the JSON rows the
+;; document reader already answers in, and a chosen block comes back as its
+;; index in the page, so the shim hands back the caller's own struct.
 
-(define (deepest blocks)
-  (foldl (lambda (b best)
-           (if (> (block-depth b) (block-depth best)) b best))
-         (car blocks)
-         (cdr blocks)))
-
-(define (block-at page offset)
-  (define inside
-    (filter (lambda (b) (and (<= (block-start b) offset) (< offset (block-end b))))
-            (page-blocks page)))
-  (if (null? inside) #f (deepest inside)))
-
-(define (decls-text block)
-  (string-join
-   (for/list ([d (in-list (block-decls block))])
-     (format "~a: ~a" (decl-keyword d) (decl-value d)))
-   ", "))
-
-(define (block-line block)
-  (format "~a~a  lines ~a-~a~a"
-          (make-string (* 2 (block-depth block)) #\space)
-          (block-name block)
-          (block-start-line block)
-          (block-end-line block)
-          (let ([d (decls-text block)])
-            (if (string=? d "") "" (format "  [~a]" d)))))
-
-(define (blocks-text page)
-  (string-join
-   (append
-    (list (format "the page: ~a  blocks: ~a  faults: ~a"
-                  (page-file page)
-                  (length (page-blocks page))
-                  (length (page-faults page))))
-    (map block-line (page-blocks page)))
-   "\n"))
-
-(define (fault-as-text fault)
-  (format "line ~a: ~a — ~a~a"
-          (fault-line fault)
-          (fault-what fault)
-          (fault-what-to-do fault)
-          (if (= (fault-opener-line fault) 0)
-              ""
-              (format " (the block opens at line ~a)" (fault-opener-line fault)))))
-
-(define (faults-text page)
-  (if (null? (page-faults page))
-      (format "the page is clean: ~a blocks, no faults" (length (page-blocks page)))
-      (string-join
-       (append
-        (list (format "faults: ~a of ~a blocks" (length (page-faults page)) (length (page-blocks page))))
-        (map fault-as-text (page-faults page)))
-       "\n")))
-
-(define (block-start-after page offset)
-  (define later
-    (filter (lambda (b) (> (block-start b) offset)) (page-blocks page)))
-  (if (null? later)
-      #f
-      (foldl (lambda (b best) (if (< (block-start b) (block-start best)) b best))
-             (car later)
-             (cdr later))))
-
-(define (block-start-before page offset)
-  (define earlier
-    (filter (lambda (b) (< (block-start b) offset)) (page-blocks page)))
-  (if (null? earlier)
-      #f
-      (foldl (lambda (b best) (if (> (block-start b) (block-start best)) b best))
-             (car earlier)
-             (cdr earlier))))
-
-(define (block-closing page offset)
-  (define started
-    (filter (lambda (b) (<= (block-start b) offset)) (page-blocks page)))
-  (if (null? started)
-      #f
-      (foldl (lambda (b best) (if (> (block-start b) (block-start best)) b best))
-             (car started)
-             (cdr started))))
+(require json
+         "document-shared.rkt"
+         "../join/hot-path-shared.rkt"
+         "../join/protocol-shared.rkt")
 
 (provide block-at
          block-line
@@ -94,3 +20,91 @@
          block-start-after
          block-start-before
          block-closing)
+
+;; A number as the text the Rust side reads: the same text ~a showed.
+(define (number-text value)
+  (number->string value))
+
+(define (decl-row decl)
+  (list (decl-keyword decl)
+        (decl-value decl)
+        (number-text (decl-line decl))))
+
+(define (block-row block)
+  (list (block-name block)
+        (number-text (block-start-line block))
+        (number-text (block-start block))
+        (number-text (block-end-line block))
+        (number-text (block-end block))
+        (number-text (block-depth block))
+        (for/list ([decl (in-list (block-decls block))])
+          (decl-row decl))))
+
+(define (fault-row fault)
+  (list (fault-kind fault)
+        (number-text (fault-line fault))
+        (number-text (fault-offset fault))
+        (number-text (fault-opener-line fault))
+        (fault-what fault)
+        (fault-what-to-do fault)))
+
+(define (page-json page)
+  (jsexpr->string
+   (hasheq 'kind "page"
+           'file (page-file page)
+           'version (page-version page)
+           'blocks (for/list ([block (in-list (page-blocks page))])
+                     (block-row block))
+           'faults (for/list ([fault (in-list (page-faults page))])
+                     (fault-row fault)))))
+
+;; One answer's data, or #f when the hot path refused the request.
+(define (ask-data op args)
+  (define answer (ask-hot op args))
+  (and (response-ok answer) (response-data answer)))
+
+(define (ask-text op args)
+  (define data (ask-data op args))
+  (if data (hash-ref data 'text "") ""))
+
+;; The chosen block, by the index the Rust side answered.
+(define (ask-index op args page)
+  (define data (ask-data op args))
+  (define at (if data (hash-ref data 'index "") ""))
+  (if (string=? at "")
+      #f
+      (list-ref (page-blocks page) (string->number at))))
+
+(define (block-at page offset)
+  (ask-index "where-block-at"
+             (hasheq 'page (page-json page) 'offset (number-text offset))
+             page))
+
+(define (block-line block)
+  (ask-text "where-block-line"
+            (hasheq 'block (jsexpr->string (block-row block)))))
+
+(define (blocks-text page)
+  (ask-text "where-blocks-text" (hasheq 'page (page-json page))))
+
+(define (fault-as-text fault)
+  (ask-text "where-fault-as-text"
+            (hasheq 'fault (jsexpr->string (fault-row fault)))))
+
+(define (faults-text page)
+  (ask-text "where-faults-text" (hasheq 'page (page-json page))))
+
+(define (block-start-after page offset)
+  (ask-index "where-block-start-after"
+             (hasheq 'page (page-json page) 'offset (number-text offset))
+             page))
+
+(define (block-start-before page offset)
+  (ask-index "where-block-start-before"
+             (hasheq 'page (page-json page) 'offset (number-text offset))
+             page))
+
+(define (block-closing page offset)
+  (ask-index "where-block-closing"
+             (hasheq 'page (page-json page) 'offset (number-text offset))
+             page))

@@ -54,6 +54,22 @@ pub const OP_STYLE_STAMP: &str = "style-stamp";
 
 pub const OP_STYLE_REFRESH: &str = "style-refresh";
 
+pub const OP_WHERE_BLOCK_AT: &str = "where-block-at";
+
+pub const OP_WHERE_BLOCK_LINE: &str = "where-block-line";
+
+pub const OP_WHERE_BLOCKS_TEXT: &str = "where-blocks-text";
+
+pub const OP_WHERE_FAULT_AS_TEXT: &str = "where-fault-as-text";
+
+pub const OP_WHERE_FAULTS_TEXT: &str = "where-faults-text";
+
+pub const OP_WHERE_BLOCK_START_AFTER: &str = "where-block-start-after";
+
+pub const OP_WHERE_BLOCK_START_BEFORE: &str = "where-block-start-before";
+
+pub const OP_WHERE_BLOCK_CLOSING: &str = "where-block-closing";
+
 pub const OP_TEXT_MOTION: &str = "text-motion";
 
 pub const OP_TEXT_MOTION_AT_COL: &str = "text-motion-at-col";

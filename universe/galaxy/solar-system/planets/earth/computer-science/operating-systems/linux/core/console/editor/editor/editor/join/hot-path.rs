@@ -20,6 +20,10 @@ mod err_shared;
 mod documents;
 #[path = "git-facts.rs"]
 mod git_facts;
+#[path = "../bridge/document-shared.rs"]
+mod document_shared;
+#[path = "../bridge/where-shared.rs"]
+mod where_shared;
 #[path = "../tui/style/style.rs"]
 mod style;
 #[path = "../tui/text/text-motion.rs"]
@@ -515,6 +519,69 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 ],
             )
         }
+        rust_exports::OP_WHERE_BLOCK_AT => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            let offset = wire_json::arg(request, "offset");
+            (
+                true,
+                vec![(
+                    "index".to_string(),
+                    index_text(where_shared::block_at_index(&page, &offset)),
+                )],
+            )
+        }
+        rust_exports::OP_WHERE_BLOCK_LINE => {
+            let block = where_shared::block_from_json(&wire_json::arg(request, "block"));
+            (true, vec![("text".to_string(), where_shared::block_line(&block))])
+        }
+        rust_exports::OP_WHERE_BLOCKS_TEXT => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            (true, vec![("text".to_string(), where_shared::blocks_text(&page))])
+        }
+        rust_exports::OP_WHERE_FAULT_AS_TEXT => {
+            let fault = where_shared::fault_from_json(&wire_json::arg(request, "fault"));
+            (
+                true,
+                vec![("text".to_string(), where_shared::fault_as_text(&fault))],
+            )
+        }
+        rust_exports::OP_WHERE_FAULTS_TEXT => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            (true, vec![("text".to_string(), where_shared::faults_text(&page))])
+        }
+        rust_exports::OP_WHERE_BLOCK_START_AFTER => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            let offset = wire_json::arg(request, "offset");
+            (
+                true,
+                vec![(
+                    "index".to_string(),
+                    index_text(where_shared::block_start_after_index(&page, &offset)),
+                )],
+            )
+        }
+        rust_exports::OP_WHERE_BLOCK_START_BEFORE => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            let offset = wire_json::arg(request, "offset");
+            (
+                true,
+                vec![(
+                    "index".to_string(),
+                    index_text(where_shared::block_start_before_index(&page, &offset)),
+                )],
+            )
+        }
+        rust_exports::OP_WHERE_BLOCK_CLOSING => {
+            let page = where_shared::page_from_json(&wire_json::arg(request, "page"));
+            let offset = wire_json::arg(request, "offset");
+            (
+                true,
+                vec![(
+                    "index".to_string(),
+                    index_text(where_shared::block_closing_index(&page, &offset)),
+                )],
+            )
+        }
         rust_exports::OP_TEXT_MOTION => {
             let bytes = input::from_hex(&wire_json::arg(request, "bytes"));
             let at = wire_json::arg(request, "at")
@@ -635,6 +702,13 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 ("what_to_do".to_string(), "ask for one of: open, insert, save, show, journal, replay".to_string()),
             ],
         ),
+    }
+}
+
+fn index_text(index: Option<usize>) -> String {
+    match index {
+        Some(at) => at.to_string(),
+        None => String::new(),
     }
 }
 

@@ -256,6 +256,21 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 .collect();
             format!("routines {} {}", rows.len(), rows.join(";"))
         }), false),
+        ["practice"] => (read_db(db, |s| {
+            let rows: Vec<String> = s.of_kind("mark").iter()
+                .filter(|r| r.field("mark") == Some("card"))
+                .map(|r| {
+                    let name = r.field("name").unwrap_or("");
+                    let last = s.of_kind("progress-event").iter()
+                        .filter(|e| e.field("step") == Some(name) && e.field("event") == Some("done"))
+                        .filter_map(|e| e.field("at").and_then(|a| a.parse::<u64>().ok()))
+                        .max();
+                    format!("{}:{} {} {}", r.source, r.field("line").unwrap_or("0"), name,
+                            last.map(|a| a.to_string()).unwrap_or_else(|| String::from("never")))
+                })
+                .collect();
+            format!("practice {} {}", rows.len(), rows.join(";"))
+        }), false),
         ["resolve", rest @ ..] if !rest.is_empty() => {
             let target = rest.join(" ");
             (read_db(db, |s| {

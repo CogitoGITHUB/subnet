@@ -1116,6 +1116,11 @@ name: row-67
 cell: console-server routines
 cell: every step that repeats, with its period
 row end
+row start
+name: row-68
+cell: console-server practice
+cell: every card with its last practiced time
+row end
 table end
 
 code start
@@ -1146,7 +1151,7 @@ console-server backlinks NAME  |  links that point to a block name
 console-server broken  |  links whose target does not exist
 console-server names  |  every block name with its file
 console-server reload  |  reindex the folder of the last load
-runfile links FILE  |  load reload links backlinks broken names resolve embed rules facts cards routines: the CLI sends them to the server, no server exits 1
+runfile links FILE  |  load reload links backlinks broken names resolve embed rules facts cards routines practice: the CLI sends them to the server, no server exits 1
 runfile new FILE  |  page text on stdin, the server writes it and commits
 runfile contracts FILE  |  and fill write through the server too, no server: direct write
 console-server git FILE  |  repo, git name and email, clean or dirty
@@ -1203,7 +1208,9 @@ its line. embed TARGET gives the file and the lines an embed link
 would draw: a named block's span, or a whole file. rules lists every
 rule mark of the index with its place and block name, and facts and
 cards do the same for fact and card marks. routines lists every track
-step that has a period, with the period. backlinks NAME lists every link
+step that has a period, with the period, and practice lists every card
+with its last practiced time from the progress ledger, or never.
+backlinks NAME lists every link
 that points to the block NAME, so when page 2 links to page 1,
 page 1 shows it at once. Backlinks are computed on every ask and
 never stored, so they cannot go stale. broken lists links whose

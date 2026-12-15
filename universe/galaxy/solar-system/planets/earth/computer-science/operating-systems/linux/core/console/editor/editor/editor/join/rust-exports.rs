@@ -24,6 +24,16 @@ pub const OP_MOVE: &str = "move";
 
 pub const OP_SELECT: &str = "select";
 
+pub const OP_BOX_PAD: &str = "box-pad";
+
+pub const OP_EDGE_LINE: &str = "edge-line";
+
+pub const OP_RULE_LINE: &str = "rule-line";
+
+pub const OP_BODY_LINE: &str = "body-line";
+
+pub const OP_JOIN_EDGE: &str = "join-edge";
+
 pub const OP_GIT: &str = "git";
 
 pub const OP_GIT_DIFF: &str = "git-diff";

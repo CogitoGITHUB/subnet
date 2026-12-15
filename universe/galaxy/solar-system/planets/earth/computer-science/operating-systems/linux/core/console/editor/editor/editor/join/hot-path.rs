@@ -14,6 +14,8 @@ mod security;
 mod git_facts;
 #[path = "../tui/style/style.rs"]
 mod style;
+#[path = "../tui/float/box-shared.rs"]
+mod box_shared;
 #[path = "wire-json.rs"]
 mod wire_json;
 #[path = "rust-exports.rs"]
@@ -115,6 +117,88 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
     let op = request.op.as_str();
 
     match op {
+        rust_exports::OP_BOX_PAD => {
+            let n = wire_json::arg(request, "n")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    box_shared::box_pad(&wire_json::arg(request, "s"), n),
+                )],
+            )
+        }
+        rust_exports::OP_EDGE_LINE => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    box_shared::edge_line(
+                        &wire_json::arg(request, "l"),
+                        &wire_json::arg(request, "r"),
+                        &wire_json::arg(request, "left"),
+                        &wire_json::arg(request, "right"),
+                        width,
+                    ),
+                )],
+            )
+        }
+        rust_exports::OP_RULE_LINE => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    box_shared::rule_line(
+                        &wire_json::arg(request, "l"),
+                        &wire_json::arg(request, "r"),
+                        width,
+                    ),
+                )],
+            )
+        }
+        rust_exports::OP_BODY_LINE => {
+            let width = wire_json::arg(request, "width")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    box_shared::body_line(&wire_json::arg(request, "text"), width),
+                )],
+            )
+        }
+        rust_exports::OP_JOIN_EDGE => {
+            let line = wire_json::arg(request, "line");
+            match box_shared::join_edge(&line) {
+                Some(text) => (true, vec![("text".to_string(), text)]),
+                None => (
+                    false,
+                    vec![
+                        ("kind".to_string(), "err-short-line".to_string()),
+                        (
+                            "what".to_string(),
+                            format!("the line has no ends to join: {:?}", line),
+                        ),
+                        (
+                            "what_to_do".to_string(),
+                            "join a line of two characters or more".to_string(),
+                        ),
+                    ],
+                ),
+            }
+        }
         rust_exports::OP_GIT_HISTORY => {
             let path = std::path::Path::new(&file);
             (true, git_facts::history(path))

@@ -145,6 +145,8 @@ pub fn state_of<'a>(states: &'a [StepState], step: &str) -> Option<&'a StepState
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference {
     pub target: String,
+    /// The line of the reference block, where a link to this step leads.
+    pub line: u32,
     pub level: u32,
     pub every: String,
     pub minutes: u32,
@@ -178,6 +180,7 @@ pub fn references(text: &str) -> Vec<Reference> {
                         prerequisites(&block.children, &mut after);
                         out.push(Reference {
                             target,
+                            line: block.line as u32,
                             level: get(block, "level").parse().unwrap_or(1),
                             every: get(block, "every"),
                             minutes: get(block, "minutes").parse().unwrap_or(0),

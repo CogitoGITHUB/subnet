@@ -489,7 +489,7 @@ paragraph end
 
 paragraph start
 name: paragraph-decided-jump-trail
-Decided, jump trail: following a link marks the spot you left. A back key returns to that spot. If you jump several times, the trail keeps every spot, and two keys exist: back goes one jump at a time, and original goes straight to the place where the trail started, however many jumps were made. The trail is progress, kept outside the page.
+Decided, jump trail: following a link marks the spot you left. A back key returns to that spot. If you jump several times, the trail keeps every spot, and two keys exist: back goes one jump at a time, and original goes straight to the place where the trail started, however many jumps were made. The trail is progress, kept outside the page. It holds at most 100 places, oldest dropped first, and it lives as long as the editor session: closing the editor ends it. Each place is the file, line and column of the spot, because buffer.rs holds no cursor to reuse.
 paragraph end
 
 paragraph start
@@ -571,8 +571,7 @@ paragraph end
 paragraph start
 name: paragraph-checklists-link-to
 todo: links holes to decide: prerequisite across files in compiled
-checklists, link to a whole book versus a chapter or a step, how
-long the trail is kept and if it survives closing the editor.
+checklists, decided when compiled checklists are built.
 Planned.
 paragraph end
 paragraph start

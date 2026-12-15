@@ -2113,8 +2113,11 @@ with target, relation and mode. backlinks NAME lists every link
 that points to the block NAME, so when page 2 links to page 1,
 page 1 shows it at once. Backlinks are computed on every ask and
 never stored, so they cannot go stale. broken lists links whose
-target does not exist. names lists every block name with its
-file. Each answers one line, or an error when no index is loaded.
+target resolves to nothing: a link to a step resolves to that
+step's reference line in the track, a link to a chapter to the
+chapter block, a link to a file to the page, and a link to any
+other named block to the block. names lists every block name with
+its file. Each answers one line, or an error when no index is loaded.
 Example: backlinks p-b answers backlinks 1 a.run:6 reference.
 contract start
 id: q94fc72

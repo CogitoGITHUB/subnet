@@ -19,6 +19,7 @@ pub fn track_item_records(source: &str, text: &str) -> Vec<Record> {
         out.push(
             Record::new(ITEM_KIND, &key, source)
                 .with_field("target", &r.target)
+                .with_field("line", &r.line.to_string())
                 .with_field("level", &r.level.to_string())
                 .with_field("every", &r.every)
                 .with_field("minutes", &r.minutes.to_string())

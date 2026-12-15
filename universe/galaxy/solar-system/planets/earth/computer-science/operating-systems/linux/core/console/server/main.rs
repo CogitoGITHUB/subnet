@@ -228,6 +228,15 @@ fn handle(words: &[&str], programs: &mut BTreeMap<String, String>, started: u64,
                 format!("links {} {}", rows.len(), rows.join(";"))
             }), false)
         }
+        ["resolve", rest @ ..] if !rest.is_empty() => {
+            let target = rest.join(" ");
+            (read_db(db, |s| {
+                match runfile::database_index_links::resolve_target(s, &target) {
+                    Some(place) => format!("resolve {} {} {}", place.scope, place.source, place.line),
+                    None => String::from("resolve none"),
+                }
+            }), false)
+        }
         ["backlinks", rest @ ..] if !rest.is_empty() => {
             let target = rest.join(" ");
             (read_db(db, |s| {

@@ -10,6 +10,9 @@ mod input;
 mod journal;
 #[path = "../security/security.rs"]
 mod security;
+#[allow(dead_code)]
+#[path = "../errors/err-shared.rs"]
+mod err_shared;
 #[path = "git-facts.rs"]
 mod git_facts;
 #[path = "../tui/style/style.rs"]

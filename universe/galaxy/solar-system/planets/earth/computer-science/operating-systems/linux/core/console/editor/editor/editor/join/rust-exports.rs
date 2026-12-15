@@ -111,3 +111,17 @@ pub const OP_SMALL_FIND_RELATIVE_PATH: &str = "small-find-relative-path";
 pub const OP_SMALL_LINES: &str = "small-lines";
 
 pub const OP_SMALL_DECODE_UTF8: &str = "small-decode-utf8";
+
+pub const OP_UNDO_GIT: &str = "undo-git";
+
+pub const OP_UNDO_TWO: &str = "undo-two";
+
+pub const OP_UNDO_WHEN: &str = "undo-when";
+
+pub const OP_UNDO_CUT: &str = "undo-cut";
+
+pub const OP_UNDO_FIRST: &str = "undo-first";
+
+pub const OP_UNDO_INDEX: &str = "undo-index";
+
+pub const OP_UNDO_BLEN: &str = "undo-blen";

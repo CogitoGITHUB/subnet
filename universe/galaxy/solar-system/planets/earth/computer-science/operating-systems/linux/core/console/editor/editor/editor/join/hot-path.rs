@@ -38,6 +38,8 @@ mod wire_json;
 mod rust_exports;
 #[path = "../tui/bar/bar-state-shared.rs"]
 mod bar_state;
+#[path = "../tui/undo/undo-git.rs"]
+mod undo_git;
 #[path = "../machine/small.rs"]
 mod small;
 
@@ -808,6 +810,71 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 true,
                 vec![("text".to_string(), small::bytes_to_string(&bytes))],
             )
+        }
+        rust_exports::OP_UNDO_GIT => {
+            let dir = wire_json::arg(request, "dir");
+            let args = undo_git::texts_from_json(&wire_json::arg(request, "args"));
+            match undo_git::git(&dir, &args) {
+                Some(out) => (
+                    true,
+                    vec![
+                        ("ok".to_string(), "1".to_string()),
+                        ("out".to_string(), out),
+                    ],
+                ),
+                None => (
+                    true,
+                    vec![
+                        ("ok".to_string(), "0".to_string()),
+                        ("out".to_string(), String::new()),
+                    ],
+                ),
+            }
+        }
+        rust_exports::OP_UNDO_TWO => {
+            let n = wire_json::arg(request, "n").trim().parse::<i64>().unwrap_or(0);
+            (true, vec![("text".to_string(), undo_git::two(n))])
+        }
+        rust_exports::OP_UNDO_WHEN => {
+            let secs = wire_json::arg(request, "secs")
+                .trim()
+                .parse::<i64>()
+                .unwrap_or(0);
+            (true, vec![("text".to_string(), undo_git::when_text(secs))])
+        }
+        rust_exports::OP_UNDO_CUT => {
+            let n = wire_json::arg(request, "n").trim().parse::<i64>().unwrap_or(0);
+            (
+                true,
+                vec![(
+                    "text".to_string(),
+                    undo_git::cut(&wire_json::arg(request, "s"), n),
+                )],
+            )
+        }
+        rust_exports::OP_UNDO_FIRST => {
+            let n = wire_json::arg(request, "n").trim().parse::<i64>().unwrap_or(0);
+            let list = undo_git::values_from_json(&wire_json::arg(request, "list"));
+            (
+                true,
+                vec![(
+                    "list".to_string(),
+                    undo_git::values_to_json(&undo_git::first(n, &list)),
+                )],
+            )
+        }
+        rust_exports::OP_UNDO_INDEX => {
+            let id = undo_git::value_from_json(&wire_json::arg(request, "id"));
+            let list = undo_git::values_from_json(&wire_json::arg(request, "list"));
+            let index = match undo_git::index(&id, &list) {
+                Some(at) => at.to_string(),
+                None => String::new(),
+            };
+            (true, vec![("index".to_string(), index)])
+        }
+        rust_exports::OP_UNDO_BLEN => {
+            let s = wire_json::arg(request, "s");
+            (true, vec![("n".to_string(), undo_git::blen(&s).to_string())])
         }
         _ => (
             false,

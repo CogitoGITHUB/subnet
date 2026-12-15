@@ -10,6 +10,26 @@ const ITEM_KIND: &str = "track-item";
 const LINK_KIND: &str = "track-link";
 const EVENT_KIND: &str = "progress-event";
 
+fn repeat_text(repeat: &Option<crate::model_progress::Repeat>) -> String {
+    use crate::model_progress::Repeat;
+    match repeat {
+        Some(Repeat::Times(n)) => format!("times {}", n),
+        Some(Repeat::Forever) => String::from("forever"),
+        Some(Repeat::Spaced) => String::from("spaced"),
+        None => String::new(),
+    }
+}
+
+fn timer_text(timer: &crate::model_progress::Timer) -> String {
+    use crate::model_progress::Timer;
+    match timer {
+        Timer::Countdown(m) => m.to_string(),
+        Timer::Countup(m) => format!("countup {}", m),
+        Timer::Interval(w, r) => format!("interval {} {}", w, r),
+        Timer::Until(at) => format!("until {}", at),
+    }
+}
+
 /// One record per reference block, in track order.
 pub fn track_item_records(source: &str, text: &str) -> Vec<Record> {
     let track = read_track(text);
@@ -25,6 +45,10 @@ pub fn track_item_records(source: &str, text: &str) -> Vec<Record> {
                 .with_field("minutes", &r.minutes.to_string())
                 .with_field("note", &r.note)
                 .with_field("replaces", &r.replaces)
+                .with_field("repeat", &repeat_text(&r.repeat))
+                .with_field("until", &r.until.map(|u| u.to_string()).unwrap_or_default())
+                .with_field("timer", &r.timer.as_ref().map(timer_text).unwrap_or_default())
+                .with_field("after", &r.after.join(","))
                 .with_field("order", &(i + 1).to_string()),
         );
     }

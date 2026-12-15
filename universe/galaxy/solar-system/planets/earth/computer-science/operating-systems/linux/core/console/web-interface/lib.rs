@@ -138,7 +138,28 @@ pub extern "C" fn checklist() -> usize {
             let state = runfile::model_progress::state_of(&states, &target)
                 .map(|s| s.state.clone())
                 .unwrap_or_else(|| String::from("pending"));
-            rows.push((order, target, state));
+            let mut detail: Vec<String> = Vec::new();
+            for key in ["every", "repeat", "until", "timer"] {
+                let value = r.field(key).unwrap_or("");
+                if !value.is_empty() {
+                    detail.push(format!("{} {}", key, value));
+                }
+            }
+            let waiting: Vec<&str> = r
+                .field("after")
+                .unwrap_or("")
+                .split(',')
+                .filter(|d| !d.is_empty())
+                .filter(|d| {
+                    runfile::model_progress::state_of(&states, d)
+                        .map(|s| s.state != "done")
+                        .unwrap_or(true)
+                })
+                .collect();
+            if !waiting.is_empty() {
+                detail.push(format!("waiting for {}", waiting.join(", ")));
+            }
+            rows.push((order, target, format!("{}{}", state, if detail.is_empty() { String::new() } else { format!("  {}", detail.join(", ")) })));
         }
         rows.sort();
         for (_, target, state) in rows {
@@ -514,7 +535,12 @@ let marks: Vec<String> = store
     .of_kind("mark")
     .iter()
     .filter(|m| m.source == r.key)
-    .filter_map(|m| m.field("mark").map(|k| k.to_string()))
+    .map(|m| match (m.field("mark"), m.field("where"), m.field("value")) {
+        (Some(k), Some("inline"), Some(v)) => format!("{} \"{}\"", k, v),
+        (Some(k), _, _) => k.to_string(),
+        (None, _, _) => String::new(),
+    })
+    .filter(|m| !m.is_empty())
     .collect();
 if !marks.is_empty() {
     let base = desc_get(&ck);

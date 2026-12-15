@@ -10,13 +10,14 @@ pub struct BlockRow {
     pub depth: i64,
     pub start: i64,
     pub end: i64,
+    pub hidden: bool,
 }
 
 pub fn parse_blocks(text: &str) -> Vec<BlockRow> {
     text.lines()
         .filter_map(|line| {
             let parts: Vec<&str> = line.split('\t').collect();
-            if parts.len() != 4 {
+            if parts.len() < 4 {
                 return None;
             }
             Some(BlockRow {
@@ -24,6 +25,7 @@ pub fn parse_blocks(text: &str) -> Vec<BlockRow> {
                 depth: parts[1].parse().ok()?,
                 start: parts[2].parse().ok()?,
                 end: parts[3].parse().ok()?,
+                hidden: parts.get(4) == Some(&"1"),
             })
         })
         .collect()
@@ -86,26 +88,24 @@ pub fn parent(blocks: &[BlockRow], index: usize) -> Option<usize> {
 }
 
 /// The indices of the blocks the view draws: a chapter whose first child is
-/// a title draws from that title, not from the chapter line.
+/// a title hides the chapter line and that title, and hidden blocks are out.
 pub fn drawn(blocks: &[BlockRow]) -> Vec<usize> {
-    let hidden: Vec<i64> = blocks
-        .iter()
-        .filter(|b| b.name == "chapter")
-        .map(|b| {
-            let kids: Vec<&BlockRow> = blocks
-                .iter()
-                .filter(|k| k.depth == b.depth + 1 && k.start >= b.start && k.end <= b.end)
-                .collect();
-            match kids.iter().min_by_key(|k| k.start) {
-                Some(first) if first.name == "title" => first.start,
-                _ => -1,
+    let mut hidden: Vec<i64> = Vec::new();
+    for b in blocks.iter().filter(|b| b.name == "chapter") {
+        let kids: Vec<&BlockRow> = blocks
+            .iter()
+            .filter(|k| k.depth == b.depth + 1 && k.start >= b.start && k.end <= b.end)
+            .collect();
+        if let Some(first) = kids.iter().min_by_key(|k| k.start) {
+            if first.name == "title" {
+                hidden.push(first.start);
             }
-        })
-        .collect();
+        }
+    }
     blocks
         .iter()
         .enumerate()
-        .filter(|(_, b)| !hidden.contains(&b.start))
+        .filter(|(_, b)| !b.hidden && !hidden.contains(&b.start))
         .map(|(i, _)| i)
         .collect()
 }
@@ -158,5 +158,11 @@ mod tests {
         assert_eq!(drawn(&b), vec![0, 1, 2]);
         let no_title = parse_blocks("chapter\t0\t0\t5\nparagraph\t1\t1\t3");
         assert_eq!(drawn(&no_title), vec![0, 1]);
+    }
+
+    #[test]
+    fn a_hidden_row_is_not_drawn() {
+        let b = parse_blocks("title\t0\t0\t5\t1\nparagraph\t1\t1\t3");
+        assert_eq!(drawn(&b), vec![1]);
     }
 }

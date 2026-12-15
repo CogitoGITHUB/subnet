@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require racket/list racket/string "../../bridge/document-shared.rkt" "../../bridge/host-shared.rkt")
+(require racket/list racket/string "../../bridge/document-shared.rkt" "../../bridge/host-shared.rkt"
+         "../../join/protocol-shared.rkt" "../../join/transport-shared.rkt" "../../machine/directories-shared.rkt")
 
 (provide hide-hook blockview-plain (struct-out blockview-box) blockview-prefix blockview-end blockview-boxes blockview-kids blockview-seen blockview-assign blockview-ranges blockview-drawn blockview-inside blockview-target blockview-parent)
 
@@ -75,32 +76,51 @@
             blocks))
   (blockview-assign blocks top (blockview-boxes plain 0 (vector-length plain) 0) (hash)))
 
+(define (ask-rows action args)
+  (define answer
+    (call-over-wire (hot-path-bin) '()
+                    (hasheq 'op "blockview-rows"
+                            'args (hash-set args 'action action))))
+  (response-data answer))
+
+(define (rows-of blocks)
+  (string-join
+   (for/list ([b (in-list blocks)])
+     (format "~a\t~a\t~a\t~a\t~a"
+             (block-name b) (block-depth b) (block-start b) (block-end b)
+             (if ((unbox hide-hook) b) "1" "0")))
+   "\n"))
+
+(define (block-of-index blocks text)
+  (and (not (string=? text "")) (list-ref blocks (string->number text))))
+
 (define (blockview-drawn blocks)
-  (define hidden
-    (for/list ([b (in-list blocks)] #:when (string=? (block-name b) "chapter"))
-      (define kids (blockview-kids blocks b))
-      (if (and (pair? kids) (string=? (block-name (car kids)) "title"))
-          (block-start (car kids))
-          -1)))
-  (filter (lambda (b)
-            (and (not (memv (block-start b) hidden)) (not ((unbox hide-hook) b))))
-          blocks))
+  (define data (ask-rows "drawn" (hasheq 'blocks (rows-of blocks))))
+  (for/list ([i (in-list (string-split (hash-ref data 'indices "") "\n"))]
+             #:unless (string=? i ""))
+    (list-ref blocks (string->number i))))
 
 (define (blockview-inside blocks point)
-  (define inside
-    (filter (lambda (b) (and (<= (block-start b) point) (< point (block-end b))))
-            blocks))
-  (if (null? inside) #f (argmax block-depth inside)))
+  (define data (ask-rows "inside" (hasheq 'blocks (rows-of blocks)
+                                         'point (number->string point))))
+  (block-of-index blocks (hash-ref data 'index "")))
 
 (define (blockview-target blocks point ranges)
-  (blockview-inside (filter (lambda (b) (hash-has-key? ranges (block-start b))) blocks)
-             point))
+  (define starts
+    (for/list ([b (in-list blocks)] #:when (hash-has-key? ranges (block-start b)))
+      (block-start b)))
+  (define data (ask-rows "target" (hasheq 'blocks (rows-of blocks)
+                                          'point (number->string point)
+                                          'starts (string-join (map number->string starts) "\n"))))
+  (define start (hash-ref data 'start ""))
+  (and (not (string=? start ""))
+       (for/first ([b (in-list blocks)] #:when (= (block-start b) (string->number start))) b)))
 
 (define (blockview-parent blocks b)
-  (define ups
-    (filter (lambda (p)
-              (and (= (block-depth p) (sub1 (block-depth b)))
-                   (<= (block-start p) (block-start b))
-                   (>= (block-end p) (block-end b))))
-            blocks))
-  (if (null? ups) #f (argmax block-start ups)))
+  (define index
+    (for/first ([b* (in-list blocks)] [i (in-naturals)] #:when (eq? b* b)) i))
+  (if (not index)
+      #f
+      (let ([data (ask-rows "parent" (hasheq 'blocks (rows-of blocks)
+                                            'index (number->string index)))])
+        (block-of-index blocks (hash-ref data 'index "")))))

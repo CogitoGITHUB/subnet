@@ -1,0 +1,2540 @@
+# settings-catalog.toml
+# Inventory of every runtime configuration surface of the console stack, for a
+# single TUI that can edit all of them. Built by reading the code that reads or
+# writes each file in the tree
+#   /root/subnet/universe/galaxy/solar-system/planets/earth/computer-science/operating-systems/linux/core
+# (the nushell fork in console/console included).
+#
+# Conventions:
+#   $HOME               the user's home directory
+#   $CONSOLE_ROOT       the console source root (see the console-root / pm-root surfaces)
+#   $CONSOLE_STYLE_DIR  the style directory (see the style-dir surface)
+#   $XDG_CONFIG_HOME    defaults to $HOME/.config
+#   $XDG_DATA_HOME      defaults to $HOME/.local/share
+#   $XDG_STATE_HOME     defaults to $HOME/.local/share (the editor's own choice)
+# Paths of readers/writers are relative to $CONSOLE_ROOT.
+#
+# Reload values:
+#   re-read          the reader reads the file again on its next use
+#   restart          the reader reads it once at process start
+#   http-8080-cmd    saved by a client that POSTs "reload" to 127.0.0.1:8080/cmd
+#   watch            the reader polls or watches the file and reloads by itself
+#   none             nothing reads it at runtime (build-time or template only)
+
+# ---------------------------------------------------------------------------
+# Theme engine
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "styles"
+title = "Styles"
+path = "$CONSOLE_STYLE_DIR/*.style"
+format = "style-roles"
+readers = [
+  "console/console/src/roles.rs",
+  "console/console/crates/console-color-config/src/roles.rs",
+  "console/console/crates/console-command/src/roles.rs",
+  "console/console/crates/console-explore/src/roles.rs",
+  "console/console/crates/console-plugin-test-support/src/roles.rs",
+  "console/console/crates/console-pretty-hex/src/roles.rs",
+  "console/console/crates/console-test-support/src/roles.rs",
+  "console/console/crates/console-tui/src/roles.rs",
+  "console/console/crates/console-screen/src/theme.rs",
+  "console/brochure/src/roles.rs",
+  "console/editor/editor/editor/tui/style/style.rs",
+  "console/finder/television/config/themes/run.rs",
+  "console/git/git-secrets/src/style.rs",
+  "console/git/git-tui/src/run_style.rs",
+  "console/history/crates/shell-history/src/style.rs",
+  "console/line-editor/src/roles.rs",
+  "console/orbit/src/theme.rs",
+  "console/prompt/src/roles.rs",
+  "console/rmp/src/theme.rs",
+  "console/runfile/rendering/style.rs",
+  "console/screen/multiplexer/tui/style/style.rkt",
+  "console/server/main.rs",
+  "console/ssh/ssh-manager/src/run_style.rs",
+  "console/tree-file-manager/src/skin/roles.rs",
+  "console/console/crates/console-settings/src/style.rs",
+]
+writer = "console/style-tool/run-style (only picks the active file; the .style files themselves are hand-written)"
+reload = "watch"
+notes = "One 'key = value' per line. The editor and the multiplexer poll the file stamp every 150 ms; most other programs read it once at start. The shipped copies are in console/styles (active = monochrome-light)."
+
+  [[surface.entry]]
+  key = "text"
+  label = "Text colour"
+  kind = "color"
+  default = "#ffffff"
+  description = "main text colour; a hex colour, a colour name or none"
+
+  [[surface.entry]]
+  key = "dim"
+  label = "Dim colour"
+  kind = "color"
+  default = "#6e6e6e"
+  description = "secondary text and borders"
+
+  [[surface.entry]]
+  key = "error"
+  label = "Error colour"
+  kind = "color"
+  default = "#dc2828"
+  description = "errors and warnings"
+
+  [[surface.entry]]
+  key = "bg"
+  label = "Background"
+  kind = "color"
+  default = "none"
+  description = "terminal background; none leaves it to the terminal"
+
+  [[surface.entry]]
+  key = "panel"
+  label = "Panel"
+  kind = "color"
+  default = ""
+  description = "rmp only; derived from bg and text when unset"
+
+  [[surface.entry]]
+  key = "selection"
+  label = "Selection"
+  kind = "color"
+  default = ""
+  description = "rmp only; derived from bg and text when unset"
+
+  [[surface.entry]]
+  key = "accent"
+  label = "Accent"
+  kind = "color"
+  default = ""
+  description = "rmp only; falls back to text"
+
+  [[surface.entry]]
+  key = "border"
+  label = "Border"
+  kind = "color"
+  default = ""
+  description = "rmp only; falls back to dim"
+
+  [[surface.entry]]
+  key = "warning"
+  label = "Warning"
+  kind = "color"
+  default = ""
+  description = "rmp only; falls back to error"
+
+  [[surface.entry]]
+  key = "spectrum-low"
+  label = "Spectrum low"
+  kind = "color"
+  default = ""
+  description = "rmp spectrum; falls back to accent"
+
+  [[surface.entry]]
+  key = "spectrum-mid"
+  label = "Spectrum mid"
+  kind = "color"
+  default = ""
+  description = "rmp spectrum; falls back to warning"
+
+  [[surface.entry]]
+  key = "spectrum-high"
+  label = "Spectrum high"
+  kind = "color"
+  default = ""
+  description = "rmp spectrum; falls back to error"
+
+  [[surface.entry]]
+  key = "corner"
+  label = "Corner shape"
+  kind = "choice"
+  default = "round"
+  choices = ["round", "square"]
+  description = "web page box corners (server)"
+
+  [[surface.entry]]
+  key = "fill"
+  label = "Box fill"
+  kind = "color"
+  default = "none"
+  description = "web page box fill (server)"
+
+  [[surface.entry]]
+  key = "arrow"
+  label = "Arrow style"
+  kind = "choice"
+  default = "head"
+  choices = ["head", "line"]
+  description = "web page arrow style (server)"
+
+  [[surface.entry]]
+  key = "grid"
+  label = "Grid"
+  kind = "choice"
+  default = "on"
+  choices = ["on", "off"]
+  description = "web page background grid (server)"
+
+[[surface]]
+id = "style-active"
+title = "Active style"
+path = "$CONSOLE_STYLE_DIR/active"
+format = "key-value"
+readers = [
+  "console/console/src/roles.rs",
+  "console/rmp/src/theme.rs",
+  "console/editor/editor/editor/tui/style/style.rs",
+  "console/screen/multiplexer/tui/style/style.rkt",
+  "console/server/main.rs",
+  "console/console/crates/console-settings/src/style.rs",
+]
+writer = "console/style-tool/run-style set <name>; console/console/crates/console-settings/src/style.rs; console/console/crates/console-screen/src/command_runner.rs"
+reload = "watch"
+notes = "One line naming the theme: the .style file without its extension. Only [A-Za-z0-9_-] is accepted; anything else is ignored."
+
+  [[surface.entry]]
+  key = "active"
+  label = "Active theme"
+  kind = "string"
+  default = "monochrome-light"
+  description = "name of a .style file in the same directory, without .style"
+
+[[surface]]
+id = "style-dir"
+title = "Style directory pointer"
+path = "$HOME/.config/run/style-dir"
+format = "key-value"
+readers = [
+  "console/console/src/roles.rs",
+  "console/rmp/src/theme.rs",
+  "console/editor/editor/editor/tui/style/style.rs",
+  "console/screen/multiplexer/tui/style/style.rkt",
+  "console/server/main.rs",
+  "console/orbit/src/theme.rs",
+  "console/runfile/rendering/style.rs",
+  "console/finder/television/config/themes/run.rs",
+]
+writer = ""
+reload = "restart"
+notes = "One line: the absolute path of the style directory. CONSOLE_STYLE_DIR wins over it. If neither names a directory, no theme is applied."
+
+  [[surface.entry]]
+  key = "style-dir"
+  label = "Style directory"
+  kind = "path"
+  default = ""
+  description = "absolute path of the directory holding *.style and active"
+
+# ---------------------------------------------------------------------------
+# Console run settings
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "shell-settings"
+title = "Shell settings"
+path = "$HOME/.config/run/shell-settings"
+format = "key-value"
+readers = ["console/console/crates/console-cli/src/repl.rs"]
+writer = "console/console/crates/console-settings/src/settings.rs"
+reload = "re-read"
+notes = "Read before each long-command notification. Only 'notify' is a known key; unknown keys are ignored."
+
+  [[surface.entry]]
+  key = "notify"
+  label = "Notify when a long command ends"
+  kind = "bool"
+  default = "1"
+  description = "1 or 0; anything but 'notify: 0' means on"
+
+[[surface]]
+id = "layout-settings"
+title = "Layout settings"
+path = "$CONSOLE_ROOT/runfile/layouts/layout-settings.run"
+format = "run-lines"
+readers = [
+  "console/runfile/database/index-layouts.rs",
+  "console/web-interface/lib.rs",
+  "console/console/crates/console-settings/src/settings.rs",
+  "console/console/crates/console-settings/src/settings.rs",
+]
+writer = "console/console/crates/console-settings/src/settings.rs"
+reload = "http-8080-cmd"
+notes = "A 'settings start ... settings end' block of 'key: value' lines inside the runfile layout. The web page clamps values again (curve <= 1, zoomcut <= 100, zoomband 5..90, zoomease 2..100, zoomwheel 1..100, everything else > 0). 'notify' is stored in shell-settings, not here."
+
+  [[surface.entry]]
+  key = "width"
+  label = "Card width"
+  kind = "number"
+  default = "240"
+  min = 120
+  max = 480
+  step = 8
+  description = "width of a card"
+
+  [[surface.entry]]
+  key = "height"
+  label = "Card height"
+  kind = "number"
+  default = "76"
+  min = 40
+  max = 240
+  step = 4
+  description = "height of a card"
+
+  [[surface.entry]]
+  key = "curve"
+  label = "Arrow curve"
+  kind = "number"
+  default = "0.5"
+  min = 0.05
+  max = 1
+  step = 0.05
+  description = "where arrows bend; only <= 1 is used"
+
+  [[surface.entry]]
+  key = "gap"
+  label = "Gap"
+  kind = "number"
+  default = "24"
+  min = 4
+  max = 100
+  step = 2
+  description = "space between boxes"
+
+  [[surface.entry]]
+  key = "stepx"
+  label = "Step x"
+  kind = "number"
+  default = "264"
+  min = 120
+  max = 600
+  step = 8
+  description = "column distance"
+
+  [[surface.entry]]
+  key = "stepy"
+  label = "Step y"
+  kind = "number"
+  default = "100"
+  min = 40
+  max = 300
+  step = 4
+  description = "row distance"
+
+  [[surface.entry]]
+  key = "margin"
+  label = "Margin"
+  kind = "number"
+  default = "200"
+  min = 10
+  max = 600
+  step = 10
+  description = "free space around the view"
+
+  [[surface.entry]]
+  key = "pad"
+  label = "Box padding"
+  kind = "number"
+  default = "16"
+  min = 4
+  max = 60
+  step = 2
+  description = "space inside a box"
+
+  [[surface.entry]]
+  key = "head"
+  label = "Box head"
+  kind = "number"
+  default = "56"
+  min = 20
+  max = 140
+  step = 2
+  description = "height of a box title"
+
+  [[surface.entry]]
+  key = "padv"
+  label = "Text pad v"
+  kind = "number"
+  default = "10"
+  min = 1
+  max = 40
+  step = 1
+  description = "card padding top"
+
+  [[surface.entry]]
+  key = "padh"
+  label = "Text pad h"
+  kind = "number"
+  default = "12"
+  min = 1
+  max = 40
+  step = 1
+  description = "card padding side"
+
+  [[surface.entry]]
+  key = "titlesize"
+  label = "Title size"
+  kind = "number"
+  default = "15"
+  min = 8
+  max = 40
+  step = 1
+  description = "card title font size"
+
+  [[surface.entry]]
+  key = "descsize"
+  label = "Description size"
+  kind = "number"
+  default = "12"
+  min = 8
+  max = 30
+  step = 1
+  description = "description font size"
+
+  [[surface.entry]]
+  key = "labelsize"
+  label = "Label size"
+  kind = "number"
+  default = "13"
+  min = 8
+  max = 30
+  step = 1
+  description = "box label font size"
+
+  [[surface.entry]]
+  key = "zoomcut"
+  label = "Zoom cut"
+  kind = "number"
+  default = "50"
+  min = 10
+  max = 100
+  step = 5
+  description = "cards hide below this zoom, %"
+
+  [[surface.entry]]
+  key = "zoomband"
+  label = "Fade band"
+  kind = "number"
+  default = "30"
+  min = 10
+  max = 90
+  step = 5
+  description = "fade width, % of the cut"
+
+  [[surface.entry]]
+  key = "zoomease"
+  label = "Ease"
+  kind = "number"
+  default = "16"
+  min = 4
+  max = 60
+  step = 2
+  description = "zoom speed, low is slow"
+
+  [[surface.entry]]
+  key = "zoomwheel"
+  label = "Wheel"
+  kind = "number"
+  default = "6"
+  min = 1
+  max = 30
+  step = 1
+  description = "wheel zoom speed"
+
+  [[surface.entry]]
+  key = "scope"
+  label = "Scope"
+  kind = "string"
+  default = "demo/"
+  description = "folder shown, or all"
+
+[[surface]]
+id = "console-root"
+title = "Console root pointer"
+path = "$HOME/.local/state/console/root"
+format = "key-value"
+readers = [
+  "console/entry/settings/settings-pane.sh",
+  "console/screen/multiplexer/entry/mux.rkt",
+  "console/console/crates/console-settings/src/settings.rs",
+  "runpm/entry/console.rs",
+]
+writer = "console/editor/editor/editor/entry/dispatch/dispatch-checkpoint.rs; runpm/entry/console.rs (devmode)"
+reload = "restart"
+notes = "One line: the console source root. CONSOLE_ROOT wins. The same state directory also holds server.sock, dev-mode, dev-errors/, devmode.log, web-interface-dir and runfile-root, all written by the running server."
+
+  [[surface.entry]]
+  key = "root"
+  label = "Console root"
+  kind = "path"
+  default = ""
+  description = "absolute path of the console source tree"
+
+[[surface]]
+id = "console-dev-mode"
+title = "Developer mode"
+path = "$HOME/.local/state/console/dev-mode"
+format = "key-value"
+readers = [
+  "console/console/crates/console-screen/src/command_runner.rs",
+  "console/console/crates/console-screen/src/status_bar.rs",
+  "console/screen/multiplexer/entry/mux.rkt",
+]
+writer = "console-entry devmode (runpm/entry/console.rs)"
+reload = "re-read"
+notes = "Presence of the file turns dev mode on; its content is not read."
+
+  [[surface.entry]]
+  key = "dev-mode"
+  label = "Dev mode"
+  kind = "bool"
+  default = "0"
+  description = "file present = on, absent = off"
+
+[[surface]]
+id = "pm-root"
+title = "Package manager root"
+path = "$HOME/.config/run/pm-root"
+format = "key-value"
+readers = ["runpm/src/pkgs.rs"]
+writer = "install.sh"
+reload = "restart"
+notes = "One line: the console source root used by the package manager. CONSOLE_SOURCE_ROOT wins."
+
+  [[surface.entry]]
+  key = "pm-root"
+  label = "Package root"
+  kind = "path"
+  default = ""
+  description = "absolute path of the console source tree"
+
+# ---------------------------------------------------------------------------
+# Shell (the nushell fork)
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "console-nu-config"
+title = "Shell config"
+path = "$HOME/.config/console/config.nu, $HOME/.config/console/env.nu"
+format = "run-lines"
+readers = [
+  "console/console/crates/console-config/src/resolve.rs",
+  "console/console/crates/console-config/src/paths.rs",
+  "console/console/crates/console-cli/src/repl.rs",
+]
+writer = "the user; 'config nu' and 'config env' open them"
+reload = "restart"
+notes = "Nushell scripts, not a settings file: the editable state is $env.config (a record) plus any code. XDG_CONFIG_HOME/console is the config home; --config and --env-config override the two files; autoload/ and plugin.msgpackz live beside them. The console also reads its own shell-settings and layout-settings."
+
+# ---------------------------------------------------------------------------
+# Finder
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "finder-config"
+title = "Finder config"
+path = "$HOME/.config/finder/config.toml"
+format = "toml"
+readers = ["console/finder/television/config/mod.rs"]
+writer = "finder itself: writes the compiled-in default when the file is missing"
+reload = "restart"
+notes = "FINDER_CONFIG or XDG_CONFIG_HOME/finder override the directory. The repo copy console/finder/.config/config.toml is the compiled-in default, not the runtime file."
+
+  [[surface.entry]]
+  key = "tick_rate"
+  label = "Tick rate"
+  kind = "number"
+  default = "50"
+  min = 1
+  description = "UI polling interval in milliseconds"
+
+  [[surface.entry]]
+  key = "default_channel"
+  label = "Default channel"
+  kind = "string"
+  default = "files"
+  description = "channel used when none is given"
+
+  [[surface.entry]]
+  key = "history_size"
+  label = "History size"
+  kind = "number"
+  default = "200"
+  min = 0
+  description = "global history entries kept; 0 disables"
+
+  [[surface.entry]]
+  key = "global_history"
+  label = "Global history"
+  kind = "bool"
+  default = "false"
+  description = "share history across channels"
+
+  [[surface.entry]]
+  key = "frecency_max_entries"
+  label = "Frecency entries"
+  kind = "number"
+  default = "1000"
+  min = 0
+  description = "frecency entries kept per channel"
+
+  [[surface.entry]]
+  key = "data_dir"
+  label = "Data directory"
+  kind = "path"
+  default = ""
+  description = "defaults to the XDG data dir of finder"
+
+  [[surface.entry]]
+  key = "cable_dir"
+  label = "Cable directory"
+  kind = "path"
+  default = ""
+  description = "defaults to the cable folder beside config.toml"
+
+  [[surface.entry]]
+  key = "shell"
+  label = "Shell"
+  kind = "choice"
+  default = ""
+  choices = ["bash", "zsh", "fish", "powershell", "cmd", "nu"]
+  description = "shell for source, preview and actions; detected when empty"
+
+  [[surface.entry]]
+  key = "ui.ui_scale"
+  label = "UI scale"
+  kind = "number"
+  default = "100"
+  min = 1
+  max = 100
+  description = "percent of the screen the UI takes"
+
+  [[surface.entry]]
+  key = "ui.orientation"
+  label = "Orientation"
+  kind = "choice"
+  default = "landscape"
+  choices = ["landscape", "portrait"]
+  description = "layout orientation"
+
+  [[surface.entry]]
+  key = "ui.input_bar.position"
+  label = "Input bar position"
+  kind = "choice"
+  default = "top"
+  choices = ["top", "bottom"]
+  description = "where the input bar sits"
+
+  [[surface.entry]]
+  key = "ui.input_bar.prompt"
+  label = "Input prompt"
+  kind = "string"
+  default = ">"
+  description = "input prompt string"
+
+  [[surface.entry]]
+  key = "ui.preview_panel.size"
+  label = "Preview size"
+  kind = "number"
+  default = "50"
+  min = 0
+  max = 100
+  description = "preview panel share of the screen"
+
+  [[surface.entry]]
+  key = "ui.preview_panel.hidden"
+  label = "Preview hidden"
+  kind = "bool"
+  default = "false"
+  description = "start with the preview panel hidden"
+
+  [[surface.entry]]
+  key = "ui.help_panel.hidden"
+  label = "Help hidden"
+  kind = "bool"
+  default = "true"
+  description = "start with the help panel hidden"
+
+  [[surface.entry]]
+  key = "shell_integration.fallback_channel"
+  label = "Fallback channel"
+  kind = "string"
+  default = "files"
+  description = "channel used when no trigger matches"
+
+  [[surface.entry]]
+  key = "shell_integration.keybindings.smart_autocomplete"
+  label = "Autocomplete key"
+  kind = "string"
+  default = "ctrl-t"
+  description = "key that opens finder for shell autocomplete"
+
+  [[surface.entry]]
+  key = "shell_integration.keybindings.command_history"
+  label = "History key"
+  kind = "string"
+  default = "ctrl-r"
+  description = "key that opens finder for command history"
+
+[[surface]]
+id = "finder-cable"
+title = "Finder cable channels"
+path = "$HOME/.config/finder/cable/*.toml"
+format = "toml"
+readers = ["console/finder/television/cable.rs"]
+writer = ""
+reload = "restart"
+notes = "One TOML file per channel prototype; files here override the compiled-in defaults (console/finder/cable/unix). The cable directory is the 'cable_dir' setting of finder-config."
+
+  [[surface.entry]]
+  key = "metadata.name"
+  label = "Channel name"
+  kind = "string"
+  default = ""
+  description = "the channel's id"
+
+  [[surface.entry]]
+  key = "metadata.description"
+  label = "Description"
+  kind = "string"
+  default = ""
+  description = "shown in the remote control and help"
+
+  [[surface.entry]]
+  key = "source.command"
+  label = "Source command"
+  kind = "string"
+  default = ""
+  description = "command (or list of named commands) that produces entries"
+
+  [[surface.entry]]
+  key = "preview.command"
+  label = "Preview command"
+  kind = "string"
+  default = ""
+  description = "command previewing the selected entry; {} is the entry"
+
+  [[surface.entry]]
+  key = "preview.cached"
+  label = "Cache previews"
+  kind = "bool"
+  default = "false"
+  description = "keep preview output per entry"
+
+  [[surface.entry]]
+  key = "keybindings"
+  label = "Key bindings"
+  kind = "string"
+  default = ""
+  description = "table of key = action, e.g. enter = \"actions:pick\""
+
+  [[surface.entry]]
+  key = "actions.<name>.command"
+  label = "Action command"
+  kind = "string"
+  default = ""
+  description = "command run by the named action"
+
+  [[surface.entry]]
+  key = "actions.<name>.mode"
+  label = "Action mode"
+  kind = "choice"
+  default = "execute"
+  choices = ["execute", "fork", "interactive"]
+  description = "how the action's command runs"
+
+# ---------------------------------------------------------------------------
+# rmp (music player)
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "rmp-ui"
+title = "Music player UI"
+path = "$RMP_DATA/ui.json"
+format = "json"
+readers = ["console/rmp/src/settings.rs"]
+writer = "console/rmp/src/settings.rs (the TUI itself)"
+reload = "restart"
+notes = "RMP_DATA is $RMP_HOME, or $XDG_DATA_HOME/rmp (default $HOME/.local/share/rmp). Written live by the TUI; read again at client start."
+
+  [[surface.entry]]
+  key = "video"
+  label = "Video"
+  kind = "bool"
+  default = "true"
+  description = "play video imports in the cover area"
+
+  [[surface.entry]]
+  key = "spectrum"
+  label = "Spectrum"
+  kind = "bool"
+  default = "false"
+  description = "show the audio spectrum"
+
+  [[surface.entry]]
+  key = "spectrum_style"
+  label = "Spectrum style"
+  kind = "choice"
+  default = "bars"
+  choices = ["bars", "gradient", "mono", "mirror", "dots", "waterfall", "radial", "fire", "ridge", "sparks", "squares", "smooth", "trail", "stereo"]
+  description = "geometry and colour mapping of the spectrum"
+
+[[surface]]
+id = "rmp-llm"
+title = "Music player LLM"
+path = "$RMP_DATA/llm.json"
+format = "json"
+readers = ["console/rmp/src/llm/config.rs"]
+writer = "console/rmp/src/llm/config.rs ('rmp llm setup')"
+reload = "restart"
+notes = "Read when a new request starts; changes apply to new requests. Unknown keys are rejected."
+
+  [[surface.entry]]
+  key = "provider"
+  label = "Provider"
+  kind = "choice"
+  default = "none"
+  choices = ["none", "api", "codex", "claude"]
+  description = "none disables LLM requests"
+
+  [[surface.entry]]
+  key = "endpoint"
+  label = "Endpoint"
+  kind = "string"
+  default = ""
+  description = "Chat Completions base URL (api provider)"
+
+  [[surface.entry]]
+  key = "model"
+  label = "Model"
+  kind = "string"
+  default = ""
+  description = "model id; blank uses the CLI default"
+
+  [[surface.entry]]
+  key = "effort"
+  label = "Effort"
+  kind = "string"
+  default = ""
+  description = "provider-specific effort hint"
+
+  [[surface.entry]]
+  key = "executable"
+  label = "Executable"
+  kind = "path"
+  default = ""
+  description = "CLI program for the codex or claude provider"
+
+  [[surface.entry]]
+  key = "key_env"
+  label = "Key env var"
+  kind = "string"
+  default = ""
+  description = "environment variable holding the API key"
+
+  [[surface.entry]]
+  key = "keychain"
+  label = "Use keychain"
+  kind = "bool"
+  default = "false"
+  description = "read the API key from the macOS Keychain"
+
+[[surface]]
+id = "rmp-imports"
+title = "Music player imports"
+path = "$RMP_DATA/imports.json"
+format = "json"
+readers = ["console/rmp/src/import_config.rs"]
+writer = "console/rmp/src/import_config.rs ('rmp import setup')"
+reload = "restart"
+notes = "Paths to installed tools; rmp never installs them itself. Read per import job."
+
+  [[surface.entry]]
+  key = "youtube.yt_dlp"
+  label = "yt-dlp"
+  kind = "path"
+  default = ""
+  description = "yt-dlp executable; searched on PATH when empty"
+
+  [[surface.entry]]
+  key = "youtube.ffmpeg"
+  label = "ffmpeg"
+  kind = "path"
+  default = ""
+  description = "ffmpeg executable"
+
+  [[surface.entry]]
+  key = "youtube.ffprobe"
+  label = "ffprobe"
+  kind = "path"
+  default = ""
+  description = "ffprobe executable"
+
+  [[surface.entry]]
+  key = "youtube.deno"
+  label = "deno"
+  kind = "path"
+  default = ""
+  description = "deno executable, for yt-dlp's JS runtime"
+
+  [[surface.entry]]
+  key = "youtube.chrome_cookies"
+  label = "Chrome cookies"
+  kind = "bool"
+  default = "false"
+  description = "let yt-dlp read Chrome cookies"
+
+  [[surface.entry]]
+  key = "youtube.chrome_profile"
+  label = "Chrome profile"
+  kind = "string"
+  default = ""
+  description = "Chrome profile name for the cookies"
+
+[[surface]]
+id = "rmp-plugins"
+title = "Music player plugins"
+path = "$RMP_DATA/plugins.json"
+format = "json"
+readers = ["console/rmp/src/plugin.rs"]
+writer = "console/rmp/src/plugin.rs ('rmp plugin add' and 'rmp plugin remove')"
+reload = "restart"
+notes = "Registry of absolute plugin.json manifest paths. Reattach after changing it."
+
+  [[surface.entry]]
+  key = "manifests"
+  label = "Plugin manifests"
+  kind = "string"
+  default = "[]"
+  description = "JSON array of absolute plugin.json paths"
+
+# ---------------------------------------------------------------------------
+# History
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "history-config"
+title = "History config"
+path = "$HOME/.config/console/config.toml"
+format = "toml"
+readers = ["console/history/crates/shell-history-client/src/settings.rs"]
+writer = ""
+reload = "restart"
+notes = "CONSOLE_SHELL_HISTORY_CONFIG_DIR overrides the directory. The repo copy console/history/crates/shell-history-client/config.toml is the compiled-in example. Environment variables with the shell-history prefix also override."
+
+  [[surface.entry]]
+  key = "data_dir"
+  label = "Data directory"
+  kind = "path"
+  default = "~/.local/share/console"
+  description = "base for databases, key and session"
+
+  [[surface.entry]]
+  key = "dialect"
+  label = "Date dialect"
+  kind = "choice"
+  default = "us"
+  choices = ["us", "uk"]
+  description = "date format used when showing history"
+
+  [[surface.entry]]
+  key = "timezone"
+  label = "Timezone"
+  kind = "string"
+  default = "local"
+  description = "local, or an offset from UTC such as +09 or -05:30"
+
+  [[surface.entry]]
+  key = "auto_sync"
+  label = "Auto sync"
+  kind = "bool"
+  default = "true"
+  description = "sync history automatically"
+
+  [[surface.entry]]
+  key = "update_check"
+  label = "Update check"
+  kind = "bool"
+  default = "true"
+  description = "check for new versions"
+
+  [[surface.entry]]
+  key = "sync_address"
+  label = "Sync address"
+  kind = "string"
+  default = "http://127.0.0.1:8888"
+  description = "history sync server"
+
+  [[surface.entry]]
+  key = "sync_frequency"
+  label = "Sync frequency"
+  kind = "string"
+  default = "5m"
+  description = "minimum time between syncs; 0 syncs every command"
+
+  [[surface.entry]]
+  key = "search_mode"
+  label = "Search mode"
+  kind = "choice"
+  default = "fuzzy"
+  choices = ["prefix", "fulltext", "fuzzy", "skim"]
+  description = "how the query matches"
+
+  [[surface.entry]]
+  key = "filter_mode"
+  label = "Filter mode"
+  kind = "choice"
+  default = ""
+  choices = ["global", "host", "session", "session-preload", "directory", "workspace"]
+  description = "default scope of the search"
+
+  [[surface.entry]]
+  key = "workspaces"
+  label = "Workspaces"
+  kind = "bool"
+  default = "false"
+  description = "treat a git repository tree as one workspace"
+
+  [[surface.entry]]
+  key = "enter_accept"
+  label = "Enter accepts"
+  kind = "bool"
+  default = "false"
+  description = "enter runs the command, tab puts it in the prompt"
+
+  [[surface.entry]]
+  key = "secrets_filter"
+  label = "Secrets filter"
+  kind = "bool"
+  default = "true"
+  description = "do not record commands that look like secrets"
+
+  [[surface.entry]]
+  key = "strip_trailing_whitespace"
+  label = "Strip trailing whitespace"
+  kind = "bool"
+  default = "true"
+  description = "trim commands before saving them"
+
+  [[surface.entry]]
+  key = "history_filter"
+  label = "History filter"
+  kind = "string"
+  default = "[]"
+  description = "array of regexes for commands never saved"
+
+  [[surface.entry]]
+  key = "cwd_filter"
+  label = "CWD filter"
+  kind = "string"
+  default = "[]"
+  description = "array of regexes for folders never recorded"
+
+  [[surface.entry]]
+  key = "ctrl_n_shortcuts"
+  label = "Ctrl-N shortcuts"
+  kind = "bool"
+  default = "false"
+  description = "use ctrl instead of alt for numeric shortcuts"
+
+  [[surface.entry]]
+  key = "command_chaining"
+  label = "Command chaining"
+  kind = "bool"
+  default = "false"
+  description = "complete after &&, || and | instead of replacing the line"
+
+  [[surface.entry]]
+  key = "tmux.enabled"
+  label = "Tmux popup"
+  kind = "bool"
+  default = "false"
+  description = "search in a tmux popup"
+
+  [[surface.entry]]
+  key = "tmux.width"
+  label = "Tmux popup width"
+  kind = "string"
+  default = "80%"
+  description = "percentage or character count"
+
+  [[surface.entry]]
+  key = "tmux.height"
+  label = "Tmux popup height"
+  kind = "string"
+  default = "60%"
+  description = "percentage or line count"
+
+[[surface]]
+id = "history-server"
+title = "History server"
+path = "$HOME/.config/console/server.toml"
+format = "toml"
+readers = ["console/history/crates/shell-history-server/src/settings.rs"]
+writer = ""
+reload = "restart"
+notes = "CONSOLE_SHELL_HISTORY_CONFIG_DIR overrides the directory; the file is created from defaults when missing."
+
+  [[surface.entry]]
+  key = "host"
+  label = "Host"
+  kind = "string"
+  default = "127.0.0.1"
+  description = "address to bind"
+
+  [[surface.entry]]
+  key = "port"
+  label = "Port"
+  kind = "number"
+  default = "8888"
+  min = 1
+  max = 65535
+  description = "TCP port to bind"
+
+  [[surface.entry]]
+  key = "open_registration"
+  label = "Open registration"
+  kind = "bool"
+  default = "false"
+  description = "allow anyone to register"
+
+  [[surface.entry]]
+  key = "max_history_length"
+  label = "Max history length"
+  kind = "number"
+  default = "8192"
+  min = 1
+  description = "largest accepted history entry"
+
+  [[surface.entry]]
+  key = "max_record_size"
+  label = "Max record size"
+  kind = "number"
+  default = "1073741824"
+  min = 1
+  description = "largest accepted record"
+
+  [[surface.entry]]
+  key = "page_size"
+  label = "Page size"
+  kind = "number"
+  default = "1100"
+  min = 1
+  description = "default page size of requests"
+
+  [[surface.entry]]
+  key = "db_uri"
+  label = "Database URI"
+  kind = "string"
+  default = ""
+  description = "sqlite:///... or postgres://..."
+
+  [[surface.entry]]
+  key = "sync_v1_enabled"
+  label = "Legacy sync"
+  kind = "bool"
+  default = "true"
+  description = "keep the history-based sync routes"
+
+  [[surface.entry]]
+  key = "metrics.enable"
+  label = "Metrics"
+  kind = "bool"
+  default = "false"
+  description = "serve metrics"
+
+  [[surface.entry]]
+  key = "metrics.host"
+  label = "Metrics host"
+  kind = "string"
+  default = "127.0.0.1"
+  description = "metrics bind address"
+
+  [[surface.entry]]
+  key = "metrics.port"
+  label = "Metrics port"
+  kind = "number"
+  default = "9001"
+  min = 1
+  max = 65535
+  description = "metrics port"
+
+# ---------------------------------------------------------------------------
+# SSH manager
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "ssh-manager"
+title = "SSH manager"
+path = "$HOME/.config/ssh-manager/config.toml"
+format = "toml"
+readers = ["console/ssh/ssh-manager/src/config.rs"]
+writer = "console/ssh/ssh-manager/src/config.rs (the F2 settings page)"
+reload = "restart"
+notes = "SSH_MANAGER_CONFIG or --config points at another file. The same folder holds hosts.toml and the exported ssh_config; data lives in $XDG_DATA_HOME/ssh-manager."
+
+  [[surface.entry]]
+  key = "decay_rate"
+  label = "Frecency decay"
+  kind = "number"
+  default = "0.2"
+  min = 0
+  step = 0.01
+  description = "per day; higher means recency matters more"
+
+  [[surface.entry]]
+  key = "default_sort"
+  label = "Default sort"
+  kind = "choice"
+  default = "frecency"
+  choices = ["frecency", "name"]
+  description = "list order when no query is typed"
+
+  [[surface.entry]]
+  key = "hosts_file"
+  label = "Hosts file"
+  kind = "path"
+  default = ""
+  description = "custom host database; empty means the default"
+
+  [[surface.entry]]
+  key = "tmux"
+  label = "Tmux mode"
+  kind = "choice"
+  default = "off"
+  choices = ["off", "window", "pane"]
+  description = "where enter opens a connection inside tmux"
+
+  [[surface.entry]]
+  key = "pick_height"
+  label = "Pick height"
+  kind = "number"
+  default = "15"
+  min = 0
+  description = "rows 'ssh-manager pick' draws; 0 is the whole screen"
+
+# ---------------------------------------------------------------------------
+# Git
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "git-tui"
+title = "Git TUI"
+path = "$HOME/.config/git_tui/config.toml"
+format = "toml"
+readers = ["console/git/git-tui/src/config.rs"]
+writer = "console/git/git-tui/src/config.rs (the in-app configuration page)"
+reload = "restart"
+notes = "GIT_TUI_CONFIG_FILE overrides the path. Some options apply at once from the config page, others at the next launch. Key bindings patch the defaults in console/git/git-tui/assets/default-keybind.toml; config.schema.json documents every field."
+
+  [[surface.entry]]
+  key = "core.option.graph_renderer"
+  label = "Graph renderer"
+  kind = "choice"
+  default = "auto"
+  choices = ["auto", "kitty", "kitty-unicode", "iterm", "sixel", "ascii"]
+  description = "how the commit graph is drawn"
+
+  [[surface.entry]]
+  key = "core.option.order"
+  label = "Commit order"
+  kind = "choice"
+  default = ""
+  choices = ["topo-order", "date-order", "author-date-order"]
+  description = "commit ordering when unset uses git's default"
+
+  [[surface.entry]]
+  key = "core.option.graph_width"
+  label = "Graph width"
+  kind = "choice"
+  default = ""
+  choices = ["auto", "fixed", "compact"]
+  description = "width of the graph column"
+
+  [[surface.entry]]
+  key = "core.option.graph_style"
+  label = "Graph style"
+  kind = "choice"
+  default = ""
+  choices = ["ascii", "rounded", "sharp"]
+  description = "line style of the graph"
+
+  [[surface.entry]]
+  key = "core.option.initial_selection"
+  label = "Initial selection"
+  kind = "choice"
+  default = ""
+  choices = ["first", "last", "head"]
+  description = "which commit starts selected"
+
+  [[surface.entry]]
+  key = "core.option.selection_mode"
+  label = "Selection mode"
+  kind = "choice"
+  default = "classic"
+  choices = ["classic", "smart"]
+  description = "what ctrl+drag selects"
+
+  [[surface.entry]]
+  key = "core.option.auto_refresh"
+  label = "Auto refresh"
+  kind = "bool"
+  default = "true"
+  description = "refresh when the repository changes"
+
+  [[surface.entry]]
+  key = "core.option.auto_refresh_debounce_ms"
+  label = "Refresh debounce"
+  kind = "number"
+  default = "500"
+  min = 0
+  step = 50
+  description = "wait before refreshing, milliseconds"
+
+  [[surface.entry]]
+  key = "core.option.huge_repo_threshold"
+  label = "Huge repo threshold"
+  kind = "number"
+  default = "50000"
+  min = 0
+  description = "commits above which the graph is turned off at start; 0 disables"
+
+  [[surface.entry]]
+  key = "core.option.date_time_format"
+  label = "Date format"
+  kind = "string"
+  default = "DDMMYYYY_HHMM"
+  description = "date and time format"
+
+  [[surface.entry]]
+  key = "core.option.date_time_local"
+  label = "Local time"
+  kind = "bool"
+  default = "true"
+  description = "show dates in local time"
+
+  [[surface.entry]]
+  key = "core.option.github_avatars"
+  label = "GitHub avatars"
+  kind = "bool"
+  default = "true"
+  description = "fetch avatars from GitHub"
+
+  [[surface.entry]]
+  key = "core.option.user_name"
+  label = "User name"
+  kind = "string"
+  default = ""
+  description = "override git's user.name when set"
+
+  [[surface.entry]]
+  key = "core.option.user_email"
+  label = "User email"
+  kind = "string"
+  default = ""
+  description = "override git's user.email when set"
+
+  [[surface.entry]]
+  key = "core.option.default_branch"
+  label = "Default branch"
+  kind = "string"
+  default = ""
+  description = "branch used when none is detected"
+
+  [[surface.entry]]
+  key = "core.search.ignore_case"
+  label = "Search: ignore case"
+  kind = "bool"
+  default = "false"
+  description = "case-insensitive search"
+
+  [[surface.entry]]
+  key = "core.search.fuzzy"
+  label = "Search: fuzzy"
+  kind = "bool"
+  default = "false"
+  description = "fuzzy matching"
+
+  [[surface.entry]]
+  key = "core.search.regex"
+  label = "Search: regex"
+  kind = "bool"
+  default = "false"
+  description = "regular expression search"
+
+  [[surface.entry]]
+  key = "core.user_command.tab_width"
+  label = "User command tab width"
+  kind = "number"
+  default = "4"
+  min = 0
+  description = "tab width when showing user command output"
+
+  [[surface.entry]]
+  key = "keybind.quit"
+  label = "Key: quit"
+  kind = "string"
+  default = "q"
+  description = "comma-separated key list"
+
+  [[surface.entry]]
+  key = "keybind.force_quit"
+  label = "Key: force quit"
+  kind = "string"
+  default = "ctrl-c"
+  description = "comma-separated key list"
+
+  [[surface.entry]]
+  key = "keybind.help_toggle"
+  label = "Key: help"
+  kind = "string"
+  default = "?,f1"
+  description = "comma-separated key list"
+
+  [[surface.entry]]
+  key = "keybind.search"
+  label = "Key: search"
+  kind = "string"
+  default = "f"
+  description = "comma-separated key list"
+
+  [[surface.entry]]
+  key = "keybind.refresh"
+  label = "Key: refresh"
+  kind = "string"
+  default = "r"
+  description = "comma-separated key list"
+
+  [[surface.entry]]
+  key = "keybind.confirm"
+  label = "Key: confirm"
+  kind = "string"
+  default = "enter"
+  description = "comma-separated key list"
+
+[[surface]]
+id = "git-secrets"
+title = "Git secrets"
+path = "$CONSOLE_ROOT_OF_REPOSITORY/git-secrets.toml"
+format = "toml"
+readers = ["console/git/git-secrets/src/project.rs"]
+writer = ""
+reload = "restart"
+notes = "Per-repository file at the git root, read when the command runs. Upstreams are free-form tables (envfile, requires, vars, plugin, pull/push scripts). Global identity and key material live in $HOME/.config/git-secrets/identity and $HOME/.ssh."
+
+  [[surface.entry]]
+  key = "path.prefix.encrypted"
+  label = "Encrypted secrets dir"
+  kind = "path"
+  default = "./.git-secrets/secrets"
+  description = "where encrypted secrets are stored"
+
+  [[surface.entry]]
+  key = "path.prefix.metadata"
+  label = "Metadata dir"
+  kind = "path"
+  default = "./.git-secrets/secrets"
+  description = "where secret metadata is stored"
+
+  [[surface.entry]]
+  key = "upstream"
+  label = "Upstreams"
+  kind = "string"
+  default = "{}"
+  description = "table of named upstreams with their own settings and plugins"
+
+# ---------------------------------------------------------------------------
+# Prompt
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "prompt-config"
+title = "Prompt config"
+path = "$HOME/.config/starship.toml"
+format = "toml"
+readers = ["console/prompt/src/context/mod.rs", "console/prompt/src/config.rs"]
+writer = ""
+reload = "re-read"
+notes = "STARSHIP_CONFIG overrides the path. Starship-style: a top-level format plus one [module] table per prompt module; each module has its own format, style, symbol and thresholds. The prompt is invoked again for every prompt, so changes show on the next one."
+
+  [[surface.entry]]
+  key = "format"
+  label = "Prompt format"
+  kind = "string"
+  default = ""
+  description = "module order and layout of the prompt"
+
+  [[surface.entry]]
+  key = "add_newline"
+  label = "Add newline"
+  kind = "bool"
+  default = "true"
+  description = "blank line between shell prompts"
+
+  [[surface.entry]]
+  key = "palette"
+  label = "Palette"
+  kind = "string"
+  default = ""
+  description = "named colour palette used by style strings"
+
+  [[surface.entry]]
+  key = "command_timeout"
+  label = "Command timeout"
+  kind = "number"
+  default = "500"
+  min = 0
+  description = "milliseconds before a slow module is skipped"
+
+  [[surface.entry]]
+  key = "scan_timeout"
+  label = "Scan timeout"
+  kind = "number"
+  default = "30"
+  min = 0
+  description = "milliseconds for folder scanning"
+
+  [[surface.entry]]
+  key = "character.success_symbol"
+  label = "Success symbol"
+  kind = "string"
+  default = "[❯](purple)"
+  description = "prompt character after a successful command"
+
+  [[surface.entry]]
+  key = "character.error_symbol"
+  label = "Error symbol"
+  kind = "string"
+  default = "[❯](red)"
+  description = "prompt character after a failed command"
+
+[[surface]]
+id = "prompt-presets"
+title = "Prompt presets"
+path = "$CONSOLE_ROOT/prompt/presets/toml/*.toml"
+format = "toml"
+readers = ["console/prompt/src/print.rs", "console/prompt/build.rs"]
+writer = ""
+reload = "none"
+notes = "Not read at runtime: build.rs embeds every preset into the binary, and 'prompt preset <name>' prints one. They are templates to copy into starship.toml."
+
+  [[surface.entry]]
+  key = "preset"
+  label = "Preset"
+  kind = "choice"
+  default = ""
+  choices = ["bracketed-segments", "jetpack", "nerd-font-symbols", "no-empty-icons", "no-nerd-font", "no-runtime-versions", "plain-text-symbols", "pure-preset"]
+  description = "the preset to print"
+
+  [[surface.entry]]
+  key = "output"
+  label = "Output file"
+  kind = "path"
+  default = ""
+  description = "where to write it; empty prints to stdout"
+
+# ---------------------------------------------------------------------------
+# Orbit (system monitor)
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "orbit-config"
+title = "Orbit config"
+path = "$HOME/.config/orbit/config.toml"
+format = "toml"
+readers = ["console/orbit/src/config.rs"]
+writer = "console/orbit/src/cli.rs and cli_menu.rs (extension and page commands)"
+reload = "restart"
+notes = "XDG_CONFIG_HOME/orbit. Community layers are extra *.toml files in $HOME/.config/orbit/layers. Values are clamped after loading (refresh_rate 0.1..10, fps 5..120). The repo copy console/orbit/examples/config.template.toml is a template."
+
+  [[surface.entry]]
+  key = "ui.refresh_rate"
+  label = "Refresh rate"
+  kind = "number"
+  default = "0.5"
+  min = 0.1
+  max = 10
+  step = 0.1
+  description = "seconds between data samples"
+
+  [[surface.entry]]
+  key = "ui.fps"
+  label = "Frames per second"
+  kind = "number"
+  default = "30"
+  min = 5
+  max = 120
+  step = 5
+  description = "render rate for animations"
+
+  [[surface.entry]]
+  key = "ui.startup_mode"
+  label = "Startup page"
+  kind = "string"
+  default = "dashboard"
+  description = "page shown at start"
+
+  [[surface.entry]]
+  key = "ui.graph_style"
+  label = "Graph style"
+  kind = "choice"
+  default = "braille"
+  choices = ["block", "braille"]
+  description = "history graph drawing"
+
+  [[surface.entry]]
+  key = "ui.meter_style"
+  label = "Meter style"
+  kind = "choice"
+  default = "braille"
+  choices = ["block", "braille", "dots", "ascii"]
+  description = "meter drawing"
+
+  [[surface.entry]]
+  key = "ui.motion_enabled"
+  label = "Motion"
+  kind = "bool"
+  default = "true"
+  description = "animated 3D and motion effects"
+
+  [[surface.entry]]
+  key = "ui.motion_speed"
+  label = "Motion speed"
+  kind = "number"
+  default = "1.0"
+  min = 0.25
+  max = 3
+  step = 0.25
+  description = "motion speed multiplier"
+
+  [[surface.entry]]
+  key = "ui.motion_mode"
+  label = "Motion mode"
+  kind = "choice"
+  default = "spin"
+  choices = ["spin", "tumble", "wobble", "swing"]
+  description = "how 3D elements move"
+
+  [[surface.entry]]
+  key = "ui.ambient_rotate_secs"
+  label = "Ambient rotation"
+  kind = "number"
+  default = "300"
+  min = 0
+  description = "seconds between ambient scenes; 0 stays on one"
+
+  [[surface.entry]]
+  key = "ui.focus_minutes"
+  label = "Focus minutes"
+  kind = "number"
+  default = "25"
+  min = 1
+  description = "pomodoro focus length"
+
+  [[surface.entry]]
+  key = "ui.break_minutes"
+  label = "Break minutes"
+  kind = "number"
+  default = "5"
+  min = 1
+  description = "pomodoro short break"
+
+  [[surface.entry]]
+  key = "ui.long_break_minutes"
+  label = "Long break minutes"
+  kind = "number"
+  default = "15"
+  min = 1
+  description = "pomodoro long break"
+
+  [[surface.entry]]
+  key = "ui.battery_alert_pct"
+  label = "Battery alert"
+  kind = "number"
+  default = "20"
+  min = 0
+  max = 100
+  description = "low battery threshold, %"
+
+  [[surface.entry]]
+  key = "ui.disk_alert_pct"
+  label = "Disk alert"
+  kind = "number"
+  default = "90"
+  min = 0
+  max = 100
+  description = "disk full threshold, %"
+
+  [[surface.entry]]
+  key = "dashboard.preset"
+  label = "Dashboard preset"
+  kind = "choice"
+  default = "overview"
+  choices = ["overview", "cockpit", "monitoring", "minimal"]
+  description = "dashboard layout preset"
+
+  [[surface.entry]]
+  key = "extensions.enabled"
+  label = "Enabled extensions"
+  kind = "string"
+  default = "[]"
+  description = "array of extension ids"
+
+  [[surface.entry]]
+  key = "pages"
+  label = "Custom pages"
+  kind = "string"
+  default = "[]"
+  description = "array of tables with name and layout"
+
+# ---------------------------------------------------------------------------
+# neoclear (clear animation)
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "neoclear-config"
+title = "Clear animation"
+path = "$HOME/.config/neoclear/config.toml"
+format = "toml"
+readers = ["console/console/crates/console-command/src/platform/clear_anim/config.rs"]
+writer = "console/console/crates/console-command/src/platform/clear_anim/config.rs (--write-config)"
+reload = "restart"
+notes = "XDG_CONFIG_HOME/neoclear. A TOML subset: one key per line. Command-line flags win over the file. --config picks another file, --no-config skips it."
+
+  [[surface.entry]]
+  key = "directions"
+  label = "Directions"
+  kind = "string"
+  default = "top"
+  description = "edges to pour from: top, bottom, left, right, vertical, horizontal, all, random"
+
+  [[surface.entry]]
+  key = "duration_ms"
+  label = "Duration"
+  kind = "number"
+  default = "900"
+  min = 0
+  description = "milliseconds until the streams meet"
+
+  [[surface.entry]]
+  key = "fade_ms"
+  label = "Fade"
+  kind = "number"
+  default = "350"
+  min = 0
+  description = "milliseconds of fade after they meet"
+
+  [[surface.entry]]
+  key = "fade_steps"
+  label = "Fade steps"
+  kind = "number"
+  default = "10"
+  min = 1
+  description = "brightness steps in the fade"
+
+  [[surface.entry]]
+  key = "fps"
+  label = "FPS"
+  kind = "number"
+  default = "60"
+  min = 1
+  max = 1000
+  description = "frames per second"
+
+  [[surface.entry]]
+  key = "color"
+  label = "Colour"
+  kind = "color"
+  default = "#1cff5a"
+  description = "#rrggbb, #rgb or a colour name"
+
+  [[surface.entry]]
+  key = "head_color"
+  label = "Head colour"
+  kind = "color"
+  default = "auto"
+  description = "leading glyph colour, or auto"
+
+  [[surface.entry]]
+  key = "trail"
+  label = "Trail"
+  kind = "number"
+  default = "10"
+  min = 1
+  description = "cells over which brightness falls to rest"
+
+  [[surface.entry]]
+  key = "rest"
+  label = "Rest"
+  kind = "number"
+  default = "0.45"
+  min = 0
+  max = 1
+  step = 0.05
+  description = "brightness behind the trail"
+
+  [[surface.entry]]
+  key = "speed_spread"
+  label = "Speed spread"
+  kind = "number"
+  default = "3"
+  min = 1
+  step = 0.5
+  description = "fastest/slowest stream ratio"
+
+  [[surface.entry]]
+  key = "speed"
+  label = "Speed"
+  kind = "number"
+  default = "0"
+  min = 0
+  description = "rows per second; 0 fits the duration"
+
+  [[surface.entry]]
+  key = "stagger"
+  label = "Stagger"
+  kind = "number"
+  default = "0.9"
+  min = 0
+  max = 1
+  step = 0.05
+  description = "how long fast streams may wait"
+
+  [[surface.entry]]
+  key = "glitch"
+  label = "Glitch"
+  kind = "number"
+  default = "0.02"
+  min = 0
+  max = 1
+  step = 0.01
+  description = "per-frame chance a glyph changes"
+
+  [[surface.entry]]
+  key = "chars"
+  label = "Characters"
+  kind = "string"
+  default = "2800-28FF"
+  description = "inclusive hex range of code points"
+
+  [[surface.entry]]
+  key = "color_mode"
+  label = "Colour mode"
+  kind = "choice"
+  default = "auto"
+  choices = ["auto", "truecolor", "256"]
+  description = "how colour is emitted"
+
+  [[surface.entry]]
+  key = "clear_scrollback"
+  label = "Clear scrollback"
+  kind = "bool"
+  default = "true"
+  description = "also wipe the scrollback buffer"
+
+# ---------------------------------------------------------------------------
+# Zellij
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "zellij-config"
+title = "Zellij config"
+path = "$HOME/.config/zellij/config.kdl"
+format = "key-value"
+readers = ["console/screen/zellij/zellij-utils/src/input/config.rs"]
+writer = "the user; 'zellij setup' writes a default file"
+reload = "watch"
+notes = "KDL. ZELLIJ_CONFIG_FILE and ZELLIJ_CONFIG_DIR override the location; /etc/zellij is the system fallback. Zellij watches the file and reloads it. The repo copy console/screen/zellij/zellij-utils/assets/config/default.kdl is the compiled-in default. Keybindings live partly in keybinds/*.kdl now."
+
+  [[surface.entry]]
+  key = "theme"
+  label = "Theme"
+  kind = "choice"
+  default = "default"
+  choices = ["default", "default-light", "ansi", "ao", "atelier", "ayu-dark", "ayu-light", "ayu-mirage", "blade-runner", "catppuccin-frappe", "catppuccin-latte", "catppuccin-macchiato", "catppuccin-mocha", "classic", "cyber-noir", "dayfox", "dracula", "everforest-dark", "everforest-light", "flexoki-dark", "gruber-darker", "gruvbox-dark", "gruvbox-light", "iceberg-dark", "iceberg-light", "kanagawa", "lucario", "menace", "molokai-dark", "night-owl", "nightfox", "nord", "one-half-dark", "onedark", "pencil-light", "retro-wave", "solarized-dark", "solarized-light", "terafox", "tokyo-night-dark", "tokyo-night-light", "tokyo-night-storm", "tokyo-night", "vesper"]
+  description = "colour theme name"
+
+  [[surface.entry]]
+  key = "default_mode"
+  label = "Default input mode"
+  kind = "choice"
+  default = "normal"
+  choices = ["normal", "locked", "pane", "tab", "resize", "move", "scroll", "search", "session", "tmux", "rename-tab", "rename-pane"]
+  description = "mode a new session starts in"
+
+  [[surface.entry]]
+  key = "mouse_mode"
+  label = "Mouse mode"
+  kind = "bool"
+  default = "true"
+  description = "let the mouse click, scroll and select"
+
+  [[surface.entry]]
+  key = "show_startup_tips"
+  label = "Startup tips"
+  kind = "bool"
+  default = "true"
+  description = "show tips on first start"
+
+  [[surface.entry]]
+  key = "default_layout"
+  label = "Default layout"
+  kind = "path"
+  default = ""
+  description = "layout file or name used for new sessions"
+
+  [[surface.entry]]
+  key = "copy_command"
+  label = "Copy command"
+  kind = "string"
+  default = ""
+  description = "program that copies a selection to the clipboard"
+
+[[surface]]
+id = "zellij-layouts"
+title = "Zellij layouts"
+path = "$HOME/.config/zellij/layouts/*.kdl"
+format = "key-value"
+readers = ["console/screen/zellij/zellij-utils/src/input/layout.rs"]
+writer = ""
+reload = "restart"
+notes = "KDL layout files, loaded by name when a session or tab starts (ZELLIJ_LAYOUT_DIR also applies). The repo copy console/screen/zellij/zellij-utils/assets/layouts holds the built-in layouts."
+
+[[surface]]
+id = "zellij-keybinds"
+title = "Zellij keybinds"
+path = "$HOME/.config/zellij/keybinds/*.kdl"
+format = "key-value"
+readers = ["console/screen/zellij/zellij-utils/src/input/keybind_presets.rs", "console/screen/zellij/zellij-utils/src/home.rs"]
+writer = ""
+reload = "restart"
+notes = "Keybind presets and overrides in KDL. config.kdl's keybinds block and 'zellij options --keybinds-preset' choose them. The repo copies are console/screen/zellij/zellij-utils/assets/keybinds/default.kdl and unlock-first.kdl."
+
+  [[surface.entry]]
+  key = "preset"
+  label = "Preset"
+  kind = "choice"
+  default = "default"
+  choices = ["default", "unlock-first"]
+  description = "named keybind preset"
+
+  [[surface.entry]]
+  key = "primary"
+  label = "Primary leader"
+  kind = "string"
+  default = "Ctrl"
+  description = "leader key, e.g. Ctrl or Alt"
+
+  [[surface.entry]]
+  key = "secondary"
+  label = "Secondary leader"
+  kind = "string"
+  default = "Alt"
+  description = "secondary leader key"
+
+  [[surface.entry]]
+  key = "unlock"
+  label = "Unlock key"
+  kind = "string"
+  default = "Ctrl o"
+  description = "key that leaves the lock mode"
+
+[[surface]]
+id = "zellij-themes"
+title = "Zellij themes"
+path = "$HOME/.config/zellij/themes/*.kdl"
+format = "key-value"
+readers = ["console/screen/zellij/zellij-utils/src/input/theme.rs"]
+writer = ""
+reload = "restart"
+notes = "KDL theme files; the theme name is picked by config.kdl's theme setting. The repo copy console/screen/zellij/zellij-utils/assets/themes holds the built-in themes."
+
+[[surface]]
+id = "zellij-plugins"
+title = "Zellij plugins"
+path = "$HOME/.config/zellij/plugins/*.wasm"
+format = "key-value"
+readers = ["console/screen/zellij/zellij-utils/src/input/config.rs"]
+writer = ""
+reload = "restart"
+notes = "Plugin binaries referenced by the plugins block of config.kdl; changing an alias needs a restart."
+
+# ---------------------------------------------------------------------------
+# Keymaps
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "mux-keymaps"
+title = "Multiplexer keymaps"
+path = "$CONSOLE_ROOT/screen/multiplexer/routes/keymaps-shared.rkt"
+format = "key-value"
+readers = ["console/screen/multiplexer/routes/keymaps-shared.rkt", "console/screen/multiplexer/routes/keyboard.rkt"]
+writer = ""
+reload = "restart"
+notes = "Racket tables that generate the multiplexer menus and route keys (layers: project, workspace, visual, write, select, move, bar, bar-level, tab, tab-level, find, undo, cursor, pin, pane, buffer). Not user-editable at runtime; CONSOLE_EDITOR_MODE=baked swaps in a baked copy."
+
+  [[surface.entry]]
+  key = "reserved-prefix"
+  label = "Reserved prefix"
+  kind = "string"
+  default = "f1"
+  description = "key prefix the multiplexer keeps for itself"
+
+  [[surface.entry]]
+  key = "trigger-of.visual"
+  label = "Visual mode trigger"
+  kind = "string"
+  default = "space"
+  description = "key that opens the visual layer"
+
+  [[surface.entry]]
+  key = "trigger-of.write"
+  label = "Write mode trigger"
+  kind = "string"
+  default = "a"
+  description = "key that opens the write layer"
+
+[[surface]]
+id = "mux-baked-keymaps"
+title = "Baked keymaps"
+path = "$XDG_STATE_HOME/editor/baked/keymaps.rkt"
+format = "key-value"
+readers = ["console/screen/multiplexer/devloop/start-shared.rkt", "console/editor/editor/editor/devloop/start-shared.rs"]
+writer = "console devloop bake"
+reload = "restart"
+notes = "Only used when CONSOLE_EDITOR_MODE=baked. XDG_STATE_HOME defaults to $HOME/.local/share, so the default path is $HOME/.local/share/editor/baked/keymaps.rkt. It provides the baked-tables function with the same layer tables."
+
+[[surface]]
+id = "editor-keymaps"
+title = "Editor keymaps"
+path = "$CONSOLE_ROOT/editor/editor/editor/routes/keymaps-shared.rs"
+format = "key-value"
+readers = ["console/editor/editor/editor/routes/keymaps-shared.rs", "console/editor/editor/editor/routes/routes.rs"]
+writer = ""
+reload = "restart"
+notes = "Rust const tables for the editor layers and key routing (multiplexer, program, editor, unclaimed). Not user-editable at runtime; the baked keymaps file can replace them."
+
+  [[surface.entry]]
+  key = "RESERVED_PREFIX"
+  label = "Reserved prefix"
+  kind = "string"
+  default = "f1"
+  description = "key prefix the editor keeps for itself"
+
+  [[surface.entry]]
+  key = "EDITOR_LAYERS"
+  label = "Layers"
+  kind = "string"
+  default = "visual,write,select,move,undo,cursor,bar,bar-level,tab,tab-level,find,pin,pane,project,workspace,float"
+  description = "the keymap layers"
+
+# ---------------------------------------------------------------------------
+# Environment variables
+# ---------------------------------------------------------------------------
+
+[[surface]]
+id = "env"
+title = "Environment"
+path = "process environment"
+format = "env"
+readers = [
+  "console/server/main.rs",
+  "console/console/crates/console-cli/src/repl.rs",
+  "console/console/crates/console-screen/src/command_runner.rs",
+  "console/screen/multiplexer/entry/mux.rkt",
+  "console/screen/multiplexer/machine/directories-shared.rkt",
+  "console/editor/editor/editor/machine/directories-shared.rs",
+  "console/rmp/src/platform.rs",
+  "console/finder/television/config/mod.rs",
+  "console/prompt/src/context/mod.rs",
+  "console/directory-jump/src/config.rs",
+  "console/history/crates/shell-history-common/src/utils.rs",
+  "console/git/git-tui/src/config.rs",
+  "console/ssh/ssh-manager/src/paths.rs",
+  "console/screen/zellij/zellij-utils/src/consts.rs",
+]
+writer = "the shell that starts the console"
+reload = "restart"
+notes = "Read once at process start unless a program reads it again itself. Empty values usually mean unset. Grouped here by what they configure."
+
+  [[surface.entry]]
+  key = "CONSOLE_STYLE_DIR"
+  label = "Style directory"
+  kind = "path"
+  default = ""
+  description = "theme directory; wins over ~/.config/run/style-dir"
+
+  [[surface.entry]]
+  key = "CONSOLE_ROOT"
+  label = "Console root"
+  kind = "path"
+  default = ""
+  description = "console source root; wins over ~/.local/state/console/root"
+
+  [[surface.entry]]
+  key = "CONSOLE_SOURCE_ROOT"
+  label = "Source root"
+  kind = "path"
+  default = ""
+  description = "source root for the package manager; wins over ~/.config/run/pm-root"
+
+  [[surface.entry]]
+  key = "CONSOLE_SERVER_PORT"
+  label = "Server port"
+  kind = "number"
+  default = "8080"
+  min = 1
+  max = 65535
+  description = "port of the HTTP door on 127.0.0.1"
+
+  [[surface.entry]]
+  key = "CONSOLE_SERVER_SOCKET"
+  label = "Server socket"
+  kind = "path"
+  default = "$HOME/.local/state/console/server.sock"
+  description = "unix socket of the runfile server"
+
+  [[surface.entry]]
+  key = "CONSOLE_WEB_INTERFACE_DIR"
+  label = "Web interface directory"
+  kind = "path"
+  default = ""
+  description = "folder served by the HTTP door"
+
+  [[surface.entry]]
+  key = "CONSOLE_PAGE_DIR"
+  label = "Page directory"
+  kind = "path"
+  default = ""
+  description = "folder holding page.run for page and contract lookup"
+
+  [[surface.entry]]
+  key = "CONSOLE_IN_MULTIPLEXER"
+  label = "Inside multiplexer"
+  kind = "bool"
+  default = "0"
+  description = "set by the multiplexer for its panes; stops a second multiplexer"
+
+  [[surface.entry]]
+  key = "CONSOLE_NO_AUTOSTART"
+  label = "No autostart"
+  kind = "bool"
+  default = "0"
+  description = "do not start the multiplexer from the shell"
+
+  [[surface.entry]]
+  key = "CONSOLE_EDITOR_MODE"
+  label = "Editor mode"
+  kind = "choice"
+  default = "work"
+  choices = ["work", "baked"]
+  description = "baked swaps the source keymaps for the baked ones"
+
+  [[surface.entry]]
+  key = "CONSOLE_PANE_PROGRAM"
+  label = "Pane program"
+  kind = "path"
+  default = ""
+  description = "program a multiplexer pane runs"
+
+  [[surface.entry]]
+  key = "CONSOLE_BINARY"
+  label = "Console binary"
+  kind = "path"
+  default = ""
+  description = "path of the console binary used for new panes"
+
+  [[surface.entry]]
+  key = "CONSOLE_RACKET_BIN"
+  label = "Racket binary"
+  kind = "path"
+  default = "$HOME/opt/racket-full/bin/racket"
+  description = "Racket used to run the multiplexer"
+
+  [[surface.entry]]
+  key = "CONSOLE_GIT_BIN"
+  label = "Git binary"
+  kind = "path"
+  default = "/usr/bin/git"
+  description = "git used by the editor"
+
+  [[surface.entry]]
+  key = "CONSOLE_HOT_PATH_BIN"
+  label = "Hot path binary"
+  kind = "path"
+  default = "$HOME/run-cargo-target/debug/hot-path"
+  description = "the hot path helper"
+
+  [[surface.entry]]
+  key = "CONSOLE_EDITOR_CRATE"
+  label = "Editor crate"
+  kind = "path"
+  default = ""
+  description = "crate folder of the editor"
+
+  [[surface.entry]]
+  key = "CONSOLE_CARGO_TARGET_DIR"
+  label = "Cargo target dir"
+  kind = "path"
+  default = ""
+  description = "build output folder of the editor"
+
+  [[surface.entry]]
+  key = "CONSOLE_FOCUS_COLOURS"
+  label = "Focus colours"
+  kind = "string"
+  default = ""
+  description = "colours of the focus outline"
+
+  [[surface.entry]]
+  key = "CONSOLE_NO_UNDO"
+  label = "No undo"
+  kind = "bool"
+  default = "0"
+  description = "disable undo snapshots"
+
+  [[surface.entry]]
+  key = "CONSOLE_JOBS"
+  label = "Jobs"
+  kind = "number"
+  default = ""
+  min = 1
+  description = "parallel build jobs"
+
+  [[surface.entry]]
+  key = "CONSOLE_TRACE_FILE"
+  label = "Trace file"
+  kind = "path"
+  default = ""
+  description = "where the editor writes its trace"
+
+  [[surface.entry]]
+  key = "CONSOLE_SHELL_HISTORY_CONFIG_DIR"
+  label = "History config dir"
+  kind = "path"
+  default = ""
+  description = "directory of config.toml and server.toml"
+
+  [[surface.entry]]
+  key = "CONSOLE_SHELL_HISTORY_SESSION"
+  label = "History session"
+  kind = "string"
+  default = ""
+  description = "session id the history is recorded under"
+
+  [[surface.entry]]
+  key = "CONSOLE_SHELL_HISTORY_SHELL"
+  label = "History shell"
+  kind = "string"
+  default = ""
+  description = "shell name recorded with commands"
+
+  [[surface.entry]]
+  key = "CONSOLE_SHELL_HISTORY_HOST_NAME"
+  label = "History host"
+  kind = "string"
+  default = ""
+  description = "host name recorded with commands"
+
+  [[surface.entry]]
+  key = "CONSOLE_SHELL_HISTORY_HOST_USER"
+  label = "History user"
+  kind = "string"
+  default = ""
+  description = "user name recorded with commands"
+
+  [[surface.entry]]
+  key = "RMP_HOME"
+  label = "rmp home"
+  kind = "path"
+  default = ""
+  description = "data, cache and socket base of rmp; must be absolute"
+
+  [[surface.entry]]
+  key = "RMP_MEDIA_KEYS"
+  label = "rmp media keys"
+  kind = "bool"
+  default = "0"
+  description = "enable media key handling"
+
+  [[surface.entry]]
+  key = "RMP_TUI_TRACE"
+  label = "rmp TUI trace"
+  kind = "path"
+  default = ""
+  description = "write a TUI trace to this file"
+
+  [[surface.entry]]
+  key = "FINDER_CONFIG"
+  label = "Finder config dir"
+  kind = "path"
+  default = ""
+  description = "config directory of finder; wins over XDG"
+
+  [[surface.entry]]
+  key = "FINDER_DATA"
+  label = "Finder data dir"
+  kind = "path"
+  default = ""
+  description = "data directory of finder; wins over XDG"
+
+  [[surface.entry]]
+  key = "STARSHIP_CONFIG"
+  label = "Prompt config"
+  kind = "path"
+  default = ""
+  description = "path of starship.toml"
+
+  [[surface.entry]]
+  key = "_ZO_DATA_DIR"
+  label = "Jump data dir"
+  kind = "path"
+  default = ""
+  description = "database folder of the RUN jump; must be absolute"
+
+  [[surface.entry]]
+  key = "_ZO_MAXAGE"
+  label = "Jump max age"
+  kind = "number"
+  default = "10000"
+  min = 1
+  description = "score cap that ages old entries out"
+
+  [[surface.entry]]
+  key = "_ZO_EXCLUDE_DIRS"
+  label = "Jump exclude dirs"
+  kind = "string"
+  default = ""
+  description = "colon-separated glob patterns never added"
+
+  [[surface.entry]]
+  key = "_ZO_FZF_OPTS"
+  label = "Jump fzf options"
+  kind = "string"
+  default = ""
+  description = "extra options for the interactive picker"
+
+  [[surface.entry]]
+  key = "_ZO_ECHO"
+  label = "Jump echo"
+  kind = "bool"
+  default = "0"
+  description = "print the match instead of jumping"
+
+  [[surface.entry]]
+  key = "_ZO_RESOLVE_SYMLINKS"
+  label = "Jump resolve symlinks"
+  kind = "bool"
+  default = "0"
+  description = "store the resolved path"
+
+  [[surface.entry]]
+  key = "SSH_MANAGER_CONFIG"
+  label = "SSH manager config"
+  kind = "path"
+  default = ""
+  description = "config.toml used instead of the default"
+
+  [[surface.entry]]
+  key = "GIT_TUI_CONFIG_FILE"
+  label = "Git TUI config"
+  kind = "path"
+  default = ""
+  description = "config.toml used instead of the default"
+
+  [[surface.entry]]
+  key = "ZELLIJ_CONFIG_FILE"
+  label = "Zellij config file"
+  kind = "path"
+  default = ""
+  description = "config.kdl used instead of the default"
+
+  [[surface.entry]]
+  key = "ZELLIJ_CONFIG_DIR"
+  label = "Zellij config dir"
+  kind = "path"
+  default = ""
+  description = "directory of config.kdl, layouts, themes, keybinds and plugins"
+
+# ---------------------------------------------------------------------------
+# Final section: duplicated style readers
+# ---------------------------------------------------------------------------
+# Every one of these re-implements the same routine: find the style directory
+# (CONSOLE_STYLE_DIR, else the path in ~/.config/run/style-dir), read 'active',
+# read NAME.style, parse 'key = value' lines, map colour names or #rrggbb.
+# They are copies and have drifted: defaults, accepted role names and whether
+# the file is watched differ from reader to reader.
+
+[[duplicated_style_reader]]
+path = "console/console/src/roles.rs"
+roles = "core-4"
+note = "text, dim, error, bg; read once (OnceLock); defaults #ffffff, #6e6e6e, #dc2828, #000000."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-color-config/src/roles.rs"
+roles = "core-4"
+note = "same four roles and defaults as console/src/roles.rs."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-command/src/roles.rs"
+roles = "core-4"
+note = "copy of the same four-role reader."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-explore/src/roles.rs"
+roles = "core-4"
+note = "copy of the same four-role reader."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-plugin-test-support/src/roles.rs"
+roles = "core-4"
+note = "test-support copy."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-pretty-hex/src/roles.rs"
+roles = "core-4"
+note = "copy of the same four-role reader."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-test-support/src/roles.rs"
+roles = "core-4"
+note = "test-support copy."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-tui/src/roles.rs"
+roles = "core-4"
+note = "copy of the same four-role reader."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-screen/src/theme.rs"
+roles = "core-4"
+note = "same four roles; also exposes the role rgb."
+
+[[duplicated_style_reader]]
+path = "console/brochure/src/roles.rs"
+roles = "core-4"
+note = "same four roles, ratatui colours."
+
+[[duplicated_style_reader]]
+path = "console/line-editor/src/roles.rs"
+roles = "core-4"
+note = "same four roles, nu-ansi-term colours."
+
+[[duplicated_style_reader]]
+path = "console/prompt/src/roles.rs"
+roles = "core-4"
+note = "same four roles; hex values are also tried for named fallbacks."
+
+[[duplicated_style_reader]]
+path = "console/tree-file-manager/src/skin/roles.rs"
+roles = "core-4"
+note = "same four roles stored in a Roles struct."
+
+[[duplicated_style_reader]]
+path = "console/runfile/rendering/style.rs"
+roles = "core-4"
+note = "same four roles; read once into a OnceLock."
+
+[[duplicated_style_reader]]
+path = "console/finder/television/config/themes/run.rs"
+roles = "core-4"
+note = "same four roles, mapped onto the finder Theme."
+
+[[duplicated_style_reader]]
+path = "console/git/git-secrets/src/style.rs"
+roles = "core-4"
+note = "same four roles; also honours NO_COLOR."
+
+[[duplicated_style_reader]]
+path = "console/git/git-tui/src/run_style.rs"
+roles = "core-4"
+note = "same four roles mapped onto the git-tui ColourTheme."
+
+[[duplicated_style_reader]]
+path = "console/history/crates/shell-history/src/style.rs"
+roles = "core-4"
+note = "same four roles; also honours NO_COLOR."
+
+[[duplicated_style_reader]]
+path = "console/ssh/ssh-manager/src/run_style.rs"
+roles = "core-4"
+note = "same four roles, read once."
+
+[[duplicated_style_reader]]
+path = "console/orbit/src/theme.rs"
+roles = "core-4"
+note = "four roles plus derived surface/accent colours."
+
+[[duplicated_style_reader]]
+path = "console/console/crates/console-settings/src/style.rs"
+roles = "core-4"
+note = "declares ROLES = text, dim, error, bg; bg default is Reset, not black."
+
+[[duplicated_style_reader]]
+path = "console/rmp/src/theme.rs"
+roles = "extended"
+note = "nine roles (panel, selection, accent, border, warning, spectrum-low/mid/high) with derived defaults."
+
+[[duplicated_style_reader]]
+path = "console/server/main.rs"
+roles = "extended"
+note = "eight roles for the web page (corner, fill, arrow, grid); different defaults (#dc2828 error) and accepts words as well as hex."
+
+[[duplicated_style_reader]]
+path = "console/editor/editor/editor/tui/style/style.rs"
+roles = "core-4"
+note = "full SGR engine; the only reader (with the multiplexer) that polls the file every 150 ms."
+
+[[duplicated_style_reader]]
+path = "console/screen/multiplexer/tui/style/style.rkt"
+roles = "core-4"
+note = "Racket copy of the same engine; polls every 150 ms."
+
+# ---------------------------------------------------------------------------
+# Final section: config read only from the environment (not pinned to a file)
+# ---------------------------------------------------------------------------
+
+[[unpinned]]
+name = "RMP_VIDEO_FPS"
+reason = "read by rmp's video TUI to pace frames; an override, not a stored setting."
+
+[[unpinned]]
+name = "RMP_KITTY_VIDEO_FILE"
+reason = "test hook that feeds a video file to the Kitty transport."
+
+[[unpinned]]
+name = "RMP_TEST_GRAPHICS_PTY"
+reason = "test hook for the graphics redetection."
+
+[[unpinned]]
+name = "RMP_TEST_AUDIO_FILE"
+reason = "test hook that replaces the audio source."
+
+[[unpinned]]
+name = "STARSHIP_CACHE / STARSHIP_LOG / STARSHIP_NUM_THREADS / STARSHIP_SESSION_KEY"
+reason = "cache folder, log level, thread count and session id of the prompt; no file of their own."
+
+[[unpinned]]
+name = "BROCHURE_DEMO_UPDATE"
+reason = "demo-only switch in brochure; not a stored setting."
+
+[[unpinned]]
+name = "_ZL_DATA / _FASD_DATA / ZSHZ_DATA / XONSH_DATA_DIR / XONSH_HISTORY_FILE"
+reason = "data folders of other jump and history tools that finder's cable channels read; owned by those tools."
+
+[[unpinned]]
+name = "TERM / TERM_PROGRAM / TMUX / TMUX_PANE / KITTY_WINDOW_ID"
+reason = "terminal capabilities and multiplexer detection, read by rmp and the prompt; set by the terminal, not by a config file."
+
+[[unpinned]]
+name = "NO_COLOR"
+reason = "standard switch that disables colour in git-secrets, the history and others; no file."
+
+[[unpinned]]
+name = "EDITOR / VISUAL / PAGER / SHELL / PATH / PWD / HOME / USER"
+reason = "standard process environment used by many programs; set by the shell."
+
+[[unpinned]]
+name = "CONSOLE_TRACE / CONSOLE_FACE / CONSOLE_FACE_TEXT / CONSOLE_ACTOR / CONSOLE_PREVIEW_NB / CONSOLE_QUESTIONS / CONSOLE_AGENT_URL / CONSOLE_AGENT_USER / CONSOLE_AGENT_PASSWORD / CONSOLE_AGENT_DIRECTORY / CONSOLE_EDITOR_TOKEN / CONSOLE_PM_CLI / CONSOLE_SHELL_BINARY / CONSOLE_COMPILE_JOBS / CONSOLE_FRAMES"
+reason = "behaviour switches read at the point of use (tracing, agent connection, preview count, build jobs); they have no settings file."

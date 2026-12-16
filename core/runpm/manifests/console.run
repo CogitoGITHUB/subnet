@@ -1,0 +1,257 @@
+title start
+kind: package
+console
+title end
+
+summary start
+The whole console ecosystem in one package: the shell,
+the editor, the TUIs, the tools and the package manager.
+summary end
+
+description start
+One manifest builds every console binary from the trees
+under console/ and runpm/, and delivers them into the
+install prefix. The package manager bootstraps itself
+from install.sh, then applies this manifest.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local .
+origin end
+
+forge start
+  stage start
+  console shell
+  cargo build
+    --release
+    --target-dir console/target-console
+    --manifest-path console/console/Cargo.toml
+    --bin console
+  stage end
+  stage start
+  console settings and entry
+  cargo build
+    --release
+    --target-dir console/target-console
+    --manifest-path console/console/Cargo.toml
+    --bin console-settings
+    --bin console-entry
+  stage end
+  stage start
+  console server
+  cargo build
+    --release
+    --target-dir console/target-server
+    --manifest-path console/server/Cargo.toml
+  stage end
+  stage start
+  editor
+  cargo build
+    --target-dir console/target-hot-path
+    --manifest-path console/editor/editor/editor/Cargo.toml
+    --bin hot-path
+  stage end
+  stage start
+  brochure
+  cargo build
+    --release
+    --target-dir console/brochure/target
+    --manifest-path console/brochure/Cargo.toml
+  stage end
+  stage start
+  directory jump
+  cargo build
+    --release
+    --target-dir console/directory-jump/target
+    --manifest-path console/directory-jump/Cargo.toml
+  stage end
+  stage start
+  finder
+  cargo build
+    --release
+    --target-dir console/finder/target
+    --manifest-path console/finder/Cargo.toml
+    --bin finder
+  stage end
+  stage start
+  git secrets
+  cargo build
+    --release
+    --target-dir console/git-secrets/target
+    --manifest-path console/git/git-secrets/Cargo.toml
+    --bin aiusec
+  stage end
+  stage start
+  git tui
+  cargo build
+    --release
+    --target-dir console/git-tui/target
+    --manifest-path console/git/git-tui/Cargo.toml
+  stage end
+  stage start
+  orbit
+  cargo build
+    --release
+    --target-dir console/orbit/target
+    --manifest-path console/orbit/Cargo.toml
+    --bin orbit
+  stage end
+  stage start
+  prompt
+  cargo build
+    --release
+    --target-dir console/prompt/target
+    --manifest-path console/prompt/Cargo.toml
+  stage end
+  stage start
+  music player
+  cargo build
+    --release
+    --target-dir console/rmp/target
+    --manifest-path console/rmp/Cargo.toml
+  stage end
+  stage start
+  runfile
+  cargo build
+    --release
+    --target-dir console/runfile/target
+    --manifest-path console/runfile/Cargo.toml
+  stage end
+  stage start
+  runfile wasm
+  nice -n 19 cargo build
+    --release -j 2
+    --target wasm32-unknown-unknown
+    --target-dir console/runfile/target-wasm
+    --manifest-path console/runfile/Cargo.toml
+  stage end
+  stage start
+  shell history
+  cargo build
+    --release
+    --target-dir console/shell-history/target
+    --manifest-path console/history/crates/shell-history/Cargo.toml
+  stage end
+  stage start
+  ssh manager
+  cargo build
+    --release
+    --target-dir console/ssh-manager/target
+    --manifest-path console/ssh/ssh-manager/Cargo.toml
+  stage end
+  stage start
+  tree file manager
+  cargo build
+    --release
+    --target-dir console/tree-file-manager/target
+    --manifest-path console/tree-file-manager/Cargo.toml
+  stage end
+  stage start
+  web interface wasm
+  cargo build
+    --release
+    --target wasm32-unknown-unknown
+    --target-dir console/web-interface/target
+    --manifest-path console/web-interface/Cargo.toml
+  stage end
+  stage start
+  zellij
+  cargo build
+    --release
+    --no-default-features
+    --target-dir console/target-zellij
+    --manifest-path console/screen/zellij/Cargo.toml
+    --bin zellij
+  stage end
+  stage start
+  install ui
+  cargo build
+    --release
+    --target-dir runpm/target
+    --manifest-path runpm/Cargo.toml
+    --bin runpm
+  stage end
+  stage start
+  package manager
+  cargo build
+    --release
+    --target-dir runpm/target-pm
+    --manifest-path runpm/package-manager/Cargo.toml
+    --bin subnet-pm
+  stage end
+forge end
+
+deliver start
+  console/target-console/release/console
+    -> bin/console
+  console/target-console/release/console-settings
+    -> bin/console-settings
+  console/target-console/release/console-entry
+    -> bin/console-entry
+  console/target-server/release/console-server
+    -> bin/console-server
+  console/target-hot-path/debug/hot-path
+    -> bin/hot-path
+  tree console/editor/editor
+    -> editor
+  console/editor/console-install/runtd-launcher.sh
+    -> bin/runtd
+  console/brochure/target/release/brochure
+    -> bin/brochure
+  console/directory-jump/target/release/directory-jump
+    -> bin/directory-jump
+  console/finder/target/release/finder
+    -> bin/finder
+  console/git-secrets/target/release/aiusec
+    -> bin/git-secrets
+  console/git-tui/target/release/git-tui
+    -> bin/git-tui
+  console/orbit/target/release/orbit
+    -> bin/orbit
+  console/prompt/target/release/prompt
+    -> bin/prompt
+  console/rmp/target/release/rmp
+    -> bin/rmp
+  console/runfile/target/release/runfile
+    -> bin/runfile
+  console/runfile/target-wasm/wasm32-unknown-unknown/release/runfile.wasm
+    -> bin/runfile.wasm
+  console/shell-history/target/release/shell-history
+    -> bin/shell-history
+  console/ssh-manager/target/release/ssh-manager
+    -> bin/ssh-manager
+  console/style-tool/run-style
+    -> bin/run-style
+  tree console/style-tool/cable
+    -> cable
+  console/tree-file-manager/target/release/tree-file-manager
+    -> bin/tree-file-manager
+  console/web-interface/target/wasm32-unknown-unknown/release/bridge.wasm
+    -> bin/bridge.wasm
+  console/target-zellij/release/zellij
+    -> bin/zellij
+  runpm/target/release/runpm
+    -> bin/runpm
+  runpm/target-pm/release/subnet-pm
+    -> bin/subnet-pm
+deliver end
+
+proof start
+console --version
+proof end
+
+notes start
+The one console manifest.
+
+Every tree keeps its own cargo target directory so a
+package rebuild does not throw away the others.
+
+hello-git is not here: it was a test package with a git
+origin, and this manifest has one local origin.
+notes end

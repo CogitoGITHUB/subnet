@@ -1,0 +1,367 @@
+title start
+kind: default
+tags: editor readme runfile
+The RUN editor
+title end
+
+paragraph start
+A terminal block editor for .run pages and plain files. Racket keeps the
+meaning, Rust keeps the hot path, and a ratatui face draws the screen.
+paragraph end
+
+paragraph start
+It is for people who read and write .run pages or ordinary text in a
+terminal, and for agents that drive the same commands over the CLI or the
+MCP server.
+paragraph end
+
+chapter start
+title start
+Run it in 30 seconds
+title end
+
+paragraph start
+runfile is the front door. With no argument it opens the README.run or
+README.md of the folder you are in. An argument that is an existing file
+opens that file in the editor. Any other argument is a command of the
+runfile page engine.
+paragraph end
+
+code start
+language: sh
+runfile                  # open this README (or README.md) in the editor
+runfile FILE             # open FILE in the editor
+runfile view FILE        # the page engine: view, parse, index, ...
+runfile index FOLDER
+code end
+
+paragraph start
+The runtd launcher (console-install/runtd-launcher.sh) starts the editor
+directly and carries the workflow verbs. Both launchers live in
+console-install/.
+paragraph end
+
+code start
+language: sh
+runtd FILE               # open FILE (README.run or README.md when none)
+runtd update             # compile and test
+runtd test --level N     # the tests at level N or below
+runtd docs               # write runtd-tutorial.run from the features
+code end
+
+paragraph start
+The editor needs Racket (CONSOLE_RACKET_BIN, default
+~/opt/racket-full/bin/racket) and the Rust hot path
+(CONSOLE_HOT_PATH_BIN, default ~/run-cargo-target/debug/hot-path). The
+face is the face binary beside the hot path.
+paragraph end
+chapter end
+
+chapter start
+title start
+What it does
+title end
+
+paragraph start
+It opens a file, edits it and saves it, and it never loses a change:
+every edit is journalled as it happens, and the tree can be put back at a
+checkpoint. A .run page is edited as blocks, and any other file as text.
+paragraph end
+
+paragraph start
+The screen adds tabs, splits, floats, pins, the finder, the explorer, the
+gutter, the bar, notifications, multi-cursor and the undo tree. The same
+commands are available without the screen: the CLI runs one command per
+call, and without a terminal an edit session reads commands from stdin.
+paragraph end
+
+paragraph start
+It also works with an agent: it can send a bundle to an agent, answer
+permission asks, keep an audit of what changed and who changed it, and
+run an MCP server on stdio. Plugins are registered from their manifests
+and called through their seams.
+paragraph end
+chapter end
+
+chapter start
+title start
+Architecture
+title end
+
+paragraph start
+The editor is split by what each side knows, not by language.
+paragraph end
+
+paragraph start
+The meaning side is Racket. It owns what the text means: the document and
+its blocks, focus, the routes and keys, the layout, the commands, undo,
+journal replay, the audit, the plugins and the send to an agent. It also
+owns the terminal modes (raw mode, the alternate screen) and the keyboard.
+It lives in editor/editor/entry, tui, commands, routes, bridge, journal,
+audit, send and plugins.
+paragraph end
+
+paragraph start
+The hot path is Rust (join/hot-path.rs, built as hot-path). It owns the
+work on every keystroke: the text buffer, the journal, key decoding, git
+facts, the parse, render and view of a .run page, and the style roles. It
+answers operations over a JSON line wire and it does not draw.
+paragraph end
+
+paragraph start
+The face is Rust too (join/face.rs, built as face), on ratatui and
+crossterm. When it is on it is the only writer of the terminal: it reads
+one JSON line per frame and lets ratatui diff the frame against the
+previous one, so the meaning side never composes cursor moves or decides
+which cells changed. The meaning side still keeps raw mode, the alternate
+screen and the keyboard.
+paragraph end
+
+paragraph start
+The widget view (join/widgets.rs, built as widgets) is the structured
+direction of the face: the meaning side sends structure (page size,
+focused block, blocks with a kind, a rect, styled spans and a source
+range, and a status line) and ratatui lays it out and draws real widgets
+(Layout, Block, Paragraph, Tabs, Gauge). The face is the path the editor
+uses today; the widget view is developed and tested beside it.
+paragraph end
+
+paragraph start
+The wire between the sides is one JSON object per line.
+paragraph end
+
+code start
+language: json
+# a hot path request, and its answer (the data is string pairs)
+{"op":"open","args":{"file":"/x/page.run","journal":"/s/journal"}}
+{"ok":true,"data":{"lines":"10","bytes":"210","pending":"0"}}
+
+# one face frame: styled runs, or the raw terminal text
+{"w":80,"h":24,"cx":10,"cy":4,"shown":true,"rows":[[["hi","1;31"]]]}
+{"w":80,"h":24,"text":"<the terminal text>"}
+
+# one widget page: structure only, never box characters
+{"w":120,"h":40,"focus":1,"blocks":[{"index":0,"kind":"title",
+  "rect":{"x":0,"y":0,"w":120,"h":3},"spans":[{"text":"hi",
+  "style":"bold"}],"range":[0,42]}],"status":"ready"}
+code end
+
+paragraph start
+A one-shot call writes request.jsonl and reads answer.jsonl in a temporary
+directory (join/transport-shared.rkt). A live session keeps hot-path serve
+open over two FIFOs and speaks the same lines (join/live-wire-shared.rkt).
+The face gets its frames over a FIFO as well, and a reset line
+({"reset":true}) after something else wrote the screen.
+paragraph end
+
+paragraph start
+Compiled caches live next to the sources. Racket writes a compiled/
+folder beside each .rkt module, and git ignores it. The Rust build writes
+its target folder outside the tree, by default where the hot path binary
+is (~/run-cargo-target) or CONSOLE_CARGO_TARGET_DIR, and .gitignore also
+covers a local target/.
+paragraph end
+chapter end
+
+chapter start
+title start
+The .run notation
+title end
+
+paragraph start
+A page is a plain text file ending in .run: a sequence of blocks. A block
+opens with its name and the word start on a line of its own, and closes
+with the name and end. Blocks nest, and the lines between them are the
+content. Field lines such as name:, kind: and tags: come first.
+paragraph end
+
+paragraph start
+A contract block asks a question, and an answer block answers it by id.
+A pin repeats a block in a margin, in reading or writing mode. A comment
+is text the reader drops. The same source is read as boxes, as rich text,
+as plain text, as JSON, and by checks and a database. This README is
+itself a .run page.
+paragraph end
+
+paragraph start
+The full notation, its block types and its views are documented where the
+notation lives: console/runfile/README.run and its blocktypes/ folder.
+paragraph end
+chapter end
+
+chapter start
+title start
+Workflow and where things live
+title end
+
+paragraph start
+runtd update --level N compiles the editor and runs the tests at that
+level, in parallel. The levels are 1 to 3.
+paragraph end
+
+paragraph start
+runtd test --level N runs the .test files whose level is N or below
+(default 2; the levels are 1 to 3). --only NAME picks a name, and
+--repeat K repeats. This test verb belongs to the editor launcher: the
+runfile launcher sends any non-file first word to the page engine, so
+runfile test is not the editor's test command.
+paragraph end
+
+paragraph start
+runtd docs runs the test of every .feature file and writes
+runtd-tutorial.run from the ones that pass. runtd record NAME KEYS and
+runtd record-module NAME MODULE-PATH EXPRESSION record a test from a real
+run, and runtd trace is the trace verb. runtd bake writes the baked
+keymap config into the state folder and builds the Rust crate.
+paragraph end
+
+paragraph start
+The editor keeps its files in the XDG folders, under an editor name.
+paragraph end
+
+code start
+language: text
+config   $XDG_CONFIG_HOME/editor   (~/.config/editor)
+state    $XDG_STATE_HOME/editor    (~/.local/share/editor)
+cache    $XDG_CACHE_HOME/editor    (~/.cache/editor)
+code end
+
+paragraph start
+The state folder holds the journals, the baked config, the checkpoints,
+the audit, the plugins and the permit token. The terminal style comes
+from the console style folder: CONSOLE_STYLE_DIR, or the folder named in
+~/.config/run/style-dir, with an active file naming NAME.style.
+paragraph end
+chapter end
+
+chapter start
+title start
+Layout of the repo
+title end
+
+code start
+language: text
+console/editor/
+  console-install/   runfile.sh, runtd-launcher.sh
+  agent/             the editor skill and the opencode plugin
+  editor/
+    editor/          the program: Racket modules and the Rust crate
+      entry/         CLI, dispatch, the live loop, the update tool
+      join/          the seam: protocol, wire, face.rs, hot-path.rs,
+                     widgets.rs, rust-exports.rs
+      drawing/       the screen grid and the frames sent to the face
+      tui/           blocks, bar, tabs, splits, floats, gutter, undo,
+                     text, style, multi
+      commands/      the command table and the command sets
+      routes/        keys, keymaps, routing
+      machine/       folders, locks, processes, terminal
+      journal/       the edit journal and its replay
+      buffer/        the Rust text buffer
+      bridge/        what both sides share: documents, hosts, locations
+      checkpoint/    checkpoints and rollback
+      audit/         what changed, and who changed it
+      send/          the bundle and the agent adapters
+      plugins/       manifests, loader, seams, state
+      security/      redaction and the security predicates
+      features/      .feature files, recorded flows of keys
+      git-inspection/  the shared read-only Git crate
+  runtd-tutorial.run  written by runtd docs
+  todo.run
+code end
+chapter end
+
+chapter start
+title start
+Tests
+title end
+
+paragraph start
+A .test file sits next to what it tests. It names a level, a module or a
+set of keys, and what to expect: result equals, screen contains, file
+contains, colour grey or white, and seconds-under. There are tests for
+the Racket modules, the bridges, the TUI state and the update tool.
+paragraph end
+
+paragraph start
+The Rust side has unit tests in its source files: run cargo test in
+editor/editor. The .feature files record the key-driven flows that runtd
+docs turns into the tutorial.
+paragraph end
+chapter end
+
+chapter start
+title start
+Troubleshooting
+title end
+
+paragraph start
+Startup floor. Opening the editor costs about 2.4 seconds before anything
+draws, and that is Racket's own runtime startup, not the editor's work.
+The entry paints a first screen quickly (entry/quick.rkt) and then loads
+the full session, so the page appears before the session is ready.
+paragraph end
+
+paragraph start
+PLTCOMPILEDROOTS, as history. The launcher used to point Racket at
+~/run-compiled with PLTCOMPILEDROOTS. Racket reads compiled files next to
+the sources, so from there every start recompiled about 150 modules in
+memory (21 seconds here). Compiling where Racket reads them (compiled/
+next to each module) brought the same open to about 2.4 seconds. Do not
+point PLTCOMPILEDROOTS somewhere else.
+paragraph end
+
+paragraph start
+The face. CONSOLE_FACE turns the Rust face on; the launcher sets it to 1,
+and 0, no or off lets Racket write the terminal itself. CONSOLE_FACE_TEXT=1
+sends the raw frame text and lets the face parse the ANSI (a port of
+drawing/screen-grid.rkt), instead of sending the grid as styled runs. The
+face is used only when its binary exists beside the hot path.
+paragraph end
+
+paragraph start
+The programs. CONSOLE_HOT_PATH_BIN names the hot path (default
+~/run-cargo-target/debug/hot-path), CONSOLE_RACKET_BIN names Racket
+(default ~/opt/racket-full/bin/racket), and CONSOLE_GIT_BIN names git.
+Build the Rust crate with runtd bake, or with cargo in editor/editor.
+paragraph end
+chapter end
+
+chapter start
+title start
+Where this is going
+title end
+
+paragraph start
+The target is a Rust-only implementation of the editor. The Racket side
+is transitional, and this is the honest state today: the meaning side
+(entry, routes, commands, TUI state, drawing, document model, audit, send,
+plugins) is Racket, while the hot path, the face and the widget view are
+Rust.
+paragraph end
+
+paragraph start
+The target architecture is a Rust entry, the Rust hot path, the Rust face
+and the widget view. The migration rules: the editor keeps working at
+every step; a Racket module is deleted only when its Rust consumer
+replaces it and the tests are green; there is no early deletion;
+value-shaped modules port first; streams wait until the wire grows.
+paragraph end
+
+paragraph start
+The next milestone is the entry path, the loop that entry/cli.rkt starts.
+Startup only stops paying Racket's 2.4 second runtime cost when the entry
+is Rust.
+paragraph end
+chapter end
+
+chapter start
+title start
+More to read
+title end
+
+paragraph start
+The notation: console/runfile/README.run. The editor's command surface
+for agents: agent/skills/editor/SKILL.md. The generated tutorial of the
+recorded flows: runtd-tutorial.run, next to this page.
+paragraph end
+chapter end

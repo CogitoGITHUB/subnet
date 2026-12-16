@@ -27,6 +27,6 @@ pub use super::plan_actions::{
     RunStepAction, SetCurrentAction, SymlinkAction, WriteFileAction,
 };
 pub use super::plan_conflicts::{check_spec_conflicts, spec_install_dests};
-pub use super::plan_derive::{derive_package_plan, derive_plans};
+pub use super::plan_derive::{derive_package_plan, derive_plans_for_specs as derive_plans};
 pub use super::plan_hash::package_plan_store_dir;
 pub use super::plan_lower::{lower_package_plan, lower_plans, package_plan_to_text, plan_to_text};

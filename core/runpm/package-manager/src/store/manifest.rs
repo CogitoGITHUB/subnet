@@ -496,6 +496,16 @@ pub struct ManifestEntry {
     pub allow_large: bool,
 }
 
+impl ManifestEntry {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+}
+
 /// D-8 package name: non-empty ASCII letters, digits, `-`, `_` and `.`,
 /// starting and ending with a letter or digit (so it is a safe path component).
 pub fn package_name(name: &str) -> bool {
@@ -821,4 +831,13 @@ pub fn manifest_upsert(
 /// (listof manifest-entry?) string? -> (or/c manifest-entry? #f)
 pub fn manifest_get<'a>(entries: &'a [ManifestEntry], name: &str) -> Option<&'a ManifestEntry> {
     entries.iter().find(|entry| entry.name == name)
+}
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let kind = StateKind::from(error.kind.as_str());
+        let message = error.to_string();
+        ExnFailState::new(message, kind, error.fields.clone(), None, Some(Box::new(error)))
+    }
 }

@@ -250,21 +250,22 @@ pub fn rule_id_of<R: Display + ?Sized>(rule: &R) -> String {
 pub fn raise_state_error_at(
     kind: impl Into<StateKind>,
     who: &str,
-    message: &str,
+    message: impl AsRef<str>,
     fields: &[(String, String)],
     hint: Option<&str>,
     cause: Option<Box<dyn Error + Send + Sync + 'static>>,
     rule: Option<&dyn Display>,
 ) -> ExnFailState {
     let kind = kind.into();
+    let message = message.as_ref();
     let mut all_fields = fields.to_vec();
     if let Some(rule) = rule {
         all_fields.push(("rule".to_string(), rule_id_of(rule)));
     }
-    let cause = cause
+    let cause_ref = cause
         .as_deref()
         .map(|error| error as &(dyn Error + 'static));
-    let rendered = render_message(who, message, &all_fields, hint, cause);
+    let rendered = render_message(who, message, &all_fields, hint, cause_ref);
     ExnFailState::new(rendered, kind, all_fields, hint.map(str::to_string), cause)
 }
 
@@ -290,6 +291,27 @@ macro_rules! raise_state_error {
     ($kind:expr, $who:expr, $message:expr $(,)?) => {
         $crate::errors::error_type::raise_state_error_at(
             $kind, $who, $message, &[], None, None, None,
+        )
+    };
+    ($kind:expr, $who:expr, $message:expr, &[] $(,)?) => {
+        $crate::errors::error_type::raise_state_error_at(
+            $kind, $who, $message, &[], None, None, None,
+        )
+    };
+    ($kind:expr, $who:expr, $message:expr, &[], None $(,)?) => {
+        $crate::errors::error_type::raise_state_error_at(
+            $kind, $who, $message, &[], None, None, None,
+        )
+    };
+    ($kind:expr, $who:expr, $message:expr, &[], $hint:expr $(,)?) => {
+        $crate::errors::error_type::raise_state_error_at(
+            $kind,
+            $who,
+            $message,
+            &[],
+            $hint.map(|hint| hint.to_string()).as_deref(),
+            None,
+            None,
         )
     };
     ($kind:expr, $who:expr, $message:expr, $fields:expr $(,)?) => {

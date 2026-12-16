@@ -711,3 +711,11 @@ impl From<JournalError> for crate::errors::error_type::ExnFailState {
         ExnFailState::new(message, StateKind::Config, Vec::new(), None, Some(Box::new(error)))
     }
 }
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let message = error.to_string();
+        ExnFailState::new(message, StateKind::Config, error.fields.clone(), None, Some(Box::new(error)))
+    }
+}

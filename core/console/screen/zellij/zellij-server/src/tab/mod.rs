@@ -41,6 +41,7 @@ use crate::panes::CoveredPanes;
 use crate::pty_writer::PtyWriteInstruction;
 use crate::screen::{CopyOptions, GuestModalOutcome, ScreenInstruction, TypedInput};
 use crate::ui::hint_text::{held_hint_variants, HintExitStatus};
+use crate::ui::mux as native_mux;
 use crate::ui::{
     boundaries::boundary_type,
     loading_indication::LoadingIndication,
@@ -78,7 +79,7 @@ use std::{
     sync::Arc,
 };
 use zellij_utils::{
-    data::{Event, FloatingPaneCoordinates, InputMode, ModeInfo, Palette, PaletteColor, Styling},
+    data::{Event, FloatingPaneCoordinates, InputMode, ModeInfo, Palette, PaletteColor, Styling, TabInfo},
     input::{
         command::TerminalAction,
         layout::{
@@ -88,6 +89,7 @@ use zellij_utils::{
         options::PaneFrameStyle,
         parse_keys,
     },
+    mux::{MuxChrome, MuxRole},
     nested_session::NestedSessionMessage,
     pane_size::{Dimension, Offset, PaneGeom, Size, SizeInPixels, Viewport},
 };
@@ -7091,6 +7093,66 @@ impl Tab {
             })
             .map(|(pane_id, _)| *pane_id)
             .collect()
+    }
+    fn mux_role_for_bar_names(names: &[String]) -> Option<MuxRole> {
+        names.iter().find_map(|name| match name.as_str() {
+            zellij_utils::data::TAB_BAR => Some(MuxRole::TabBar),
+            zellij_utils::data::STATUS_BAR => Some(MuxRole::StatusBar),
+            zellij_utils::data::COMPACT_BAR => Some(MuxRole::CompactBar),
+            "mode-hints" => Some(MuxRole::ModeHints),
+            _ => None,
+        })
+    }
+    /// Draw the console-style bar into the bar panes the layout reserved for
+    /// it. The bar plugins still run, but what the user sees is composed here,
+    /// by zellij itself, from the native mux models.
+    pub fn render_native_bars(&mut self, tab_infos: &BTreeMap<ClientId, Vec<TabInfo>>) {
+        let bar_pane_ids = self.bar_pane_ids();
+        if bar_pane_ids.is_empty() {
+            return;
+        }
+        let connected_clients: Vec<ClientId> =
+            { self.connected_clients.borrow().iter().copied().collect() };
+        let mode_infos = self.mode_info.borrow();
+        let style = self.style;
+        for client_id in connected_clients {
+            let mode_info = mode_infos
+                .get(&client_id)
+                .unwrap_or(&self.default_mode_info);
+            let tabs = tab_infos
+                .get(&client_id)
+                .map(|tabs| tabs.as_slice())
+                .unwrap_or(&[]);
+            let mut chrome = MuxChrome::default();
+            chrome.mode_update(client_id, mode_info);
+            chrome.tab_update(client_id, tabs);
+            for pane_id in &bar_pane_ids {
+                if self.tiled_panes.pane_is_hidden_bar(pane_id) {
+                    continue;
+                }
+                let Some(names) = self.bar_names_of_pane(*pane_id) else {
+                    continue;
+                };
+                let Some(role) = Self::mux_role_for_bar_names(&names) else {
+                    continue;
+                };
+                let Some((rows, cols)) = self
+                    .tiled_panes
+                    .get_pane(*pane_id)
+                    .map(|pane| (pane.get_content_rows(), pane.get_content_columns()))
+                else {
+                    continue;
+                };
+                if rows == 0 || cols == 0 {
+                    continue;
+                }
+                let lines = chrome.lines_for(role, rows, cols, client_id);
+                let bytes = native_mux::ansi_for_lines(&lines, rows, cols, &style);
+                if let Some(pane) = self.tiled_panes.get_pane_mut(*pane_id) {
+                    pane.handle_plugin_bytes(client_id, bytes);
+                }
+            }
+        }
     }
     pub fn bar_names_of_pane(&self, pane_id: PaneId) -> Option<Vec<String>> {
         if !self.bar_pane_ids().contains(&pane_id) {

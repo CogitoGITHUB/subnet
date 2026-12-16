@@ -622,7 +622,7 @@ fn vault_git(
     });
     let line_callback = progress_wrapper
         .as_ref()
-        .map(|callback| callback as &dyn Fn(&str));
+        .map(|callback| callback as &(dyn Fn(&str) + Send + Sync));
 
     spawn_and_wait(
         &flock,
@@ -1796,7 +1796,7 @@ pub fn vault_export_commit(
         });
         let line_callback = progress_wrapper
             .as_ref()
-            .map(|callback| callback as &dyn Fn(&str));
+            .map(|callback| callback as &(dyn Fn(&str) + Send + Sync));
         let untar = spawn_and_wait(
             &tar,
             &[

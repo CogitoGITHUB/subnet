@@ -557,11 +557,13 @@ fn here_id() -> Option<String> {
 /// is an error.
 pub fn step(
     who: &str,
-    what: &str,
-    why: &str,
+    what: impl AsRef<str>,
+    why: impl AsRef<str>,
     how: Option<&str>,
     inputs: &[String],
 ) -> OpResult<()> {
+    let what = what.as_ref();
+    let why = why.as_ref();
     require_why("step", why)?;
     emit("STEP", who, what, why, how, inputs, &[], None)?;
     Ok(())
@@ -572,8 +574,8 @@ pub fn step(
 /// thunk's value.
 pub fn with_op<T, E, F>(
     who: &str,
-    what: &str,
-    why: &str,
+    what: impl AsRef<str>,
+    why: impl AsRef<str>,
     how: Option<&str>,
     inputs: &[String],
     thunk: F,
@@ -583,6 +585,8 @@ where
     E: Into<OpError>,
     F: FnOnce() -> Result<T, E>,
 {
+    let what = what.as_ref();
+    let why = why.as_ref();
     require_why("with-op", why)?;
     let outer = current_verbose_run();
     let start = emit("START", who, what, why, how, inputs, &[], None)?;
@@ -734,8 +738,8 @@ pub fn progress(who: &str, what: &str, done: Option<u64>, total: Option<u64>) ->
 /// a hang with no explanation.
 pub fn wait_for<T, E, F>(
     who: &str,
-    what: &str,
-    why: &str,
+    what: impl AsRef<str>,
+    why: impl AsRef<str>,
     how: Option<&str>,
     inputs: &[String],
     thunk: F,
@@ -745,6 +749,8 @@ where
     E: Into<OpError>,
     F: FnOnce() -> Result<T, E>,
 {
+    let what = what.as_ref();
+    let why = why.as_ref();
     require_why("wait-for", why)?;
     if !wait_narrated() {
         return thunk().map_err(Into::into);

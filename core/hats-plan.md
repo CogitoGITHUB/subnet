@@ -1,39 +1,33 @@
-# Hats plan
+# Profiles plan (done)
 
 ## Source
 
 - https://github.com/planesailingio/hats
 - commit 8a005784f1741de33dffc367259b6631b785c0e5
-- MIT, Rust, 62 files, workspace member `cli`
-- re-clone: `git clone --depth 1 https://github.com/planesailingio/hats.git /tmp/hats`
+- MIT, Rust, workspace member `cli`
+- copy: console/hats, attribution in console/hats/UPSTREAM.md and
+  console/upstream-version.txt
 
 ## What it is
 
 Per-terminal identity switching (git, ssh, gpg, aws, azure, kube, k9s,
-terraform, vscode, github, coder) through environment variables. The
-shell hook is a zsh template: `cli/shell/hats.zsh.j2`.
+terraform, vscode, github, coder) through environment variables.
 
-## Goal
+## Done
 
-First class part of the console, rebranded (he dislikes the name).
-Nushell only. Uses his own git, ssh and style systems. Colors come
-from the style roles (text, dim, error, bg).
-
-## Steps (guess, not measured: 10 to 15 rounds)
-
-1. Rebrand and strip: rename binary, crate, strings, docs. Drop the
-   hats he does not need. 2 to 3 rounds.
-2. Nushell hook instead of zsh. A child process cannot change the
-   parent shell, so the hook emits Nushell code the shell loads.
-   3 to 4 rounds.
-3. Use console git-tui, ssh-manager and git-secrets: read how they
-   are driven, then replace `hat/git.rs` and `hat/ssh.rs`. 4 to 6
-   rounds, the big unknown.
-4. Wire into console: manifest build step, fetch list, a key in the
-   shell visual layer (`pane-keys.rkt`), like brochure. 1 to 2
-   rounds.
-5. Keep the upstream version in an `UPSTREAM` file and in
-   `upstream-version.txt`.
+- Rebranded as `profiles`: crate and binary, `PROFILES_*` variables,
+  `~/.profiles`, the `.profiles` folder file, and profile for every hat.
+- Nushell hook instead of zsh: Nushell has no eval, so the hook applies
+  `profiles env --json` itself; it is baked into the console default config
+  (console-config/default_files/default_config.nu) and printed by
+  `profiles shell-init nu`.
+- console git-tui, ssh-manager and git-secrets read: upstream's git/ssh
+  modules only compute config paths, and those three are interactive
+  binaries in another workspace, so upstream logic stayed.
+- Wired: console.run build stage and `bin/profiles` deliver entry; the
+  `profile` command and its completion in the shell. No console-screen key
+  (not a one-edit change; it belongs in command_runner.rs plus keymap.rs).
+- Colours from the console style roles (text, dim, error, bg).
 
 ## Open question
 

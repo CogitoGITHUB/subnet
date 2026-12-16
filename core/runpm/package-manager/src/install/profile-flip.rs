@@ -249,7 +249,7 @@ pub fn profile_activate(
 
     fs::create_dir_all(profile_root)?;
 
-    let generation_dir = profile_root.join(gen_dir_name(next_gen_number(profile_root)));
+    let generation_dir = profile_root.join(gen_dir_name(next_gen_number(profile_root)?));
     let generation_entries: Vec<crate::install::generation::Entry> = triples
         .iter()
         .map(|triple| crate::install::generation::Entry {
@@ -283,7 +283,7 @@ pub fn profile_activate_default(entries: &[Entry], profile_root: &Path) -> Resul
 
 /// Repoint the profile link at generation `n`.
 pub fn profile_rollback(profile_root: &Path, n: u64) -> Result<PathBuf> {
-    let generation_name = gen_dir_name(n);
+    let generation_name = gen_dir_name(n as i64);
     let generation_dir = profile_root.join(&generation_name);
     let profile_link = profile_root.join("profile");
 
@@ -340,7 +340,7 @@ pub fn profile_remove(profile_root: &Path, name: &str, entries: &[Entry]) -> Res
     }
 
     let generation = current_generation(profile_root)?;
-    if !generation_owner_names(&generation)
+    if !generation_owner_names(&generation)?
         .iter()
         .any(|owner| owner.as_str() == name)
     {
@@ -362,7 +362,7 @@ pub fn profile_remove(profile_root: &Path, name: &str, entries: &[Entry]) -> Res
             "the last package is gone, so the profile link is deleted",
             None,
             &[],
-            || {
+            || -> Result<PathBuf> {
                 step(
                     "remove",
                     "unlink",
@@ -381,7 +381,7 @@ pub fn profile_remove(profile_root: &Path, name: &str, entries: &[Entry]) -> Res
             "the profile is rebuilt without this package",
             None,
             &[name.to_string()],
-            || {
+            || -> Result<PathBuf> {
                 step(
                     "remove",
                     "rebuild",

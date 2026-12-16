@@ -40,8 +40,8 @@ forge start
     --release
     --target-dir console/target-console
     --manifest-path console/console/Cargo.toml
-    --bin console-settings
-    --bin console-entry
+    -p console-settings
+    -p console-entry
   stage end
   stage start
   console server
@@ -108,6 +108,13 @@ forge start
     --release
     --target-dir console/prompt/target
     --manifest-path console/prompt/Cargo.toml
+  stage end
+  stage start
+  profiles
+  cargo build
+    --release
+    --target-dir console/hats/target
+    --manifest-path console/hats/Cargo.toml
   stage end
   stage start
   music player
@@ -216,6 +223,8 @@ deliver start
     -> bin/orbit
   console/prompt/target/release/prompt
     -> bin/prompt
+  console/hats/target/release/profiles
+    -> bin/profiles
   console/rmp/target/release/rmp
     -> bin/rmp
   console/runfile/target/release/runfile

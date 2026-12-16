@@ -408,3 +408,15 @@ fn now_stamp() -> String {
         Err(_) => "unknown".to_string(),
     }
 }
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let kind = match error.kind {
+            ErrorKind::Config => StateKind::Config,
+            ErrorKind::Other => StateKind::Internal,
+        };
+        let message = error.to_string();
+        ExnFailState::new(message, kind, error.fields.clone(), error.hint.clone(), Some(Box::new(error)))
+    }
+}

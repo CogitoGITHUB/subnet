@@ -5869,6 +5869,25 @@ impl Screen {
         Ok(())
     }
 
+    fn native_tab_infos_by_client(&self) -> BTreeMap<ClientId, Vec<TabInfo>> {
+        let mut by_client = BTreeMap::new();
+        for (client_id, active_tab_index) in &self.active_tab_ids {
+            let mut infos: Vec<TabInfo> = self
+                .tabs
+                .values()
+                .map(|tab| TabInfo {
+                    position: tab.position,
+                    name: tab.name.clone(),
+                    active: tab.id == *active_tab_index,
+                    tab_id: tab.id,
+                    ..Default::default()
+                })
+                .collect();
+            infos.sort_by_key(|info| info.position);
+            by_client.insert(*client_id, infos);
+        }
+        by_client
+    }
     pub fn render_to_clients(&mut self) -> Result<()> {
         // this method does the actual rendering and is triggered by a debounced BackgroundJob (see
         // the render method for more details)
@@ -5918,7 +5937,9 @@ impl Screen {
             output.collect_ansi_pane_contents =
                 self.pane_render_subscribers.values().any(|s| s.ansi);
 
+            let native_tab_infos = self.native_tab_infos_by_client();
             for (tab_index, tab) in &mut self.tabs {
+                tab.render_native_bars(&native_tab_infos);
                 if tab.has_selectable_tiled_panes() {
                     // Pass None for normal client rendering
                     tab.render(&mut output, None)

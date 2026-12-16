@@ -19,20 +19,28 @@ banner() {
 
 banner "STEP 0: TOOLS"
 echo "root: $ROOT"
-if ! command -v cargo > /dev/null 2>&1; then
-  echo "cargo missing, installing with system package manager"
+# Every tool a build here has needed: cargo and the Rust linker for
+# the shell and the TUIs, a C/C++ compiler and make for the native
+# deps, cmake for opus (rmp's audio), pkg-config for library lookup,
+# git for the package vault.
+MISSING=""
+for t in cargo cc c++ make cmake pkg-config git; do
+  command -v "$t" > /dev/null 2>&1 || MISSING="$MISSING $t"
+done
+if [ -n "$MISSING" ]; then
+  echo "missing build tools:$MISSING, installing with the system package manager"
   if command -v pacman > /dev/null 2>&1; then
-    pacman -S --needed --noconfirm clang make binutils curl openssl zlib \
-      sqlite ncurses libffi rust
+    pacman -S --needed --noconfirm clang make binutils cmake pkgconf git \
+      curl openssl zlib sqlite ncurses libffi rust
   elif command -v pkg > /dev/null 2>&1; then
-    pkg install -y clang make binutils curl openssl zlib \
-      libsqlite ncurses libffi rust
+    pkg install -y clang make binutils cmake pkg-config git \
+      curl openssl zlib libsqlite ncurses libffi rust
   elif command -v apt-get > /dev/null 2>&1; then
-    apt-get update && apt-get install -y clang make binutils curl \
-      libssl-dev zlib1g-dev libsqlite3-dev libncurses-dev libffi-dev \
+    apt-get update && apt-get install -y clang make binutils cmake pkg-config git \
+      curl libssl-dev zlib1g-dev libsqlite3-dev libncurses-dev libffi-dev \
       rustc cargo
   else
-    echo "install cargo/rust manually, then rerun"
+    echo "install the build tools manually ($MISSING), then rerun"
     exit 1
   fi
 fi
@@ -57,8 +65,9 @@ echo "subnet-pm: $BIN/subnet-pm"
 D=${XDG_DATA_HOME:-$HOME/.local/share}
 build_one() {
   N=$1
-  case $N in runpm|console-entry) SR=$ROOT ;;
-    *) SR=$CONSOLE ;; esac
+  # Every spec is read from the ecosystem root now, so a plain
+  # "local ." origin becomes that root here: the spec dir is flat.
+  SR=$ROOT
   SD="$WORK/spec-$N"
   rm -rf "$SD"
   mkdir -p "$SD"
@@ -66,6 +75,7 @@ build_one() {
   [ -f "$SF" ] || SF="$ROOT/runpm/manifests/$N.rktd"
   sed 's|(local "[^"]*"|(local "'"$SR"'"|' "$SF" \
     > "$SD/${SF##*/}"
+  sed -i 's|^\( *\)local \.$|\1local '"$SR"'|' "$SD/${SF##*/}"
   S=$(date +%s)
   echo "building $S" > "$STATUS/$N"
   if "$BIN/subnet-pm" apply "$SD" --confirm \
@@ -75,48 +85,16 @@ build_one() {
   fi
   echo "$R $S $(date +%s)" > "$STATUS/$N"
 }
-install_rest() {
-  for f in "$ROOT"/runpm/manifests/*.rktd \
-    "$ROOT"/runpm/manifests/*.run; do
-    [ -e "$f" ] || continue
-    P=${f##*/}
-    P=${P%.*}
-    [ "$P" = runpm ] && continue
-    # rmp is built at the end, after everything else.
-    [ "$P" = rmp ] && continue
-    echo "== $P"
-    build_one "$P"
-  done
-  echo "done $T0 $(date +%s)" > "$STATUS/_all"
-}
-
-banner "STEP 2: PACKAGE MANAGER INSTALLS EVERYTHING ELSE"
+banner "STEP 2: PACKAGE MANAGER INSTALLS THE CONSOLE"
 rm -rf "$STATUS"
 mkdir -p "$STATUS" "$HOME/.config/run"
 echo "$CONSOLE" > "$HOME/.config/run/pm-root"
 command -v termux-wake-lock > /dev/null 2>&1 && termux-wake-lock || true
 T0=$(date +%s)
 echo "running $T0" > "$STATUS/_all"
-echo "building runpm first, it shows the rest"
-build_one runpm
-UI="$D/state/prefix/runpm/current/bin/runpm"
-if [ -t 1 ] && [ -x "$UI" ] && grep -q '^ok' "$STATUS/runpm"; then
-  install_rest > /dev/null 2>&1 &
-  PID=$!
-  CONSOLE_SOURCE_ROOT="$CONSOLE" "$UI" install "$WORK"
-  if kill -0 "$PID" 2> /dev/null; then
-    echo "install still running, waiting (Ctrl+C stops it)"
-    trap 'trap - TERM; kill 0' INT
-    wait "$PID"
-    trap - INT
-  fi
-else
-  install_rest
-fi
-
-# Last: the music player, from its own manifest.
-echo "== rmp"
-build_one rmp
+echo "one manifest builds the whole console"
+build_one console
+echo "done $T0 $(date +%s)" > "$STATUS/_all"
 
 banner "STEP 3: PATH AND SHELL START"
 PROF="$HOME/.profile"

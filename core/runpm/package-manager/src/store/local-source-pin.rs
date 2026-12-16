@@ -86,29 +86,58 @@ fn simplify(path: &Path) -> PathBuf {
 
 /// Pins one specification: a local source becomes `local:<absolute folder>`
 /// with the folder's tree fingerprint as commit; other sources are kept.
-fn pin_one(specification: Spec) -> Spec {
-    let pinned = match &specification.source {
-        SpecSource::Local(found) => {
-            let folder = absolute_folder(&found.path);
-            Some(SpecSource::Plain(Source::new(
-                format!("local:{folder}"),
-                tree_hash(&folder, LOCAL_SOURCE_SKIPPED_FOLDERS),
-            )))
+/// A spec that can name a local folder and take a pinned plain source.
+/// Both the minimal spec here and the full one in spec::spec answer it, so
+/// callers keep one pinning function.
+pub trait LocalPinnable {
+    fn local_path(&self) -> Option<&str>;
+    fn set_pinned_source(&mut self, url: String, commit: String);
+}
+
+impl LocalPinnable for Spec {
+    fn local_path(&self) -> Option<&str> {
+        match &self.source {
+            SpecSource::Local(found) => Some(&found.path),
+            SpecSource::Plain(_) => None,
         }
-        SpecSource::Plain(_) => None,
-    };
-    match pinned {
-        Some(source) => Spec {
-            source,
-            ..specification
-        },
-        None => specification,
+    }
+
+    fn set_pinned_source(&mut self, url: String, commit: String) {
+        self.source = SpecSource::Plain(Source::new(url, commit));
+    }
+}
+
+impl LocalPinnable for crate::spec::spec::Spec {
+    fn local_path(&self) -> Option<&str> {
+        match self.source() {
+            crate::spec::spec::SpecSource::Local(found) => Some(found.path()),
+            _ => None,
+        }
+    }
+
+    fn set_pinned_source(&mut self, url: String, commit: String) {
+        if let Ok(source) = crate::spec::spec::Source::new(url, commit) {
+            let replacement = self.clone().with_source(crate::spec::spec::SpecSource::Git(source));
+            *self = replacement;
+        }
     }
 }
 
 /// Pins every local source of `specifications`, leaving git sources untouched.
-pub fn pin_local_sources(specifications: Vec<Spec>) -> Vec<Spec> {
-    specifications.into_iter().map(pin_one).collect()
+pub fn pin_local_sources<T: LocalPinnable>(specifications: Vec<T>) -> Vec<T> {
+    specifications
+        .into_iter()
+        .map(|mut specification| {
+            if let Some(path) = specification.local_path().map(str::to_string) {
+                let folder = absolute_folder(&path);
+                specification.set_pinned_source(
+                    format!("local:{folder}"),
+                    tree_hash(&folder, LOCAL_SOURCE_SKIPPED_FOLDERS),
+                );
+            }
+            specification
+        })
+        .collect()
 }
 
 /// The fingerprint of a folder's tree: each file's name and content in name

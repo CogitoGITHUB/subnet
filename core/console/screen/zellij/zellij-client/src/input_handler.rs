@@ -1,5 +1,6 @@
 //! Main input logic.
 use crate::{
+    mux_input::{MuxInput, MuxKey},
     nested_reannounce::NestedReannounce, os_input_output::ClientOsApi,
     stdin_ansi_parser::AnsiStdinInstruction, ClientId, ClientInstruction, CommandIsExecuting,
     InputInstruction,
@@ -38,6 +39,7 @@ struct InputHandler {
     mouse_old_event: MouseEvent,
     mouse_mode_active: bool,
     nested_reannounce: NestedReannounce,
+    mux_input: MuxInput,
 }
 
 fn termwiz_mouse_convert(original_event: &mut MouseEvent, event: &TermwizMouseEvent) {
@@ -141,6 +143,10 @@ impl InputHandler {
         receive_input_instructions: Receiver<(InputInstruction, ErrorContext)>,
         nested_reannounce: NestedReannounce,
     ) -> Self {
+        // A native client serves a single client; the server assigns the real
+        // client id, and the mux chrome only keys its own state by it.
+        let mut mux_input = MuxInput::new(0, mode);
+        mux_input.mode_update(mode, &config.keybinds.to_keybinds_vec());
         InputHandler {
             mode,
             os_input,
@@ -153,6 +159,7 @@ impl InputHandler {
             mouse_old_event: MouseEvent::new(),
             mouse_mode_active: false,
             nested_reannounce,
+            mux_input,
         }
     }
 
@@ -320,6 +327,14 @@ impl InputHandler {
         raw_bytes: Vec<u8>,
         is_kitty_keyboard_protocol: bool,
     ) {
+        match MuxKey::from(self.mux_input.handle_key(key)) {
+            MuxKey::Forward => {},
+            MuxKey::Consume => return,
+            MuxKey::Dispatch(action) => {
+                self.dispatch_action(action, None);
+                return;
+            },
+        }
         // we interpret the keys into actions on the server side so that we can change the
         // keybinds at runtime
         self.os_input.send_to_server(ClientToServerMsg::Key {

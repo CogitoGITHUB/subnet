@@ -22,7 +22,7 @@ use crate::git::vault::{
     vault_add, vault_init, vault_list, vault_namespace, RunOptions, VaultAddOptions,
 };
 use crate::install::activate::profile_held;
-use crate::install::apply::apply_plan;
+use crate::install::apply::{apply_plan, ApplyPlanOptions};
 use crate::narration::narration::{skip, step, with_op};
 use crate::spec::plan::{Action, Plan};
 use crate::store::lockfile::LockEntry;
@@ -83,7 +83,7 @@ impl UpdateResult {
 pub type Writer = Option<(String, String)>;
 
 /// The cancellation event handed to apply_plan.
-pub type Cancel = Option<Receiver<()>>;
+pub type Cancel = Option<crate::install::apply::Cancel>;
 
 /// path-string string string string -> result, fetch plus compare.
 /// Cancelled escapes; every other state failure becomes fetch-failed.
@@ -143,7 +143,7 @@ pub fn update_all(
             .as_str(),
         ),
         &[],
-        || {
+        || -> Result<Vec<UpdateResult>, StateError> {
             let mut results = Vec::with_capacity(entries.len());
             for entry in entries {
                 let name = entry.name.clone();
@@ -186,7 +186,7 @@ pub fn update_all(
             }
             Ok(results)
         },
-    )
+    ).map_err(Into::into)
 }
 
 /// results -> strings, one info line per package, input order kept.
@@ -218,17 +218,23 @@ pub fn update_apply(
     writer: Writer,
     cancel: Cancel,
 ) -> Result<(), StateError> {
+    let mut perform = |action: &Action| {
+        performer(action);
+        Ok(())
+    };
     apply_plan(
         plan,
         input_hash,
-        performer,
-        state,
-        package,
-        slot,
-        manifest,
-        manifest_entry,
-        writer,
-        cancel,
+        &mut perform,
+        ApplyPlanOptions {
+            state,
+            package,
+            slot,
+            cancel: cancel.as_ref(),
+            writer: writer.as_ref().map(|(a, b)| (a.as_str(), b.as_str())),
+            manifest: Some(manifest),
+            manifest_entry: Some(manifest_entry),
+        },
     )
 }
 
@@ -274,13 +280,14 @@ pub fn state_fetch(
         "every package the manifest declares is fetched or found",
         None,
         &[],
-        || {
+        || -> Result<Vec<UpdateResult>, StateError> {
             if !vault_root.is_dir() {
                 step(
                     "fetch",
                     "vault-init",
                     "the vault does not exist yet, so it is created empty",
-                 &[]);
+                    None,
+                    &[]);
                 vault_init(vault_root, &RunOptions::default())?;
             }
             let present = match vault_list(vault_root) {
@@ -302,13 +309,14 @@ pub fn state_fetch(
                         "fetch",
                         &entry.name,
                         "it is not in the vault, so it is fetched",
-                     &[]);
+                        None,
+                        &[]);
                     results.push(fetch_new(vault_root, &entry.name, &entry.url)?);
                 }
             }
             Ok(results)
         },
-    )
+    ).map_err(Into::into)
 }
 
 /// A counting semaphore, used to bound in-flight fetches.
@@ -370,7 +378,7 @@ pub fn state_fetch_parallel(
         &format!("every missing package is fetched, at most {limit} at once"),
         None,
         &[],
-        || {
+        || -> Result<Vec<UpdateResult>, StateError> {
             if !vault_root.is_dir() {
                 vault_init(vault_root, &RunOptions::default())?;
             }
@@ -440,5 +448,5 @@ pub fn state_fetch_parallel(
             }
             Ok(ordered)
         },
-    )
+    ).map_err(Into::into)
 }

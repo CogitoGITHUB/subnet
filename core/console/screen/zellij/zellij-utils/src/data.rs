@@ -2288,6 +2288,20 @@ impl BorderStyle {
             ..Default::default()
         }
     }
+    /// The console chrome: heavy edges for the focused pane, drawn as a rounded
+    /// light box when the pane is not focused (see `PaneFrame`).
+    pub fn console() -> Self {
+        BorderStyle {
+            top: LineStyle::Heavy,
+            right: LineStyle::Heavy,
+            bottom: LineStyle::Heavy,
+            left: LineStyle::Heavy,
+            rounded_corners: false,
+        }
+    }
+    pub fn is_console(&self) -> bool {
+        *self == Self::console()
+    }
     pub fn uniform_style(&self) -> Option<LineStyle> {
         if self.top == self.right && self.right == self.bottom && self.bottom == self.left {
             Some(self.top)

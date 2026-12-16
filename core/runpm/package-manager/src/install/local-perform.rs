@@ -1133,11 +1133,24 @@ fn perform_export(action: &ExportAction, vault: Option<&Path>) -> Result<(), Sta
 }
 
 fn copy_local_folder(source_folder: &Path, destination: &Path) -> Result<(), StateError> {
-    fn walk(from: &Path, to: &Path) -> Result<(), StateError> {
-        fs::create_dir_all(to)?;
+    fn io_here(what: &str, path: &Path, error: std::io::Error) -> StateError {
+        StateError {
+            kind: ErrorKind::Install,
+            operation: "local-perform!",
+            message: format!("{} {}", what, path.display()),
+            fields: vec![field("path", path.display())],
+            hint: None,
+            rule: None,
+            cause: Some(error.to_string()),
+        }
+    }
 
-        for entry in fs::read_dir(from)? {
-            let entry = entry?;
+    fn walk(from: &Path, to: &Path) -> Result<(), StateError> {
+        fs::create_dir_all(to).map_err(|e| io_here("cannot create", to, e))?;
+
+        let entries = fs::read_dir(from).map_err(|e| io_here("cannot list", from, e))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| io_here("cannot list", from, e))?;
             let name = entry.file_name();
             let source_path = from.join(&name);
             let target_path = to.join(&name);
@@ -1150,17 +1163,21 @@ fn copy_local_folder(source_folder: &Path, destination: &Path) -> Result<(), Sta
                 continue;
             }
 
-            let metadata = fs::symlink_metadata(&source_path)?;
+            let metadata = fs::symlink_metadata(&source_path)
+                .map_err(|e| io_here("cannot stat", &source_path, e))?;
             if metadata.file_type().is_symlink() {
                 let resolved = resolve_fully(&source_path).unwrap_or_else(|| source_path.clone());
-                symlink(&resolved, &target_path)?;
+                symlink(&resolved, &target_path)
+                    .map_err(|e| io_here("cannot link", &target_path, e))?;
             } else if metadata.is_dir() {
                 walk(&source_path, &target_path)?;
             } else if metadata.is_file() {
                 if fs::symlink_metadata(&target_path).is_ok() {
-                    fs::remove_file(&target_path)?;
+                    fs::remove_file(&target_path)
+                        .map_err(|e| io_here("cannot remove", &target_path, e))?;
                 }
-                fs::copy(&source_path, &target_path)?;
+                fs::copy(&source_path, &target_path)
+                    .map_err(|e| io_here("cannot copy", &source_path, e))?;
             }
         }
 
@@ -1462,4 +1479,77 @@ pub fn local_perform(
             Ok(())
         },
     )
+}
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let kind = match error.kind {
+            ErrorKind::Config => StateKind::Config,
+            ErrorKind::Install => StateKind::Install,
+            ErrorKind::Build => StateKind::Build,
+            ErrorKind::Internal => StateKind::Internal,
+        };
+        let fields = error.fields.clone();
+        let hint = error.hint.clone();
+        let message = error.to_string();
+        ExnFailState::new(message, kind, fields, hint, Some(Box::new(error)))
+    }
+}
+
+impl From<&crate::spec::plan_actions::Action> for Action {
+    fn from(action: &crate::spec::plan_actions::Action) -> Self {
+        use crate::spec::plan_actions::Action as PlanAction;
+        match action {
+            PlanAction::Fetch(a) => Action::Fetch(FetchAction {
+                dest: PathBuf::from(&a.dest),
+                url: a.url.clone(),
+                commit: a.commit.clone(),
+            }),
+            PlanAction::Extract(a) => Action::Extract(ExtractAction {
+                dest: PathBuf::from(&a.dest),
+                src: PathBuf::from(&a.src),
+            }),
+            PlanAction::RunStep(a) => Action::RunStep(RunStepAction {
+                argv: a.argv.clone(),
+                cwd: PathBuf::from(&a.cwd),
+                name: a.name.clone(),
+            }),
+            PlanAction::InstallFile(a) => Action::InstallFile(InstallFileAction {
+                dest: PathBuf::from(&a.dest),
+                src: PathBuf::from(&a.src),
+                mode: a.mode,
+            }),
+            PlanAction::WriteFile(a) => Action::WriteFile(WriteFileAction {
+                path: PathBuf::from(&a.path),
+                content: a.content.clone(),
+            }),
+            PlanAction::Symlink(a) => Action::Symlink(SymlinkAction {
+                link: PathBuf::from(&a.link),
+                target: a.target.clone(),
+            }),
+            PlanAction::RemovePath(a) => Action::RemovePath(RemovePathAction {
+                path: PathBuf::from(&a.path),
+            }),
+            PlanAction::Export(a) => Action::Export(ExportAction {
+                dest: PathBuf::from(&a.dest),
+                package: a.package.clone(),
+                pin: a.pin.clone(),
+            }),
+            PlanAction::Check(a) => Action::Check(CheckAction {
+                argv: a.argv.clone(),
+                cwd: PathBuf::from(&a.cwd),
+            }),
+            PlanAction::MarkIncomplete(a) => Action::MarkIncomplete(MarkIncompleteAction {
+                dir: PathBuf::from(&a.dir),
+            }),
+            PlanAction::ClearIncomplete(a) => Action::ClearIncomplete(ClearIncompleteAction {
+                dir: PathBuf::from(&a.dir),
+            }),
+            PlanAction::SetCurrent(a) => Action::SetCurrent(SetCurrentAction {
+                target: PathBuf::from(&a.target),
+                link: PathBuf::from(&a.link),
+            }),
+        }
+    }
 }

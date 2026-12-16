@@ -259,6 +259,7 @@ impl LocalSource {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SpecSource {
     Git(Source),
+    Url(String),
     Local(LocalSource),
 }
 
@@ -304,6 +305,7 @@ pub fn spec_source(spec: &Spec) -> &SpecSource {
 pub fn source_url(source: &SpecSource) -> String {
     match source {
         SpecSource::Git(source) => source.url().to_string(),
+        SpecSource::Url(url) => url.clone(),
         SpecSource::Local(source) => format!("local:{}", source.path()),
     }
 }
@@ -312,7 +314,7 @@ pub fn source_url(source: &SpecSource) -> String {
 pub fn source_commit(source: &SpecSource) -> Option<&str> {
     match source {
         SpecSource::Git(source) => Some(source.commit()),
-        SpecSource::Local(_) => None,
+        SpecSource::Url(_) | SpecSource::Local(_) => None,
     }
 }
 
@@ -678,6 +680,12 @@ impl Spec {
         &self.source
     }
 
+    /// Replace the source, keeping every other field.
+    pub fn with_source(mut self, source: SpecSource) -> Self {
+        self.source = source;
+        self
+    }
+
     /// The package name, as the rest of the tree names it.
     pub fn spec_name(&self) -> &str {
         self.name()
@@ -735,5 +743,164 @@ impl Spec {
 
     pub fn flags(&self) -> &[FlagSpec] {
         &self.flags
+    }
+}
+
+/// The destination rels a spec's install forms claim. Mirrors the
+/// lowering: path forms take their second string when two are given,
+/// `copy-tree` its destination and `symlink` its link.
+pub fn spec_install_dests(spec: &Spec) -> Vec<String> {
+    let mut dests = Vec::new();
+    for form in spec.install().forms() {
+        let strings: Vec<&String> = form
+            .args
+            .iter()
+            .filter_map(|arg| match arg {
+                InstallArg::Str(value) => Some(value),
+                InstallArg::Num(_) => None,
+            })
+            .collect();
+        match form.kind.as_str() {
+            "bin" | "lib" | "include" | "share" | "man" | "libexec" => {
+                if let Some(first) = strings.first() {
+                    let dest = if strings.len() >= 2 { strings[1] } else { first };
+                    dests.push(dest.clone());
+                }
+            }
+            "copy-tree" => {
+                if let Some(dest) = strings.get(1) {
+                    dests.push(dest.to_string());
+                }
+            }
+            "symlink" => {
+                if let Some(link) = strings.get(1) {
+                    dests.push(link.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    dests
+}
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let kind = StateKind::from(error.kind.as_str());
+        let fields = error.fields.clone();
+        let message = error.to_string();
+        ExnFailState::new(message, kind, fields, None, Some(Box::new(error)))
+    }
+}
+
+fn datum_from_read(datum: &crate::spec::spec_read::Datum) -> Datum {
+    use crate::spec::spec_read::Datum as Read;
+    match datum {
+        Read::Symbol(name) | Read::Keyword(name) => Datum::Symbol(name.clone()),
+        Read::Str(text) => Datum::String(text.clone()),
+        Read::Integer(number) => Datum::Integer(*number),
+        Read::Boolean(value) => Datum::Bool(*value),
+        Read::List(items) => Datum::List(items.iter().map(datum_from_read).collect()),
+    }
+}
+
+fn build_arg_from_read(datum: &crate::spec::spec_read::Datum) -> BuildArg {
+    use crate::spec::spec_read::Datum as Read;
+    match datum {
+        Read::Str(text) => BuildArg::Str(text.clone()),
+        Read::List(items) => BuildArg::List(items.iter().map(build_arg_from_read).collect()),
+        other => BuildArg::Str(other.to_string()),
+    }
+}
+
+impl TryFrom<crate::spec::spec_read::Spec> for Spec {
+    type Error = StateError;
+
+    fn try_from(read: crate::spec::spec_read::Spec) -> Result<Self, Self::Error> {
+        use crate::spec::spec_read::SourceSpec;
+        let version = Version::new(read.version.raw)?;
+        let source = match read.source {
+            SourceSpec::Git(git) => SpecSource::Git(Source::new(git.url, git.commit)?),
+            SourceSpec::Url(url) => SpecSource::Url(url),
+            SourceSpec::Local(path) => SpecSource::Local(LocalSource::new(path)?),
+        };
+        let dep = |dependency: crate::spec::spec_read::Dependency| {
+            let constraint = dependency.constraint.unwrap_or_else(|| "default".to_string());
+            Dep::new(dependency.name, Version::new(constraint)?)
+        };
+        let deps = read.deps.into_iter().map(dep).collect::<Result<Vec<_>, _>>()?;
+        let build_deps = read
+            .build_deps
+            .into_iter()
+            .map(dep)
+            .collect::<Result<Vec<_>, _>>()?;
+        let build = read
+            .build
+            .into_iter()
+            .map(|step| BuildStep::new(step.name, step.args.iter().map(build_arg_from_read).collect()))
+            .collect();
+        let forms = read
+            .install
+            .items
+            .into_iter()
+            .map(|item| InstallForm {
+                kind: item.kind,
+                args: match item.to {
+                    Some(to) => vec![InstallArg::Str(item.from), InstallArg::Str(to)],
+                    None => vec![InstallArg::Str(item.from)],
+                },
+            })
+            .collect();
+        let variants = read
+            .variants
+            .into_iter()
+            .map(|variant| {
+                VariantSpec::new(
+                    variant.name,
+                    variant.overrides.iter().map(datum_from_read).collect(),
+                )
+            })
+            .collect();
+        let whens = read
+            .whens
+            .into_iter()
+            .map(|when| {
+                let cond = match datum_from_read(&when.condition) {
+                    Datum::List(items) => items,
+                    other => vec![other],
+                };
+                WhenSpec::new(cond, when.fields.iter().map(datum_from_read).collect())
+            })
+            .collect();
+        let flags = read
+            .flags
+            .into_iter()
+            .map(|flag| {
+                FlagSpec::new(
+                    flag.name,
+                    flag.default,
+                    flag.doc,
+                    flag.conflicts,
+                    flag.requires,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Spec::new(
+            read.name,
+            version,
+            read.summary,
+            source,
+            deps,
+            build_deps,
+            build,
+            InstallSpec::new(InstallTarget::Prefix, forms),
+            read.license.to_string(),
+            read.homepage,
+            read.extends,
+            variants,
+            whens,
+            read.slot,
+            flags,
+        )
     }
 }

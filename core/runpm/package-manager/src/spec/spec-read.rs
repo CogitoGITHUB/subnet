@@ -574,24 +574,13 @@ fn declaration_rule_fields(file: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// Open the declaration, hand its text to `f`, and close it again.
-fn call_with_spec<T>(path: &Path, f: impl FnOnce(&str) -> T) -> Result<T, StateError> {
-    let text = std::fs::read_to_string(path).map_err(|error| StateError {
-        kind: ErrorKind::Io,
-        function: "read-spec",
-        message: format!("cannot open '{}'", path.display()),
-        fields: declaration_rule_fields(&path_string(path)),
-        hint: None,
-        cause: Some(error.to_string()),
-    })?;
-    Ok(f(&text))
-}
-
 /// Read exactly one datum, safely, with source locations.
 fn read_one(path: &Path) -> Result<Syntax, StateError> {
     let file = path_string(path);
-    let (first, second) = call_with_spec(path, |text| {
-        let mut reader = Reader::new(&file, text, MAX_SPEC_BYTES);
+    let (first, second) = crate::spec::run_file::call_with_spec(path, |input| {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(input, &mut text);
+        let mut reader = Reader::new(&file, &text, MAX_SPEC_BYTES);
         let first = reader.read_syntax();
         let second = if matches!(&first, Ok(Some(_))) {
             Some(reader.read_syntax())
@@ -599,6 +588,16 @@ fn read_one(path: &Path) -> Result<Syntax, StateError> {
             None
         };
         (first, second)
+    })
+    .map_err(|error| {
+        raise_state_error(
+            ErrorKind::Io,
+            "read-spec",
+            format!("cannot open '{}'", path.display()),
+            declaration_rule_fields(&file),
+            None,
+            Some(error.to_string()),
+        )
     })?;
     match first {
         Err(error) => Err(raise_state_error(
@@ -685,6 +684,7 @@ pub struct BuildStep {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstallItem {
+    pub kind: String,
     pub from: String,
     pub to: Option<String>,
 }
@@ -1318,27 +1318,38 @@ fn string_arg(stx: &Syntax) -> Result<String, StateError> {
 fn read_source(form: &Syntax) -> Result<SourceSpec, StateError> {
     let args = field_args(form, 1, "source")?;
     let first = &args[0];
-    match syntax_to_datum(first) {
-        Datum::Symbol(kind) if kind == "git" => {
-            if args.len() < 3 {
-                return Err(fail(form, "source git needs a URL and a COMMIT"));
+    match syntax_list(first) {
+        Some(items) if !items.is_empty() => match syntax_to_datum(&items[0]) {
+            Datum::Symbol(kind) if kind == "git" => {
+                if items.len() < 3 {
+                    return Err(fail(form, "source git needs a URL and a COMMIT"));
+                }
+                let url = string_arg(&items[1])?;
+                let commit = string_arg(&items[2])?;
+                Ok(SourceSpec::Git(GitPin { url, commit }))
             }
-            let url = string_arg(&args[1])?;
-            let commit = string_arg(&args[2])?;
-            Ok(SourceSpec::Git(GitPin { url, commit }))
-        }
-        Datum::Symbol(kind) if kind == "local" => match args.get(1) {
-            Some(path) => Ok(SourceSpec::Local(string_arg(path)?)),
-            None => Err(fail(form, "source local needs a PATH")),
+            Datum::Symbol(kind) if kind == "local" => match items.get(1) {
+                Some(path) => Ok(SourceSpec::Local(string_arg(path)?)),
+                None => Err(fail(form, "source local needs a PATH")),
+            },
+            other => Err(fail(
+                first,
+                format!(
+                    "source must be (git URL COMMIT), (local PATH) or a URL string, got ({})",
+                    other.display_s()
+                ),
+            )),
         },
-        Datum::Str(url) => Ok(SourceSpec::Url(url)),
-        other => Err(fail(
-            first,
-            format!(
-                "source must be (git URL COMMIT), (local PATH) or a URL string, got {}",
-                other.display_s()
-            ),
-        )),
+        _ => match syntax_to_datum(first) {
+            Datum::Str(url) => Ok(SourceSpec::Url(url)),
+            other => Err(fail(
+                first,
+                format!(
+                    "source must be (git URL COMMIT), (local PATH) or a URL string, got {}",
+                    other.display_s()
+                ),
+            )),
+        },
     }
 }
 
@@ -1417,7 +1428,20 @@ pub fn step_required_keys(name: &str) -> &'static [&'static str] {
 
 fn read_build(form: &Syntax) -> Result<Vec<BuildStep>, StateError> {
     let args = field_args(form, 0, "build")?;
-    args.iter().map(read_one_build_step).collect()
+    // `(build (steps STEP ...))` and `(build STEP ...)` both mean a list of steps.
+    let steps: &[Syntax] = match args {
+        [one] => match syntax_list(one) {
+            Some(parts)
+                if !parts.is_empty()
+                    && matches!(syntax_to_datum(&parts[0]), Datum::Symbol(ref name) if name == "steps") =>
+            {
+                &parts[1..]
+            }
+            _ => args,
+        },
+        _ => args,
+    };
+    steps.iter().map(read_one_build_step).collect()
 }
 
 fn read_one_build_step(stx: &Syntax) -> Result<BuildStep, StateError> {
@@ -1449,20 +1473,64 @@ fn read_one_build_step(stx: &Syntax) -> Result<BuildStep, StateError> {
 
 fn read_install(form: &Syntax) -> Result<InstallSpec, StateError> {
     let args = field_args(form, 0, "install")?;
-    let items = args.iter().map(read_one_install).collect::<Result<Vec<_>, _>>()?;
+    // `(install (prefix ITEM ...))` and `(install ITEM ...)` both mean a list of items.
+    let items: &[Syntax] = match args {
+        [one] => match syntax_list(one) {
+            Some(parts)
+                if !parts.is_empty()
+                    && matches!(syntax_to_datum(&parts[0]), Datum::Symbol(ref name) if name == "prefix") =>
+            {
+                &parts[1..]
+            }
+            _ => args,
+        },
+        _ => args,
+    };
+    let items = items
+        .iter()
+        .map(read_one_install)
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(InstallSpec { items })
 }
 
-/// `PATH` or `(FROM TO)`.
+/// One install kind: `bin`, `lib`, `include`, `share`, `man`, `libexec`,
+/// `copy-tree` or `symlink`.
+fn install_kind(name: &str) -> bool {
+    matches!(
+        name,
+        "bin" | "lib" | "include" | "share" | "man" | "libexec" | "copy-tree" | "symlink"
+    )
+}
+
+/// `PATH`, `(FROM TO)` or `(KIND FROM TO)`.
 fn read_one_install(stx: &Syntax) -> Result<InstallItem, StateError> {
+    let bin = || "bin".to_string();
     match syntax_to_datum(stx) {
-        Datum::Str(from) => Ok(InstallItem { from, to: None }),
+        Datum::Str(from) => Ok(InstallItem {
+            kind: bin(),
+            from,
+            to: None,
+        }),
         Datum::List(items) => match items.as_slice() {
+            [Datum::Symbol(kind), Datum::Str(from), Datum::Str(to)] if install_kind(kind) => {
+                Ok(InstallItem {
+                    kind: kind.clone(),
+                    from: from.clone(),
+                    to: Some(to.clone()),
+                })
+            }
+            [Datum::Symbol(kind), Datum::Str(from)] if install_kind(kind) => Ok(InstallItem {
+                kind: kind.clone(),
+                from: from.clone(),
+                to: None,
+            }),
             [Datum::Str(from), Datum::Str(to)] => Ok(InstallItem {
+                kind: bin(),
                 from: from.clone(),
                 to: Some(to.clone()),
             }),
             [Datum::Str(from)] => Ok(InstallItem {
+                kind: bin(),
                 from: from.clone(),
                 to: None,
             }),

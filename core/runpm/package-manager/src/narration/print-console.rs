@@ -115,14 +115,37 @@ pub fn display_warning_summary_to(port: &mut dyn Write) -> io::Result<()> {
 // ---------------------------------------------------------------------------
 // Error display (E-7)
 
+/// Anything that carries the clean one-line message a refusal prints.
+pub trait StateMessage {
+    fn state_message(&self) -> &str;
+}
+
+impl StateMessage for StateError {
+    fn state_message(&self) -> &str {
+        self.message()
+    }
+}
+
+impl StateMessage for crate::errors::error_type::ExnFailState {
+    fn state_message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl StateMessage for crate::spec::spec_read::StateError {
+    fn state_message(&self) -> &str {
+        &self.message
+    }
+}
+
 /// Displays a state error's clean message only, no stack trace (E-7), to stderr.
-pub fn display_state_error(e: &StateError) -> io::Result<()> {
+pub fn display_state_error(e: &impl StateMessage) -> io::Result<()> {
     display_state_error_to(e, &mut io::stderr())
 }
 
 /// Displays a state error's clean message only, no stack trace (E-7).
-pub fn display_state_error_to(e: &StateError, port: &mut dyn Write) -> io::Result<()> {
-    writeln!(port, "{}", e.message())
+pub fn display_state_error_to(e: &impl StateMessage, port: &mut dyn Write) -> io::Result<()> {
+    writeln!(port, "{}", e.state_message())
 }
 
 /// Displays the bug banner, message and context of an internal error (E-7), to stderr.
@@ -163,14 +186,14 @@ fn error_context(e: &dyn Error) -> String {
 /// Prints one line per item, oldest first, nothing else (V-3), to stdout.
 ///
 /// An empty list prints nothing at all rather than a blank line.
-pub fn display_result(lines: &[String]) -> io::Result<()> {
+pub fn display_result<S: AsRef<str>>(lines: &[S]) -> io::Result<()> {
     display_result_to(&mut io::stdout(), lines)
 }
 
 /// Prints one line per item, oldest first, nothing else (V-3), to `port`.
-pub fn display_result_to(port: &mut dyn Write, lines: &[String]) -> io::Result<()> {
+pub fn display_result_to<S: AsRef<str>>(port: &mut dyn Write, lines: &[S]) -> io::Result<()> {
     for line in lines {
-        writeln!(port, "{line}")?;
+        writeln!(port, "{}", line.as_ref())?;
     }
     port.flush()
 }

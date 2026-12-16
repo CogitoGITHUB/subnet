@@ -250,34 +250,84 @@ impl PaneFrame {
         let color = client_slot_to_colors(display_slot, self.style.colors.multiplayer_user_colors);
         background_color(" ", color.map(|c| c.0))
     }
+    fn is_focused(&self) -> bool {
+        self.is_main_client || self.focused_client.is_some()
+    }
+    fn console_style(&self) -> bool {
+        self.border_style.is_console()
+    }
+    /// The console chrome is heavy on the focused pane and a rounded light
+    /// box everywhere else; a configured border style keeps its own edges.
+    fn console_line_style(&self) -> LineStyle {
+        if self.is_focused() {
+            LineStyle::Heavy
+        } else {
+            LineStyle::Single
+        }
+    }
+    fn effective_top(&self) -> LineStyle {
+        if self.console_style() {
+            self.console_line_style()
+        } else {
+            self.border_style.top
+        }
+    }
+    fn effective_bottom(&self) -> LineStyle {
+        if self.console_style() {
+            self.console_line_style()
+        } else {
+            self.border_style.bottom
+        }
+    }
+    fn effective_left(&self) -> LineStyle {
+        if self.console_style() {
+            self.console_line_style()
+        } else {
+            self.border_style.left
+        }
+    }
+    fn effective_right(&self) -> LineStyle {
+        if self.console_style() {
+            self.console_line_style()
+        } else {
+            self.border_style.right
+        }
+    }
+    fn effective_rounded_corners(&self) -> bool {
+        if self.console_style() {
+            !self.is_focused()
+        } else {
+            self.border_style.rounded_corners
+        }
+    }
     fn top_horizontal(&self) -> &'static str {
-        border_glyphs::horizontal(self.border_style.top)
+        border_glyphs::horizontal(self.effective_top())
     }
     fn bottom_horizontal(&self) -> &'static str {
-        border_glyphs::horizontal(self.border_style.bottom)
+        border_glyphs::horizontal(self.effective_bottom())
     }
     fn left_vertical(&self) -> &'static str {
-        border_glyphs::vertical(self.border_style.left)
+        border_glyphs::vertical(self.effective_left())
     }
     fn right_vertical(&self) -> &'static str {
-        border_glyphs::vertical(self.border_style.right)
+        border_glyphs::vertical(self.effective_right())
     }
     fn title_separator_left(&self) -> &'static str {
-        border_glyphs::title_separator_left(self.border_style.top)
+        border_glyphs::title_separator_left(self.effective_top())
     }
     fn title_separator_right(&self) -> &'static str {
-        border_glyphs::title_separator_right(self.border_style.top)
+        border_glyphs::title_separator_right(self.effective_top())
     }
     fn horizontal_style_of_corner(&self, corner: Corner) -> LineStyle {
         match corner {
-            Corner::TopLeft | Corner::TopRight => self.border_style.top,
-            Corner::BottomLeft | Corner::BottomRight => self.border_style.bottom,
+            Corner::TopLeft | Corner::TopRight => self.effective_top(),
+            Corner::BottomLeft | Corner::BottomRight => self.effective_bottom(),
         }
     }
     fn vertical_style_of_corner(&self, corner: Corner) -> LineStyle {
         match corner {
-            Corner::TopLeft | Corner::BottomLeft => self.border_style.left,
-            Corner::TopRight | Corner::BottomRight => self.border_style.right,
+            Corner::TopLeft | Corner::BottomLeft => self.effective_left(),
+            Corner::TopRight | Corner::BottomRight => self.effective_right(),
         }
     }
     fn get_corner(&self, corner: &'static str) -> &'static str {
@@ -305,7 +355,7 @@ impl PaneFrame {
             shape_corner,
             self.horizontal_style_of_corner(style_corner),
             self.vertical_style_of_corner(style_corner),
-            self.border_style.rounded_corners,
+            self.effective_rounded_corners(),
         )
     }
     fn render_title_right_side(

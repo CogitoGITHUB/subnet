@@ -1728,3 +1728,15 @@ pub fn check_source_url(url: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let kind = match error.kind {
+            ErrorKind::Spec => StateKind::Spec,
+            ErrorKind::Config => StateKind::Config,
+        };
+        let message = error.to_string();
+        ExnFailState::new(message, kind, error.fields.clone(), error.hint.clone(), None)
+    }
+}

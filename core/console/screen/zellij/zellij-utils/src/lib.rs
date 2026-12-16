@@ -15,6 +15,7 @@ mod home_unix;
 mod home_windows;
 pub mod input;
 pub mod kdl;
+pub mod mux;
 pub mod nested_session_contract;
 pub mod pane_size;
 pub mod plugin_api;

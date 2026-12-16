@@ -44,8 +44,12 @@ impl FrameConfig {
         merged
     }
     pub fn resolved_border_style(&self) -> BorderStyle {
-        self.border_style
-            .apply_to(BorderStyle::with_rounded_corners(self.rounded_corners))
+        if self.border_style.is_empty() && !self.rounded_corners {
+            BorderStyle::console()
+        } else {
+            self.border_style
+                .apply_to(BorderStyle::with_rounded_corners(self.rounded_corners))
+        }
     }
     pub fn resolved_floating_border_style(&self) -> BorderStyle {
         self.floating_border_style

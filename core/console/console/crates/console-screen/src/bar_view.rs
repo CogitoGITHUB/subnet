@@ -3,6 +3,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Clear;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn cut(text: &str, width: usize) -> String {
     text.chars().take(width).collect()

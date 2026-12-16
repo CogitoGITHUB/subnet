@@ -1026,18 +1026,19 @@ fn handle_call(params: &Json, session: &mut McpSession) -> Json {
         // "wrong secret" from "already spent" from "wrong plan".
         let message = format!(
             "[{}] {} changes state and was refused: {}",
-            security_rule_id(rule_state_changing),
+            security_rule_id(rule_state_changing()),
             name,
             refusal
         );
-        wait_for(
+        let _ = wait_for(
             &name,
             "confirmation token",
             &message,
-            "the token initialize handed out",
+            Some("the token initialize handed out"),
             &[],
-            || rpc_error(id.clone(), -32001, &refusal_text(&name, &refusal)),
-        )
+            || Ok::<(), crate::narration::narration::OpError>(()),
+        );
+        rpc_error(id.clone(), -32001, &refusal_text(&name, &refusal))
     } else {
         // Approved: spend the token NOW, before the call runs. One approval,
         // one call; a retry must ask again.
@@ -1393,7 +1394,7 @@ fn run_tool(name: &str, argv: &[String], id: &Json) -> Json {
         Ok(parsed) => parsed,
         Err(error) => return rpc_error(id.clone(), -32000, &error.to_string()),
     };
-    match command_json(parsed) {
+    match command_json(&parsed) {
         Ok(document) => rpc_ok(
             id.clone(),
             Json::object(vec![

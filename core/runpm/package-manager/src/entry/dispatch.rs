@@ -14,13 +14,13 @@ use std::fmt;
 use std::path::Path;
 
 use crate::entry::documents::{
-    activate_document, apply_document, apply_preview, check_ok_lines, default_vault_dir, dir_text,
+    activate_document, apply_document, apply_preview, apply_rows_json, check_ok_lines, default_vault_dir, dir_text,
     display_help, fetch_document, generation_document, held_document, json_text, lock_document,
     outdated_document, owner_document, owner_to_text, plan_document, query_owner,
-    require_dir, rollback_generation, sorted_rktd_files, status_document, update_report,
+    require_dir, rollback_generation, sorted_rktd_files, status_document,
     verify_document, verify_to_text, why_document, why_to_text, Json,
 };
-use crate::errors::error_type::{state_error_exit_code, ErrorKind, StateError};
+use crate::errors::error_type::{raise_state_error, state_error_exit_code, ErrorKind, StateError};
 use crate::install::activate::{profile_activate, profile_hold, profile_remove};
 use crate::install::apply::{scan_specs, state_apply};
 use crate::machine::cancel::{make_cancel_source, CancelEvent};
@@ -29,16 +29,14 @@ use crate::narration::narration::{begin_run, end_run, skip, step, wait_for, with
 use crate::narration::print_console::{
     display_internal_error, display_state_error, display_result,
 };
-use crate::spec::plan::{
-    derive_plans, package_plan_name, package_plan_store_dir, spec_install_dests,
-};
-use crate::spec::spec::{spec_name, spec_version, Spec};
+use crate::spec::plan::{derive_plans, package_plan_name, package_plan_store_dir};
+use crate::spec::spec::{spec_install_dests, spec_name, spec_version, Spec};
 use crate::spec::spec_read::read_spec_file;
 use crate::store::lockfile::{
     lock_entry_commit, lock_entry_name, lock_entry_slot, lock_entry_version, lockfile_entries,
     read_lockfile,
 };
-use crate::store::update::state_fetch;
+use crate::store::update::{state_fetch, update_report};
 
 // ---------------------------------------------------------------------------
 // Commands (data, like everything crossing a boundary here)
@@ -919,8 +917,8 @@ pub fn run_check(dir: &str) -> Result<i32, StateError> {
         "check",
         &dir_text(dir),
         "every .rktd in the directory was validated",
-        "read each spec; a bad one is reported and counted",
-        None,
+        Some("read each spec; a bad one is reported and counted"),
+        &[],
         || -> Result<i32, crate::narration::narration::OpError> {
             let mut failures = 0usize;
             for file in sorted_rktd_files(Path::new(dir))? {
@@ -937,8 +935,8 @@ pub fn run_check(dir: &str) -> Result<i32, StateError> {
                     Ok(spec) => {
                         let label = format!(
                             "{} {}",
-                            spec_name(&spec),
-                            spec_version(&spec).to_string()
+                            spec.name,
+                            spec.version
                         );
                         step(
                             "check",
@@ -949,8 +947,8 @@ pub fn run_check(dir: &str) -> Result<i32, StateError> {
                         );
                         display_result(&[format!(
                             "ok: {} {}",
-                            spec_name(&spec),
-                            spec_version(&spec).to_string()
+                            spec.name,
+                            spec.version
                         )]);
                     }
                 }
@@ -1008,7 +1006,7 @@ pub fn profile_entries(
         "activate",
         "read-declaration",
         "no package's install paths are known until its spec is read",
-        &format!("read every spec under {}", specs_dir),
+        Some(format!("read every spec under {}", specs_dir).as_str()),
         &[],
         || scan_specs(Path::new(specs_dir), Path::new(state_dir), false),
     )?;
@@ -1022,9 +1020,9 @@ pub fn profile_entries(
         "activate",
         "derive-plans",
         "the store path of a package is its resolved plan's, not its spec's",
-        &format!("derive {} package(s) in resolve order", specs.len()),
+        Some(format!("derive {} package(s) in resolve order", specs.len()).as_str()),
         &[],
-        || derive_plans(&specs, &[], &[]),
+        || derive_plans(&specs, &Vec::new(), &Vec::new()),
     )?;
 
     let mut entries = Vec::with_capacity(plans.len());
@@ -1058,11 +1056,11 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
     match cmd {
         Command::Plan { .. } => Ok(close_envelope(
             envelope,
-            &[("packages", json_text(&plan_document(Path::new(cmd.specs()))?))],
+            &[("packages", json_text(&Json::Array(plan_document(Path::new(cmd.specs()))?)))],
         )),
         Command::Check { .. } => Ok(close_envelope(
             envelope,
-            &[("ok", json_text(&check_ok_lines(cmd.dir())?))],
+            &[("ok", json_text(&Json::Array(check_ok_lines(Path::new(cmd.dir()))?.into_iter().map(Json::String).collect())))],
         )),
         Command::Status { .. } => Ok(close_envelope(
             envelope,
@@ -1089,7 +1087,10 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
         )),
         Command::Fetch { .. } => Ok(close_envelope(
             envelope,
-            &[("results", json_text(&fetch_document(Path::new(cmd.manifest()))?))],
+            &[(
+                "results",
+                json_text(&Json::Array(fetch_document(Path::new(cmd.manifest()), None)?)),
+            )],
         )),
         Command::Help => Ok(close_envelope(envelope, &[])),
         Command::Apply { .. } => {
@@ -1101,7 +1102,7 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
                     ("applied", json_text(&Json::Bool(confirmed))),
                     (
                         "results",
-                        json_text(&apply_document(cmd.specs(), cmd.lock())?),
+                        json_text(&apply_rows_json(&apply_document(cmd.specs(), cmd.lock())?)),
                     ),
                 ],
             ))
@@ -1115,8 +1116,8 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
             &[(
                 "why",
                 json_text(&why_document(
-                    cmd.lockfile(),
-                    cmd.manifest(),
+                    Path::new(cmd.lockfile()),
+                    Path::new(cmd.manifest()),
                     cmd.name(),
                 )?),
             )],
@@ -1145,8 +1146,8 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
             &[(
                 "verify",
                 json_text(&verify_document(
-                    cmd.vault(),
-                    cmd.lockfile(),
+                    Path::new(cmd.vault()),
+                    Path::new(cmd.lockfile()),
                     cmd.name(),
                 )?),
             )],
@@ -1278,7 +1279,7 @@ pub fn run_cli(raw_args: &[String]) -> i32 {
 
     // Every state invocation is a run: opening it here makes the feed
     // real for every command at once.
-    begin_run("state", &events_dir("user"));
+    begin_run("state", Some(events_dir("user").as_path()));
 
     let code = match run_cli_inner(raw_args, &cancel_evt) {
         Ok(code) => code,
@@ -1310,9 +1311,9 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
         "cli",
         "state",
         "a command was requested",
-        &raw_args.join(" "),
-        Some(raw_args),
-        || 0,
+        Some(raw_args.join(" ").as_str()),
+        raw_args,
+        || Ok::<i32, crate::narration::narration::OpError>(0),
     );
 
     match &cmd {
@@ -1325,10 +1326,10 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
             if cmd.format() == Format::Json {
                 display_result(&[command_json(&cmd)?]);
             } else {
-                display_result(&[update_report(state_fetch(
-                    &path_to_string(&default_vault_dir()),
-                    cmd.manifest(),
-                )?)]);
+                display_result(&update_report(&state_fetch(
+                    &default_vault_dir(),
+                    Path::new(cmd.manifest()),
+                )?));
             }
             Ok(0)
         }
@@ -1336,7 +1337,7 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
             if cmd.format() == Format::Json {
                 display_result(&[command_json(&cmd)?]);
             } else {
-                for package in plan_document(Path::new(cmd.specs()))?.items() {
+                for package in plan_document(Path::new(cmd.specs()))?.iter() {
                     display_result(&[format!("{}", package)]);
                 }
             }
@@ -1347,7 +1348,7 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
                 display_result(&[command_json(&cmd)?]);
             } else {
                 for package in status_document(Path::new(cmd.profile()), Path::new(cmd.lockfile()))?.iter() {
-                    let held = if hash_ref(package, "held").as_bool() {
+                    let held = if hash_ref(package, "held").as_bool().unwrap_or(false) {
                         " held"
                     } else {
                         ""
@@ -1500,9 +1501,9 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
                 display_result(&[command_json(&cmd)?]);
             } else {
                 display_result(&outdated_document(
-                    cmd.vault(),
-                    cmd.lockfile(),
-                    cmd.profile(),
+                    Path::new(cmd.vault()),
+                    Path::new(cmd.lockfile()),
+                    Path::new(cmd.profile()),
                 )?);
             }
             Ok(0)
@@ -1570,7 +1571,8 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
 // Helpers
 
 fn config_error(message: impl Into<String>) -> StateError {
-    StateError::new(ErrorKind::Config, "state", message)
+    let message = message.into();
+    raise_state_error!(ErrorKind::Config, "state", message)
 }
 
 /// Appends `,"key":value` for each key and closes the envelope.

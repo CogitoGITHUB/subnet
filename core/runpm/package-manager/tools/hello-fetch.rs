@@ -32,7 +32,7 @@ use crate::git::vault::{
 };
 use crate::machine::directories::{roots_cache, scope_roots, Scope};
 use crate::narration::print_console::{display_internal_error, display_state_error};
-use crate::spec::spec::{source_commit, source_url, spec_name, spec_source};
+use crate::spec::spec_read::SourceSpec;
 use crate::spec::spec_read::read_spec_file;
 
 const USAGE: &str =
@@ -96,7 +96,7 @@ fn note(message: impl std::fmt::Display) {
     let _ = io::stderr().flush();
 }
 
-fn report_progress(progress: &FetchProgress) {
+fn report_progress(progress: FetchProgress) {
     note(format!(
         "progress {} {}% {} bytes",
         progress.phase,
@@ -169,14 +169,17 @@ fn discover(url: &str, name: &str, vault: &Path, fresh: bool) -> Result<(), Fail
 // path path path boolean -> ()
 fn run_spec(spec_path: &Path, vault: &Path, out: &Path, fresh: bool) -> Result<(), Failure> {
     let spec = read_spec_file(spec_path)?;
-    let name = spec_name(&spec);
-    let url = source_url(spec_source(&spec));
-    let pin = source_commit(spec_source(&spec));
+    let name = spec.name.as_str();
+    let (url, pin): (String, Option<String>) = match &spec.source {
+        SourceSpec::Git(git) => (git.url.clone(), Some(git.commit.clone())),
+        SourceSpec::Url(url) => (url.clone(), None),
+        SourceSpec::Local(path) => (format!("local:{path}"), None),
+    };
     note(format!(
         "spec {} name={} pin={}",
         spec_path.display(),
         name,
-        pin.unwrap_or("")
+        pin.as_deref().unwrap_or("")
     ));
     prepare_vault(vault, fresh)?;
     // `pin` makes the vault resolve and assert THIS commit; it raises rather
@@ -186,7 +189,7 @@ fn run_spec(spec_path: &Path, vault: &Path, out: &Path, fresh: bool) -> Result<(
         name,
         &url,
         &VaultAddOptions {
-            pin: pin.map(str::to_string),
+            pin: pin.clone(),
             run: run_options(),
             ..VaultAddOptions::default()
         },
@@ -197,13 +200,13 @@ fn run_spec(spec_path: &Path, vault: &Path, out: &Path, fresh: bool) -> Result<(
     // and raises kind 'verify' "commit missing from vault" if it is absent.
     let got = &added.pin;
     let from = &added.pin_source;
-    if !(pin == Some(got.as_str()) && matches!(from, PinSource::Given)) {
+    if !(pin.as_deref() == Some(got.as_str()) && matches!(from, PinSource::Given)) {
         return Err(raise_state_error!(
             ErrorKind::Verify,
             "hello-fetch",
             "vault pin is not the spec commit",
             &[
-                ("spec", pin.unwrap_or("").to_string()),
+                ("spec", pin.clone().unwrap_or_default()),
                 ("vault", got.to_string()),
                 ("pin-source", from.to_string()),
             ],
@@ -215,10 +218,10 @@ fn run_spec(spec_path: &Path, vault: &Path, out: &Path, fresh: bool) -> Result<(
     prepare_out(out, fresh)?;
     note(format!(
         "vault-export-commit {} -> {}",
-        pin.unwrap_or(""),
+        pin.as_deref().unwrap_or(""),
         out.display()
     ));
-    vault_export_commit(vault, name, pin.unwrap_or(""), out, &run_options())?;
+    vault_export_commit(vault, name, pin.as_deref().unwrap_or(""), out, &run_options())?;
     note("export ok");
     Ok(())
 }

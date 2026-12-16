@@ -236,7 +236,7 @@ pub fn apply_plan(
         manifest_entry,
     } = options;
 
-    let run = || -> Result<(), StateError> {
+    let mut run = || -> Result<(), StateError> {
         let actions = plan_actions(p);
         // G-07: a landed step is not re-verified and not re-applied, and
         // the SKIP says WHERE the landed record is, not only that it
@@ -258,7 +258,7 @@ pub fn apply_plan(
             format!("{} action(s)", actions.len()),
             "the plan's actions must all reach their recorded end state",
             Some(format!("input hash {input_hash}").as_str()),
-            inputs,
+            &inputs,
             || {
                 for (i, a) in actions.iter().enumerate() {
                     let step_id = format!("step-{i}-{}", action_kind(a)?);
@@ -290,7 +290,7 @@ pub fn apply_plan(
                         skip(
                             "apply",
                             &step_id,
-                            format!(
+                            &format!(
                                 "input hash {input_hash} already landed in {journal_entry} as {step_id}"
                             ),
                         );
@@ -349,7 +349,7 @@ pub fn apply_plan(
                         Some(format!("write {}", manifest.display()).as_str()),
                         &[],
                         || {
-                            let updated = manifest_upsert(&existing, entry);
+                            let updated = manifest_upsert(existing.clone(), entry.clone());
                             manifest_write(manifest, &updated)
                         },
                     )?;
@@ -357,6 +357,7 @@ pub fn apply_plan(
                 Ok(())
             },
         )
+        .map_err(Into::into)
     };
 
     let result = if let Some((id, note)) = writer {
@@ -375,8 +376,10 @@ pub fn apply_plan(
                 state.display()
             ).as_str()),
             &[],
-            || call_with_closure_lock(state, id, note, run, None),
+            || call_with_closure_lock(state, id, note, run, None)
+                .map_err(crate::errors::error_type::ExnFailState::from)?,
         )
+        .map_err(Into::into)
     } else {
         run()
     };
@@ -390,7 +393,7 @@ pub fn apply_plan(
         "apply",
         "gc",
         "the resources each spawned child left behind are reclaimed here",
-        Some("collect-garbage after the pass".to_string()),
+        Some("collect-garbage after the pass"),
         &[],
         || Ok::<(), crate::narration::narration::OpError>(()),
     );
@@ -451,7 +454,7 @@ pub fn scan_specs(
             "scan-specs",
             "specs directory not found",
             vec![("specs".to_string(), specs_path)],
-            Some("point the command at a directory of .rktd spec files".to_string()),
+            Some("point the command at a directory of .rktd spec files"),
         ));
     }
 
@@ -460,8 +463,8 @@ pub fn scan_specs(
         specs_path.clone(),
         "every declaration is valid and every source resolves",
         None,
-        vec![specs_path],
-        || {
+        &[specs_path],
+        || -> Result<Vec<Spec>, StateError> {
             // D-041: the dir listing and every spec read are filesystem
             // waits, and the preflight below spawns git per package. Both
             // say so before they block.
@@ -469,12 +472,13 @@ pub fn scan_specs(
                 "scan",
                 "scan-specs",
                 "no package can be derived until every spec in the dir is read",
-                Some("read each spec in the specs dir".to_string()),
+                Some("read each spec in the specs dir"),
                 &[],
                 || -> Result<Vec<Spec>, StateError> {
                     let mut specs = Vec::new();
                     for file in spec_files(specs_dir)? {
-                        let mut pinned = pin_local_sources(vec![read_spec_file(&file)?]);
+                        let read_spec: Spec = read_spec_file(&file)?.try_into()?;
+                        let mut pinned = pin_local_sources(vec![read_spec]);
                         let s = pinned.into_iter().next().ok_or_else(|| {
                             raise_state_error!(
                                 ErrorKind::Internal,
@@ -489,10 +493,10 @@ pub fn scan_specs(
                             &format!(
                                 "{} {}",
                                 spec_name(&s),
-                                version_to_string(spec_version(&s))
+                                spec_version(&s).to_string()
                             ),
                             "the spec parsed and passed every field check",
-                            Some(as_dir(&file)),
+                            Some(as_dir(&file).as_str()),
                          &[]);
                         specs.push(s);
                     }
@@ -506,7 +510,9 @@ pub fn scan_specs(
                 "no two packages may claim one destination",
                 None,
              &[]);
-            check_spec_conflicts(&specs)?;
+            let conflict_specs: Vec<crate::spec::plan_conflicts::Spec> =
+                specs.iter().map(Into::into).collect();
+            check_spec_conflicts(&conflict_specs)?;
 
             if preflight {
                 for s in &specs {
@@ -527,6 +533,7 @@ pub fn scan_specs(
             Ok(specs)
         },
     )
+    .map_err(Into::into)
 }
 
 /// specs, lock path -> (), lock pins hold for every spec
@@ -541,7 +548,7 @@ fn check_lock(specs: &[Spec], lock_path: &Path) -> Result<(), StateError> {
             let lockfile = read_lockfile(lock_path)?;
             let mut table = HashMap::new();
             for e in lockfile_entries(&lockfile) {
-                table.insert(lock_entry_name(&e).to_string(), e);
+                table.insert(lock_entry_name(&e).to_string(), e.clone());
             }
             Ok(table)
         },
@@ -562,9 +569,9 @@ fn check_lock(specs: &[Spec], lock_path: &Path) -> Result<(), StateError> {
                     vec![
                         ("package".to_string(), name.to_string()),
                         ("lock".to_string(), format!("{want_ver} {want_pin}")),
-                        ("spec".to_string(), format!("{got_ver} {got_pin}")),
+                        ("spec".to_string(), format!("{got_ver} {}", got_pin.unwrap_or(""))),
                     ],
-                    Some("update the lock or the spec so they agree".to_string()),
+                    Some("update the lock or the spec so they agree"),
                 ));
             }
         }
@@ -580,8 +587,12 @@ fn resolve_and_derive(specs: &[Spec]) -> Result<Vec<PackagePlan>, StateError> {
         "nothing can be applied until every package has a lowered plan in resolve order",
         Some(format!("derive {} package(s)", specs.len()).as_str()),
         &[],
-        || derive_plans(specs, &[], &[]),
+        || -> Result<Vec<PackagePlan>, StateError> {
+            let plans = derive_plans(specs, &Vec::new(), &Vec::new())?;
+            Ok(plans.into_iter().map(Into::into).collect())
+        },
     )
+    .map_err(Into::into)
 }
 
 /// path -> string, scratch dir for one package. Created only when
@@ -669,7 +680,7 @@ pub fn state_apply(
             "every package installs in resolve order"
         },
         None,
-        Vec::new(),
+        &[],
         || {
             if options.dry_run {
                 dry_run_rows(specs_dir, &vault_git, options.lock)
@@ -682,6 +693,7 @@ pub fn state_apply(
                     "closure-lock",
                     "only one apply may touch one install root, so the lock comes first",
                     Some(format!("lock the closure at {state_dir} as state-apply").as_str()),
+                    &[],
                     || {
                         call_with_closure_lock(
                             Path::new(&state_dir),
@@ -700,11 +712,14 @@ pub fn state_apply(
                             },
                             None,
                         )
+                        .map_err(crate::errors::error_type::ExnFailState::from)?
                     },
                 )
+                .map_err(Into::into)
             }
         },
     )
+    .map_err(Into::into)
 }
 
 /// specs dir, vault, lock -> results. The dry branch of state_apply:
@@ -773,6 +788,7 @@ fn live_apply(
             "vault-init",
             "the vault does not exist yet, so it is created empty",
             None,
+            &[],
         );
         let vault_path = Path::new(vault);
         let vault_parent = vault_path
@@ -793,7 +809,8 @@ fn live_apply(
                         e,
                     )
                 })?;
-                vault_init(vault)
+                vault_init(Path::new(vault), &crate::git::vault::RunOptions::default())
+                    .map_err(crate::errors::error_type::ExnFailState::from)
             },
         )?;
     }
@@ -834,7 +851,7 @@ fn live_apply(
         "apply",
         "gc",
         "the resources each spawned child left behind are reclaimed here",
-        Some("collect-garbage after the run".to_string()),
+        Some("collect-garbage after the run"),
         &[],
         || Ok::<(), crate::narration::narration::OpError>(()),
     );
@@ -870,10 +887,10 @@ fn live_apply(
 }
 
 /// spec, vault -> string, where an export reads its source from
-fn export_origin(found: &Spec, vault: &str) -> String {
-    let url = source_url(spec_source(found));
+fn export_origin(source: &crate::spec::spec::SpecSource, vault: &str) -> String {
+    let url = source_url(source);
     if url.starts_with("local:") {
-        url.to_string()
+        url
     } else {
         vault.to_string()
     }
@@ -1012,7 +1029,15 @@ fn apply_one(
                 action_why(a),
                 Some(format!("{id} into {versioned}").as_str()),
                 &[],
-                || perform_action(a, &versioned, commit, &origin),
+                || {
+                    let local = crate::install::local_perform::Action::from(a);
+                    perform_action(
+                        &local,
+                        Some(Path::new(&versioned)),
+                        commit,
+                        Some(Path::new(&origin)),
+                    )
+                },
             )?;
             let ms = (started.elapsed().as_secs_f64() * 1000.0).round() as i64;
             outcomes.insert(id, (Status::Applied, ms));
@@ -1068,7 +1093,7 @@ fn apply_one(
             failed_id = Some(id);
             failed_message = e.to_string();
         }
-        return Err(e);
+        return Err(e.into());
     }
 
     let journal_path = journal_file(state, name, slot)?;
@@ -1148,7 +1173,7 @@ fn io_failure(context: &'static str, what: impl std::fmt::Display, e: io::Error)
         ErrorKind::Internal,
         context,
         format!("{what}: {e}"),
-        Vec::new(),
+        &[],
         None,
     )
 }

@@ -12,6 +12,7 @@ mod command_is_executing;
 mod host_status;
 mod input_handler;
 mod keyboard_parser;
+pub mod mux_input;
 mod nested_reannounce;
 #[cfg(feature = "web_server_capability")]
 pub mod remote_attach;

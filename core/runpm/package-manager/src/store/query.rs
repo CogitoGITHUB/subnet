@@ -108,19 +108,26 @@ pub fn query_why(
                 OpKind::Query.as_str(),
                 name,
                 "both records agree, so the answer is certain",
-                Some(manifest_hit.url()),
-                &["lockfile only", "manifest only"],
+                manifest_hit.url(),
+                &["lockfile only".to_string(), "manifest only".to_string()],
             );
             Ok((
                 name.to_string(),
-                version_to_string(lock_hit.version()),
+                lock_hit.version().to_string(),
                 lock_hit.slot().to_string(),
-                lock_hit.flags().to_vec(),
+                lock_hit
+                    .flags()
+                    .iter()
+                    .map(|(flag, value)| {
+                        format!("{flag}={}", if *value { "#t" } else { "#f" })
+                    })
+                    .collect(),
                 lock_hit.commit().to_string(),
                 manifest_hit.url().to_string(),
             ))
         },
     )
+    .map_err(Into::into)
 }
 
 // why-datum -> string
@@ -309,7 +316,13 @@ fn verify_diffs(
     pin: &str,
     tree: &Path,
 ) -> Result<Vec<String>, StateError> {
-    vault_export_commit(vault_root, name, pin, tree)?;
+    vault_export_commit(
+        vault_root,
+        name,
+        pin,
+        tree,
+        &crate::git::vault::RunOptions::default(),
+    )?;
     let want: HashMap<String, (InventoryKind, Vec<u8>)> = tree_inventory(tree)
         .map_err(|e| io_error("query-verify", "cannot read the exported tree", &e))?
         .into_iter()
@@ -365,8 +378,8 @@ pub fn verify_tree(
         &format!("{name} at {pin}"),
         "the live tree must be byte-identical to its pin",
         None,
-        &[name, pin],
-        || {
+        &[name.to_string(), pin.to_string()],
+        || -> Result<(), StateError> {
             let v = query_verify(vault_root, current, name, pin)?;
             if v.1 {
                 step(
@@ -392,6 +405,7 @@ pub fn verify_tree(
             }
         },
     )
+    .map_err(Into::into)
 }
 
 // path-string string string string -> Result
@@ -406,8 +420,8 @@ pub fn verify_source(
         name,
         "the source must still resolve to the pinned commit",
         None,
-        &[url, pin],
-        || {
+        &[url.to_string(), pin.to_string()],
+        || -> Result<(), StateError> {
             let added = vault_add(vault_root, name, url, &VaultAddOptions::default())?;
             let remote = added.pin;
             if remote.as_str() == pin {
@@ -433,6 +447,7 @@ pub fn verify_source(
             }
         },
     )
+    .map_err(Into::into)
 }
 
 // ---------------------------------------------------------------------------
@@ -458,14 +473,14 @@ pub fn query_status(
         &profile,
         "the user asked what is installed",
         Some("the current generation's ledger, slots from the lock"),
-        &[profile.as_str()],
-        || {
+        &[profile.clone()],
+        || -> Result<Vec<StatusRow>, StateError> {
             step(
                 OpKind::Query.as_str(),
                 "ledger",
                 "the ledger is the record the generation was built from",
              None, &[]);
-            let generation_dir = current_generation(profile_root);
+            let generation_dir = current_generation(profile_root)?;
             let triples = match ledger_triples(&generation_dir) {
                 Some(t) => t,
                 None => {
@@ -490,7 +505,8 @@ pub fn query_status(
                 OpKind::Query.as_str(),
                 "holds",
                 "a held slot stays installed on purpose, not by accident",
-             &[]);
+                None,
+                &[]);
             let mut names: Vec<String> = by_name.keys().cloned().collect();
             names.sort();
             let mut rows = Vec::new();
@@ -501,10 +517,10 @@ pub fn query_status(
                     None => "unknown".to_string(),
                 };
                 let version = match lock_hit {
-                    Some(e) => version_to_string(e.version()),
+                    Some(e) => e.version().to_string(),
                     None => "unknown".to_string(),
                 };
-                let held = slot != "unknown" && profile_held(profile_root, &name, &slot);
+                let held = slot != "unknown" && profile_held(profile_root, &name, &slot)?;
                 let mut rels = by_name.get(&name).cloned().unwrap_or_default();
                 rels.reverse();
                 rows.push((name, version, slot, held, rels));
@@ -512,10 +528,11 @@ pub fn query_status(
             Ok(rows)
         },
     )
+    .map_err(Into::into)
 }
 
 // path-string -> holds, (name slot) pairs as written by profile-hold
-pub fn query_held(profile_root: &Path) -> Vec<(String, String)> {
+pub fn query_held(profile_root: &Path) -> Result<Vec<(String, String)>, StateError> {
     let profile = path_to_string(profile_root);
     with_op(
         OpKind::Query.as_str(),
@@ -523,16 +540,17 @@ pub fn query_held(profile_root: &Path) -> Vec<(String, String)> {
         "the user asked what is held",
         Some("the profile holds file, absent reads as none held"),
         &[],
-        || {
+        || -> Result<Vec<(String, String)>, StateError> {
             let holds = read_holds(profile_root)?;
             step(
                 OpKind::Query.as_str(),
                 "holds",
                 &format!("{} hold(s) on record", holds.len()),
              None, &[]);
-            holds
+            Ok(holds)
         },
     )
+    .map_err(Into::into)
 }
 
 // ---------------------------------------------------------------------------

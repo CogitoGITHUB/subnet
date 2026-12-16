@@ -32,6 +32,9 @@ pub fn lower_one_step(step: &BuildStep, staging: &str) -> Action {
     let mut strings: Vec<String> = Vec::new();
     for arg in step.args() {
         match arg {
+            // `#:argv`, `#:command`, `#:url` ... name the value that
+            // follows; the executor wants the value only.
+            BuildArg::Str(s) if s.starts_with("#:") => {}
             BuildArg::Str(s) => strings.push(s.clone()),
             BuildArg::List(items) => {
                 for item in items {
@@ -151,7 +154,7 @@ pub fn lower_one_install(
                     ("mode".to_string(), want.to_string()),
                     (
                         "rule".to_string(),
-                        security_rule_id(&RULE_INSTALL_MODE),
+                        security_rule_id(&RULE_INSTALL_MODE).to_string(),
                     ),
                 ])
                 .with_hint("state writes only 755 and 644"));
@@ -262,10 +265,11 @@ pub fn lower_plans(
         ]));
     }
 
-    let mut seen: HashSet<&str> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<Action> = Vec::new();
     for (i, pp) in pps.iter().enumerate() {
-        if !seen.insert(pp.identity.as_str()) {
+        let identity = crate::spec::plan_hash::package_plan_identity(pp);
+        if !seen.insert(identity) {
             continue;
         }
         out.extend(lower_package_plan(
@@ -305,7 +309,7 @@ pub fn package_plan_to_text(pp: &PackagePlan) -> String {
             "steps: {}",
             pp.steps
                 .iter()
-                .map(|step| step.name.clone())
+                .map(|step| step.name().to_string())
                 .collect::<Vec<_>>()
                 .join(" ")
         ),

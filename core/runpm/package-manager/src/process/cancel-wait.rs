@@ -287,11 +287,17 @@ pub fn await_status_line(
         &[],
         || -> io::Result<Ruling> { Ok(wait_command(line_ch, cancel, || kill_tree(pgid))) },
     );
-    if let Err(error) = &result {
-        if error.kind() == io::ErrorKind::Interrupted {
-            kill_tree(pgid);
-            cust.shutdown_all();
-        }
+    match result {
+        Ok(ruling) => Ok(ruling),
+        Err(error) => match error.downcast::<io::Error>() {
+            Ok(io_error) => {
+                if io_error.kind() == io::ErrorKind::Interrupted {
+                    kill_tree(pgid);
+                    cust.shutdown_all();
+                }
+                Err(*io_error)
+            }
+            Err(other) => Err(io::Error::other(other)),
+        },
     }
-    result
 }

@@ -899,6 +899,24 @@ pub fn apply_document(specs: &str, lock: Option<&str>) -> Result<Vec<ApplyRow>, 
         .collect())
 }
 
+/// The apply rows as a JSON array, one object per package.
+pub fn apply_rows_json(rows: &[ApplyRow]) -> Json {
+    Json::array(
+        rows.iter()
+            .map(|row| {
+                Json::object(vec![
+                    ("name", Json::String(row.name.clone())),
+                    ("outcome", Json::String(row.outcome.to_string())),
+                    (
+                        "actions",
+                        Json::array(row.actions.iter().cloned().map(Json::String).collect()),
+                    ),
+                ])
+            })
+            .collect(),
+    )
+}
+
 /// The text preview. It says plainly that nothing changed; an empty
 /// plan printed with no such line would be the worst possible reading
 /// of nothing happening.
@@ -1122,10 +1140,19 @@ fn entry_fields(items: &[Sexp]) -> &[Sexp] {
 }
 
 fn lookup<'a>(items: &'a [Sexp], key: &str) -> Option<&'a Sexp> {
+    // A field is either flat (`name foo`) or a list (`(name foo)`).
     let mut index = 0;
-    while index + 1 < items.len() {
-        if items[index].as_atom() == Some(key) {
-            return items.get(index + 1);
+    while index < items.len() {
+        match &items[index] {
+            Sexp::Atom(atom) if atom == key => {
+                if let Some(value) = items.get(index + 1) {
+                    return Some(value);
+                }
+            }
+            Sexp::List(parts) if parts.first().and_then(Sexp::as_atom) == Some(key) => {
+                return parts.get(1);
+            }
+            _ => {}
         }
         index += 1;
     }
@@ -1266,16 +1293,24 @@ fn parse_all(text: &str) -> Result<Vec<Sexp>, String> {
 
 /// Is this name a `.rktd` file?
 pub fn spec_file_name(path: &Path) -> bool {
+    // Both spellings are specs: the s-expression `.rktd` and the
+    // boxes `.run` that is converted before it is read.
     path.file_name()
         .and_then(|name| name.to_str())
-        .map_or(false, |name| name.ends_with(".rktd"))
+        .map_or(false, |name| name.ends_with(".rktd") || name.ends_with(".run"))
 }
 
 /// Read one spec file. The first datum is the spec: either
 /// `(spec (name foo) (version 1.0) (deps ...) (files ...))` or the same
 /// fields without the leading `spec` atom.
 pub fn read_spec_file(file: &Path) -> Result<Spec, StateError> {
-    let text = fs::read_to_string(file).map_err(io_state_error)?;
+    // A `.run` spec is converted to its s-expression text first.
+    let text = crate::spec::run_file::call_with_spec(file, |input| {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(input, &mut text);
+        text
+    })
+    .map_err(io_state_error)?;
     let forms = parse_all(&text).map_err(|error| read_error(file, &error))?;
     let form = forms
         .first()

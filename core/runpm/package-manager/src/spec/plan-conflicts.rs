@@ -161,3 +161,37 @@ pub fn check_spec_conflicts(specs: &[Spec]) -> Result<(), StateError> {
 
     Ok(())
 }
+
+impl From<&crate::spec::spec::Spec> for Spec {
+    fn from(spec: &crate::spec::spec::Spec) -> Self {
+        use crate::spec::spec::InstallArg;
+        let forms = spec
+            .install()
+            .forms()
+            .iter()
+            .map(|form| {
+                let mut values = vec![Value::Sym(form.kind.clone())];
+                for arg in &form.args {
+                    match arg {
+                        InstallArg::Str(text) => values.push(Value::Str(text.clone())),
+                        InstallArg::Num(_) => values.push(Value::Other),
+                    }
+                }
+                values
+            })
+            .collect();
+        Spec {
+            name: spec.name().to_string(),
+            install: InstallSpec { forms },
+        }
+    }
+}
+
+impl From<StateError> for crate::errors::error_type::ExnFailState {
+    fn from(error: StateError) -> Self {
+        use crate::errors::error_type::{ExnFailState, StateKind};
+        let fields = error.fields.clone();
+        let message = error.to_string();
+        ExnFailState::new(message, StateKind::Activate, fields, None, Some(Box::new(error)))
+    }
+}

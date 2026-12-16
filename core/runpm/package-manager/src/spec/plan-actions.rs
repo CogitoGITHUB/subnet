@@ -4,7 +4,10 @@
 
 use crate::errors::error_type::{raise_state_error, ErrorKind, StateError};
 use crate::git::git_commit::git_id;
-use crate::spec::spec::{package_name, slot_name, BuildStep, InstallSpec};
+use crate::spec::spec::{
+    package_name, slot_name, BuildArg, BuildStep, InstallArg, InstallForm, InstallSpec,
+    InstallTarget,
+};
 
 // ---------------------------------------------------------------------------
 // Guard helper
@@ -573,3 +576,77 @@ impl PackagePlan {
 // ---------------------------------------------------------------------------
 // Guards reject with kind 'internal' (programmer-side construction) or
 // 'spec' (a declaration that cannot become a plan).
+
+// ---------------------------------------------------------------------------
+// Bridging the plan-derive port's value types into these action structs
+
+fn form_to_build_arg(form: &crate::spec::plan_derive::Form) -> BuildArg {
+    use crate::spec::plan_derive::Form;
+    match form {
+        Form::Symbol(name) => BuildArg::Str(name.clone()),
+        Form::String(text) => BuildArg::Str(text.clone()),
+        Form::List(items) => BuildArg::List(items.iter().map(form_to_build_arg).collect()),
+    }
+}
+
+fn form_to_build_step(form: &crate::spec::plan_derive::Form) -> Option<BuildStep> {
+    use crate::spec::plan_derive::Form;
+    match form {
+        Form::List(items) => {
+            let name = items.first()?.to_string();
+            let args = items.iter().skip(1).map(form_to_build_arg).collect();
+            Some(BuildStep::new(name, args))
+        }
+        _ => None,
+    }
+}
+
+fn form_to_install_arg(form: &crate::spec::plan_derive::Form) -> InstallArg {
+    use crate::spec::plan_derive::Form;
+    match form {
+        Form::String(text) => InstallArg::Str(text.clone()),
+        Form::Symbol(name) => InstallArg::Str(name.clone()),
+        Form::List(_) => InstallArg::Str(form.to_string()),
+    }
+}
+
+fn form_to_install_form(form: &crate::spec::plan_derive::Form) -> Option<InstallForm> {
+    use crate::spec::plan_derive::Form;
+    match form {
+        Form::List(items) if !items.is_empty() => Some(InstallForm {
+            kind: items[0].to_string(),
+            args: items.iter().skip(1).map(form_to_install_arg).collect(),
+        }),
+        _ => None,
+    }
+}
+
+impl From<crate::spec::plan_derive::PackagePlan> for PackagePlan {
+    fn from(plan: crate::spec::plan_derive::PackagePlan) -> Self {
+        let steps = plan.build.iter().filter_map(form_to_build_step).collect();
+        let forms = plan
+            .install
+            .forms
+            .iter()
+            .filter_map(form_to_install_form)
+            .collect();
+        let check = plan.check_form.as_ref().map(|form| match form {
+            crate::spec::plan_derive::Form::List(items) => {
+                items.iter().map(ToString::to_string).collect()
+            }
+            other => vec![other.to_string()],
+        });
+        PackagePlan {
+            name: plan.name,
+            slot: plan.slot.unwrap_or_else(|| "default".to_string()),
+            version: plan.version.to_string(),
+            commit: plan.source_commit.unwrap_or_default(),
+            flags: plan.flags,
+            deps: plan.deps,
+            steps,
+            install: InstallSpec::new(InstallTarget::Prefix, forms),
+            check,
+            input_hash: plan.input_hash,
+        }
+    }
+}

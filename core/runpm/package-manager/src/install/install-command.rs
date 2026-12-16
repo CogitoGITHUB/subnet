@@ -38,5 +38,8 @@ pub fn install_actions(actions: Vec<Action>, prefix: &Path) -> Result<(), StateE
         }
     }
 
-    local_perform(&list_to_plan(actions), Some(prefix), None, None)
+    let plan = crate::install::local_perform::Plan {
+        actions: actions.iter().map(Into::into).collect(),
+    };
+    local_perform(&plan, Some(prefix), None, None).map_err(Into::into)
 }

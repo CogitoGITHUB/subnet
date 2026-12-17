@@ -182,7 +182,11 @@ fn draw_boxes(
             let marked = state.marked.contains(&flat);
             let visual = state.mode == Mode::Visual;
             let last = flat / 2 + 1 == state.pairs.len();
-            let start_track = if visual { focused } else { last && flat % 2 == 0 };
+            let start_track = if visual {
+                focused
+            } else {
+                last && flat % 2 == 0
+            };
             let end_track = if visual { focused } else { last };
             let color = if state.pair_running(pair_index) {
                 crate::theme::dim()
@@ -230,16 +234,21 @@ fn draw_boxes(
                 .and_then(|info| info.as_ref())
                 .map(crate::box_stats::stamp)
                 .unwrap_or_default();
-            let label = if focused {
-                let head = format!("{} of {} · tab next", flat + 1, state.pairs.len() * 2);
-                if stamp.is_empty() {
-                    format!("{} · {}", crate::box_actions::label(), head)
-                } else {
-                    format!("{} · {} · {}", crate::box_actions::label(), stamp, head)
-                }
-            } else {
-                stamp
-            };
+            let mut parts = Vec::new();
+            if focused {
+                parts.push(crate::box_actions::label());
+            }
+            if !stamp.is_empty() {
+                parts.push(stamp);
+            }
+            if focused {
+                parts.push(format!(
+                    "{} of {} · tab next",
+                    flat + 1,
+                    state.pairs.len() * 2
+                ));
+            }
+            let label = parts.join(" · ");
             items.push((Item::Card(card, style, focused, label, flat), tall));
             if flat % 2 == 1 && state.info_open.contains(&pair_index) {
                 let card = match state.infos.get(pair_index).and_then(|info| info.as_ref()) {

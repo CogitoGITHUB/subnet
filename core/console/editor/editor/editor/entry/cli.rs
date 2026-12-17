@@ -1,9 +1,12 @@
 //! Command-line entry point of the editor.
 //!
 //! The first argument picks the mode: `edit` quickly shows a file and, when
-//! stdin is a terminal, starts the lean editor; the commands in
-//! [`TOOL_COMMANDS`] run the update tool; anything else starts the full
-//! editor.
+//! stdin is a terminal, starts the lean editor; `mcp` serves the read-only
+//! editor tools over stdio; the commands in [`TOOL_COMMANDS`] run the update
+//! tool; anything else starts the full editor.
+
+#[path = "mcp.rs"]
+mod mcp;
 
 use std::env;
 use std::fs;
@@ -12,14 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// Commands that belong to the update tool rather than to the editor.
-const TOOL_COMMANDS: [&str; 6] = [
-    "update",
-    "test",
-    "docs",
-    "trace",
-    "record",
-    "record-module",
-];
+const TOOL_COMMANDS: [&str; 6] = ["update", "test", "docs", "trace", "record", "record-module"];
 
 /// Path of the file `name` that sits next to this entry point.
 #[allow(dead_code)]
@@ -47,6 +43,10 @@ fn quick_show(file: Option<&str>) {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+
+    if args.first().is_some_and(|arg| arg.as_str() == "mcp") {
+        return ExitCode::from(mcp::main() as u8);
+    }
 
     let edit = args.first().is_some_and(|arg| arg.as_str() == "edit");
     let tool = args

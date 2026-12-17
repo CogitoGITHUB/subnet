@@ -1,0 +1,174 @@
+{% extends "layout.html" %}
+
+{% block mixpanel %}{% endblock %}
+{% block content %}
+{% if shared_secret_id.is_none() && error_shared_secret.is_none() %}
+<form
+  class="form"
+  id="form"
+>
+  <noscript>
+    <div class="alert alert-error">
+      JavaScript is required: your secret is encrypted in your browser before
+      it is sent, and that encryption runs locally.
+    </div>
+  </noscript>
+  <!-- Secret Input -->
+  <div class="form-group">
+    <label for="secret-input">Secret to Share</label>
+
+    <div class="mode-switch" role="tablist" aria-label="Secret input mode">
+      <button
+        type="button"
+        class="mode-switch-btn active"
+        role="tab"
+        aria-selected="true"
+        data-mode="freeform"
+      >Free Form</button>
+      <button
+        type="button"
+        class="mode-switch-btn"
+        role="tab"
+        aria-selected="false"
+        data-mode="multivalue"
+      >Multiple Values</button>
+    </div>
+
+    <div id="freeform-view" role="tabpanel">
+      <div class="textarea-wrapper">
+        <textarea
+          id="secret-input"
+          placeholder="Enter your secret (password, API key, note...)"
+          required
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+          autocorrect="off"
+          rows="4"
+        ></textarea>
+        <button
+          type="button"
+          class="textarea-toggle"
+          id="secret-toggle"
+          aria-label="Toggle visibility"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="multivalue-view" role="tabpanel" hidden>
+      <div class="kv-builder" id="kv-rows"></div>
+      <button type="button" class="kv-builder-add" id="kv-add">+ Add value</button>
+      <div id="kv-sections"></div>
+      <button type="button" class="kv-builder-add kv-builder-add-section" id="kv-add-section">+ Add section</button>
+    </div>
+    <div id="multivalue-error" class="alert alert-error mt-075" hidden></div>
+  </div>
+
+  <!-- Name: stays in this browser, never sent (no name attribute, not in the request body) -->
+  <div class="form-group">
+    <label for="secret-label">Name <span class="label-optional">(optional)</span></label>
+    <input
+      type="text"
+      id="secret-label"
+      maxlength="60"
+      autocomplete="off"
+      placeholder="e.g. Staging database"
+    />
+    <div class="subtitle mt-025">Only you see it, in your Sent list. Never sent to the server.</div>
+  </div>
+
+  <!-- Expiration -->
+  <div class="form-group">
+    <label for="expiration-input">Link Expires</label>
+    <select id="expiration-input" required>
+      <option value="6-hours">In 6 hours</option>
+      <option value="1-day" selected>In 1 day</option>
+      <option value="2-days">In 2 days</option>
+      <option value="7-days">In 7 days</option>
+      <option value="custom">Custom...</option>
+    </select>
+    <div id="custom-expiration" class="custom-expiration">
+      <input
+        type="datetime-local"
+        id="custom-expiration-date"
+      />
+    </div>
+    <input type="hidden" id="expiration" />
+  </div>
+
+  <!-- Self Destruct -->
+  <div class="form-group">
+    <label class="checkbox-wrapper">
+      <input
+        type="checkbox"
+        id="self_destruct"
+        value="true"
+      />
+      <div class="checkbox-label">
+        <div>Self-Destruct</div>
+        <div class="subtitle mt-025">
+          Link is destroyed after first view
+        </div>
+      </div>
+    </label>
+  </div>
+
+  <!-- Submit -->
+  <button type="submit" class="btn btn-primary w-full" id="secret-submit">
+    <span>Create Secure Link</span>
+    <div class="spinner" id="submit-spinner" hidden></div>
+  </button>
+</form>
+{% endif %}
+
+{% if error_shared_secret.is_some() %}
+<div class="alert alert-error">
+  <strong>Error:</strong> {{ error_shared_secret.as_ref().unwrap() }}
+</div>
+<a href="/" class="btn btn-primary w-full mt-2">Try Again</a>
+{% endif %}
+
+{% if shared_secret_id.is_some() %}
+<div class="success-view">
+  <div class="success-icon-large">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+  </div>
+
+  <h2 class="success-title">Link Created</h2>
+  <p class="success-subtitle">Share this link securely</p>
+
+  <div class="link-display">
+    <input
+      type="text"
+      id="shared-link-input"
+      class="link-input-full"
+      value="{{shared_secret_id.as_ref().unwrap()}}"
+      readonly
+    />
+    <button class="copy-btn-full" id="copy-link" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </svg>
+      <span>Copy Link</span>
+    </button>
+  </div>
+
+  <a href="/" class="new-link">Share another secret</a>
+</div>
+{% endif %}
+
+<section id="sent-secrets" class="sent-secrets" hidden></section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/sent_secrets.js?v={{ seo.asset_version }}"></script>
+<script src="/assets/create_secret.js?v={{ seo.asset_version }}"></script>
+{% endblock %}

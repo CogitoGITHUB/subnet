@@ -1,0 +1,221 @@
+//! Construction logic for [`DeltaSignatureIndex`].
+//!
+//! Provides [`from_signature`](DeltaSignatureIndex::from_signature) and
+//! [`rebuild`](DeltaSignatureIndex::rebuild) methods that populate the tag
+//! table, bithash prefilter, and [`CompactLookup`] from a [`FileSignature`].
+
+use signature::{FileSignature, SignatureAlgorithm, SignatureBlock};
+
+use super::compact_lookup::CompactLookup;
+use super::trace::{HashtableRole, trace_created, trace_growing};
+use super::{BitHash, DeltaSignatureIndex, NEXT_MATCH_NONE, TAG_TABLE_SIZE};
+
+/// Shared helper that indexes full-length blocks into the tag table, bithash,
+/// compact lookup table, and sequential-match successor links.
+///
+/// The successor link table is written in a single pass: while walking the
+/// block list in order we remember the index of the previous full-length
+/// block and patch its slot once a successor appears. Partial-length blocks
+/// break the chain (they are not indexed and never become successors), which
+/// preserves wire compatibility under trailing-partial-block layouts.
+fn populate_index(
+    blocks: &[SignatureBlock],
+    block_length: usize,
+    tag_table: &mut [bool],
+    bithash: &mut BitHash,
+    lookup: &mut CompactLookup,
+    next_match: &mut [u32],
+) {
+    let mut prev_full: Option<usize> = None;
+    for (index, block) in blocks.iter().enumerate() {
+        if block.len() != block_length {
+            continue;
+        }
+        let digest = block.rolling();
+        tag_table[digest.sum1() as usize] = true;
+        bithash.insert(digest.value());
+        lookup.insert(digest.sum1(), digest.sum2(), index as u32);
+        if let Some(prev) = prev_full {
+            // upstream: zsync `librcksum/rsum.c:262` records the
+            // immediately-following block as the next-match candidate.
+            next_match[prev] = index as u32;
+        }
+        prev_full = Some(index);
+    }
+}
+
+/// Detects whether two or more full-length blocks carry identical content.
+///
+/// Two blocks are content-duplicates when they share both the rolling
+/// checksum and the strong checksum. The strong checksum is truncated to at
+/// most 16 bytes on the wire, so a fixed-width key over `(rolling, strong)`
+/// captures every real duplicate; a chance strong-checksum collision between
+/// two distinct contents can only over-report (a conservative `true`), which
+/// keeps the parallel-scan eligibility gate on the safe side. Runs in one
+/// linear pass over the blocks, so the cost is negligible next to signature
+/// generation.
+fn detect_duplicate_blocks(blocks: &[SignatureBlock], block_length: usize) -> bool {
+    let mut seen: std::collections::HashSet<(u32, [u8; 16])> =
+        std::collections::HashSet::with_capacity(blocks.len());
+    for block in blocks {
+        if block.len() != block_length {
+            continue;
+        }
+        let mut strong = [0u8; 16];
+        let bytes = block.strong();
+        let take = bytes.len().min(strong.len());
+        strong[..take].copy_from_slice(&bytes[..take]);
+        if !seen.insert((block.rolling().value(), strong)) {
+            return true;
+        }
+    }
+    false
+}
+
+impl DeltaSignatureIndex {
+    /// Builds a signature index from the provided [`FileSignature`].
+    ///
+    /// Only full-length blocks go into the tag/bithash/lookup tables, because
+    /// only those can be found by the sliding-window fast path. A basis whose
+    /// single block is short still yields an index: upstream runs
+    /// `build_hash_table()` + `hash_search()` for any `s->count > 0`
+    /// (`match.c:match_sums()`), and its short-block rule
+    /// (`l = MIN(blength, len-offset) == s->sums[i].len`, `match.c:254-256`)
+    /// then matches that lone block through the EOF tail probe. Returning
+    /// `None` here would send such a file entirely as literal data. Only a
+    /// signature with no blocks at all - an empty basis, which upstream also
+    /// skips - returns `None`.
+    ///
+    /// The returned index emits its `--debug=HASH` create line with the
+    /// default `HashtableRole::Sender` prefix - upstream's `who_am_i()`
+    /// returns `"sender"` for the side that calls `build_hash_table`.
+    /// Callers operating from a different role (receiver-side local
+    /// delta apply, generator-side fixtures) should pass an explicit
+    /// role via [`Self::from_signature_with_role`].
+    pub fn from_signature(
+        signature: &FileSignature,
+        algorithm: SignatureAlgorithm,
+    ) -> Option<Self> {
+        Self::from_signature_with_role(signature, algorithm, HashtableRole::Sender)
+    }
+
+    /// Builds a signature index, attributing `--debug=HASH` emissions to
+    /// the provided role.
+    ///
+    /// Mirrors upstream rsync's `who_am_i()` prefix on the
+    /// `created hashtable` line emitted from `hashtable.c:55-63`.
+    pub fn from_signature_with_role(
+        signature: &FileSignature,
+        algorithm: SignatureAlgorithm,
+        role: HashtableRole,
+    ) -> Option<Self> {
+        let block_length = signature.layout().block_length().get() as usize;
+        let strong_length = usize::from(signature.layout().strong_sum_length().get());
+        let blocks: Vec<SignatureBlock> = signature.blocks().to_vec();
+
+        let requested = blocks.len();
+        let mut lookup = CompactLookup::with_capacity(requested);
+        let mut tag_table = vec![false; TAG_TABLE_SIZE];
+        let mut bithash = BitHash::with_block_count(requested);
+        // The seq-match link table holds one slot per signature block, sized
+        // to the raw signature length (including any trailing partial block)
+        // so `next_match[K]` is addressable for every K the lookup can yield.
+        let mut next_match = vec![NEXT_MATCH_NONE; requested];
+
+        if blocks.is_empty() {
+            return None;
+        }
+        populate_index(
+            &blocks,
+            block_length,
+            &mut tag_table,
+            &mut bithash,
+            &mut lookup,
+            &mut next_match,
+        );
+
+        let size = lookup.capacity();
+        let has_duplicate_blocks = detect_duplicate_blocks(&blocks, block_length);
+        let index = Self {
+            block_length,
+            strong_length,
+            algorithm,
+            blocks,
+            lookup,
+            tag_table,
+            bithash,
+            next_match,
+            has_duplicate_blocks,
+            role,
+            last_traced_size: size,
+            #[cfg(any(test, feature = "bench-internal"))]
+            seq_match_counters: std::sync::Arc::new(super::SeqMatchCounters::default()),
+        };
+        // upstream: hashtable.c:55-63 - one HASH,1 emission per hashtable
+        // creation, with optional `req:` prefix when the rounded-up size
+        // differs from the caller's requested capacity.
+        trace_created(role, index.identifier(), requested, size);
+        Some(index)
+    }
+
+    /// Rebuilds the index in-place from a new signature, reusing every
+    /// existing allocation.
+    ///
+    /// The tables are re-sized for the new block count exactly as
+    /// [`Self::from_signature_with_role`] sizes them, so the rebuilt index
+    /// matches the same blocks a freshly built one would.
+    ///
+    /// upstream: match.c:78-96 `build_hash_table()` - the table is a `static`
+    /// that is cleared and refilled per file, reallocated only when its size
+    /// changes.
+    ///
+    /// Returns `false` when the signature has no blocks - the case
+    /// [`Self::from_signature`] answers with `None` - and the index must not
+    /// be used.
+    pub fn rebuild(&mut self, signature: &FileSignature, algorithm: SignatureAlgorithm) -> bool {
+        let block_length = signature.layout().block_length().get() as usize;
+        let strong_length = usize::from(signature.layout().strong_sum_length().get());
+
+        self.block_length = block_length;
+        self.strong_length = strong_length;
+        self.algorithm = algorithm;
+        self.blocks.clear();
+        self.blocks.extend_from_slice(signature.blocks());
+        let requested = self.blocks.len();
+        self.lookup.reset(requested);
+        self.tag_table.fill(false);
+        self.bithash.reset(requested);
+        // Per ZSO-7 isolation: every link from the prior segment must be
+        // cleared before re-population so a stale successor never leaks
+        // across the per-NDX `rebuild` boundary.
+        self.next_match.clear();
+        self.next_match.resize(self.blocks.len(), NEXT_MATCH_NONE);
+        #[cfg(any(test, feature = "bench-internal"))]
+        self.seq_match_counters.reset();
+
+        populate_index(
+            &self.blocks,
+            block_length,
+            &mut self.tag_table,
+            &mut self.bithash,
+            &mut self.lookup,
+            &mut self.next_match,
+        );
+
+        self.has_duplicate_blocks = detect_duplicate_blocks(&self.blocks, block_length);
+
+        let ok = requested > 0;
+        if ok {
+            let size = self.lookup.capacity();
+            // upstream: hashtable.c:115-118 - emit when the bucket count
+            // changes from the previously traced value, which happens
+            // whenever the new block count asks for a different table.
+            if size != self.last_traced_size {
+                trace_growing(self.role, self.identifier(), size);
+                self.last_traced_size = size;
+            }
+        }
+
+        ok
+    }
+}

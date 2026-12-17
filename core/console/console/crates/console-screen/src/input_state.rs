@@ -190,6 +190,12 @@ impl InputState {
         }
     }
 
+    /// True when the keys menu has something to show.
+    pub fn menu_shown(&self) -> bool {
+        self.mode == Mode::Visual
+            && (!self.key.pending.is_empty() || self.menu_pinned || self.key.pinned)
+    }
+
     /// Run the effect of a named command, as far as the screen knows it.
     pub fn apply_command(&mut self, command: &str) {
         self.notice = String::from(command);

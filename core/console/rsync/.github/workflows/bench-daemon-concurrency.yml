@@ -1,0 +1,382 @@
+# Daemon concurrency ceiling regression bench (D10K-7, parent D10K-1 #2830).
+#
+# Catches regressions on the daemon thread-per-connection accept path
+# tracked by the D10K series: the documented ~10K concurrent connection
+# ceiling (see docs/user/daemon-concurrency-limits.md, D10K-6). The cell
+# soaks the daemon with 1000 concurrent rsync:// pulls of a tiny fixture
+# and asserts no admission-cap evictions, no daemon crashes, and a
+# bounded peak RSS on a stock github-actions ubuntu-latest runner.
+#
+# Template: mirrors .github/workflows/bench-daemon-coldstart.yml (DIS-8.a,
+# PR #4905). Same trigger style, hyperfine + JSON artifact pattern, and
+# continue-on-error advisory posture.
+#
+# Status: non-required. Promotion to a required check is tracked
+# separately as a follow-up task; do not gate PRs on this workflow yet.
+name: Bench daemon concurrency
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-daemon-concurrency-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  bench-daemon-concurrency:
+    name: Daemon concurrency ceiling regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Non-required: promotion to a required check is a future task. Do
+    # not add to branch protection here.
+    continue-on-error: true
+
+    env:
+      SOAK_CONNECTIONS: "1000"
+      SOAK_PARALLELISM: "64"
+      SOAK_RUNS: "3"
+      SOAK_RSS_LIMIT_KB: "4194304"
+      SOAK_TIMEOUT_SECONDS: "300"
+      DAEMON_MAX_CONNECTIONS: "2000"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: bench-daemon-concurrency
+
+      - name: Install dependencies
+        run: bash tools/ci/ensure_apt_packages.sh rsync hyperfine jq time
+
+      - name: Build oc-rsync (release)
+        uses: ./.github/actions/build-oc-rsync
+
+      - name: Prepare fixture and daemon config
+        id: prep
+        run: |
+          set -euo pipefail
+          WORK="${{ github.workspace }}/bench-concurrency"
+          mkdir -p "$WORK/src" "$WORK/dst" "$WORK/results"
+
+          # Single 1 KiB fixture file; the soak times the daemon accept
+          # path, not the transfer of bulk data.
+          dd if=/dev/urandom of="$WORK/src/fixture.bin" bs=1024 count=1 status=none
+
+          # Pick a free localhost port for the oc-rsync daemon.
+          OC_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+
+          # This job regression-tests the daemon's concurrency CEILING, not
+          # the kernel accept queue. The upstream-faithful default backlog of
+          # 5 (daemon-parm.txt: listen_backlog) overflows under 64 parallel
+          # connects, resetting a handful of pulls before the greeting (job
+          # 89938299936 saw 8/3000 pulls die rc=12 with the daemon healthy).
+          # Raise the backlog explicitly so accept-queue overflow - which is
+          # upstream-faithful behaviour and not under test here - cannot fail
+          # the soak.
+          # `max connections > 0` claims a slot in the `lock file` on every
+          # connection (upstream connection.c:26-48 claim_connection; the
+          # max_connections == 0 short-circuit is the only path that skips
+          # the open). The default lock file is /var/run/rsyncd.lock, which
+          # a non-root runner cannot create, so upstream refuses every
+          # connection with `@ERROR: failed to open lock file` under this
+          # exact config. Name a writable lock file, as any non-root
+          # operator using `max connections` must.
+          cat > "$WORK/oc-rsyncd.conf" <<CONF
+          use chroot = no
+          port = $OC_PORT
+          max connections = ${DAEMON_MAX_CONNECTIONS}
+          lock file = $WORK/rsyncd.lock
+          listen backlog = 128
+          pid file = $WORK/oc-rsyncd.pid
+          log file = $WORK/oc-rsyncd.log
+          [soak]
+              path = $WORK/src
+              read only = yes
+              list = yes
+          CONF
+
+          {
+            echo "WORK=$WORK"
+            echo "OC_PORT=$OC_PORT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Start oc-rsync daemon
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+          OC_PORT: ${{ steps.prep.outputs.OC_PORT }}
+        run: |
+          set -euo pipefail
+          OC_RSYNC="${{ github.workspace }}/target/release/oc-rsync"
+
+          /usr/bin/time -v -o "$WORK/oc-rsyncd.time" \
+            "$OC_RSYNC" --daemon --no-detach \
+              --config "$WORK/oc-rsyncd.conf" \
+              </dev/null > "$WORK/oc-rsyncd.stdout" 2> "$WORK/oc-rsyncd.stderr" &
+          # PID of the /usr/bin/time wrapper; used only to stop the daemon.
+          echo $! > "$WORK/oc-rsyncd.runpid"
+
+          # Deterministic readiness gate: poll the listener until it accepts a
+          # TCP connection, and fail loud if the daemon never comes up (or
+          # exits early). Without this the pulls could race the bind window and
+          # log spurious connection-refused failures. Bail immediately if the
+          # daemon process has already died so we surface its stderr/log.
+          ready=0
+          for _ in $(seq 1 100); do
+            if (echo > "/dev/tcp/127.0.0.1/$OC_PORT") >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$(cat "$WORK/oc-rsyncd.runpid")" 2>/dev/null; then
+              break
+            fi
+            sleep 0.1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::oc-rsync daemon never became ready on 127.0.0.1:$OC_PORT (D10K-7)"
+            echo "----- daemon stderr -----"; cat "$WORK/oc-rsyncd.stderr" 2>/dev/null || true
+            echo "----- daemon log -----"; cat "$WORK/oc-rsyncd.log" 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Run concurrency soak
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+          OC_PORT: ${{ steps.prep.outputs.OC_PORT }}
+        run: |
+          set -euo pipefail
+          RESULTS="$WORK/results"
+          PULL_LOG="$RESULTS/pull-stderr.log"
+          FAIL_LOG="$RESULTS/pull-failures.log"
+          : > "$PULL_LOG"
+          : > "$FAIL_LOG"
+
+          one_pull() {
+            local idx="$1"
+            local out="$WORK/dst/pull-$idx"
+            mkdir -p "$out"
+            local rc=0
+            rsync -q "rsync://127.0.0.1:${OC_PORT}/soak/fixture.bin" "$out/" \
+              2>> "$PULL_LOG" || rc=$?
+            if [ "$rc" -ne 0 ]; then
+              # Sentinel goes to a dedicated log so the failure count is exactly
+              # the number of failed pulls; rsync's own stderr (which may itself
+              # contain the word "failed") never inflates it. The exit code is
+              # recorded alongside it because a bare count cannot distinguish a
+              # refused connection from a protocol error, which is what a
+              # previous investigation of this job lacked.
+              printf 'pull %s failed rc=%s\n' "$idx" "$rc" >> "$FAIL_LOG"
+              return 1
+            fi
+          }
+          export -f one_pull
+          export WORK OC_PORT PULL_LOG FAIL_LOG
+          export SOAK_CONNECTIONS SOAK_PARALLELISM
+
+          run_soak() {
+            local run_idx="$1"
+            rm -rf "$WORK/dst"
+            mkdir -p "$WORK/dst"
+            : > "$FAIL_LOG"
+
+            local start end
+            start=$(date +%s.%N)
+            # `timeout` returns 124 on a real wall-clock timeout; xargs returns
+            # 123 when one or more pulls exited non-zero. Only a genuine 124 is
+            # recorded as a timeout - failed pulls are counted separately below,
+            # so the two invariants never double-report the same event.
+            local rc=0
+            timeout "${SOAK_TIMEOUT_SECONDS}" bash -c '
+              seq 1 "${SOAK_CONNECTIONS}" \
+                | xargs -P "${SOAK_PARALLELISM}" -I {} bash -c "one_pull {}"
+            ' || rc=$?
+            end=$(date +%s.%N)
+
+            local timeout_hit=0
+            if [ "$rc" -eq 124 ]; then
+              timeout_hit=1
+            fi
+
+            local wall
+            wall=$(python3 -c "print($end - $start)")
+            local fail_count
+            fail_count=$(grep -c '^pull ' "$FAIL_LOG" || true)
+
+            # `$FAIL_LOG` is truncated per run, so fold this run's exit codes
+            # into a histogram and keep it. Without this the only surviving
+            # evidence of an intermittent failure is a bare total, which is not
+            # enough to tell a refused connection from a protocol error.
+            local rc_histogram
+            rc_histogram=$(sed -n 's/.* rc=\([0-9]*\)$/\1/p' "$FAIL_LOG" \
+              | sort -n | uniq -c \
+              | awk '{printf "%s%s x%s", (NR>1 ? ", " : ""), $2, $1}')
+            printf 'run %s exit codes: %s\n' "$run_idx" "${rc_histogram:-none}" \
+              >> "$RESULTS/pull-failure-codes.log"
+
+            printf '{"run":%s,"wall":%s,"failures":%s,"timeout_exit":%s}\n' \
+              "$run_idx" "$wall" "$fail_count" "$timeout_hit" \
+              >> "$RESULTS/soak-runs.jsonl"
+          }
+
+          : > "$RESULTS/soak-runs.jsonl"
+          for run_idx in $(seq 1 "${SOAK_RUNS}"); do
+            run_soak "$run_idx"
+          done
+
+          # Sample peak RSS (VmHWM, kB) from the real daemon process while it is
+          # still alive - the pid file records oc-rsync's own PID (written after
+          # bind, under --no-detach), not the /usr/bin/time wrapper in runpid.
+          # Reading the wrapper would measure the wrong process.
+          DAEMON_PID=""
+          if [ -r "$WORK/oc-rsyncd.pid" ]; then
+            DAEMON_PID=$(cat "$WORK/oc-rsyncd.pid")
+          fi
+          if [ -z "$DAEMON_PID" ]; then
+            DAEMON_PID=$(cat "$WORK/oc-rsyncd.runpid")
+          fi
+          if kill -0 "$DAEMON_PID" 2>/dev/null; then
+            echo 1 > "$RESULTS/daemon-alive"
+          else
+            echo 0 > "$RESULTS/daemon-alive"
+          fi
+          if kill -0 "$DAEMON_PID" 2>/dev/null && [ -r "/proc/$DAEMON_PID/status" ]; then
+            PEAK_RSS_KB=$(awk '/VmHWM/ {print $2}' "/proc/$DAEMON_PID/status")
+          else
+            PEAK_RSS_KB="0"
+          fi
+          echo "$PEAK_RSS_KB" > "$RESULTS/daemon-peak-rss-kb"
+
+      - name: Assert soak invariants
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+        run: |
+          set -euo pipefail
+          RESULTS="$WORK/results"
+
+          MEAN_WALL=$(jq -s '([.[].wall] | add) / length' "$RESULTS/soak-runs.jsonl")
+          TOTAL_FAIL=$(jq -s '[.[].failures] | add' "$RESULTS/soak-runs.jsonl")
+          MAX_TIMEOUT=$(jq -s '[.[].timeout_exit] | max' "$RESULTS/soak-runs.jsonl")
+          PEAK_RSS_KB=$(cat "$RESULTS/daemon-peak-rss-kb")
+          DAEMON_ALIVE=$(cat "$RESULTS/daemon-alive")
+
+          printf 'soak runs        : %s\n' "${SOAK_RUNS}"
+          printf 'connections/run  : %s\n' "${SOAK_CONNECTIONS}"
+          printf 'parallelism      : %s\n' "${SOAK_PARALLELISM}"
+          printf 'mean wall (s)    : %s\n' "$MEAN_WALL"
+          printf 'total failures   : %s\n' "$TOTAL_FAIL"
+          printf 'max timeout exit : %s\n' "$MAX_TIMEOUT"
+          printf 'daemon alive     : %s\n' "$DAEMON_ALIVE"
+          printf 'daemon peak RSS  : %s kB (limit %s kB)\n' \
+            "$PEAK_RSS_KB" "${SOAK_RSS_LIMIT_KB}"
+
+          {
+            echo "### Daemon concurrency bench (D10K-7)"
+            echo ""
+            echo "| metric | value |"
+            echo "| ------ | ----- |"
+            printf '| connections per run | %s |\n' "${SOAK_CONNECTIONS}"
+            printf '| parallelism | %s |\n' "${SOAK_PARALLELISM}"
+            printf '| soak runs | %s |\n' "${SOAK_RUNS}"
+            printf '| mean wall (s) | %s |\n' "$MEAN_WALL"
+            printf '| total failed pulls | %s |\n' "$TOTAL_FAIL"
+            printf '| daemon survived soak | %s |\n' "$DAEMON_ALIVE"
+            printf '| daemon peak RSS (kB) | %s |\n' "$PEAK_RSS_KB"
+            printf '| RSS limit (kB) | %s |\n' "${SOAK_RSS_LIMIT_KB}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$DAEMON_ALIVE" -ne 1 ]; then
+            echo "::error::daemon exited during the concurrency soak (D10K-7)"; exit 1
+          fi
+          if [ "$TOTAL_FAIL" -ne 0 ]; then
+            # Print the evidence before failing. The client stderr was already
+            # being captured and then discarded, so every previous occurrence
+            # of this failure was reported as an unexplained count.
+            echo "----- failed-pull exit codes per run -----"
+            cat "$RESULTS/pull-failure-codes.log" 2>/dev/null || echo "(none recorded)"
+            # Summarise rather than tail: the logs hold thousands of lines for a
+            # 3x1000 soak, so a blind tail only shows the last few connections
+            # and cannot say whether the failures were logged at all.
+            echo "----- client stderr: distinct messages with counts -----"
+            sed -E 's/\([0-9]+\)$//' "$RESULTS/pull-stderr.log" 2>/dev/null \
+              | sort | uniq -c | sort -rn | head -n 20 || echo "(empty)"
+            # How far did the failed connections get? The client only reports
+            # ECONNRESET, which cannot distinguish a close before the greeting
+            # from one after it: the client writes its own greeting first
+            # (upstream clientserver.c:157 output_daemon_greeting runs for both
+            # sides), so any abortive close leaves unread input and yields RST,
+            # and an incoming RST also discards data already buffered locally.
+            # Counting how many connections reached each daemon-side milestone
+            # is what actually localises the failure.
+            echo "----- daemon-side connection accounting -----"
+            expected=$(( SOAK_CONNECTIONS * SOAK_RUNS ))
+            reached_args=$(grep -c 'client args:' "$WORK/oc-rsyncd.log" 2>/dev/null || echo 0)
+            completed=$(grep -c 'status=success' "$WORK/oc-rsyncd.log" 2>/dev/null || echo 0)
+            printf 'expected pulls      : %s\n' "$expected"
+            printf 'reached arg-read    : %s\n' "$reached_args"
+            printf 'completed status=ok : %s\n' "$completed"
+            printf 'failed pulls        : %s\n' "$TOTAL_FAIL"
+            echo "----- daemon log: severity counts -----"
+            grep -oE 'oc-rsync (info|warning|error):' "$WORK/oc-rsyncd.log" 2>/dev/null \
+              | sort | uniq -c || echo "(empty)"
+            echo "----- daemon log: every warning and error -----"
+            grep -E 'oc-rsync (warning|error):' "$WORK/oc-rsyncd.log" 2>/dev/null \
+              | tail -n 40 || echo "(none)"
+            echo "----- daemon stderr (last 40 lines) -----"
+            tail -n 40 "$WORK/oc-rsyncd.stderr" 2>/dev/null || echo "(empty)"
+            echo "::error::soak saw $TOTAL_FAIL failed pulls (D10K-7)"; exit 1
+          fi
+          if [ "$MAX_TIMEOUT" -ne 0 ]; then
+            echo "::error::soak hit ${SOAK_TIMEOUT_SECONDS}s timeout (D10K-7)"; exit 1
+          fi
+          if [ "$PEAK_RSS_KB" -gt "${SOAK_RSS_LIMIT_KB}" ]; then
+            echo "::error::daemon peak RSS $PEAK_RSS_KB kB > ${SOAK_RSS_LIMIT_KB} kB (D10K-7)"
+            exit 1
+          fi
+
+      - name: Stop oc-rsync daemon
+        if: always()
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+        run: |
+          if [ -f "$WORK/oc-rsyncd.runpid" ]; then
+            pid=$(cat "$WORK/oc-rsyncd.runpid")
+            kill "$pid" 2>/dev/null || true
+            for _ in $(seq 1 30); do
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 0.1
+            done
+            kill -9 "$pid" 2>/dev/null || true
+          fi
+
+      - name: Upload bench results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-daemon-concurrency
+          retention-days: 30
+          path: |
+            ${{ steps.prep.outputs.WORK }}/results/soak-runs.jsonl
+            ${{ steps.prep.outputs.WORK }}/results/daemon-peak-rss-kb
+            ${{ steps.prep.outputs.WORK }}/results/daemon-alive
+            ${{ steps.prep.outputs.WORK }}/results/pull-failures.log
+            ${{ steps.prep.outputs.WORK }}/results/pull-stderr.log
+            ${{ steps.prep.outputs.WORK }}/oc-rsyncd.log
+            ${{ steps.prep.outputs.WORK }}/oc-rsyncd.stderr
+            ${{ steps.prep.outputs.WORK }}/oc-rsyncd.time

@@ -22,8 +22,24 @@ fn with_active<T>(read: impl Fn(&Active) -> T) -> T {
 
 fn default_active() -> &'static Active {
     DEFAULT_ACTIVE.get_or_init(|| {
-        read_folder(&Path::new(env!("CARGO_MANIFEST_DIR")).join("blocktypes"))
-            .expect("the default blocktypes folder next to the manifest is missing or empty")
+        // The binary may run far from the tree it was built in (installed
+        // under a prefix, or copied into a package), so the compiled-in
+        // manifest dir is only one of the places the folder can be.
+        let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+        if let Ok(me) = std::env::current_exe() {
+            if let Some(dir) = me.parent() {
+                candidates.push(dir.join("blocktypes"));
+                candidates.push(dir.join("../share/console/blocktypes"));
+            }
+        }
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("blocktypes"));
+        candidates.push(std::path::PathBuf::from("blocktypes"));
+        for folder in candidates {
+            if let Some(active) = read_folder(&folder) {
+                return active;
+            }
+        }
+        panic!("no blocktypes folder found: looked next to the executable, in the manifest dir and in the current dir")
     })
 }
 

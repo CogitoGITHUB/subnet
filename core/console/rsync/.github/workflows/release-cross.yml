@@ -1,0 +1,983 @@
+name: Release-cross
+
+# =============================================================================
+# Release Workflow
+# =============================================================================
+# This workflow handles the complete release process:
+#   1. Validates tag matches Cargo.toml version (fail-fast)
+#   2. Builds release artifacts for all platforms (parallelized)
+#   3. Creates Alpine APK packages from musl static binaries
+#   4. Uploads artifacts to GitHub Release
+#   5. Updates Homebrew formula and creates PR
+#   6. Builds and pushes multi-arch Docker image to GHCR
+#
+# Trigger: Push a tag matching vX.Y.Z (e.g., v0.5.1)
+# Prerequisites: Cargo.toml version MUST match the tag (without 'v' prefix)
+# =============================================================================
+
+on:
+  push:
+    tags:
+      # Semantic versioning: v0.5.0, v1.0.0, v1.2.3
+      - "v[0-9]*.[0-9]*.[0-9]*"
+      # Legacy branded: v3.4.1-rust, v3.4.1a-rust
+      - "v[0-9]*.[0-9]*.[0-9]*-rust"
+      - "v[0-9]*.[0-9]*.[0-9]*[a-z]-rust"
+  # A pull request that changes what a release builds, and a manual run from
+  # any branch, are dry runs: every leg builds and the asset set is verified,
+  # nothing is published (tools/ci/release_kind.py).
+  pull_request:
+    paths:
+      - .github/workflows/release-cross.yml
+      - .github/actions/rust-toolchain/**
+      - .github/actions/install-cross/**
+      - .github/RELEASE_TEMPLATE.md
+      - Cross.toml
+      - tools/ci/cross-pin.toml
+      - tools/ci/release_kind.py
+      - tools/ci/release_assets.txt
+      - tools/ci/verify_release_assets.py
+      - packaging/**
+      - docker/Dockerfile.release
+      - xtask/src/commands/package/**
+  workflow_dispatch:
+
+# Cancel in-progress runs when a new run is triggered for the same tag
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+  RUST_BACKTRACE: "full"
+  FORMULA_PATH: Formula/oc-rsync.rb
+  CACHE_VERSION: ${{ vars.CACHE_VERSION || 'v1' }}
+
+jobs:
+  # ===========================================================================
+  # Version Validation (fail-fast gate)
+  # ===========================================================================
+  validate-version:
+    name: classify the run and validate the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.extract.outputs.version }}
+      tag: ${{ steps.extract.outputs.tag }}
+      # false on a pull request or a manual run from a branch: build and
+      # verify every asset, publish nothing.
+      publish: ${{ steps.extract.outputs.publish }}
+      # true for a release-candidate tag (v0.6.5-rc1): published as a GitHub
+      # pre-release that moves neither `latest` nor the stable Homebrew
+      # formulas; it gets its own keg-only oc-rsync-rc formula.
+      prerelease: ${{ steps.extract.outputs.prerelease }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            Cargo.toml
+            tools/ci/release_kind.py
+          sparse-checkout-cone-mode: false
+
+      - name: Classify the run
+        id: extract
+        run: python3 tools/ci/release_kind.py
+
+  # ===========================================================================
+  # Linux GNU Builds (matrix: parallel x86_64 and aarch64, all toolchains)
+  # ===========================================================================
+  linux-gnu:
+    name: linux-gnu-${{ matrix.arch }}-${{ matrix.toolchain }}
+    # Pinned image: the glibc it ships is the oldest glibc the packages run on
+    # (GLIBC_CEILING). arm64 builds natively; no multiarch cross setup.
+    runs-on: ${{ matrix.runner }}
+    needs: validate-version
+    env:
+      # Newest GLIBC_x.y symbol a package may need: v0.6.4's packages, built on
+      # Ubuntu 24.04, needed GLIBC_2.39 on both amd64 and arm64.
+      GLIBC_CEILING: "2.39"
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, beta, nightly]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            deb_arch: amd64
+            rpm_arch: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            deb_arch: arm64
+            rpm_arch: aarch64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: ${{ matrix.toolchain }}
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: release-linux-${{ matrix.toolchain }}-${{ env.CACHE_VERSION }}
+          key: ${{ matrix.arch }}
+
+      - name: Install system dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          bash tools/ci/apt_update.sh
+          sudo apt-get -y install \
+            pkg-config \
+            libssl-dev \
+            libacl1-dev \
+            libattr1-dev \
+            libzstd-dev \
+            zlib1g-dev \
+            libxxhash-dev
+
+      - name: Install cargo-deb and cargo-generate-rpm
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+
+      - name: Build binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Building %s binary...\n' "${{ matrix.target }}"
+          cargo build --locked --profile dist --target ${{ matrix.target }} --features openssl,quic
+
+      - name: Check glibc ceiling
+        shell: bash
+        run: python3 tools/ci/glibc_ceiling.py "target/${{ matrix.target }}/dist/oc-rsync" "${GLIBC_CEILING}"
+
+      - name: Build .deb package
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Building %s .deb...\n' "${{ matrix.target }}"
+          cargo deb --target ${{ matrix.target }} --no-build --profile dist
+
+      - name: Build .rpm package
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Building %s .rpm...\n' "${{ matrix.target }}"
+          cargo generate-rpm --profile dist --target ${{ matrix.target }} -o target/dist/
+
+      - name: Rename packages with toolchain suffix
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ needs.validate-version.outputs.version }}"
+          DEB_ARCH="${{ matrix.deb_arch }}"
+          RPM_ARCH="${{ matrix.rpm_arch }}"
+          TOOLCHAIN="${{ matrix.toolchain }}"
+          TARGET="${{ matrix.target }}"
+
+          # Stable keeps original naming, beta/nightly get suffix
+          DEB_PATH="target/${TARGET}/debian"
+          DEB_FILE=$(find "${DEB_PATH}" -name "oc-rsync_*_${DEB_ARCH}.deb" | head -1)
+          if [ -n "${DEB_FILE}" ]; then
+            if [ "${TOOLCHAIN}" = "stable" ]; then
+              # Keep original name for stable
+              printf 'Keeping .deb name: %s\n' "$(basename "${DEB_FILE}")"
+            else
+              NEW_DEB="${DEB_PATH}/oc-rsync_${VERSION}-1-${TOOLCHAIN}_${DEB_ARCH}.deb"
+              mv "${DEB_FILE}" "${NEW_DEB}"
+              printf 'Renamed .deb to: %s\n' "$(basename "${NEW_DEB}")"
+            fi
+          fi
+
+          RPM_FILE=$(find target/dist -name "oc-rsync-*.${RPM_ARCH}.rpm" | head -1)
+          if [ -n "${RPM_FILE}" ]; then
+            if [ "${TOOLCHAIN}" = "stable" ]; then
+              # Keep original name for stable
+              printf 'Keeping .rpm name: %s\n' "$(basename "${RPM_FILE}")"
+            else
+              NEW_RPM="target/dist/oc-rsync-${VERSION}-1-${TOOLCHAIN}.${RPM_ARCH}.rpm"
+              mv "${RPM_FILE}" "${NEW_RPM}"
+              printf 'Renamed .rpm to: %s\n' "$(basename "${NEW_RPM}")"
+            fi
+          fi
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux-gnu-${{ matrix.arch }}-${{ matrix.toolchain }}
+          retention-days: 7
+          path: |
+            target/${{ matrix.target }}/debian/oc-rsync_*_${{ matrix.deb_arch }}.deb
+            target/dist/oc-rsync-*.${{ matrix.rpm_arch }}.rpm
+
+  # ===========================================================================
+  # Linux musl static tarballs (matrix: parallel x86_64 and aarch64, all toolchains)
+  # ===========================================================================
+  linux-musl:
+    name: linux-musl-${{ matrix.arch }}-${{ matrix.toolchain }}
+    runs-on: ubuntu-latest
+    needs: validate-version
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, beta, nightly]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: ${{ matrix.toolchain }}
+          targets: ${{ matrix.target }}
+
+      - name: Install cross (pinned)
+        uses: ./.github/actions/install-cross
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: release-linux-musl-${{ matrix.toolchain }}-${{ env.CACHE_VERSION }}
+          key: ${{ matrix.arch }}
+
+      - name: Build static musl binary (pure Rust)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          printf 'Building %s static binary (pure Rust)...\n' "${{ matrix.target }}"
+
+          # Custom Dockerfiles in docker/ directory provide musl-compatible
+          # libacl and libattr from Alpine packages for full feature parity
+          cross build \
+            --profile dist \
+            --target ${{ matrix.target }} \
+            --features quic
+
+      - name: Build static musl binary (OpenSSL vendored)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          printf 'Building %s static binary (OpenSSL vendored)...\n' "${{ matrix.target }}"
+
+          # Save pure-Rust binary before rebuilding with OpenSSL
+          cp "target/${{ matrix.target }}/dist/oc-rsync" "/tmp/oc-rsync-pure"
+
+          cross build \
+            --profile dist \
+            --target ${{ matrix.target }} \
+            --features openssl-vendored,quic
+
+          # Move OpenSSL binary aside, restore pure-Rust binary
+          cp "target/${{ matrix.target }}/dist/oc-rsync" "/tmp/oc-rsync-openssl"
+          cp "/tmp/oc-rsync-pure" "target/${{ matrix.target }}/dist/oc-rsync"
+
+      - name: Create tarballs
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ needs.validate-version.outputs.version }}"
+          TARGET="${{ matrix.target }}"
+          ARCH="${{ matrix.arch }}"
+          TOOLCHAIN="${{ matrix.toolchain }}"
+
+          mkdir -p target/dist
+
+          # Pure Rust tarball
+          if [ "${TOOLCHAIN}" = "stable" ]; then
+            TARBALL_NAME="oc-rsync-${VERSION}-linux-${ARCH}-musl.tar.gz"
+          else
+            TARBALL_NAME="oc-rsync-${VERSION}-linux-${ARCH}-musl-${TOOLCHAIN}.tar.gz"
+          fi
+
+          mkdir -p staging/bin
+          cp "target/${TARGET}/dist/oc-rsync" staging/bin/
+          tar -czf "target/dist/${TARBALL_NAME}" -C staging bin
+          printf 'Created tarball: %s\n' "${TARBALL_NAME}"
+          rm -rf staging
+
+          # OpenSSL tarball
+          if [ "${TOOLCHAIN}" = "stable" ]; then
+            SSL_TARBALL="oc-rsync-${VERSION}-linux-${ARCH}-musl-openssl.tar.gz"
+          else
+            SSL_TARBALL="oc-rsync-${VERSION}-linux-${ARCH}-musl-openssl-${TOOLCHAIN}.tar.gz"
+          fi
+
+          mkdir -p staging/bin
+          cp /tmp/oc-rsync-openssl staging/bin/oc-rsync
+          tar -czf "target/dist/${SSL_TARBALL}" -C staging bin
+          printf 'Created tarball: %s\n' "${SSL_TARBALL}"
+          rm -rf staging
+
+          ls -la target/dist/oc-rsync-*-linux-${ARCH}-musl*.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux-musl-${{ matrix.arch }}-${{ matrix.toolchain }}
+          retention-days: 7
+          path: target/dist/oc-rsync-*-linux-${{ matrix.arch }}-musl*.tar.gz
+
+  # ===========================================================================
+  # Alpine APK Packages (uses pre-built musl static binaries)
+  # ===========================================================================
+  # Creates .apk packages from pre-built musl static binaries for Alpine Linux.
+  # Packages include OpenRC init scripts and default configuration.
+  # ===========================================================================
+  linux-alpine:
+    name: alpine-apk-${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    needs:
+      - validate-version
+      - linux-musl
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download stable musl artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-linux-musl-${{ matrix.arch }}-stable
+          path: dist-musl
+
+      - name: Build APK package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ needs.validate-version.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          PKGVER="${VERSION}-r0"
+          UPSTREAM_VERSION="$(grep -E '^\s*upstream_version\s*=' Cargo.toml | head -1 | sed 's/.*=\s*"\([^"]*\)".*/\1/')"
+          [[ -n "${UPSTREAM_VERSION}" ]] || { echo "error: upstream_version missing from Cargo.toml" >&2; exit 1; }
+
+          # Extract pre-built static binary from musl tarball
+          mkdir -p /tmp/musl-extract
+          tar -xzf "dist-musl/oc-rsync-${VERSION}-linux-${ARCH}-musl.tar.gz" \
+            -C /tmp/musl-extract --strip-components=1
+
+          BINARY="/tmp/musl-extract/oc-rsync"
+          chmod +x "${BINARY}"
+
+          # --- Build data tarball (installed files) ---
+          DATA_DIR="$(mktemp -d)"
+
+          install -Dm755 "${BINARY}" "${DATA_DIR}/usr/bin/oc-rsync"
+          install -Dm644 packaging/alpine/oc-rsyncd.conf.default \
+            "${DATA_DIR}/etc/oc-rsync/oc-rsyncd.conf"
+          install -Dm755 packaging/alpine/oc-rsyncd.initd \
+            "${DATA_DIR}/etc/init.d/oc-rsyncd"
+          install -Dm644 packaging/alpine/oc-rsyncd.confd \
+            "${DATA_DIR}/etc/conf.d/oc-rsyncd"
+
+          # Calculate installed size (in bytes)
+          INSTALLED_SIZE=$(du -sb "${DATA_DIR}" | awk '{print $1}')
+
+          tar -czf /tmp/data.tar.gz -C "${DATA_DIR}" .
+          DATA_HASH=$(sha256sum /tmp/data.tar.gz | awk '{print $1}')
+
+          # --- Build control tarball (.PKGINFO + install scripts) ---
+          CONTROL_DIR="$(mktemp -d)"
+
+          {
+            printf 'pkgname = oc-rsync\n'
+            printf 'pkgver = %s\n' "${PKGVER}"
+            printf 'pkgdesc = Pure-Rust implementation of rsync, wire-compatible with upstream %s\n' "${UPSTREAM_VERSION}"
+            printf 'url = https://github.com/oferchen/rsync\n'
+            printf 'builddate = %s\n' "$(date +%s)"
+            printf 'packager = oc-rsync CI <ci@github.com>\n'
+            printf 'size = %s\n' "${INSTALLED_SIZE}"
+            printf 'arch = %s\n' "${ARCH}"
+            printf 'license = MIT\n'
+            printf 'origin = oc-rsync\n'
+            printf 'datahash = %s\n' "${DATA_HASH}"
+          } > "${CONTROL_DIR}/.PKGINFO"
+
+          cp packaging/alpine/oc-rsync.pre-install "${CONTROL_DIR}/.pre-install"
+          cp packaging/alpine/oc-rsync.post-install "${CONTROL_DIR}/.post-install"
+          cp packaging/alpine/oc-rsync.pre-deinstall "${CONTROL_DIR}/.pre-deinstall"
+
+          tar -czf /tmp/control.tar.gz -C "${CONTROL_DIR}" .
+
+          # --- Assemble APK (control + data concatenation) ---
+          mkdir -p target/dist
+          APK_NAME="oc-rsync-${PKGVER}-${ARCH}.apk"
+          cat /tmp/control.tar.gz /tmp/data.tar.gz > "target/dist/${APK_NAME}"
+
+          printf 'Built APK: %s (%s bytes)\n' "${APK_NAME}" "$(stat -c %s "target/dist/${APK_NAME}")"
+
+          # Cleanup
+          rm -rf "${DATA_DIR}" "${CONTROL_DIR}" /tmp/data.tar.gz /tmp/control.tar.gz /tmp/musl-extract
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-alpine-${{ matrix.arch }}
+          retention-days: 7
+          path: target/dist/oc-rsync-*.apk
+
+  # ===========================================================================
+  # macOS Builds (matrix: parallel x86_64 and aarch64, all toolchains)
+  # ===========================================================================
+  macos:
+    name: macos-${{ matrix.arch }}-${{ matrix.toolchain }}
+    runs-on: ${{ matrix.runner }}
+    needs: validate-version
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, beta, nightly]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            target: x86_64-apple-darwin
+            runner: macos-15
+          - arch: aarch64
+            target: aarch64-apple-darwin
+            runner: macos-15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: ${{ matrix.toolchain }}
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: release-macos-${{ matrix.toolchain }}-${{ env.CACHE_VERSION }}
+          key: ${{ matrix.arch }}
+
+      - name: Install OpenSSL (native arch only)
+        if: matrix.arch == 'aarch64'
+        shell: bash
+        run: |
+          brew update
+          brew install openssl@3 || true
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - name: Configure vendored OpenSSL for cross-compile
+        if: matrix.arch == 'x86_64'
+        shell: bash
+        run: echo "OC_RSYNC_PACKAGE_FEATURES=openssl-vendored" >> "$GITHUB_ENV"
+
+      # QUIC ships in every release artifact (the transport stays an opt-in
+      # `quic://` operand). Appended to whatever the OpenSSL step selected.
+      - name: Build tarball
+        shell: bash
+        run: |
+          OC_RSYNC_PACKAGE_FEATURES="${OC_RSYNC_PACKAGE_FEATURES:-} quic" \
+            cargo xtask package --tarball --tarball-target ${{ matrix.target }} --profile dist
+
+      - name: Rename tarball with toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.validate-version.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          TOOLCHAIN="${{ matrix.toolchain }}"
+
+          TARBALL=$(find target/dist -name "oc-rsync-*-darwin-*.tar.gz" | head -1)
+          if [ -z "${TARBALL}" ]; then
+            echo "::error::Expected macOS tarball to exist"
+            exit 1
+          fi
+
+          # Stable keeps original naming (for Homebrew), beta/nightly get suffix
+          if [ "${TOOLCHAIN}" = "stable" ]; then
+            NEW_NAME="oc-rsync-${VERSION}-darwin-${ARCH}.tar.gz"
+          else
+            NEW_NAME="oc-rsync-${VERSION}-darwin-${ARCH}-${TOOLCHAIN}.tar.gz"
+          fi
+          mv "${TARBALL}" "target/dist/${NEW_NAME}"
+          echo "Renamed tarball to: ${NEW_NAME}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-macos-${{ matrix.arch }}-${{ matrix.toolchain }}
+          retention-days: 7
+          path: target/dist/oc-rsync-*-darwin-${{ matrix.arch }}*.tar.gz
+
+  # ===========================================================================
+  # Windows Builds (matrix: all toolchains)
+  # ===========================================================================
+  windows:
+    name: windows-${{ matrix.toolchain }}
+    runs-on: windows-latest
+    needs: validate-version
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, beta, nightly]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: ${{ matrix.toolchain }}
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: release-windows-${{ matrix.toolchain }}-${{ env.CACHE_VERSION }}
+
+      - name: Disable rustc wrapper if configured
+        shell: pwsh
+        run: |
+          $configPath = ".cargo/config.toml"
+          if (Test-Path $configPath) {
+            $content = Get-Content -Path $configPath -Encoding UTF8
+            $filtered = $content | Where-Object { $_ -notmatch '^\s*rustc-wrapper\s*=' }
+            $filtered | Set-Content -Path $configPath -Encoding UTF8
+          }
+          "RUSTC_WRAPPER=" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CARGO_BUILD_RUSTC_WRAPPER=" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build Windows tarball
+        shell: pwsh
+        run: |
+          $env:OC_RSYNC_PACKAGE_DEFAULT_FEATURES = "0"
+          # quic: the client transport works on Windows; the daemon refuses
+          # quic directives because the QUIC listener is Unix-only.
+          $env:OC_RSYNC_PACKAGE_FEATURES = "zstd lz4 iconv xattr acl quic"
+          cargo xtask package --tarball --tarball-target x86_64-pc-windows-msvc --profile dist
+
+      - name: Rename tarball with toolchain
+        shell: pwsh
+        run: |
+          $version = "${{ needs.validate-version.outputs.version }}"
+          $toolchain = "${{ matrix.toolchain }}"
+          $tarball = Get-ChildItem -Path "target\dist" -Filter "oc-rsync-*-windows-*.tar.gz" | Select-Object -First 1
+          if ($null -eq $tarball) {
+            throw "expected windows tarball to exist"
+          }
+          # Stable keeps original naming, beta/nightly get suffix
+          if ($toolchain -eq "stable") {
+            $newName = "oc-rsync-${version}-windows-x86_64.tar.gz"
+          } else {
+            $newName = "oc-rsync-${version}-windows-x86_64-${toolchain}.tar.gz"
+          }
+          $newPath = Join-Path $tarball.DirectoryName $newName
+          Move-Item -Path $tarball.FullName -Destination $newPath -Force
+          Write-Host "Renamed tarball to: $newName"
+
+      - name: Create Windows zip archive
+        shell: pwsh
+        run: |
+          $version = "${{ needs.validate-version.outputs.version }}"
+          $toolchain = "${{ matrix.toolchain }}"
+          $distDir = Join-Path (Get-Location) "dist"
+          if (-not (Test-Path $distDir)) {
+            New-Item -ItemType Directory -Force -Path $distDir | Out-Null
+          }
+          $profileDir = Join-Path (Get-Location) "target\x86_64-pc-windows-msvc\dist"
+          $binaries = Get-ChildItem -Path $profileDir -Filter "*.exe" | Where-Object { $_.Name -match '^(oc-rsync|rsync)' }
+          if ($binaries.Count -eq 0) {
+            throw "no Windows binaries found for zip packaging"
+          }
+          # Stable keeps original naming, beta/nightly get suffix
+          if ($toolchain -eq "stable") {
+            $zipName = "oc-rsync-${version}-windows-x86_64.zip"
+          } else {
+            $zipName = "oc-rsync-${version}-windows-x86_64-${toolchain}.zip"
+          }
+          $zipPath = Join-Path $distDir $zipName
+          Compress-Archive -Path $binaries.FullName -DestinationPath $zipPath -Force
+          Write-Host "Created zip: $zipName"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-windows-${{ matrix.toolchain }}
+          retention-days: 7
+          path: |
+            target/dist/oc-rsync-*-windows-x86_64*.tar.gz
+            dist/*.zip
+
+  # ===========================================================================
+  # Release Artifacts - Collect and upload to GitHub Release
+  # ===========================================================================
+  release-artifacts:
+    name: create GitHub Release and upload assets
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 15
+    needs:
+      - validate-version
+      - linux-gnu
+      - linux-musl
+      - linux-alpine
+      - macos
+      - windows
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .github/RELEASE_TEMPLATE.md
+            tools/ci/release_kind.py
+            tools/ci/release_assets.txt
+            tools/ci/release_notes.py
+            tools/ci/release_tag_runs.py
+            tools/ci/verify_release_assets.py
+          sparse-checkout-cone-mode: false
+
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${{ needs.validate-version.outputs.version }}"
+          TAG="${{ needs.validate-version.outputs.tag }}"
+          # The previous release is the highest vX.Y.Z tag below this one.
+          # ls-remote needs no history, so the sparse checkout is enough.
+          PREV_TAG="$(
+            { git ls-remote --tags --refs origin 'v*' \
+                | sed 's|.*refs/tags/||' \
+                | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true
+              printf '%s\n' "${TAG}"
+            } | sort -uV | grep -B1 -xF "${TAG}" | head -n1
+          )"
+          if [ -z "${PREV_TAG}" ] || [ "${PREV_TAG}" = "${TAG}" ]; then
+            printf '::error::No release tag precedes %s\n' "${TAG}"
+            exit 1
+          fi
+          PREV_VERSION="${PREV_TAG#v}"
+          printf 'Release notes: v%s, previous v%s\n' "${VERSION}" "${PREV_VERSION}"
+          sed -e "s/{{VERSION}}/${VERSION}/g" \
+              -e "s/{{PREV_VERSION}}/${PREV_VERSION}/g" \
+              .github/RELEASE_TEMPLATE.md > release_body.md
+          if grep -n '{{' release_body.md; then
+            printf '::error::Unsubstituted placeholder in release_body.md\n'
+            exit 1
+          fi
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: List artifacts
+        shell: bash
+        run: |
+          echo "=== All downloaded artifacts ==="
+          find dist -type f | sort
+
+      - name: Verify artifacts
+        run: >-
+          python3 tools/ci/verify_release_assets.py build
+          --version "${{ needs.validate-version.outputs.version }}" --dir dist
+
+      - name: Keep the benchmark sections already in the notes
+        if: needs.validate-version.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          # Publishing replaces the whole body. On a re-run or a moved tag,
+          # Benchmark and Criterion Benchmarks have already appended their
+          # sections (v0.6.4 lost its benchmark section this way): keep them.
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .body \
+              > release_body_current.md 2> gh_error.txt; then
+            python3 tools/ci/release_notes.py carry --template release_body.md \
+              --body-file release_body_current.md > release_body_carried.md
+            mv release_body_carried.md release_body.md
+          elif grep -q 'HTTP 404' gh_error.txt; then
+            echo "No release ${TAG} yet; publishing the rendered template."
+          else
+            cat gh_error.txt >&2
+            exit 1
+          fi
+
+      - name: Upload to GitHub Release
+        if: needs.validate-version.outputs.publish == 'true'
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          body_path: release_body.md
+          prerelease: ${{ needs.validate-version.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.validate-version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          # Do NOT auto-generate the full per-PR changelog: a release spanning
+          # ~1000+ PRs overflows GitHub's 125000-char release-body limit, which
+          # truncates the notes mid-entry and makes later body edits (the
+          # benchmark/criterion append steps) fail with HTTP 422. The curated
+          # CHANGELOG.md link in the template body covers the full change list.
+          generate_release_notes: false
+          files: |
+            dist/**/*.tar.gz
+            dist/**/*.deb
+            dist/**/*.rpm
+            dist/**/*.apk
+            dist/**/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ===========================================================================
+  # Homebrew Formula Update
+  # ===========================================================================
+  brew-formula:
+    name: update Homebrew formula
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    timeout-minutes: 10
+    needs:
+      - validate-version
+      - macos
+      - release-artifacts  # Formula references release URLs, must wait for upload
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-macos-*
+          path: dist-macos
+          merge-multiple: true
+
+      - name: Extract branding metadata
+        id: branding
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Extract upstream_version from workspace metadata for formula description
+          UPSTREAM_VERSION="$(grep -E '^\s*upstream_version\s*=' Cargo.toml | head -1 | sed 's/.*=\s*"\([^"]*\)".*/\1/')"
+          printf 'upstream_version=%s\n' "${UPSTREAM_VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Generate Homebrew formulas
+        id: formulas
+        shell: bash
+        env:
+          UPSTREAM_VERSION: ${{ steps.branding.outputs.upstream_version }}
+          TAG: ${{ needs.validate-version.outputs.tag }}
+          VERSION: ${{ needs.validate-version.outputs.version }}
+          PRERELEASE: ${{ needs.validate-version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          # A release writes oc-rsync, oc-rsync@beta and oc-rsync@nightly; a
+          # release candidate writes only the keg-only oc-rsync-rc.
+          python3 tools/ci/brew_formula.py --dist dist-macos --out Formula \
+            --version "${VERSION}" --tag "${TAG}" --repository "${GITHUB_REPOSITORY}" \
+            --upstream-version "${UPSTREAM_VERSION}" --prerelease "${PRERELEASE}"
+
+      - name: Commit and push formula branch
+        if: needs.validate-version.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG="${{ needs.validate-version.outputs.tag }}"
+          BRANCH="ci/brew-formula-${TAG}"
+
+          # Save the generated formulas before any git operations
+          cp -r Formula /tmp/Formula
+
+          git config user.name "oc-rsync-bot"
+          git config user.email "actions@github.com"
+
+          # Configure git to use the PAT for push operations
+          git remote set-url origin "https://x-access-token:${BREW_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          # Fetch master branch explicitly (refs/heads/master) to avoid ambiguity in shallow tag checkouts
+          git fetch origin refs/heads/master --depth=1
+
+          # Force checkout to discard local changes from formula generation step
+          git checkout --force -B "${BRANCH}" FETCH_HEAD
+
+          # Restore only the formulas this tag generated
+          mkdir -p Formula
+          for f in ${FORMULAS}; do cp "/tmp/Formula/${f}" Formula/; done
+
+          git add Formula/
+
+          if git diff --cached --quiet; then
+            printf 'No changes to commit; skipping push.\n'
+            exit 0
+          fi
+
+          git commit -m "chore: update Homebrew formulas for ${TAG}"
+          git push --force origin "${BRANCH}"
+
+          printf 'Pushed branch %s\n' "${BRANCH}"
+        env:
+          BREW_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORMULAS: ${{ steps.formulas.outputs.files }}
+
+      - name: Create pull request
+        if: needs.validate-version.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          TAG="${{ needs.validate-version.outputs.tag }}"
+          BRANCH="ci/brew-formula-${TAG}"
+
+          # Check if PR already exists
+          PR_URL=$(gh pr list --head "${BRANCH}" --json url --jq '.[0].url' 2>/dev/null || true)
+          if [ -n "${PR_URL}" ]; then
+            printf 'PR already exists: %s\n' "${PR_URL}"
+            exit 0
+          fi
+
+          # Create the pull request
+          {
+            echo "## Formulas Updated"
+            for f in ${FORMULAS}; do echo "- \`${f}\`"; done
+            echo
+            echo "## Changes"
+            echo "- Updates formulas with new version and SHA256 checksums"
+            echo "- Auto-generated by CI on tag push"
+            echo
+            echo "## Installation"
+            echo '```bash'
+            for f in ${FORMULAS}; do echo "brew install ./Formula/${f}"; done
+            echo '```'
+          } > formula_pr_body.md
+
+          gh pr create \
+            --title "chore: update Homebrew formulas for ${TAG}" \
+            --body-file formula_pr_body.md \
+            --base master \
+            --head "${BRANCH}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORMULAS: ${{ steps.formulas.outputs.files }}
+
+  # ===========================================================================
+  # Docker Multi-arch Image
+  # ===========================================================================
+  # Uses pre-built musl static binaries from the linux-musl job to create
+  # multi-platform Docker images (amd64 + arm64) without QEMU compilation.
+  # Pushes to ghcr.io/<owner>/oc-rsync with version and latest tags.
+  # ===========================================================================
+  docker:
+    name: build and push Docker image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 15
+    needs:
+      - validate-version
+      - linux-musl
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download stable musl artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-linux-musl-*-stable
+          path: dist-musl
+          merge-multiple: true
+
+      - name: Prepare binaries for multi-arch build
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="${{ needs.validate-version.outputs.version }}"
+
+          # Extract binaries into buildx-expected directory structure
+          mkdir -p bin/amd64 bin/arm64
+
+          tar -xzf dist-musl/oc-rsync-${VERSION}-linux-x86_64-musl.tar.gz \
+            -C bin/amd64 --strip-components=1
+          tar -xzf dist-musl/oc-rsync-${VERSION}-linux-aarch64-musl.tar.gz \
+            -C bin/arm64 --strip-components=1
+
+          chmod +x bin/amd64/oc-rsync bin/arm64/oc-rsync
+
+          echo "=== Prepared binaries ==="
+          file bin/amd64/oc-rsync
+          file bin/arm64/oc-rsync
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: needs.validate-version.outputs.publish == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.release
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.validate-version.outputs.publish == 'true' }}
+          # `latest` moves only on a final release.
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/oc-rsync:${{ needs.validate-version.outputs.version }}
+            ${{ needs.validate-version.outputs.prerelease == 'false' && format('ghcr.io/{0}/oc-rsync:latest', github.repository_owner) || '' }}
+          labels: |
+            org.opencontainers.image.title=oc-rsync
+            org.opencontainers.image.description=Pure-Rust rsync implementation
+            org.opencontainers.image.version=${{ needs.validate-version.outputs.version }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

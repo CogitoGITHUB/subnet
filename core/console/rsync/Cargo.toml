@@ -1,0 +1,759 @@
+[package]
+name = "bin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Pure-Rust implementation of the rsync client and daemon"
+repository.workspace = true
+publish = true
+autobins = false
+
+[[bin]]
+name = "oc-rsync"
+path = "src/bin/oc-rsync.rs"
+
+[features]
+# ============================================================================
+# Default Features
+# ============================================================================
+# Optimized for best performance on modern systems.
+# io_uring auto-detects Linux 5.6+ at runtime and falls back to standard I/O.
+# IOCP auto-detects Windows Vista+ at runtime and falls back to synchronous I/O.
+# Parallel receive-side delta apply is unconditionally compiled (PFF-7).
+default = [
+    "zstd",
+    "lz4",
+    "acl",
+    "xattr",
+    "iconv",
+    "idn",
+    "parallel",
+    "copy_file_range",
+    "io_uring",
+    "iouring-send-zc",
+    "iocp",
+    "async",
+    "embedded-ssh",
+    "quic",
+]
+
+# ============================================================================
+# Compression Features
+# ============================================================================
+# zstd compression (recommended) - Better compression than gzip, ~3x faster
+zstd = ["core/zstd"]
+# lz4 compression - Extremely fast, lower compression ratio
+lz4 = ["core/lz4"]
+# zlib-ng backend (C library with SIMD: SSE2, AVX2, NEON) - faster than pure Rust zlib-rs
+zlib-ng = ["core/zlib-ng"]
+
+# ============================================================================
+# Metadata Features
+# ============================================================================
+# ACL (Access Control Lists) support on Unix systems
+acl = ["cli/acl", "core/acl"]
+# Extended attributes (xattr) support on Unix systems
+xattr = ["cli/xattr", "core/xattr"]
+# Character encoding conversion for filenames
+iconv = ["cli/iconv", "core/iconv"]
+# Internationalized domain name hosts (upstream SUPPORT_IDN). When disabled,
+# hosts are used as typed and --version reports "no IDN", like --disable-idn.
+idn = ["core/idn"]
+
+# ============================================================================
+# Performance Optimization Features
+# ============================================================================
+
+# Parallel processing with rayon - enables multi-core file operations
+# Requirements: None (pure Rust)
+# Benefits: 2-8x faster on multi-core systems for batch operations
+# Trade-offs: Minimal overhead on single-core systems
+parallel = ["cli/parallel", "checksums/parallel", "core/parallel"]
+
+# io_uring support for Linux 5.6+ - batched async I/O syscalls
+# Requirements: Linux kernel 5.6+ (runtime fallback on older kernels)
+# Benefits: fewer I/O syscalls via submission batching. This buys syscall
+#   count, NOT throughput: an on/off A/B measured end-to-end transfer time at
+#   parity with standard read(2)/write(2) (within +/-2% on both bulk and
+#   high-fan-out shapes). Do not restate a throughput percentage here - the
+#   20-40% figure this line used to carry describes USER-TIME instruction
+#   count on a small-file workload, and is qualified as "<5% on disk-bound
+#   workloads" at its source in docs/audits/disk-commit-iouring-batching.md.
+#   Promoting that into an end-to-end "faster I/O" promise is what made this
+#   comment false. See the io_uring kernel-tier section in README.md.
+# Trade-offs: Linux-only, requires modern kernel, adds ~100KB to binary
+io_uring = ["transfer/io_uring", "fast_io/io_uring", "core/io_uring"]
+
+# SEND_ZC dispatch for io_uring sockets (Linux 6.0+) - IORING_OP_SEND_ZC.
+# Compiled in by default; dispatched only under an explicit `--zero-copy`.
+# Requirements: Linux kernel 6.0+ (runtime probe; older kernels keep the
+# plain socket write path). See SZP-3 / send-zc-5-15-lts.yml.
+# Forwards to fast_io's iouring-send-zc feature, which implicitly enables
+# io_uring as well.
+iouring-send-zc = ["fast_io/iouring-send-zc", "core/iouring-send-zc"]
+
+# IOCP (I/O Completion Ports) for Windows - async file I/O
+# Requirements: Windows Vista+ (runtime detection, automatic fallback)
+# Benefits: Overlapped async reads/writes via kernel completion ports
+# Trade-offs: Windows-only, adds complexity for async file operations
+iocp = ["transfer/iocp", "fast_io/iocp", "core/iocp"]
+
+# copy_file_range syscall - zero-copy file transfers on same filesystem
+# Requirements: Linux 4.5+ for same-fs, 5.3+ for cross-fs (automatic fallback)
+# Benefits: 30-50% faster local copies by avoiding userspace buffer
+# Trade-offs: Linux-only optimization
+copy_file_range = ["fast_io/copy_file_range", "core/copy_file_range"]
+
+# EXPERIMENTAL: SMR-3a Option 1 (#2288) - drop mmap for the basis-read path,
+# forcing io_uring (where available) or a buffered fallback. Default off; do
+# not enable until SMR-1 hardware numbers validate Option 1. See
+# `docs/design/mmap-vs-sqpoll-conflict-resolution.md` for the rationale.
+mmap-free-basis = ["engine/mmap-free-basis", "fast_io/mmap-free-basis", "core/mmap-free-basis"]
+
+# ============================================================================
+# OpenSSL Features
+# ============================================================================
+
+# OpenSSL-accelerated checksums (MD4, MD5) — links to system libssl
+openssl = ["checksums/openssl", "core/openssl"]
+# Vendored OpenSSL — statically compiled, no system dependency
+openssl-vendored = ["checksums/openssl-vendored", "core/openssl-vendored"]
+
+# ============================================================================
+# Transport Features
+# ============================================================================
+
+# Embedded SSH transport via russh - removes the runtime dependency on an
+# external `ssh` client. Forwards through `core` to `rsync_io/embedded-ssh`, and
+# through `cli` so `--help` advertises the built-in `ssh://` client only when it
+# is compiled in.
+embedded-ssh = ["cli/embedded-ssh", "core/embedded-ssh"]
+
+# Native QUIC daemon transport (oc extension, in `default`). Forwards through
+# `cli`/`core` (the client dial and `Transport::Quic` selection) and through
+# `daemon` (the `quic *` directives and the UDP/QUIC listener), so the binary
+# can both dial `quic://` and serve it. Compiled in, it is inert at runtime: the
+# client uses it only for `quic://` or `--quic`, and the daemon listens only
+# when `quic cert file` and `quic key file` are set. Design:
+# docs/design/quic-transport-policy.md.
+#
+# Packagers: it pulls quinn-proto, rustls with the aws-lc-rs provider and rcgen
+# via `rsync_io/quic`. aws-lc-rs compiles AWS-LC (C and assembly) from source
+# with the C compiler, so a build needs one; there is no system libssl or
+# OpenSSL requirement. Build with `--no-default-features` to leave it out.
+#
+# `test-support/quic` is named here as well as in `core` and `transfer`: a
+# feature enabled only through a member's dev-dependency edge turns the cfg on
+# without its optional `rcgen`/`base64` deps in a default workspace build.
+quic = ["cli/quic", "core/quic", "daemon/quic", "test-support/quic"]
+
+# ============================================================================
+# Runtime and Debugging Features
+# ============================================================================
+
+# Async runtime support - enables tokio-based async I/O throughout the codebase
+async = ["daemon/async", "core/async"]
+
+# systemd sd-notify integration for daemon
+sd-notify = ["daemon/sd-notify", "core/sd-notify"]
+
+# ============================================================================
+# Security Hardening Features
+# ============================================================================
+
+# Seccomp BPF syscall allowlist for the daemon's post-fork TCP worker, layered
+# above the Landlock LSM defense that Linux builds already compile in. Linux
+# only: `daemon`'s `seccompiler` dependency is `cfg(target_os = "linux")`-gated,
+# so enabling this elsewhere is a no-op rather than an error.
+#
+# Two different defaults, do not conflate them. At BUILD time the feature is
+# opt-in and NOT in `default`, so stock `oc-rsync` binaries - including the
+# release artefacts - carry no filter. Once compiled in, the filter is ON at
+# RUNTIME by default; operators opt out with `OC_RSYNC_NO_SECCOMP=1` or
+# `OC_RSYNC_DAEMON_SECCOMP=0`. See `docs/design/lsm-seccomp-allowlist.md`.
+daemon-seccomp = ["daemon/daemon-seccomp", "core/daemon-seccomp"]
+
+[dependencies]
+cli = { path = "crates/cli", default-features = false }
+daemon = { path = "crates/daemon", default-features = false }
+core = { path = "crates/core", default-features = false }
+engine = { path = "crates/engine", default-features = false }
+checksums = { path = "crates/checksums", default-features = false }
+transfer = { path = "crates/transfer", default-features = false }
+fast_io = { path = "crates/fast_io", default-features = false }
+platform = { path = "crates/platform" }
+
+[dev-dependencies]
+assert_cmd = { workspace = true }
+logging = { path = "crates/logging" }
+core = { path = "crates/core" }
+filetime = { workspace = true }
+libc = { workspace = true }
+tempfile = { workspace = true }
+checksums = { path = "crates/checksums" }
+protocol = { path = "crates/protocol" }
+test-support = { path = "crates/test-support", features = ["daemon"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["event", "fs", "inotify", "poll"] }
+xattr = { workspace = true }
+
+# High-performance global allocator, selected per platform. Unix uses jemalloc
+# for its compile-time `malloc_conf` page-return tuning (see crates/platform/src/memory.rs);
+# Windows keeps mimalloc, which lacks comparable jemalloc support.
+[target.'cfg(unix)'.dependencies]
+tikv-jemallocator = "0.7"
+
+[target.'cfg(windows)'.dependencies]
+mimalloc = { workspace = true }
+
+# CSM-8: default-enable OpenSSL EVP MD4/MD5 on glibc Linux and macOS (G1 from
+# CSM-7 synthesis). OpenSSL ships with the system libssl and provides ~2x
+# throughput over the pure-Rust md-5/md4 crates for the --checksum hot path
+# through hand-scheduled scalar assembly; no CPU has MD4 or MD5 instructions,
+# so neither backend is hardware-offloaded. Musl Linux and Windows builds keep the pure-Rust backend by default
+# (musl targets typically lack a system libssl, and the openssl-sys build script
+# refuses to proceed without it); explicit `--features openssl` or
+# `--features openssl-vendored` still works on every platform.
+[target.'cfg(all(unix, not(target_env = "musl")))'.dependencies]
+checksums = { path = "crates/checksums", default-features = false, features = ["openssl"] }
+
+[lints]
+workspace = true
+
+[workspace]
+members = [
+    "crates/cli",
+    "crates/bandwidth",
+    "crates/batch",
+    "crates/branding",
+    "crates/checksums",
+    "crates/core",
+    "crates/daemon",
+    "crates/embedding",
+    "crates/engine",
+    "crates/filters",
+    "crates/logging",
+    "crates/logging-sink",
+    "crates/matching",
+    "crates/compress",
+    "crates/metadata",
+    "crates/protocol",
+    "crates/rsync_io",
+    "crates/signature",
+    "crates/transfer",
+    "xtask",
+    "crates/apple-fs",
+    "crates/fast_io",
+    "crates/platform",
+    "crates/test-support",
+    "tools/dhat-profile",
+]
+exclude = [
+    "crates/protocol/fuzz",
+    "fuzz",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+authors = ["Ofer Chen <skewers.irises.3b@icloud.com>"]
+license = "GPL-3.0-or-later"
+version = "0.6.4"
+repository = "https://github.com/oferchen/rsync"
+
+[workspace.dependencies]
+# High-performance memory allocator - 8-50% faster than system allocator
+mimalloc = "0.1"
+# Fast non-cryptographic hash for HashMap/HashSet - 2-5x faster for integer keys
+rustc-hash = "2.1"
+# Parallel directory walking - ~4x faster than walkdir
+jwalk = "0.9"
+# Cross-platform ACL support (Linux, macOS, FreeBSD)
+exacl = "0.13"
+# Async runtime - feature-gated for optional async support
+tokio = { version = "1.52", features = ["rt-multi-thread", "io-util", "net", "fs", "sync", "time", "process", "macros"] }
+tokio-util = { version = "0.7", features = ["codec", "io"] }
+# Serialization framework - feature-gated for JSON config and data export
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# Structured logging - feature-gated for instrumentation and diagnostics
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Parallel computation - feature-gated for parallel file operations
+rayon = "1.10"
+# Crossbeam concurrency primitives - bounded channels with lower overhead than std
+crossbeam-channel = "0.5"
+# Filesystem event watches for tests that wait on a destination tree
+# without polling. `macos_kqueue` selects kqueue (`NOTE_WRITE`) on macOS
+# instead of FSEvents, which reports content modifications only on `close(2)`
+# and misses writes to a still-open receiver temp file. Pinned exactly:
+# test-only, upgraded deliberately.
+notify = { version = "=9.0.0", features = ["macos_kqueue"] }
+# Concurrent hash map - for shared state across daemon sessions
+dashmap = "6.1"
+# Pure-Rust SSH client - embedded SSH transport alternative to system ssh binary.
+# 0.60+ retires GHSA-f5v4-2wr6-hqmg / RUSTSEC-2023-0071 (Marvin Attack on rsa
+# 0.9.x) by upgrading to rsa 0.10 with the constant-time rewrite. The keys
+# helpers (formerly russh-keys) are now re-exported under russh::keys.
+russh = { version = "0.65.0", default-features = false, features = ["flate2", "ring", "rsa"] }
+# QUIC transport (feature-gated) - quinn's sans-IO core with the
+# rustls/aws-lc-rs provider, driven directly from a dedicated I/O thread (no
+# tokio, no quinn runtime layer). default-features off keeps the platform
+# certificate verifier out of the dependency graph. rustls 0.23.48 deprecates
+# the ring provider (no post-quantum key exchange); `ring` 0.17 stays in the
+# tree only through russh.
+quinn-proto = { version = "0.11.16", default-features = false, features = ["rustls-aws-lc-rs"] }
+# Datagram I/O for the QUIC driver: UDP GSO/GRO, recvmmsg batching, ECN and
+# the don't-fragment bit that path-MTU discovery needs. A safe wrapper crate
+# (the unsafe-code policy's first rung); runtime-independent, no tokio.
+# default-features off drops its tracing/log hooks.
+quinn-udp = { version = "0.6.3", default-features = false }
+# Byte buffers for the quinn-proto datagram interface (already in the tree
+# as quinn-proto's own buffer type).
+bytes = "1.12"
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std"] }
+# Self-signed certificate generation for QUIC loopback tests
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
+# HMAC-SHA1 for writing hashed `known_hosts` entries (HashKnownHosts yes),
+# the `|1|salt|hash` format OpenSSH uses and russh reads back.
+hmac = "0.13"
+sha1 = "0.11"
+# URL parsing for ssh:// URIs
+url = "2"
+# IDNA (UTS #46) A-label conversion for internationalized host names
+idna = "1.1"
+# Secure password input from terminal
+rpassword = "7"
+# Terminal detection for interactive prompts
+is-terminal = "0.4"
+# Secure memory zeroization - audited, widely deployed RAII wrapper
+zeroize = "1"
+# Error derive macro - workspace-wide pin keeps every crate on the same major
+thiserror = "2.0"
+# Temporary file/dir helpers - dev-dep across nearly every crate
+tempfile = "3.15"
+# Raw POSIX/Windows C types - shared across platform-specific code
+libc = "0.2"
+# Substring search helpers (memchr/memmem) - protocol/io hot paths
+memchr = "2.7"
+# Microbenchmark harness - dev-dep across nine crates
+criterion = { version = "0.8", features = ["html_reports"] }
+# Property-based testing - dev-dep across eight crates
+proptest = "1.8"
+# Random number generator - dev-dep across checksums/transfer/rsync_io benches and tests
+rand = "0.10"
+# Lock-free MPMC queues - used by engine/transfer for reorder/work pipelines
+crossbeam-queue = "0.3"
+# Pure-Rust DEFLATE - codec backbone for protocol/compress and xtask packaging
+flate2 = "1.0"
+# File modification time helpers - metadata, engine async, dev tests
+filetime = "0.2"
+# Low-level socket configuration - shared by core and daemon listeners
+socket2 = "0.6"
+# TOML parser - branding/xtask build + tooling
+toml = "1.1"
+# CLI argument parser - shared by cli/daemon/xtask binaries
+clap = { version = "4.5", features = ["std"] }
+# Base64 codec - daemon auth + core module list parsing
+base64 = "0.23"
+# Modern syscall wrappers - used by core, engine, metadata, fast_io
+rustix = "1.1"
+# CLI integration testing - dev-dep across cli and root bin
+assert_cmd = "2.0"
+# Glob pattern matcher - shared by engine and filters
+globset = "0.4"
+# Pure-Rust LZ4 codec - shared by compress and protocol (optional, per-crate features)
+lz4_flex = { version = "0.14", default-features = false }
+# MD5 hash - shared by checksums (asm on unix) and protocol (per-crate features)
+md-5 = { version = "0.10", default-features = false }
+# Unix syscall wrappers - shared by apple-fs, core, platform (per-crate features)
+nix = { version = "0.31", default-features = false }
+# Windows API bindings (high-level) - shared by daemon, metadata, platform (per-crate features)
+windows = "0.101"
+# Windows API bindings (low-level) - shared by engine and fast_io (per-crate features)
+windows-sys = "0.101"
+# Extended attribute helpers - shared by apple-fs, cli, daemon (dev), engine (dev), metadata (optional)
+xattr = "1.6"
+# Zstandard codec - shared by compress and protocol (optional)
+zstd = "0.14"
+
+[workspace.metadata.docs.rs]
+all-features = true
+no-default-features = false
+rustdoc-args = ["--cfg", "docsrs", "-D", "rustdoc::broken_intra_doc_links"]
+targets = ["x86_64-unknown-linux-gnu"]
+
+# ============================================================================
+# Clippy Lints - Strict Code Quality Configuration
+# ============================================================================
+
+[workspace.lints.rust]
+# Deny deprecated APIs to catch outdated code early
+deprecated = "deny"
+
+[workspace.lints.clippy]
+# Enable pedantic and nursery lint groups for high code quality standards
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+
+# ---- Pedantic lints that are too noisy or inappropriate for this codebase ----
+
+# Allow single-character names in loops and common mathematical contexts (i, j, x, y)
+single_char_pattern = "allow"
+
+# Allow module inception (e.g., foo/foo.rs) - common pattern in Rust projects
+module_inception = "allow"
+
+# Allow missing errors in doc comments - many internal functions don't need full documentation
+missing_errors_doc = "allow"
+
+# Allow missing panics in doc comments - not all panic conditions need documentation
+missing_panics_doc = "allow"
+
+# Allow inline always - performance-critical code needs fine-grained control
+inline_always = "allow"
+
+# Allow must_use_candidate - too many false positives on builder methods
+must_use_candidate = "allow"
+
+# Allow return_self_not_must_use - builder pattern doesn't always need must_use
+return_self_not_must_use = "allow"
+
+# Allow struct_excessive_bools - sometimes multiple flags are the clearest design
+struct_excessive_bools = "allow"
+
+# Allow fn_params_excessive_bools - sometimes multiple flags are necessary
+fn_params_excessive_bools = "allow"
+
+# Allow too_many_lines - some functions handle complex state machines
+too_many_lines = "allow"
+
+# Allow module_name_repetitions - e.g., error::ErrorKind is clear and idiomatic
+module_name_repetitions = "allow"
+
+# Allow similar_names - variable names like src/dst, old/new are clear in context
+similar_names = "allow"
+
+# Allow unreadable_literal - hex constants and bit patterns don't need separators
+unreadable_literal = "allow"
+
+# Allow cast_precision_loss - we handle this explicitly where needed
+cast_precision_loss = "allow"
+
+# Allow cast_possible_truncation - explicit truncation is intentional
+cast_possible_truncation = "allow"
+
+# Allow cast_sign_loss - explicit sign loss is intentional
+cast_sign_loss = "allow"
+
+# Allow cast_possible_wrap - wrapping behavior is sometimes desired
+cast_possible_wrap = "allow"
+
+# Allow items_after_statements - sometimes local type definitions improve clarity
+items_after_statements = "allow"
+
+# Allow doc_markdown - false positives on technical terms and identifiers
+doc_markdown = "allow"
+
+# Allow assert_is_empty - its fix turns assert!(x.is_empty()) into
+# assert_eq!(x, [] as [u8; 0]), which reads worse than the original
+assert_is_empty = "allow"
+
+# Allow needless_pass_by_value - owned parameters are part of public builder
+# and constructor signatures by design
+needless_pass_by_value = "allow"
+
+# Allow default_trait_access - Default::default() at field initialisers is
+# as clear as naming the type
+default_trait_access = "allow"
+
+# Allow match_same_arms - name and code tables map aliases to one value
+# (e.g. syslog "auth" and "security"); merged patterns hide the table shape
+match_same_arms = "allow"
+
+# Allow option_option - a few settings are deliberately tri-state
+# (unset / set to none / set to a value)
+option_option = "allow"
+
+# Allow naive_bytecount - its fix needs the bytecount crate; std is preferred
+naive_bytecount = "allow"
+
+# Allow missing_fields_in_debug - manual Debug impls omit scratch buffers and
+# raw handles on purpose
+missing_fields_in_debug = "allow"
+
+# Allow many_single_char_names - checksum and hash code follows the
+# single-letter names of its reference algorithms
+many_single_char_names = "allow"
+
+# Allow unnecessary_debug_formatting - user-visible message text mirrors
+# upstream rsync; changing a format specifier changes the output
+unnecessary_debug_formatting = "allow"
+
+# Allow suboptimal_flops - mul_add changes rounding; rate and progress
+# arithmetic must match upstream's C float results
+suboptimal_flops = "allow"
+
+# Allow unnecessary_wraps - a cfg-gated function keeps one signature on every
+# platform; its no-op stub (e.g. Windows ownership, special files) returns
+# Ok(()) where the Unix body can fail, and unwrapping it would force cfg on
+# every caller
+unnecessary_wraps = "allow"
+
+# Allow cast_ptr_alignment - SIMD unaligned loads (_mm_loadu_si128,
+# _mm256_loadu_si256) take a vector-typed pointer but have no alignment
+# requirement; the byte-to-vector pointer cast they need is always sound
+cast_ptr_alignment = "allow"
+
+# Allow unused_self - cfg-gated platform impls keep one method signature on
+# every target: rsync_io quic/udp.rs `Wait::filter`/`writable` (the Unix arm
+# ignores state the Windows arm reads, and the reverse for Windows
+# `writable`) and ssh/wire.rs `into_parent_ends` (only the Unix arm reads
+# `self.sockets`); core module_list/connect/rsh.rs
+# `ConnectDeadlineReader::wait_until` (the non-Unix stub ignores the deadline
+# the Unix arm polls against); fast_io inplace_open.rs `open_write` (only the
+# Unix arm reads `self` to pick the confined walk)
+unused_self = "allow"
+
+# Allow decimal_bitwise_operands - wire test fixtures pack a decimal count into
+# a tag: protocol compressed-token tests write `TOKEN_REL | 42` for relative
+# token 42 and multiplex tests `(tag << 24) | 10` for a 10-byte frame; hex
+# would hide the value the test asserts
+decimal_bitwise_operands = "allow"
+
+# Allow into_iter_without_iter - protocol CompatibilityFlags is a Copy
+# bitfield whose `&mut` IntoIterator impl yields flag values; an `iter_mut`
+# to match would hand out no mutable access and misname what it does
+into_iter_without_iter = "allow"
+
+# ---- Style-only lints whose fixes change codegen on hot I/O paths ----
+# Each of these only enforces a spelling. Measured on fast_io (release asm,
+# per function, master vs fixed): the rewrite changes register allocation and
+# block layout in per-file and per-chunk I/O functions, and `if let ... else`
+# drops scrutinee temporaries earlier than the `match` it replaces.
+
+# Allow trivially_copy_pass_by_ref - fast_io confined_fallback.rs
+# `ConfinedFallback::resolve(&self)` is called on every confined open, unlink,
+# rename, mkdir and chmod; by-value changes all ten callers' codegen
+trivially_copy_pass_by_ref = "allow"
+
+# Allow if_not_else - fast_io io_uring/shared_ring.rs `sqe_fd_for`; swapping
+# the branches changes submit_read, submit_send and submit_poll_write
+if_not_else = "allow"
+
+# Allow single_match_else - fast_io io_uring/socket_writer.rs `flush_buffer`
+# (SEND_ZC fallback) and confined_open.rs `pin_dest_leaf_confined`; the
+# if-let rewrite reorders the blocks and drops the error temporary earlier
+single_match_else = "allow"
+
+# Allow manual_let_else - fast_io io_uring_ops.rs `try_rename_via_io_uring`;
+# the let-else rewrite changes the function's codegen
+manual_let_else = "allow"
+
+# Allow needless_continue - fast_io splice/syscalls.rs EINTR retry arms in
+# `vmsplice_buffer_via_pipe` and `splice_fd_to_file_via_pipe`; an explicit
+# `continue` in the retry loop states the intent and its removal changes codegen
+needless_continue = "allow"
+
+# Allow unused_async - rsync_io ssh/embedded/auth.rs `try_agent_auth` has a
+# non-Unix no-op stub that keeps the async signature of the Unix arm, which
+# awaits the agent; ssh/async_transport.rs `execute_remote_rsync` is the
+# public async constructor that core awaits, and it spawns through
+# tokio::process, which needs the caller's runtime context
+unused_async = "allow"
+
+# Allow unused_async_trait_impl - russh `Handler` methods must be async fn to
+# match the trait even when they answer without awaiting: rsync_io
+# ssh/embedded/handler.rs `check_server_key` and the test servers' handlers
+# in ssh/embedded/auth.rs and ssh/embedded/connect.rs
+unused_async_trait_impl = "allow"
+
+# ---- Nursery lints that are too experimental or noisy ----
+
+# Allow missing_const_for_fn - too many false positives with complex initialization
+missing_const_for_fn = "allow"
+
+# Allow cognitive_complexity - some protocol handling is inherently complex
+cognitive_complexity = "allow"
+
+# Allow future_not_send - async code doesn't always need Send bounds
+future_not_send = "allow"
+
+# Allow option_if_let_else - sometimes if-let is clearer than map/unwrap_or
+option_if_let_else = "allow"
+
+# Allow redundant_pub_crate - pub(crate) inside private modules documents the
+# intended visibility; the lint contradicts rustc's unreachable_pub
+redundant_pub_crate = "allow"
+
+# Allow significant_drop_tightening - reports guards whose scope is already
+# minimal or must cover the whole critical section
+significant_drop_tightening = "allow"
+
+# Allow needless_pass_by_ref_mut - false positives where &mut is required by
+# a trait or by the caller's exclusive-access contract
+needless_pass_by_ref_mut = "allow"
+
+# Allow iter_with_drain - rsync_io quic/driver.rs `receive` drains the reused
+# `inbox` once per received batch (up to BURST_MAX datagrams) on every QUIC
+# endpoint wakeup, then stores it back in the driver; drain(..) keeps its
+# capacity across batches and wakeups. The lint's into_iter() fix moves
+# `inbox` inside the loop and does not compile; restructuring around it
+# would allocate and regrow a Vec per batch. core client/summary/
+# listing_order.rs `listing_order` drains `requests` at each file-list
+# boundary and refills it for the next list, keeping its capacity
+iter_with_drain = "allow"
+
+# Allow or_fun_call - fast_io temp_file_strategy.rs
+# `DefaultTempFileStrategy::create` passes a const `Path::new(".")` to
+# unwrap_or; the closure form the lint asks for changes the per-file temp
+# create's codegen for no gain
+or_fun_call = "allow"
+
+# Allow literal_string_with_formatting_args - upstream message text and
+# generated shell scripts contain literal braces
+literal_string_with_formatting_args = "allow"
+
+# ---- Enable additional strict lints for correctness and safety ----
+
+# Warn on inefficient string operations
+inefficient_to_string = "warn"
+
+# Warn on unnecessary unwraps that could panic
+unnecessary_unwrap = "warn"
+
+# Warn on manual implementations of Iterator methods
+manual_filter_map = "warn"
+manual_find_map = "warn"
+
+# Warn on potentially incorrect comparisons
+double_comparisons = "warn"
+
+# Warn on inefficient vector initialization
+useless_vec = "warn"
+
+# ============================================================================
+# Build Profiles
+# ============================================================================
+
+[profile.release-with-debug]
+inherits = "release"
+debug = true
+strip = false
+
+[profile.dhat]
+inherits = "release"
+debug = true
+strip = false
+
+# ============================================================================
+# Workspace Metadata
+# ============================================================================
+
+[workspace.metadata.oc_rsync]
+brand = "oc"
+upstream_version = "3.5.2"
+rust_version = "0.6.4"
+protocol = 33
+client_bin = "oc-rsync"
+daemon_bin = "oc-rsync"
+legacy_client_bin = "rsync"
+legacy_daemon_bin = "rsync"
+daemon_config_dir = "/etc/oc-rsync"
+daemon_config = "/etc/oc-rsync/oc-rsyncd.conf"
+daemon_secrets = "/etc/oc-rsync/oc-rsyncd.secrets"
+legacy_daemon_config_dir = "/etc"
+legacy_daemon_config = "/etc/rsyncd.conf"
+legacy_daemon_secrets = "/etc/rsyncd.secrets"
+source = "https://github.com/oferchen/rsync"
+
+[workspace.metadata.oc_rsync.cross_compile]
+linux = ["x86_64", "aarch64"]
+macos = ["x86_64", "aarch64"]
+windows = ["x86_64"]
+
+[workspace.metadata.oc_rsync.cross_compile_matrix]
+"linux-x86_64-musl" = true
+"linux-aarch64-musl" = true
+"linux-x86_64-gnu" = true
+"linux-aarch64-gnu" = true
+"darwin-x86_64" = true
+"darwin-aarch64" = true
+"windows-x86_64" = true
+"windows-x86" = false
+
+[package.metadata.deb]
+name = "oc-rsync"
+section = "utils"
+priority = "optional"
+maintainer = "Ofer Chen <skewers.irises.3b@icloud.com>"
+depends = "libc6 (>= 2.34), libgcc-s1"
+extended-description = "Pure-Rust implementation of the rsync-compatible client and daemon"
+conflicts = []
+replaces = []
+
+assets = [
+    ["target/dist/oc-rsync", "usr/bin/oc-rsync", "755"],
+    ["LICENSE", "usr/share/doc/oc-rsync/LICENSE", "644"],
+    ["packaging/systemd/oc-rsyncd.service", "/lib/systemd/system/oc-rsyncd.service", "644"],
+    ["packaging/etc/oc-rsync/oc-rsyncd.conf", "/etc/oc-rsync/oc-rsyncd.conf", "644"],
+    ["packaging/etc/oc-rsync/oc-rsyncd.secrets", "/etc/oc-rsync/oc-rsyncd.secrets", "600"],
+    ["packaging/default/oc-rsyncd", "/etc/default/oc-rsyncd", "644"],
+    ["packaging/examples/oc-rsyncd.conf", "usr/share/doc/oc-rsync/examples/oc-rsyncd.conf", "644"],
+]
+conf-files = [
+    "etc/oc-rsync/oc-rsyncd.conf",
+    "etc/oc-rsync/oc-rsyncd.secrets",
+    "etc/default/oc-rsyncd",
+]
+maintainer-scripts = "packaging/deb"
+
+[package.metadata.deb.variants.focal]
+depends = "libc6 (>= 2.31), libgcc-s1"
+
+# RPM package configuration for cargo-generate-rpm
+# See: https://github.com/cat-in-136/cargo-generate-rpm
+[package.metadata.generate-rpm]
+name = "oc-rsync"
+summary = "Rust implementation of the rsync-compatible client/daemon"
+assets = [
+    { source = "target/release/oc-rsync", dest = "/usr/bin/oc-rsync", mode = "755" },
+    { source = "packaging/systemd/oc-rsyncd.service", dest = "/usr/lib/systemd/system/oc-rsyncd.service", mode = "644" },
+    { source = "packaging/etc/oc-rsync/oc-rsyncd.conf", dest = "/etc/oc-rsync/oc-rsyncd.conf", mode = "644", config = true },
+    { source = "packaging/etc/oc-rsync/oc-rsyncd.secrets", dest = "/etc/oc-rsync/oc-rsyncd.secrets", mode = "600", config = true },
+    { source = "packaging/default/oc-rsyncd", dest = "/etc/default/oc-rsyncd", mode = "644", config = true },
+    { source = "packaging/examples/oc-rsyncd.conf", dest = "/usr/share/doc/oc-rsync/examples/oc-rsyncd.conf", mode = "644", doc = true },
+]
+post_install_script = "#!/bin/sh\nset -e\n# oc-rsync installs dedicated oc-* binaries and deliberately avoids\n# update-alternatives integration so the system rsync package remains untouched.\nexit 0"
+pre_uninstall_script = "#!/bin/sh\nset -e\nexit 0"
+post_uninstall_script = "#!/bin/sh\nset -e\nexit 0"
+
+[package.metadata.generate-rpm.requires]
+glibc = "*"
+
+# Release profile with maximum optimizations
+[profile.release]
+lto = "fat"               # Full link-time optimization for maximum performance
+codegen-units = 1         # Single codegen unit for maximum optimization
+panic = "abort"           # Remove unwinding code for smaller binary
+opt-level = 3             # Maximum optimization level
+strip = true              # Strip symbols from binary
+
+[profile.dist]
+inherits = "release"
+opt-level = "z"           # Optimize for size
+lto = "fat"               # Full link-time optimization
+codegen-units = 1         # Single codegen unit for maximum optimization
+panic = "abort"           # Remove unwinding code (~10% smaller)
+strip = "symbols"         # Strip symbols from binary
+debug = false             # No debug symbols in dist
+
+# Optimize dependencies for size in dist builds
+[profile.dist.package."*"]
+opt-level = "z"
+codegen-units = 16        # Faster dependency compilation
+strip = "symbols"

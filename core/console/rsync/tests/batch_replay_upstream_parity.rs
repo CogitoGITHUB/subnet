@@ -1,0 +1,1150 @@
+//! Cross-implementation parity suite for `--read-batch` replay.
+//!
+//! Upstream's batch model (batch.c, main.c:652-664): `--write-batch` records
+//! the stream-flags bitmap, the file list and every delta the receiver
+//! requested; `--read-batch` replays the file as `f_in` through the ordinary
+//! receiver with a local generator on a pipe. Equivalence therefore has two
+//! directions, and one alone cannot catch an asymmetric encoding bug:
+//!
+//! - a batch recorded by upstream must replay identically under oc, and
+//! - a batch recorded by oc must replay identically under upstream.
+//!
+//! Every cell here records the SAME fixture with BOTH implementations, then
+//! replays each batch with BOTH implementations into identical seeded
+//! destinations. The oracle is upstream's own replay of the same bytes -
+//! never a hardcoded expectation.
+//!
+//! The oracle is rsync 3.5.2, resolved and banner-verified by
+//! `test_support::require_upstream_rsync`. Without `OC_RSYNC_UPSTREAM_COMPAT=1`
+//! a missing oracle prints a skip line; with it, as the CI oracle step sets,
+//! the cell fails. Each cell also asserts the oracle's own recording ran
+//! (exit 0), so a green run cannot be a silent self-skip.
+
+#![cfg(unix)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use filetime::FileTime;
+use test_support::UpstreamVersion;
+
+const RUN_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Fixed mtimes: seeds are backdated a year behind sources so the quick
+/// check (size + mtime) can never silently skip a cell's transfer.
+const SEED_MTIME: i64 = 1_500_000_000;
+const SRC_MTIME: i64 = 1_600_000_000;
+
+/// Locates the binary under test.
+///
+/// `CARGO_BIN_EXE_oc-rsync` is a COMPILE-time variable, so it must be read
+/// with `env!`: at run time it is unset and a lookup would fall through to
+/// whatever stale `target/debug/oc-rsync` happens to be on disk.
+fn oc_rsync_binary() -> PathBuf {
+    let built = PathBuf::from(env!("CARGO_BIN_EXE_oc-rsync"));
+    assert!(
+        built.is_file(),
+        "oc-rsync binary missing at {}; refusing to fall back to a stale build",
+        built.display()
+    );
+    built
+}
+
+fn spawn_with_timeout(mut cmd: Command, timeout: Duration) -> Option<Output> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    // Drain both pipes on their own threads; polling try_wait() while the
+    // pipes fill would deadlock once the child blocks on a full OS buffer.
+    let mut child_stdout = child.stdout.take()?;
+    let mut child_stderr = child.stderr.take()?;
+    let stdout_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = child_stdout.read_to_end(&mut buf);
+        buf
+    });
+    let stderr_reader = thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = child_stderr.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait().ok()? {
+            Some(status) => {
+                return Some(Output {
+                    status,
+                    stdout: stdout_reader.join().unwrap_or_default(),
+                    stderr: stderr_reader.join().unwrap_or_default(),
+                });
+            }
+            None if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            None => thread::sleep(Duration::from_millis(25)),
+        }
+    }
+}
+
+/// Stamps `mtime` on every entry under `root` (children first, so directory
+/// mtimes survive their own content writes).
+fn stamp_tree_mtime(root: &Path, mtime: i64) {
+    let ft = FileTime::from_unix_time(mtime, 0);
+    let meta = fs::symlink_metadata(root).expect("stat fixture entry");
+    if meta.is_dir() {
+        for entry in fs::read_dir(root).expect("read fixture dir") {
+            stamp_tree_mtime(&entry.expect("dir entry").path(), mtime);
+        }
+    }
+    test_support::file_times::set_symlink_file_times(root, ft, ft).expect("stamp fixture mtime");
+}
+
+/// Copies `from` into `to` preserving contents, modes and mtimes (dirs
+/// stamped after their children). Seeds contain no symlinks or hardlinks,
+/// so plain file copies are sufficient.
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("create tree copy root");
+    for entry in fs::read_dir(from).expect("read tree") {
+        let entry = entry.expect("tree entry");
+        let src = entry.path();
+        let dst = to.join(entry.file_name());
+        let meta = fs::symlink_metadata(&src).expect("stat tree entry");
+        if meta.is_dir() {
+            copy_tree(&src, &dst);
+        } else {
+            fs::copy(&src, &dst).expect("copy tree file");
+            let ft = test_support::file_times::mtime_of(&meta);
+            test_support::file_times::set_file_times(&dst, ft, ft).expect("stamp copied mtime");
+        }
+    }
+    let meta = fs::metadata(from).expect("stat tree root");
+    let ft = test_support::file_times::mtime_of(&meta);
+    test_support::file_times::set_file_times(to, ft, ft).expect("stamp copied dir mtime");
+}
+
+/// One comparable line per filesystem entry: kind, mode, mtime, content,
+/// and for regular files with nlink > 1 the hardlink group, expressed as
+/// the lexicographically first path sharing the inode (inode numbers
+/// themselves differ across replays and must not leak into the snapshot).
+fn snapshot_tree(root: &Path) -> BTreeMap<String, String> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
+        for entry in fs::read_dir(dir).expect("read snapshot dir") {
+            let path = entry.expect("snapshot entry").path();
+            let rel = path
+                .strip_prefix(root)
+                .expect("snapshot rel path")
+                .to_string_lossy()
+                .into_owned();
+            if fs::symlink_metadata(&path).expect("stat").is_dir() {
+                walk(root, &path, out);
+            }
+            out.push((rel, path));
+        }
+    }
+    let mut entries = Vec::new();
+    walk(root, root, &mut entries);
+    entries.sort();
+
+    let mut inode_group: BTreeMap<(u64, u64), String> = BTreeMap::new();
+    let mut snapshot = BTreeMap::new();
+    for (rel, path) in entries {
+        let meta = fs::symlink_metadata(&path).expect("stat snapshot entry");
+        let mode = meta.mode() & 0o7777;
+        let mtime = meta.mtime();
+        let line = if meta.file_type().is_symlink() {
+            let target = fs::read_link(&path).expect("read snapshot symlink");
+            format!("symlink -> {}", target.display())
+        } else if meta.is_dir() {
+            format!("dir mode={mode:o} mtime={mtime}")
+        } else {
+            let data = fs::read(&path).expect("read snapshot file");
+            let group = if meta.nlink() > 1 {
+                inode_group
+                    .entry((meta.dev(), meta.ino()))
+                    .or_insert_with(|| rel.clone())
+                    .clone()
+            } else {
+                String::new()
+            };
+            format!(
+                "file mode={mode:o} mtime={mtime} nlink={} group={group} bytes={data:?}",
+                meta.nlink()
+            )
+        };
+        snapshot.insert(rel, line);
+    }
+    snapshot
+}
+
+fn run_rsync(bin: &Path, args: &[&str], operands: &[String]) -> Output {
+    let mut cmd = Command::new(bin);
+    cmd.args(args);
+    cmd.args(operands);
+    spawn_with_timeout(cmd, RUN_TIMEOUT)
+        .unwrap_or_else(|| panic!("{} did not finish within the timeout", bin.display()))
+}
+
+/// One replay observation: which binary replayed, into which tree, saying
+/// what.
+struct Replay {
+    label: String,
+    output: Output,
+    tree: BTreeMap<String, String>,
+}
+
+/// The full parity matrix for one cell: each recorded batch (upstream's and
+/// oc's) replayed by both implementations onto identical seeded dests.
+struct ParityMatrix {
+    /// (batch label, oc replay, upstream replay) per recorded batch.
+    cells: Vec<(String, Replay, Replay)>,
+}
+
+struct ParityHarness {
+    temp: tempfile::TempDir,
+    oc: PathBuf,
+    upstream: PathBuf,
+    src: PathBuf,
+    seed: PathBuf,
+}
+
+impl ParityHarness {
+    /// Builds the fixture and resolves both binaries. `None` means the
+    /// oracle is unavailable; the reason has been printed.
+    fn new(build_src: &dyn Fn(&Path), build_seed: &dyn Fn(&Path)) -> Option<Self> {
+        let upstream = test_support::require_upstream_rsync(UpstreamVersion::V3_5_2)?
+            .binary()
+            .to_path_buf();
+
+        let temp = tempfile::TempDir::new().expect("create parity temp dir");
+        let src = temp.path().join("src");
+        let seed = temp.path().join("seed");
+        fs::create_dir_all(&src).expect("create src");
+        fs::create_dir_all(&seed).expect("create seed");
+        build_src(&src);
+        build_seed(&seed);
+        stamp_tree_mtime(&src, SRC_MTIME);
+        stamp_tree_mtime(&seed, SEED_MTIME);
+
+        Some(Self {
+            temp,
+            oc: oc_rsync_binary(),
+            upstream,
+            src,
+            seed,
+        })
+    }
+
+    /// Records the fixture with both implementations and replays each batch
+    /// with both. Recording exits are asserted here: a failed upstream
+    /// recording would otherwise turn every later comparison vacuous.
+    fn run(&self, record_flags: &[&str], replay_flags: &[&str]) -> ParityMatrix {
+        let mut cells = Vec::new();
+        for (producer_label, producer) in
+            [("upstream-batch", &self.upstream), ("oc-batch", &self.oc)]
+        {
+            let batch = self.record(producer_label, producer, record_flags);
+            let oc_replay =
+                self.replay(&self.oc, "oc-replay", producer_label, &batch, replay_flags);
+            let up_replay = self.replay(
+                &self.upstream,
+                "upstream-replay",
+                producer_label,
+                &batch,
+                replay_flags,
+            );
+            cells.push((producer_label.to_string(), oc_replay, up_replay));
+        }
+        ParityMatrix { cells }
+    }
+
+    /// Records the fixture with `producer` into a copy of the seed and
+    /// returns the batch file. The exit is asserted: a failed recording would
+    /// turn every later comparison vacuous.
+    fn record(&self, producer_label: &str, producer: &Path, record_flags: &[&str]) -> PathBuf {
+        let batch = self.temp.path().join(format!("{producer_label}.batch"));
+        let record_dest = self.temp.path().join(format!("{producer_label}-record"));
+        copy_tree(&self.seed, &record_dest);
+        let mut args = vec!["-a"];
+        args.extend_from_slice(record_flags);
+        let batch_flag = format!("--write-batch={}", batch.display());
+        args.push(&batch_flag);
+        let out = run_rsync(
+            producer,
+            &args,
+            &[
+                format!("{}/", self.src.display()),
+                format!("{}/", record_dest.display()),
+            ],
+        );
+        assert!(
+            out.status.success(),
+            "{producer_label}: recording must exit 0, got {:?}\nstderr: {}",
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            fs::metadata(&batch).map_or(0, |m| m.len()) > 0,
+            "{producer_label}: a non-empty batch file must be produced"
+        );
+        batch
+    }
+
+    fn replay(
+        &self,
+        bin: &Path,
+        replayer: &str,
+        producer: &str,
+        batch: &Path,
+        replay_flags: &[&str],
+    ) -> Replay {
+        let dest = self.temp.path().join(format!("{producer}-{replayer}"));
+        copy_tree(&self.seed, &dest);
+        let mut args = vec!["-a"];
+        args.extend_from_slice(replay_flags);
+        let batch_flag = format!("--read-batch={}", batch.display());
+        args.push(&batch_flag);
+        let output = run_rsync(bin, &args, &[format!("{}/", dest.display())]);
+        Replay {
+            label: format!("{producer}/{replayer}"),
+            output,
+            tree: snapshot_tree(&dest),
+        }
+    }
+
+    /// Replays `batch` with both implementations onto trees that already
+    /// hold the fully updated state (the up-to-date cell).
+    fn replay_up_to_date(&self, replay_flags: &[&str]) -> (Replay, Replay) {
+        let updated = self.temp.path().join("upstream-batch-record");
+        assert!(
+            updated.is_dir(),
+            "run() must record the upstream batch before an up-to-date replay"
+        );
+        self.replay_upstream_batch("uptodate", &updated, &|_| {}, replay_flags)
+    }
+
+    /// Replays the upstream-recorded batch with both implementations onto
+    /// copies of the seed that `prepare` then changes: a destination that
+    /// moved on after the recording.
+    fn replay_into_changed_seed(
+        &self,
+        prepare: &dyn Fn(&Path),
+        replay_flags: &[&str],
+    ) -> (Replay, Replay) {
+        self.replay_upstream_batch("changed", &self.seed, prepare, replay_flags)
+    }
+
+    fn replay_upstream_batch(
+        &self,
+        cell: &str,
+        base: &Path,
+        prepare: &dyn Fn(&Path),
+        replay_flags: &[&str],
+    ) -> (Replay, Replay) {
+        let batch = self.temp.path().join("upstream-batch.batch");
+        assert!(
+            batch.is_file(),
+            "run() must record the upstream batch first"
+        );
+        let mut replays = Vec::new();
+        for (replayer, bin) in [("oc-replay", &self.oc), ("upstream-replay", &self.upstream)] {
+            let dest = self.temp.path().join(format!("{cell}-{replayer}"));
+            copy_tree(base, &dest);
+            prepare(&dest);
+            let mut args = vec!["-a"];
+            args.extend_from_slice(replay_flags);
+            let batch_flag = format!("--read-batch={}", batch.display());
+            args.push(&batch_flag);
+            let output = run_rsync(bin, &args, &[format!("{}/", dest.display())]);
+            replays.push(Replay {
+                label: format!("{cell}/{replayer}"),
+                output,
+                tree: snapshot_tree(&dest),
+            });
+        }
+        let upstream = replays.pop().expect("upstream replay");
+        let oc = replays.pop().expect("oc replay");
+        (oc, upstream)
+    }
+}
+
+/// Asserts exit-code and destination-tree parity for every cell of the
+/// matrix, plus cross-batch equality (identical fixture, so all four final
+/// trees must coincide).
+fn assert_tree_parity(matrix: &ParityMatrix) {
+    let mut reference: Option<(&str, &BTreeMap<String, String>)> = None;
+    for (batch_label, oc, upstream) in &matrix.cells {
+        assert_eq!(
+            oc.output.status.code(),
+            upstream.output.status.code(),
+            "{batch_label}: replay exit codes diverge (oc stderr: {} | upstream stderr: {})",
+            String::from_utf8_lossy(&oc.output.stderr),
+            String::from_utf8_lossy(&upstream.output.stderr)
+        );
+        assert_eq!(
+            oc.tree, upstream.tree,
+            "{batch_label}: oc and upstream replays produced different destination trees"
+        );
+        match &reference {
+            None => reference = Some((batch_label, &upstream.tree)),
+            Some((ref_label, ref_tree)) => assert_eq!(
+                &&upstream.tree, ref_tree,
+                "replays of {batch_label} and {ref_label} diverge on the same fixture"
+            ),
+        }
+    }
+}
+
+fn stdout_lines(replay: &Replay) -> Vec<String> {
+    String::from_utf8_lossy(&replay.output.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
+fn build_basic_src(src: &Path) {
+    fs::create_dir_all(src.join("sub")).expect("create src/sub");
+    fs::write(src.join("alpha.txt"), b"alpha v2 payload\n").expect("write alpha");
+    fs::write(src.join("sub/beta.txt"), vec![b'b'; 40_000]).expect("write beta");
+    fs::write(src.join("fresh.txt"), b"fresh file\n").expect("write fresh");
+}
+
+fn build_basic_seed(seed: &Path) {
+    // Same name, different content: forces a genuine delta transfer.
+    fs::write(seed.join("alpha.txt"), b"alpha v1 stale contents\n").expect("write stale alpha");
+}
+
+// ---------------------------------------------------------------------------
+// Tree-parity cells
+// ---------------------------------------------------------------------------
+
+/// Baseline: a mixed tree (fresh file, stale basis, subdirectory) recorded
+/// and replayed in all four producer x replayer combinations must yield one
+/// identical destination tree and identical exit codes.
+#[test]
+fn replay_tree_parity_matches_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &[]);
+    assert_tree_parity(&matrix);
+}
+
+/// `--delete` on replay must reproduce upstream's deletion set: extras in
+/// the destination that are absent from the recorded file list disappear,
+/// on both batch directions. Upstream runs the deletion from the LOCAL
+/// generator at replay time, so `--delete` is passed to the replays too.
+#[test]
+fn replay_delete_parity_matches_upstream() {
+    let build_seed = |seed: &Path| {
+        build_basic_seed(seed);
+        fs::write(seed.join("extra.txt"), b"delete me\n").expect("write extra");
+        fs::create_dir_all(seed.join("extra_dir")).expect("create extra dir");
+        fs::write(seed.join("extra_dir/inner.txt"), b"delete me too\n").expect("write inner");
+    };
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_seed) else {
+        return;
+    };
+    let matrix = harness.run(&["--delete"], &["--delete"]);
+    for (_, oc, _) in &matrix.cells {
+        assert!(
+            !oc.tree.contains_key("extra.txt") && !oc.tree.contains_key("extra_dir"),
+            "{}: the deletion pass must remove extraneous entries; tree: {:?}",
+            oc.label,
+            oc.tree.keys().collect::<Vec<_>>()
+        );
+    }
+    assert_tree_parity(&matrix);
+}
+
+/// `--read-batch -aH` must materialize the hardlink group the same way the
+/// producing implementation would over the wire: after replay the leader and
+/// follower both exist and share one inode (nlink 2), while an unlinked file
+/// stays independent.
+///
+/// This pins the batch replay's `-H` materialization for EACH implementation
+/// against ITS OWN recording (the self cells), and cross-checks that oc's
+/// replayed tree is identical to upstream's - inode grouping included. It does
+/// NOT replay one implementation's batch under the other: oc's local
+/// `--write-batch` re-encodes a synthetic flist (batch_setup.rs) whose hardlink
+/// group index uses base 0, whereas upstream's local `-aH` batch reserves ndx 0
+/// (`flist.c:3503`, incremental-recursion `ndx_start == 1`), so the group index
+/// bases differ and cross-implementation replay of a hardlink batch is a
+/// distinct, pre-existing gap tracked separately. Each self cell is fully
+/// upstream-faithful and is what the reunified replay regressed.
+#[test]
+fn replay_hardlink_pair_parity() {
+    let build_src = |src: &Path| {
+        fs::write(src.join("leader.txt"), b"linked payload\n").expect("write leader");
+        fs::hard_link(src.join("leader.txt"), src.join("follower.txt")).expect("link follower");
+        fs::write(src.join("solo.txt"), b"unlinked payload\n").expect("write solo");
+    };
+    let Some(harness) = ParityHarness::new(&build_src, &|_seed| {}) else {
+        return;
+    };
+
+    let mut trees: Vec<(String, BTreeMap<String, String>)> = Vec::new();
+    for (label, bin) in [("oc", &harness.oc), ("upstream", &harness.upstream)] {
+        let batch = harness.temp.path().join(format!("{label}-hl.batch"));
+        let record_dest = harness.temp.path().join(format!("{label}-hl-record"));
+        copy_tree(&harness.seed, &record_dest);
+        let write_flag = format!("--write-batch={}", batch.display());
+        let record = run_rsync(
+            bin,
+            &["-a", "-H", &write_flag],
+            &[
+                format!("{}/", harness.src.display()),
+                format!("{}/", record_dest.display()),
+            ],
+        );
+        assert!(
+            record.status.success(),
+            "{label}: -aH --write-batch must exit 0, got {:?}\nstderr: {}",
+            record.status.code(),
+            String::from_utf8_lossy(&record.stderr)
+        );
+
+        let replay_dest = harness.temp.path().join(format!("{label}-hl-replay"));
+        copy_tree(&harness.seed, &replay_dest);
+        let read_flag = format!("--read-batch={}", batch.display());
+        let replay = run_rsync(
+            bin,
+            &["-a", "-H", &read_flag],
+            &[format!("{}/", replay_dest.display())],
+        );
+        assert!(
+            replay.status.success(),
+            "{label}: -aH --read-batch must exit 0 (silent data loss otherwise), got {:?}\nstderr: {}",
+            replay.status.code(),
+            String::from_utf8_lossy(&replay.stderr)
+        );
+
+        let tree = snapshot_tree(&replay_dest);
+        let leader = tree
+            .get("leader.txt")
+            .unwrap_or_else(|| panic!("{label}: replay must produce leader.txt"));
+        let follower = tree
+            .get("follower.txt")
+            .unwrap_or_else(|| panic!("{label}: replay must produce follower.txt"));
+        // snapshot_tree records `nlink=` and a shared-inode `group=` token (the
+        // relative path of the group's alphabetically-first member). The pair
+        // sharing one inode is exactly the hardlink identity the reunified
+        // replay dropped.
+        assert!(
+            leader.contains("nlink=2") && follower.contains("nlink=2"),
+            "{label}: replay must hardlink the pair (nlink=2); got leader={leader} follower={follower}"
+        );
+        let group_token = |line: &str| -> String {
+            line.split_once("group=")
+                .and_then(|(_, rest)| rest.split_once(" bytes="))
+                .map_or_default(|(g, _)| g.to_string())
+        };
+        let leader_group = group_token(leader);
+        assert!(
+            !leader_group.is_empty() && leader_group == group_token(follower),
+            "{label}: leader and follower must share one inode; got leader={leader} follower={follower}"
+        );
+        let solo = tree
+            .get("solo.txt")
+            .unwrap_or_else(|| panic!("{label}: replay must produce solo.txt"));
+        assert!(
+            solo.contains("nlink=1"),
+            "{label}: the unlinked file must stay independent; got {solo}"
+        );
+        trees.push((label.to_string(), tree));
+    }
+
+    let (oc_label, oc_tree) = &trees[0];
+    let (up_label, up_tree) = &trees[1];
+    assert_eq!(
+        oc_tree, up_tree,
+        "{oc_label} and {up_label} self-replays of an -aH hardlink batch must yield identical trees"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Output cells
+// ---------------------------------------------------------------------------
+
+/// Itemize rows for transferred FILES must match upstream byte for byte, in
+/// order, on both batch directions.
+#[test]
+fn replay_itemize_file_rows_match_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &["-i"]);
+    let file_rows = |replay: &Replay| -> Vec<String> {
+        stdout_lines(replay)
+            .into_iter()
+            .filter(|line| matches!(line.as_bytes().get(1), Some(b'f' | b'L')))
+            .collect()
+    };
+    for (batch_label, oc, upstream) in &matrix.cells {
+        let oc_rows = file_rows(oc);
+        assert_eq!(
+            oc_rows,
+            file_rows(upstream),
+            "{batch_label}: itemized file rows diverge"
+        );
+        assert!(
+            !oc_rows.is_empty(),
+            "{batch_label}: the fixture must itemize at least one file row"
+        );
+    }
+    assert_tree_parity(&matrix);
+}
+
+/// The FULL `-i` output must match, directory rows included. Upstream
+/// itemizes `./` and created subdirectories on replay.
+#[test]
+fn replay_itemize_directory_rows_match_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &["-i"]);
+    for (batch_label, oc, upstream) in &matrix.cells {
+        assert_eq!(
+            stdout_lines(oc),
+            stdout_lines(upstream),
+            "{batch_label}: full itemize output diverges"
+        );
+    }
+}
+
+/// The transfer-shaped `--stats` totals must match upstream: deleted
+/// counts, transferred counts and the literal/matched byte split. Timing
+/// lines and transfer rates are inherently host-dependent and are not
+/// compared; the file-count, created-count and byte-accounting lines with
+/// known divergences are pinned separately below.
+#[test]
+fn replay_stats_transfer_totals_match_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &["--stats"]);
+    const STABLE_PREFIXES: &[&str] = &[
+        "Number of deleted files:",
+        "Number of regular files transferred:",
+        "Total file size:",
+        "Total transferred file size:",
+        "Literal data:",
+        "Matched data:",
+    ];
+    let stable_lines = |replay: &Replay| -> Vec<String> {
+        stdout_lines(replay)
+            .into_iter()
+            .filter(|line| STABLE_PREFIXES.iter().any(|p| line.starts_with(p)))
+            .collect()
+    };
+    for (batch_label, oc, upstream) in &matrix.cells {
+        let oc_lines = stable_lines(oc);
+        assert_eq!(
+            oc_lines,
+            stable_lines(upstream),
+            "{batch_label}: --stats transfer totals diverge"
+        );
+        assert_eq!(
+            oc_lines.len(),
+            STABLE_PREFIXES.len(),
+            "{batch_label}: every compared stats line must be present; got {oc_lines:?}"
+        );
+    }
+    assert_tree_parity(&matrix);
+}
+
+/// The remaining `--stats` lines must match too: the flist entry counts,
+/// the created-files count and the wire byte accounting.
+///
+/// The byte counters and file-list times come from the recorded trailer
+/// (main.c:366-376), so both replays of one batch print the same values.
+#[test]
+fn replay_stats_file_counts_and_bytes_match_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &["--stats"]);
+    const PINNED_PREFIXES: &[&str] = &[
+        "Number of files:",
+        "Number of created files:",
+        "File list generation time:",
+        "File list transfer time:",
+        "Total bytes sent:",
+        "Total bytes received:",
+    ];
+    let pinned_lines = |replay: &Replay| -> Vec<String> {
+        stdout_lines(replay)
+            .into_iter()
+            .filter(|line| PINNED_PREFIXES.iter().any(|p| line.starts_with(p)))
+            .collect()
+    };
+    for (batch_label, oc, upstream) in &matrix.cells {
+        assert_eq!(
+            pinned_lines(oc),
+            pinned_lines(upstream),
+            "{batch_label}: --stats file counts / byte accounting diverge"
+        );
+    }
+}
+
+/// Writer fidelity: upstream must see the SAME transfer stream whether the
+/// batch was recorded by upstream or by oc, so upstream's replay of oc's
+/// batch must itemize exactly like upstream's replay of its own batch.
+/// This is the one comparison that can catch a recording defect the final
+/// trees hide (both replays of a degraded batch degrade identically).
+#[test]
+fn recorded_batch_itemizes_identically_under_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &["-i"]);
+    let upstream_outputs: Vec<(String, Vec<String>)> = matrix
+        .cells
+        .iter()
+        .map(|(batch_label, _, upstream)| (batch_label.clone(), stdout_lines(upstream)))
+        .collect();
+    let [(up_label, up_lines), (oc_label, oc_lines)] = upstream_outputs.as_slice() else {
+        panic!("expected exactly two recorded batches");
+    };
+    assert_eq!(
+        oc_lines, up_lines,
+        "upstream replay itemizes {oc_label} differently from {up_label}: \
+         the recorded streams are not equivalent"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Up-to-date (no-op) replay
+// ---------------------------------------------------------------------------
+
+/// Re-applying a batch to an already-updated destination must be a no-op on
+/// both implementations: exit 0, destination byte-identical before and
+/// after, and both replays agreeing.
+#[test]
+fn replay_up_to_date_is_a_noop_on_both() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let matrix = harness.run(&[], &[]);
+    assert_tree_parity(&matrix);
+    let baseline = snapshot_tree(&harness.temp.path().join("upstream-batch-record"));
+
+    let (oc, upstream) = harness.replay_up_to_date(&[]);
+    for replay in [&oc, &upstream] {
+        assert!(
+            replay.output.status.success(),
+            "{}: an up-to-date replay must exit 0, got {:?}\nstderr: {}",
+            replay.label,
+            replay.output.status.code(),
+            String::from_utf8_lossy(&replay.output.stderr)
+        );
+        assert_eq!(
+            replay.tree, baseline,
+            "{}: an up-to-date replay must leave the destination untouched",
+            replay.label
+        );
+    }
+}
+
+/// Upstream announces every batched update its local generator no longer
+/// wants: `(Skipping batched update for "NAME")` per receiver.c:980-991,
+/// printed at default verbosity with exit 0.
+#[test]
+fn replay_up_to_date_skipping_notices_match_upstream() {
+    let Some(harness) = ParityHarness::new(&build_basic_src, &build_basic_seed) else {
+        return;
+    };
+    let _ = harness.run(&[], &[]);
+    let (oc, upstream) = harness.replay_up_to_date(&[]);
+    let notices = |replay: &Replay| -> Vec<String> {
+        stdout_lines(replay)
+            .into_iter()
+            .filter(|line| line.contains("Skipping batched update"))
+            .collect()
+    };
+    let upstream_notices = notices(&upstream);
+    assert!(
+        !upstream_notices.is_empty(),
+        "upstream must announce at least one skipped batched update"
+    );
+    assert_eq!(
+        notices(&oc),
+        upstream_notices,
+        "up-to-date replay skip notices diverge"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Redo phase: failed verification, resends and missing updates
+// ---------------------------------------------------------------------------
+
+/// The one-block (700-byte) basis of the redo fixture's `f2`.
+fn redo_basis() -> Vec<u8> {
+    (0..700u32)
+        .map(|k| 0x30 + ((k * 37 + 11) % 64) as u8)
+        .collect()
+}
+
+/// `f2`'s source: the basis with four bytes moved so the rolling checksum is
+/// unchanged and, under `--checksum-seed=1`, so are the first two bytes of
+/// the seeded MD5 block sum - all of the strong sum a 700-byte file carries in
+/// the first pass (generator.c:784-791). The recording sender matches the
+/// stale block, the rebuilt file fails verification, and the file is redone
+/// with full-length sums, so the batch holds a resend row for `f2`.
+fn redo_source() -> Vec<u8> {
+    let mut data = redo_basis();
+    data[178] += 1;
+    data[179] -= 1;
+    data[409] -= 1;
+    data[410] += 1;
+    data
+}
+
+const REDO_RECORD_FLAGS: &[&str] = &[
+    "--no-whole-file",
+    "--checksum-choice=md5",
+    "--checksum-seed=1",
+];
+
+fn build_redo_src(src: &Path) {
+    let mut f1 = vec![b'x'; 4200];
+    f1.extend_from_slice(b"tail\n");
+    fs::write(src.join("f1"), f1).expect("write f1");
+    fs::write(src.join("f2"), redo_source()).expect("write f2");
+    fs::write(src.join("g"), b"g same\n").expect("write g");
+}
+
+fn build_redo_seed(seed: &Path) {
+    fs::write(seed.join("f1"), vec![b'x'; 4200]).expect("write seed f1");
+    fs::write(seed.join("f2"), redo_basis()).expect("write seed f2");
+    fs::write(seed.join("g"), b"g same\n").expect("write seed g");
+}
+
+/// The redo fixture with its batch recorded by upstream. `g` is up to date
+/// when the batch is recorded, so the batch carries no row for it.
+///
+/// Only upstream records here: an oc recording of this redo is a separate
+/// defect (task 1102) - rsync 3.5.2 hangs replaying it.
+fn redo_harness(record_flags: &[&str]) -> Option<ParityHarness> {
+    let harness = ParityHarness::new(&build_redo_src, &build_redo_seed)?;
+    test_support::file_times::set_file_mtime(
+        harness.seed.join("g"),
+        FileTime::from_unix_time(SRC_MTIME, 0),
+    )
+    .expect("stamp seed g");
+    harness.record("upstream-batch", &harness.upstream, record_flags);
+    Some(harness)
+}
+
+/// Rewrites `name` under `dest` with `data`, backdated like the seed.
+fn rewrite_backdated(dest: &Path, name: &str, data: &[u8]) {
+    let path = dest.join(name);
+    fs::write(&path, data).expect("rewrite destination file");
+    test_support::file_times::set_file_mtime(&path, FileTime::from_unix_time(SEED_MTIME, 0))
+        .expect("backdate destination file");
+}
+
+/// Every `(Skipping|No) batched update ...` line, stdout then stderr.
+fn batched_update_lines(replay: &Replay) -> Vec<String> {
+    let mut text = String::from_utf8_lossy(&replay.output.stdout).into_owned();
+    text.push_str(&String::from_utf8_lossy(&replay.output.stderr));
+    text.lines()
+        .filter(|line| line.contains("batched update"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Asserts that oc's replay ends like upstream's: exit code, destination
+/// tree and the lines `select` picks; and that upstream printed `expected`,
+/// so the cell cannot pass on two silent runs.
+fn assert_replays_agree(
+    oc: &Replay,
+    upstream: &Replay,
+    select: &dyn Fn(&Replay) -> Vec<String>,
+    expected: &str,
+) {
+    let upstream_lines = select(upstream);
+    assert!(
+        upstream_lines.iter().any(|line| line == expected),
+        "{}: upstream must print {expected:?}; got {upstream_lines:?}\nstderr: {}",
+        upstream.label,
+        String::from_utf8_lossy(&upstream.output.stderr)
+    );
+    assert_eq!(select(oc), upstream_lines, "{}: lines diverge", oc.label);
+    assert_eq!(
+        oc.output.status.code(),
+        upstream.output.status.code(),
+        "{}: exit codes diverge (oc stderr: {})",
+        oc.label,
+        String::from_utf8_lossy(&oc.output.stderr)
+    );
+    assert_eq!(
+        oc.tree, upstream.tree,
+        "{}: destination trees diverge",
+        oc.label
+    );
+}
+
+/// A recorded update that fails verification on replay is discarded and the
+/// recorded resend applies, as receiver.c:1342-1376 and we_want_redo()
+/// (receiver.c:753-770) do: exit 0 with `f2` holding the source. Under `-i`
+/// the failure prints upstream's "(may try again)" warning.
+#[test]
+fn replay_applies_the_recorded_resend_after_a_failed_verification() {
+    let Some(harness) = redo_harness(REDO_RECORD_FLAGS) else {
+        return;
+    };
+    let (oc, upstream) = harness.replay_into_changed_seed(&|_| {}, &["-i"]);
+    let warnings = |replay: &Replay| -> Vec<String> {
+        String::from_utf8_lossy(&replay.output.stderr)
+            .lines()
+            .filter(|line| line.contains("failed verification"))
+            .map(str::to_string)
+            .collect()
+    };
+    assert_replays_agree(
+        &oc,
+        &upstream,
+        &warnings,
+        "WARNING: f2 failed verification -- update discarded (may try again).",
+    );
+    assert_eq!(oc.output.status.code(), Some(0), "{}", oc.label);
+}
+
+/// A resend row for a file the replaying generator did not want is skipped
+/// with upstream's "resend of" notice (receiver.c:980-991).
+#[test]
+fn replay_skips_an_unwanted_resend_like_upstream() {
+    let Some(harness) = redo_harness(REDO_RECORD_FLAGS) else {
+        return;
+    };
+    let (oc, upstream) = harness.replay_up_to_date(&[]);
+    assert_replays_agree(
+        &oc,
+        &upstream,
+        &batched_update_lines,
+        "(Skipping batched update for resend of \"f2\")",
+    );
+}
+
+/// A file the replaying generator asks for that the batch never updated is
+/// reported by no_batched_update() (receiver.c:738-751), exit 23. Recorded
+/// without INC_RECURSE: there rsync 3.5.2 hangs after the report.
+#[test]
+fn replay_reports_a_requested_file_the_batch_lacks_like_upstream() {
+    let mut record = REDO_RECORD_FLAGS.to_vec();
+    record.push("--no-inc-recursive");
+    let Some(harness) = redo_harness(&record) else {
+        return;
+    };
+    let (oc, upstream) =
+        harness.replay_into_changed_seed(&|dest| rewrite_backdated(dest, "g", b"g changed\n"), &[]);
+    assert_replays_agree(
+        &oc,
+        &upstream,
+        &batched_update_lines,
+        "(No batched update for \"g\")",
+    );
+    assert_eq!(oc.output.status.code(), Some(23), "{}", oc.label);
+}
+
+/// A file that fails verification on replay, when the batch carries no
+/// resend for it, is reported as the next resend row passes it (we_want_redo,
+/// receiver.c:753-770), exit 23.
+#[test]
+fn replay_reports_a_failed_file_the_batch_never_resends_like_upstream() {
+    let Some(harness) = redo_harness(REDO_RECORD_FLAGS) else {
+        return;
+    };
+    let (oc, upstream) =
+        harness.replay_into_changed_seed(&|dest| rewrite_backdated(dest, "f1", &[b'y'; 4200]), &[]);
+    assert_replays_agree(
+        &oc,
+        &upstream,
+        &batched_update_lines,
+        "(No batched update for resend of \"f1\")",
+    );
+    assert_eq!(oc.output.status.code(), Some(23), "{}", oc.label);
+}
+
+// ---------------------------------------------------------------------------
+// Cross-implementation hardlink batch replay (task #18)
+// ---------------------------------------------------------------------------
+
+/// Records `build_src`'s hardlink cluster with `producer`, replays the batch
+/// with `consumer` into a fresh seeded destination, and asserts the cluster is
+/// reconstructed the way upstream does: every named member present, all sharing
+/// ONE inode with `cluster.len()` links, and the unlinked control independent.
+///
+/// `cluster` lists the hardlinked names (any order), `content` is their shared
+/// payload, `solo` is an unlinked control file. Both cross directions are
+/// exercised: upstream-writes/oc-reads and oc-writes/upstream-reads.
+fn assert_cross_impl_hardlink_parity(
+    build_src: &dyn Fn(&Path),
+    cluster: &[&str],
+    content: &[u8],
+    solo: &str,
+) {
+    let Some(harness) = ParityHarness::new(build_src, &|_seed| {}) else {
+        return;
+    };
+
+    for (producer_label, producer, consumer_label, consumer) in [
+        ("upstream", &harness.upstream, "oc", &harness.oc),
+        ("oc", &harness.oc, "upstream", &harness.upstream),
+    ] {
+        let label = format!("{producer_label}-writes/{consumer_label}-reads");
+        let batch = harness
+            .temp
+            .path()
+            .join(format!("{producer_label}-x.batch"));
+        let record = harness
+            .temp
+            .path()
+            .join(format!("{producer_label}-x-record"));
+        copy_tree(&harness.seed, &record);
+
+        let write_flag = format!("--write-batch={}", batch.display());
+        let record_out = run_rsync(
+            producer,
+            &["-a", "-H", &write_flag],
+            &[
+                format!("{}/", harness.src.display()),
+                format!("{}/", record.display()),
+            ],
+        );
+        assert!(
+            record_out.status.success(),
+            "{label}: {producer_label} --write-batch -aH must exit 0, got {:?}\nstderr: {}",
+            record_out.status.code(),
+            String::from_utf8_lossy(&record_out.stderr)
+        );
+
+        let replay = harness
+            .temp
+            .path()
+            .join(format!("{producer_label}-x-replay"));
+        copy_tree(&harness.seed, &replay);
+        let read_flag = format!("--read-batch={}", batch.display());
+        let replay_out = run_rsync(
+            consumer,
+            &["-a", "-H", &read_flag],
+            &[format!("{}/", replay.display())],
+        );
+        assert!(
+            replay_out.status.success(),
+            "{label}: {consumer_label} --read-batch -aH must exit 0 (silent data loss otherwise), \
+             got {:?}\nstderr: {}",
+            replay_out.status.code(),
+            String::from_utf8_lossy(&replay_out.stderr)
+        );
+
+        // Every cluster member must exist, carry the payload, and share one inode.
+        let mut inode = None;
+        for name in cluster {
+            let path = replay.join(name);
+            assert!(
+                path.exists(),
+                "{label}: replay must produce cluster member '{name}'"
+            );
+            assert_eq!(
+                fs::read(&path).unwrap_or_else(|e| panic!("{label}: read '{name}': {e}")),
+                content,
+                "{label}: cluster member '{name}' must carry the payload"
+            );
+            let meta = fs::metadata(&path).expect("stat cluster member");
+            assert_eq!(
+                meta.nlink() as usize,
+                cluster.len(),
+                "{label}: '{name}' must report nlink={}, got {}",
+                cluster.len(),
+                meta.nlink()
+            );
+            match inode {
+                None => inode = Some(meta.ino()),
+                Some(first) => assert_eq!(
+                    meta.ino(),
+                    first,
+                    "{label}: all cluster members must share one inode"
+                ),
+            }
+        }
+
+        // The unlinked control must stay independent of the cluster.
+        let solo_path = replay.join(solo);
+        assert!(
+            solo_path.exists(),
+            "{label}: replay must produce the unlinked control '{solo}'"
+        );
+        let solo_meta = fs::metadata(&solo_path).expect("stat solo");
+        assert_eq!(
+            solo_meta.nlink(),
+            1,
+            "{label}: the unlinked control must stay independent, got nlink={}",
+            solo_meta.nlink()
+        );
+        assert_ne!(
+            Some(solo_meta.ino()),
+            inode,
+            "{label}: the unlinked control must not join the cluster"
+        );
+    }
+}
+
+/// A two-name hardlink cluster must survive cross-implementation batch replay in
+/// BOTH directions.
+///
+/// Regression guard for the cross-impl hardlink batch fix (task #18): oc's
+/// `--write-batch` ships the cluster's single payload under the sorted-LAST
+/// member's NDX - the `FLAG_HLINK_LAST` data-holder upstream's generator
+/// transfers (upstream `hlink.c:113-194 match_gnums()`, `hlink.c:510-599
+/// finish_hard_link()`) - and the receiver's `create_hardlinks` links every
+/// other group member (including an unmaterialized sorted-first leader) to
+/// whichever member actually materialized on disk. Before the fix oc shipped
+/// under the sorted-FIRST member, so oc reading an upstream batch silently
+/// dropped the leader (exit 0) and upstream reading an oc batch failed (exit 23);
+/// a plain network `-H` transfer was unaffected, which is why the divergence was
+/// specific to the batch write + batch-replay paths.
+#[test]
+fn cross_impl_hardlink_batch_pair_parity() {
+    let build_src = |src: &Path| {
+        fs::write(src.join("aaa_leader.txt"), b"linked payload\n").expect("write leader");
+        fs::hard_link(src.join("aaa_leader.txt"), src.join("zzz_holder.txt")).expect("link holder");
+        fs::write(src.join("mmm_solo.txt"), b"solo payload\n").expect("write solo");
+    };
+    assert_cross_impl_hardlink_parity(
+        &build_src,
+        &["aaa_leader.txt", "zzz_holder.txt"],
+        b"linked payload\n",
+        "mmm_solo.txt",
+    );
+}
+
+/// A three-name hardlink cluster must survive cross-implementation batch replay
+/// in BOTH directions - the same divergence as the pair case, stressed with a
+/// middle member so an off-by-one in the group index cannot pass by luck.
+#[test]
+fn cross_impl_hardlink_batch_triple_parity() {
+    let build_src = |src: &Path| {
+        fs::write(src.join("b_mid.txt"), b"triple payload\n").expect("write mid");
+        fs::hard_link(src.join("b_mid.txt"), src.join("a_first.txt")).expect("link first");
+        fs::hard_link(src.join("b_mid.txt"), src.join("z_last.txt")).expect("link last");
+        fs::write(src.join("solo.txt"), b"solo payload\n").expect("write solo");
+    };
+    assert_cross_impl_hardlink_parity(
+        &build_src,
+        &["a_first.txt", "b_mid.txt", "z_last.txt"],
+        b"triple payload\n",
+        "solo.txt",
+    );
+}

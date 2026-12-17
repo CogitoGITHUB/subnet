@@ -1,0 +1,251 @@
+//! Upstream-compat port of `testsuite/daemon-gzip-download_test.py`.
+//!
+//! Pairs an upstream rsync client (3.5.2 by default) against an oc-rsync
+//! daemon over a real TCP socket. The transfer pulls a ~1 MB fixture with
+//! `-zz` (new-style zlibx codec). The invariant under test is that the
+//! goodbye envelope reaches the upstream client without a premature
+//! connection drop.
+//!
+//! # Design references
+//!
+//! - `docs/design/nxt-1-nextest-harness.md` - NXT-1 harness shape.
+//! - `docs/design/uts-nextest-edge-b-test-harness.md` - sibling internal
+//!   harness (oc-rsync drives oc-rsync). This test uses the cross-binary
+//!   surface from `test-support::upstream_compat`.
+//! - `docs/audits/uts-9-daemon-gzip-download-goodbye.md` - UTS-9
+//!   regression analysis the original goodbye flush patch addressed.
+//!
+//! # Upstream references
+//!
+//! - `testsuite/daemon-gzip-download_test.py`
+//!   - upstream script this port replaces.
+//! - `main.c:1011` `do_server_sender()` - `io_flush(FULL_FLUSH)` before
+//!   return.
+//! - `options.c:2131-2132` - `-zz` -> `compress_choice = "zlibx"` mapping.
+//!
+//! # Gating
+//!
+//! The test self-skips on two conditions:
+//!
+//! 1. `OC_RSYNC_UPSTREAM_COMPAT` env var is not `1` - the standard PR
+//!    nextest cell does not set this, so the test no-ops in well under
+//!    1 ms.
+//! 2. The upstream rsync 3.5.2 binary cannot be located at
+//!    `target/interop/upstream-install/3.5.2/bin/rsync` (run
+//!    `tools/ci/run_interop.sh` to build it). The `OC_RSYNC_UPSTREAM_BIN_3_5_1`
+//!    env var overrides the path.
+//!
+//! A missing oc-rsync binary is NOT a skip condition: it fails the test
+//! loudly, naming the path that was expected.
+//!
+//! The test is `#[cfg(unix)]` because the daemon TCP layer assumes
+//! POSIX socket semantics. Windows daemon coverage lives in the daemon
+//! crate's chunked tests.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+use tempfile::{TempDir, tempdir};
+use test_support::oc_daemon::OcDaemon;
+use test_support::{UpstreamVersion, require_upstream_rsync, upstream_compat_enabled};
+
+/// Total payload size. Picked to clear the ~615 KB cutoff observed in
+/// the UTS-9 capture so the goodbye-flush invariant is exercised on the
+/// wire even after the compressible prefix is heavily reduced by zlibx.
+const COMPRESSIBLE_BYTES: usize = 512 * 1024;
+/// Incompressible tail keeps total wire bytes above the cutoff after
+/// compression engages.
+const INCOMPRESSIBLE_BYTES: usize = 512 * 1024;
+
+/// Starts the oc-rsync daemon on `config_path`, returning it with the loopback
+/// port it serves. `test_support::oc_daemon` binds the listener before the
+/// daemon starts, so the port is connectable as soon as this returns.
+fn spawn_oc_rsync_daemon(config_path: &Path) -> io::Result<(OcDaemon, u16)> {
+    let daemon = OcDaemon::builder(config_path)
+        .arg("--address=127.0.0.1")
+        .spawn()?;
+    let port = daemon.port();
+    Ok((daemon, port))
+}
+
+/// Write an `rsyncd.conf` exposing a single read-write module rooted at
+/// `module_root`. Matches the sibling tests' minimum-viable shape.
+fn write_daemon_config(
+    config_path: &Path,
+    log_path: &Path,
+    pid_path: &Path,
+    module_root: &Path,
+) -> io::Result<()> {
+    let body = format!(
+        "pid file = {pid}\n\
+         lock file = {lock}\n\
+         log file = {log}\n\
+         use chroot = false\n\
+         max connections = 4\n\
+         \n\
+         [gzipmod]\n\
+         path = {module}\n\
+         comment = NXT-2 upstream-compat daemon-gzip goodbye fixture\n\
+         read only = false\n\
+         list = true\n",
+        pid = pid_path.display(),
+        lock = config_path.with_file_name("rsyncd.lock").display(),
+        log = log_path.display(),
+        module = module_root.display(),
+    );
+    fs::write(config_path, body)
+}
+
+/// Deterministic compressible payload - high zlib ratio.
+fn build_compressible(size: usize) -> Vec<u8> {
+    let phrase = b"compressible_repeated_pattern_for_nxt_2_goodbye_flush ";
+    phrase.iter().copied().cycle().take(size).collect()
+}
+
+/// Deterministic incompressible payload via a small LCG so the byte
+/// stream is identical across runs without an external `rand` dep.
+fn build_incompressible(size: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(size);
+    let mut state: u64 = 0x_dead_beef_cafe_babe_u64;
+    while out.len() < size {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        out.extend_from_slice(&state.to_le_bytes());
+    }
+    out.truncate(size);
+    out
+}
+
+/// Write the canonical fixture file at `path` and return its raw bytes
+/// for later byte-equality comparison against the destination.
+fn write_fixture(path: &Path) -> io::Result<Vec<u8>> {
+    let mut content = build_compressible(COMPRESSIBLE_BYTES);
+    content.extend_from_slice(&build_incompressible(INCOMPRESSIBLE_BYTES));
+    let mut f = fs::File::create(path)?;
+    f.write_all(&content)?;
+    Ok(content)
+}
+
+/// Bundle of paths and the daemon guard for one fixture instance.
+struct Fixture {
+    _workdir: TempDir,
+    module_root: PathBuf,
+    port: u16,
+    _daemon: OcDaemon,
+}
+
+impl Fixture {
+    fn start() -> io::Result<Self> {
+        let workdir = tempdir()?;
+        let module_root = workdir.path().join("module");
+        fs::create_dir_all(&module_root)?;
+        let config_path = workdir.path().join("rsyncd.conf");
+        let log_path = workdir.path().join("rsyncd.log");
+        let pid_path = workdir.path().join("rsyncd.pid");
+        write_daemon_config(&config_path, &log_path, &pid_path, &module_root)?;
+
+        let (daemon, port) = spawn_oc_rsync_daemon(&config_path)?;
+
+        Ok(Self {
+            _workdir: workdir,
+            module_root,
+            port,
+            _daemon: daemon,
+        })
+    }
+
+    fn url(&self) -> String {
+        format!("rsync://127.0.0.1:{}/gzipmod", self.port)
+    }
+}
+
+/// NXT-2: upstream rsync client pulls a `-zz`-compressed file from an
+/// oc-rsync daemon and observes the full goodbye envelope.
+///
+/// On regression the upstream client surfaces `connection unexpectedly
+/// closed` (or a non-zero exit) when the oc-rsync daemon-sender drops
+/// the trailing frame before flushing the goodbye exchange.
+///
+/// Opting out is a decision, opting in is a promise. With
+/// `OC_RSYNC_UPSTREAM_COMPAT` unset the test skips, which keeps the standard
+/// PR nextest cell costless and the macOS/Windows cells green. Once it is set
+/// the test must never report green without having run: a missing upstream
+/// 3.5.2 binary is a setup error and fails loudly rather than returning.
+#[test]
+fn daemon_gzip_goodbye_does_not_truncate() {
+    if !upstream_compat_enabled() {
+        return;
+    }
+
+    let upstream = require_upstream_rsync(UpstreamVersion::V3_5_2).expect(
+        "OC_RSYNC_UPSTREAM_COMPAT=1 selected this test but upstream rsync 3.5.2 is not \
+         installed; build it with `bash tools/ci/run_interop.sh` or point \
+         OC_RSYNC_UPSTREAM_BIN_3_5_1 at it",
+    );
+
+    let fixture = match Fixture::start() {
+        Ok(f) => f,
+        Err(e) => {
+            panic!("upstream-compat fixture: could not start oc-rsync daemon: {e}");
+        }
+    };
+
+    let src_path = fixture.module_root.join("payload.bin");
+    let source = write_fixture(&src_path).expect("write daemon-side source fixture");
+
+    let dest_dir = tempdir().expect("dest tempdir");
+
+    let url = format!("{}/payload.bin", fixture.url());
+    let output = upstream
+        .command()
+        .arg("-a")
+        .arg("-zz")
+        .arg("--stats")
+        .arg("--timeout=30")
+        .arg(&url)
+        .arg(dest_dir.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("spawn upstream rsync client");
+
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+
+    assert!(
+        output.status.success(),
+        "upstream rsync {} client pulling -zz from oc-rsync daemon must exit 0; \
+         status={:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+        upstream.version().directory(),
+        output.status.code(),
+    );
+
+    // UTS-9 fail-loud signature: a regression in the daemon-sender
+    // goodbye flush surfaces as `connection unexpectedly closed` on
+    // the upstream client's stderr even when the exit code is masked.
+    assert!(
+        !stderr.contains("connection unexpectedly closed"),
+        "upstream client stderr must not contain 'connection unexpectedly closed' \
+         (UTS-9 signature); stderr:\n{stderr}"
+    );
+
+    // Byte-equality on the destination: a truncated wire produces a
+    // short file even when the exit code is masked.
+    let dest_file = dest_dir.path().join("payload.bin");
+    let received = fs::read(&dest_file).expect("read destination payload");
+    assert_eq!(
+        received.len(),
+        source.len(),
+        "destination size must match source; truncation indicates goodbye flush regression"
+    );
+    assert_eq!(
+        received, source,
+        "destination must be byte-identical to source"
+    );
+}

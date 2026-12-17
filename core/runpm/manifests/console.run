@@ -97,6 +97,30 @@ forge start
     --manifest-path console/git/git-tui/Cargo.toml
   stage end
   stage start
+  ghgrab
+  cargo build
+    --release
+    --target-dir console/git/ghgrab/target
+    --manifest-path console/git/ghgrab/Cargo.toml
+    --bin ghgrab
+  stage end
+  stage start
+  tuicr
+  cargo build
+    --release
+    --target-dir console/tuicr/target
+    --manifest-path console/tuicr/Cargo.toml
+    --bin tuicr
+  stage end
+  stage start
+  rsync
+  cargo build
+    --release
+    --target-dir console/rsync/target
+    --manifest-path console/rsync/Cargo.toml
+    --bin oc-rsync
+  stage end
+  stage start
   orbit
   cargo build
     --release
@@ -115,8 +139,24 @@ forge start
   profiles
   cargo build
     --release
-    --target-dir console/hats/target
-    --manifest-path console/hats/Cargo.toml
+    --target-dir console/Identity/hats/target
+    --manifest-path console/Identity/hats/Cargo.toml
+  stage end
+  stage start
+  kanidm
+  cargo build
+    --release
+    --target-dir console/Identity/kanidm/target
+    --manifest-path console/Identity/kanidm/Cargo.toml
+    --bin kanidm
+  stage end
+  stage start
+  whisper
+  cargo build
+    --release
+    --target-dir console/Identity/whisper/target
+    --manifest-path console/Identity/whisper/Cargo.toml
+    --bin whisper-secrets
   stage end
   stage start
   music player
@@ -194,6 +234,86 @@ forge start
     --manifest-path runpm/package-manager/Cargo.toml
     --bin subnet-pm
   stage end
+  stage start
+  git cli
+  cargo build
+    --release
+    --target-dir console/git/gitoxide/target
+    --manifest-path console/git/gitoxide/Cargo.toml
+    --bin gix
+  stage end
+  stage start
+  hcom
+  cargo build
+    --release
+    --target-dir console/orchestrator/hcom/target
+    --manifest-path console/orchestrator/hcom/Cargo.toml
+    --bin hcom
+  stage end
+  stage start
+  cccc
+  cargo build
+    --release
+    --target-dir console/orchestrator/cccc/target
+    --manifest-path console/orchestrator/cccc/Cargo.toml
+    --bin cccc
+  stage end
+  stage start
+  ralph
+  cargo build
+    --release
+    --target-dir console/orchestrator/ralph-orchestrator/target
+    --manifest-path console/orchestrator/ralph-orchestrator/Cargo.toml
+    --bin ralph
+  stage end
+  stage start
+  agent of empires
+  cargo build
+    --release
+    --target-dir console/orchestrator/agent-of-empires/target
+    --manifest-path console/orchestrator/agent-of-empires/Cargo.toml
+    --bin aoe
+  stage end
+  stage start
+  jcode
+  cargo build
+    --release
+    --target-dir console/orchestrator/jcode/target
+    --manifest-path console/orchestrator/jcode/Cargo.toml
+    --bin jcode
+  stage end
+  stage start
+  codewhale
+  cargo build
+    --release
+    --target-dir console/orchestrator/Codewhale/target
+    --manifest-path console/orchestrator/Codewhale/Cargo.toml
+    --bin codewhale
+  stage end
+  stage start
+  chidori
+  cargo build
+    --release
+    --target-dir console/orchestrator/chidori/target
+    --manifest-path console/orchestrator/chidori/Cargo.toml
+    --bin chidori
+  stage end
+  stage start
+  rivet
+  cargo build
+    --release
+    --target-dir console/orchestrator/rivet/target
+    --manifest-path console/orchestrator/rivet/Cargo.toml
+    --bin rivet
+  stage end
+  stage start
+  windmill
+  cargo build
+    --release
+    --target-dir console/orchestrator/windmill/backend/target
+    --manifest-path console/orchestrator/windmill/backend/Cargo.toml
+    --bin windmill
+  stage end
 forge end
 
 deliver start
@@ -225,12 +345,22 @@ deliver start
     -> bin/git-secrets
   console/git-tui/target/release/git-tui
     -> bin/git-tui
+  console/git/ghgrab/target/release/ghgrab
+    -> bin/ghgrab
+  console/tuicr/target/release/tuicr
+    -> bin/tuicr
+  console/rsync/target/release/oc-rsync
+    -> bin/oc-rsync
   console/orbit/target/release/orbit
     -> bin/orbit
   console/prompt/target/release/prompt
     -> bin/prompt
-  console/hats/target/release/profiles
+  console/Identity/hats/target/release/profiles
     -> bin/profiles
+  console/Identity/kanidm/target/release/kanidm
+    -> bin/kanidm
+  console/Identity/whisper/target/release/whisper-secrets
+    -> bin/whisper-secrets
   console/rmp/target/release/rmp
     -> bin/rmp
   console/runfile/target/release/runfile
@@ -251,6 +381,26 @@ deliver start
     -> bin/bridge.wasm
   console/target-zellij/release/zellij
     -> bin/zellij
+  console/orchestrator/hcom/target/release/hcom
+    -> bin/hcom
+  console/orchestrator/cccc/target/release/cccc
+    -> bin/cccc
+  console/orchestrator/ralph-orchestrator/target/release/ralph
+    -> bin/ralph
+  console/orchestrator/agent-of-empires/target/release/aoe
+    -> bin/aoe
+  console/orchestrator/jcode/target/release/jcode
+    -> bin/jcode
+  console/orchestrator/Codewhale/target/release/codewhale
+    -> bin/codewhale
+  console/orchestrator/chidori/target/release/chidori
+    -> bin/chidori
+  console/orchestrator/rivet/target/release/rivet
+    -> bin/rivet
+  console/orchestrator/windmill/backend/target/release/windmill
+    -> bin/windmill
+  console/git/gitoxide/target/release/gix
+    -> bin/gix
   runpm/target/release/runpm
     -> bin/runpm
   runpm/target-pm/release/subnet-pm

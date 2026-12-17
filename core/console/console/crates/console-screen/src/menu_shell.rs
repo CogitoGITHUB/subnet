@@ -2,8 +2,8 @@
 //!
 //! The multiplexer's menu lists buffers, panes, tabs, projects and workspaces.
 //! The shell screen owns none of those, so this builds the same shape from the
-//! bindings that only touch the shell: modes, scrolling, the bar, floats and
-//! the boxes on screen.
+//! bindings that only touch the shell: modes, scrolling, floats, apps and the
+//! boxes on screen.
 
 use crate::keymap::Keymap;
 use crate::menu::{self, MenuData, MenuSection};
@@ -71,6 +71,26 @@ fn app_cells() -> Vec<String> {
     .collect()
 }
 
+/// The first-class packages that ship a TUI, and the command that opens each.
+pub const TUI_PACKAGES: [(&str, &str); 8] = [
+    ("hcom", "hcom"),
+    ("rmp", "rmp"),
+    ("ghgrab", "ghgrab"),
+    ("tuicr", "tuicr"),
+    ("finder", "finder"),
+    ("history", "history"),
+    ("ssh-manager", "ssh"),
+    ("settings", "console-entry settings"),
+];
+
+/// The TUI package cells: one per package, `name > command`.
+fn package_cells() -> Vec<String> {
+    TUI_PACKAGES
+        .iter()
+        .map(|(name, command)| format!("{} > {}", name, command))
+        .collect()
+}
+
 /// Build the shell-only menu for `layer`, after `pending` keys.
 pub fn shell_menu(keymap: &Keymap, layer: &str, pending: &[String], width: usize) -> MenuData {
     let following: Vec<(String, &str)> = keymap
@@ -124,12 +144,26 @@ pub fn shell_menu(keymap: &Keymap, layer: &str, pending: &[String], width: usize
         title: String::from("boxes · on screen"),
         cells: menu::menu_cells(&screen, width.saturating_sub(8)),
     });
+    let apps = app_cells();
+    sections.push(MenuSection::Group {
+        title: String::from("apps · on screen"),
+        cells: menu::menu_cells(&apps, width.saturating_sub(8)),
+    });
+    let packages = package_cells();
+    sections.push(MenuSection::Group {
+        title: String::from("packages · open"),
+        cells: menu::menu_cells(&packages, width.saturating_sub(8)),
+    });
     for group in names {
         let cells: Vec<String> = following
             .iter()
             .filter(|(_, command)| menu::group_of(command) == group)
             .map(|(keys, command)| {
-                format!("{} > {}", menu::pad(keys, key_width), menu::label_of(command))
+                format!(
+                    "{} > {}",
+                    menu::pad(keys, key_width),
+                    menu::label_of(command)
+                )
             })
             .collect();
         sections.push(MenuSection::Group {

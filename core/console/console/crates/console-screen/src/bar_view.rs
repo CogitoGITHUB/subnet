@@ -147,9 +147,7 @@ pub fn draw_bar(frame: &mut Frame, lines: &[String], full: Rect, inner_height: u
 
 /// The keys menu as an overlay box just above the input box.
 pub fn draw_menu(frame: &mut Frame, state: &InputState, area: Rect, input: Rect) {
-    let show = state.mode == Mode::Visual
-        && (!state.key.pending.is_empty() || state.menu_pinned || state.key.pinned);
-    if !show || input.height == 0 || input.y <= area.y {
+    if !state.menu_shown() || input.height == 0 || input.y <= area.y {
         return;
     }
     let width = area.width as usize;
@@ -206,8 +204,7 @@ pub fn draw_prompt(frame: &mut Frame, bar: &crate::bar_model::BarModel, area: Re
     };
     frame.render_widget(Clear, rect);
     frame.render_widget(
-        Paragraph::new(rows[..shown].join("\n"))
-            .style(Style::default().fg(crate::theme::text())),
+        Paragraph::new(rows[..shown].join("\n")).style(Style::default().fg(crate::theme::text())),
         rect,
     );
 }

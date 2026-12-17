@@ -1,0 +1,1083 @@
+impl<'a> CopyContext<'a> {
+    /// Creates a new copy context from the execution mode, options, and
+    /// optional event observer. Initialises the bandwidth limiter, filter
+    /// program, buffer pool, and deferred-sync strategy.
+    pub(super) fn new(
+        mode: LocalCopyExecution,
+        options: LocalCopyOptions,
+        observer: Option<&'a mut dyn LocalCopyRecordHandler>,
+        destination_root: PathBuf,
+    ) -> Self {
+        let limiter = BandwidthLimitComponents::new(options.bandwidth_limit_bytes()).into_limiter();
+        let collect_events = options.events_enabled();
+        let stop_at_wallclock = options.stop_at();
+        let stop_deadline = stop_at_wallclock.map(|deadline| {
+            let now = std::time::SystemTime::now();
+            match deadline.duration_since(now) {
+                Ok(duration) => Instant::now() + duration,
+                Err(_) => Instant::now(),
+            }
+        });
+        let filter_program = options.sender_half().filter_program().cloned();
+        let receiver_filter_program = options.filter_program().cloned();
+        let timeout = options.timeout();
+
+        let buffer_pool = global_buffer_pool();
+
+        let deferred_sync = if options.fsync_enabled() {
+            DeferredSync::new(SyncStrategy::Batched(100))
+        } else {
+            DeferredSync::new(SyncStrategy::None)
+        };
+
+        let batch_delta_buf = build_batch_delta_buffer(&options);
+        let batch_ndx_codec = build_batch_ndx_codec(&options);
+        let batch_flist_writer = build_batch_flist_writer(&options);
+        let token_stream = build_token_stream(&options);
+        let wire_tally = options.get_wire_totals().map(|totals| {
+            let tally = WireTally::new(totals, &options, mode.is_dry_run());
+            if token_stream.is_some() {
+                tally.with_external_tokens()
+            } else {
+                tally
+            }
+        });
+
+        Self {
+            mode,
+            options,
+            hard_links: HardLinkTracker::new(),
+            limiter,
+            summary: LocalCopySummary::default(),
+            events: if collect_events {
+                Some(Vec::new())
+            } else {
+                None
+            },
+            dir_merge: DirectoryFilterHandles::new(filter_program.as_ref()),
+            delete_dir_merge: DirectoryFilterHandles::new(receiver_filter_program.as_ref()),
+            delete_filter_chain: RefCell::new(Vec::new()),
+            filter_program,
+            receiver_filter_program,
+            observer,
+            deferred_ops: DeferredOperationQueue::default(),
+            timeout,
+            stop_deadline,
+            stop_at: stop_at_wallclock,
+            last_progress: Instant::now(),
+            metadata_destination_root: Arc::new(::metadata::DestinationRoot::new(
+                destination_root.clone(),
+            )),
+            destination_root,
+            source_anchor: None,
+            source_roots: fast_io::SourceRoots::new(),
+            #[cfg(unix)]
+            files_from_base: None,
+            safety_depth_offset: 0,
+            use_buffer_pool: true,
+            buffer_pool,
+            deferred_sync,
+            checksum_cache: None,
+            destination_metadata_cache: HashMap::new(),
+            walk_io_error: false,
+            transfer_io_error: false,
+            io_error_delete_warning_emitted: false,
+            source_read_error: false,
+            source_read_events: 0,
+            literal_latch: LiteralLatch::default(),
+            flist_io_error: false,
+            unsupported_operation_skipped: false,
+            sender_remove_error: false,
+            make_way_error: false,
+            skipped_deletes: 0,
+            create_error: false,
+            delete_io_error: false,
+            multi_source: false,
+            cross_source_keep: HashMap::new(),
+            cross_source_ready: false,
+            swept_directories: HashSet::new(),
+            claimed_destinations: HashSet::new(),
+            backup_dir_cache: BackupDirCache::default(),
+            verified_parents: HashMap::new(),
+            emitted_implied_dirs: HashSet::new(),
+            expanded_source_roots: Vec::new(),
+            sender_names_rooted: false,
+            batch_flist_writer,
+            batch_delta_buf,
+            batch_delta_entries: Vec::new(),
+            batch_delta_sum_head: protocol::wire::SumHead::WHOLE_FILE,
+            batch_delta_sum_head_offset: 0,
+            batch_delta_iflags_offset: None,
+            batch_report_slot: None,
+            batch_whole_file_sum: None,
+            batch_owner_ids: [Vec::new(), Vec::new()],
+            batch_listing_dir: PathBuf::from("."),
+            batch_flist_error_dirs: Vec::new(),
+            batch_entry_sort_data: Vec::new(),
+            batch_hlink_first_ndx: HashMap::new(),
+            batch_entry_hlink_gnum: Vec::new(),
+            batch_pending_entries: Vec::new(),
+            batch_pending_acls: Vec::new(),
+            batch_xattr_report: None,
+            entry_attrs: SourceAttrs::default(),
+            batch_traversal_to_ndx: None,
+            batch_list_count: 1,
+            batch_pending_sublists: Vec::new(),
+            batch_list_plan: None,
+            batch_current_delta_idx: 0,
+            batch_flist_index: 0,
+            batch_ndx_codec,
+            token_stream,
+            wire_tally,
+            readdir_buf: Vec::new(),
+        }
+    }
+
+    /// Reserves additional capacity in the events buffer to avoid
+    /// growth-copy reallocations when the entry count is known ahead of time.
+    pub(super) fn reserve_event_capacity(&mut self, additional: usize) {
+        if let Some(events) = &mut self.events {
+            events.reserve(additional);
+        }
+    }
+
+    /// Records that forward progress was made, resetting the timeout clock.
+    pub(in crate::local_copy) fn register_progress(&mut self) {
+        self.last_progress = Instant::now();
+    }
+
+    /// Returns an error if the inactivity timeout or wall-clock deadline has
+    /// been exceeded.
+    pub(super) fn enforce_timeout(&mut self) -> Result<(), LocalCopyError> {
+        if let Some(limit) = self.timeout
+            && self.last_progress.elapsed() > limit
+        {
+            return Err(LocalCopyError::timeout(limit));
+        }
+        if let Some(deadline) = self.stop_deadline
+            && Instant::now() >= deadline
+        {
+            let target = self.stop_at.unwrap_or_else(std::time::SystemTime::now);
+            return Err(LocalCopyError::stop_at_reached(target));
+        }
+        Ok(())
+    }
+
+    /// Returns the execution mode (real or dry-run).
+    pub(super) const fn mode(&self) -> LocalCopyExecution {
+        self.mode
+    }
+
+    /// Records that the active plan carries more than one source operand.
+    /// Read by [`Self::multi_source`] to switch `--delete-during` to deferred
+    /// sweeps, merging per-source keep lists so a sibling source's flist
+    /// entries cannot be deleted before they are written.
+    pub(super) fn set_multi_source(&mut self, value: bool) {
+        self.multi_source = value;
+    }
+
+    /// Returns `true` when the plan carries multiple sources.
+    pub(super) const fn multi_source(&self) -> bool {
+        self.multi_source
+    }
+
+    /// Installs the cross-source keep map built by the sources orchestrator
+    /// and marks cross-source protection ready for this run.
+    pub(super) fn set_cross_source_keep(&mut self, map: HashMap<PathBuf, Vec<OsString>>) {
+        self.cross_source_keep = map;
+        self.cross_source_ready = true;
+    }
+
+    /// Names every other source operand contributes to `destination`, or an
+    /// empty slice when no sibling source touches that directory.
+    pub(super) fn cross_source_keep_for(&self, destination: &Path) -> &[OsString] {
+        self.cross_source_keep
+            .get(destination)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether an immediate (`--delete-before` / during) sweep may run for a
+    /// directory of a multi-source transfer: the cross-source keep map is in
+    /// place, so a sibling operand's entries are protected. Single-source
+    /// runs need no protection and always sweep immediately.
+    ///
+    /// upstream: the merged flist makes every operand's entries visible to
+    /// every `delete_in_dir()` call, so upstream never needs this distinction;
+    /// oc reads each source directory live and reproduces the shared-flist
+    /// invariant via [`Self::cross_source_keep`].
+    pub(super) const fn during_sweep_immediate(&self) -> bool {
+        !self.multi_source || self.cross_source_ready
+    }
+
+    /// Marks `destination` as swept by an immediate delete pass. Returns
+    /// `true` on the first call for a directory (the sweep should run) and
+    /// `false` on a later operand's revisit (the sweep already ran with the
+    /// full cross-source keep set). Single-source runs visit each directory
+    /// once, so they skip the bookkeeping entirely.
+    pub(super) fn mark_directory_swept(&mut self, destination: &Path) -> bool {
+        if !self.multi_source {
+            return true;
+        }
+        self.swept_directories.insert(destination.to_path_buf())
+    }
+
+    /// Claims a destination path for the current source operand. Returns
+    /// `true` when this run has not yet produced that destination (the entry
+    /// should be processed) and `false` when an earlier operand already
+    /// claimed it - upstream's merged-flist dedup keeps the FIRST operand's
+    /// entry (flist.c:3607-3625), so the later duplicate is skipped silently.
+    /// Only multi-source runs can collide, so single-source runs skip the
+    /// bookkeeping.
+    pub(super) fn claim_destination(&mut self, destination: &Path) -> bool {
+        if !self.multi_source {
+            return true;
+        }
+        self.claimed_destinations.insert(destination.to_path_buf())
+    }
+
+    /// Returns a reference to the full set of copy options.
+    pub(super) const fn options(&self) -> &LocalCopyOptions {
+        &self.options
+    }
+
+    /// The option set the sender half reads.
+    ///
+    /// upstream: pipe.c:144-149 local_child() applies `-M` to the receiver only.
+    pub(super) fn sender_options(&self) -> &LocalCopyOptions {
+        self.options.sender_half()
+    }
+
+    /// Returns whether `--one-file-system` (`-x`) is enabled.
+    pub(super) const fn one_file_system_enabled(&self) -> bool {
+        self.options.one_file_system_enabled()
+    }
+
+    /// Records a hard-link source if `--hard-links` is enabled.
+    pub(super) fn record_hard_link(&mut self, metadata: &fs::Metadata, destination: &Path) {
+        if self.options.hard_links_enabled() {
+            self.hard_links.record(metadata, destination);
+        }
+    }
+
+    /// Records a hard-link source with its path so platforms without
+    /// inode fields in `fs::Metadata` (Windows) can query file identity.
+    pub(super) fn record_hard_link_for_path(
+        &mut self,
+        source: &Path,
+        metadata: &fs::Metadata,
+        destination: &Path,
+    ) {
+        if self.options.hard_links_enabled() {
+            self.hard_links
+                .record_for_path(source, metadata, destination);
+        }
+    }
+
+    /// Returns the existing hard-link target for a file, if one was previously
+    /// recorded with the same inode/device.
+    pub(super) fn existing_hard_link_target(&self, metadata: &fs::Metadata) -> Option<PathBuf> {
+        if self.options.hard_links_enabled() {
+            self.hard_links.existing_target(metadata)
+        } else {
+            None
+        }
+    }
+
+    /// Returns the existing hard-link target for `source`, if one was
+    /// previously recorded with the same volume/inode identity.
+    pub(super) fn existing_hard_link_target_for_path(
+        &self,
+        source: &Path,
+        metadata: &fs::Metadata,
+    ) -> Option<PathBuf> {
+        if self.options.hard_links_enabled() {
+            self.hard_links.existing_target_for_path(source, metadata)
+        } else {
+            None
+        }
+    }
+
+    /// Registers a hardlink-cohort leader keyed by the reference file the
+    /// destination is being linked to. Returns `true` the first time a given
+    /// reference is seen (this destination is the cohort leader) and `false`
+    /// for subsequent followers that share the same inode.
+    ///
+    /// Used to make per-inode metadata writes (e.g. NTFS DACL writes via
+    /// `SetNamedSecurityInfoW`) O(1) per cohort instead of O(N) per follower.
+    ///
+    /// upstream: hlink.c:307 `hard_link_check()` returns 1 for followers so
+    /// generator.c:1944 exits before `set_file_attrs()` and therefore never
+    /// calls `set_acl()` on a follower alias.
+    #[cfg(all(any(unix, windows), feature = "acl"))]
+    pub(super) fn register_acl_cohort_leader(&mut self, reference: &Path) -> bool {
+        self.hard_links.register_acl_cohort_leader(reference)
+    }
+
+    /// Returns whether `--delay-updates` is enabled.
+    pub(super) const fn delay_updates_enabled(&self) -> bool {
+        self.options.delay_updates_enabled()
+    }
+
+    /// Returns whether `--delay-symlinks` is enabled.
+    pub(super) const fn delay_symlinks_enabled(&self) -> bool {
+        self.options.delay_symlinks_enabled()
+    }
+
+    /// Queues a symlink to be created after regular files and delayed updates.
+    pub(super) fn push_deferred_symlink(
+        &mut self,
+        symlink: crate::local_copy::context::DeferredSymlink,
+    ) {
+        self.deferred_ops.symlinks.push(symlink);
+    }
+
+    /// Returns whether a bandwidth limiter is active.
+    #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+    pub(in crate::local_copy) const fn has_bandwidth_limiter(&self) -> bool {
+        self.limiter.is_some()
+    }
+
+    /// Sets the source-tree confinement anchor for the operand about to be
+    /// walked.
+    ///
+    /// upstream: `rsync-3.5.2/sender.c:700-714` - the sender's content opens are
+    /// confined beneath the transfer root, which is per source argument.
+    pub(in crate::local_copy) fn set_source_anchor(&mut self, anchor: Option<PathBuf>) {
+        #[cfg(unix)]
+        if let Some(root) = anchor.as_deref()
+            && let Ok(metadata) = fs::metadata(root)
+            && metadata.is_dir()
+        {
+            use std::os::unix::fs::MetadataExt;
+            // An anchor that cannot be held keeps the unpinned confined open.
+            let _ = self
+                .source_roots
+                .remember_operand(root, true, metadata.dev(), metadata.ino());
+        }
+        for program in self
+            .filter_program
+            .iter_mut()
+            .chain(self.receiver_filter_program.iter_mut())
+        {
+            let sender_dir = anchor.as_deref().unwrap_or(Path::new("."));
+            program.set_abs_roots(
+                current_dir_abs_root(sender_dir),
+                current_dir_abs_root(&self.destination_root),
+            );
+        }
+        self.source_anchor = anchor;
+    }
+    /// Opens `path` beneath the pinned anchor that holds it, or `None` when no
+    /// recorded anchor prefixes it.
+    ///
+    /// upstream: `rsync-3.5.2/sender.c:703` opens through
+    /// `open_sender_source_path()`, and `flist.c:328-329` refuses a root whose
+    /// identity changed since the scan with `ELOOP`.
+    pub(in crate::local_copy) fn open_beneath_pinned_anchor(
+        &self,
+        path: &Path,
+    ) -> Option<io::Result<fs::File>> {
+        self.source_roots.open(path, self.open_noatime_enabled())
+    }
+
+    /// The error a scan of `path` must fail with because the pinned anchor
+    /// holding it no longer has the identity recorded for it.
+    ///
+    /// upstream: `rsync-3.5.2/flist.c:326-330` `sender_source_root_fd_for()`
+    /// refuses a changed root with `ELOOP`.
+    pub(in crate::local_copy) fn pinned_anchor_error(&self, path: &Path) -> Option<io::Error> {
+        self.source_roots.held_root(path)?.err()
+    }
+    /// Returns the source-tree confinement anchor for the current operand.
+    pub(in crate::local_copy) fn source_anchor(&self) -> Option<&Path> {
+        self.source_anchor.as_deref()
+    }
+
+    /// Whether `--files-from` entries resolve through the ownership walk.
+    ///
+    /// That is a non-daemon sender with `files_from` set and none of
+    /// `--copy-unsafe-links`, `--copy-dirlinks`, `--insecure-links` or
+    /// `--copy-links`; each of those restores the path-following sender.
+    ///
+    /// upstream: `rsync-3.5.2/syscall.c:149-154` `filesfrom_owner_walk_active()`.
+    #[cfg(unix)]
+    fn filesfrom_owner_walk_active(&self) -> bool {
+        self.options.sender_half().files_from_enabled()
+            && !self.follow_source_symlinks()
+            && !fast_io::confinement::session_optout_allowed()
+    }
+
+    /// Holds the `--files-from` base for the operand about to be walked.
+    ///
+    /// The base is the part of the operand before its `/./` marker - the
+    /// directory upstream's sender `chdir`s into before it reads the list.
+    /// Failing to open it fails the operand rather than degrading to the
+    /// path-following resolver the walk exists to replace.
+    #[cfg(unix)]
+    pub(in crate::local_copy) fn set_files_from_base(
+        &mut self,
+        source: &SourceSpec,
+    ) -> Result<(), LocalCopyError> {
+        let anchor = self
+            .filesfrom_owner_walk_active()
+            .then(|| source.dot_dir_anchor())
+            .flatten();
+        let Some(anchor) = anchor else {
+            self.files_from_base = None;
+            return Ok(());
+        };
+        if self
+            .files_from_base
+            .as_ref()
+            .is_some_and(|base| base.path() == anchor)
+        {
+            return Ok(());
+        }
+        self.files_from_base = None;
+        let base = fast_io::FilesFromBase::open(&anchor)
+            .map_err(|error| LocalCopyError::io("change directory", anchor, error))?;
+        self.files_from_base = Some(base);
+        Ok(())
+    }
+
+    /// Non-Unix: upstream's walk needs `openat`/`O_NOFOLLOW`, and without them
+    /// `filesfrom_link_stat()` degrades to the plain `link_stat()`
+    /// (`rsync-3.5.2/flist.c:433-435`).
+    #[cfg(not(unix))]
+    pub(in crate::local_copy) fn set_files_from_base(
+        &mut self,
+        _source: &SourceSpec,
+    ) -> Result<(), LocalCopyError> {
+        Ok(())
+    }
+
+    /// The held `--files-from` base, while the ownership walk is active.
+    #[cfg(unix)]
+    pub(in crate::local_copy) fn files_from_base(&self) -> Option<&fast_io::FilesFromBase> {
+        self.files_from_base.as_ref()
+    }
+
+    /// Returns the root destination directory for the transfer.
+    ///
+    /// Also the confinement anchor for the temp -> final commit rename; see
+    /// `DestinationWriteGuard::new_confined`.
+    pub(in crate::local_copy) fn destination_root(&self) -> &Path {
+        &self.destination_root
+    }
+
+    /// Finalization template:
+    /// 1. Register newly created path.
+    /// 2. Apply POSIX/stat metadata.
+    /// 3. Conditionally sync xattrs/ACLs (Strategy-style via feature flags).
+    /// 4. Record as hard-link source and remove the original if requested.
+    pub(super) fn apply_metadata_and_finalize(
+        &mut self,
+        destination: &Path,
+        params: FinalizeMetadataParams<'_>,
+    ) -> Result<(), LocalCopyError> {
+        let FinalizeMetadataParams {
+            metadata,
+            metadata_options,
+            mode,
+            path_context,
+            pre_transfer_meta,
+            source_attrs,
+            #[cfg(unix)]
+            fd,
+            #[cfg(all(unix, feature = "xattr"))]
+            preserve_xattrs,
+            #[cfg(all(any(unix, windows), feature = "acl"))]
+            preserve_acls,
+        } = params;
+        let source_attrs = source_attrs.unwrap_or_else(|| self.take_entry_attrs());
+        #[cfg(not(unix))]
+        let _ = pre_transfer_meta;
+
+        let MetadataPathContext {
+            source,
+            relative,
+            file_type,
+            destination_previously_existed,
+        } = path_context;
+
+        self.register_created_path(
+            destination,
+            CreatedEntryKind::File,
+            destination_previously_existed,
+        );
+
+        // upstream: receiver.c:1208 - when `-p`/`--chmod` are off, the
+        // receiver rewrites `file->mode` via `dest_mode()` BEFORE the
+        // transfer; `set_file_attrs()` then chmods the freshly-renamed
+        // temp file to that mode. Reproduce that chmod here so a re-
+        // transferred regular file holds its pre-transfer permission bits
+        // and a new regular file lands at `source_mode & dflt_perms`. A
+        // `--chmod` without `--perms` rides this call too (the tweak feeds
+        // the exists split, per flist.c:1966-1967 + rsync.c:464-486); only
+        // `-p` short-circuits, since that path owns the chmod outright.
+        // upstream: rsync.c:907-913 finish_transfer() runs set_file_attrs() in
+        // the receiver; its first refused step ends it (`goto cleanup`), so
+        // the steps below share one result.
+        #[cfg(unix)]
+        let attrs = (|| {
+            ::metadata::apply_dest_mode_pre_transfer(
+                destination,
+                metadata,
+                &metadata_options,
+                pre_transfer_meta,
+            )?;
+
+            // Use fd-based metadata operations when an open fd is available (Unix).
+            // Stat the destination first to skip redundant chown/chmod/utimensat
+            // when values already match - upstream rsync.c:set_file_attrs() does the
+            // same comparison before calling chown/chmod.
+            {
+                if let Some(fd) = fd {
+                    if let Ok(existing) = fast_io::destination_at::metadata(destination) {
+                        ::metadata::apply_file_metadata_with_fd_if_changed(
+                            destination,
+                            metadata,
+                            &existing,
+                            &metadata_options,
+                            fd,
+                        )
+                    } else {
+                        ::metadata::apply_file_metadata_with_fd(
+                            destination,
+                            metadata,
+                            &metadata_options,
+                            fd,
+                        )
+                    }
+                } else if let Ok(existing) = fast_io::destination_at::metadata(destination) {
+                    // Mirror the fd branch: hand the chain the destination's
+                    // current stat. The `--chmod` dest_mode() composition (which
+                    // `apply_dest_mode_pre_transfer` above already stamped) then
+                    // takes its exists arm and keeps those bits, where a `None`
+                    // would re-run the fresh-destination arm against a
+                    // pre-existing file.
+                    ::metadata::apply_file_metadata_if_changed(
+                        destination,
+                        metadata,
+                        &existing,
+                        &metadata_options,
+                    )
+                } else {
+                    apply_file_metadata_with_options(destination, metadata, &metadata_options)
+                }
+            }
+        })();
+        #[cfg(not(unix))]
+        let attrs = apply_file_metadata_with_options(destination, metadata, &metadata_options);
+        self.settle_set_file_attrs("receiver", attrs)?;
+
+        #[cfg(all(unix, feature = "xattr"))]
+        {
+            sync_xattrs_if_requested(
+                preserve_xattrs,
+                mode,
+                source_attrs.xattrs.as_ref(),
+                destination,
+                true,
+                self.receiver_filter_program.as_ref(),
+                Some(self.destination_root()),
+                self.options.am_root_level(),
+            )?;
+
+            // Sync NFSv4 ACLs separately (stored in system.nfs4_acl xattr)
+            sync_nfsv4_acls_if_requested(
+                self.options.preserve_nfsv4_acls(),
+                mode,
+                source,
+                destination,
+                true,
+            )?;
+        }
+
+        #[cfg(all(any(unix, windows), feature = "acl"))]
+        {
+            apply_source_acls_if_requested(
+                preserve_acls,
+                self.options.fake_super_sides(),
+                mode,
+                source,
+                &source_attrs,
+                destination,
+                true,
+                Some(self.destination_root()),
+            )?;
+        }
+
+        #[cfg(not(any(all(unix, feature = "xattr"), all(any(unix, windows), feature = "acl"))))]
+        let _ = (mode, source_attrs);
+
+        // upstream: xattrs.c:set_stat_xattr() reads the *source* stat via
+        // x_lstat() (get_stat_xattr layered over lstat), so a placeholder that
+        // already carries a `user.rsync.%stat` xattr forwards those recorded
+        // uid/gid/mode/rdev instead of the placeholder's own on-disk values.
+        // `set_owner_like` only saw the placeholder's `fs::Metadata`, so rewrite
+        // the destination xattr here from the effective source stat.
+        #[cfg(all(unix, feature = "xattr"))]
+        store_effective_fake_super_if_requested(
+            &metadata_options,
+            self.options.sender_half().fake_super_enabled(),
+            source,
+            destination,
+            metadata,
+        )?;
+
+        self.record_hard_link(metadata, destination);
+        remove_source_entry_if_requested(self, source, destination, metadata, relative, file_type)?;
+
+        // Register file for deferred sync (runtime-selected via fsync_enabled)
+        self.deferred_sync
+            .register(destination.to_path_buf())
+            .map_err(|error| LocalCopyError::io("register deferred sync", destination, error))?;
+        self.deferred_sync.flush_if_threshold().map_err(|error| {
+            LocalCopyError::io("flush deferred sync threshold", PathBuf::new(), error)
+        })?;
+
+        Ok(())
+    }
+
+    /// Returns the configured `--link-dest` / `--copy-dest` / `--compare-dest`
+    /// reference directories.
+    pub(super) fn reference_directories(&self) -> &[ReferenceDirectory] {
+        self.options.reference_directories()
+    }
+
+    /// Sets the checksum cache for the current directory.
+    ///
+    /// The cache should be populated via parallel checksum prefetching
+    /// before processing files in the directory.
+    pub(super) fn set_checksum_cache(&mut self, cache: super::executor::ChecksumCache) {
+        self.checksum_cache = Some(cache);
+    }
+
+    /// Looks up a source path in the checksum cache.
+    ///
+    /// Returns `Some(true)` if checksums match (skip copy), `Some(false)` if
+    /// checksums differ (need copy), or `None` if not in cache.
+    pub(super) fn lookup_checksum(&self, source: &Path) -> Option<bool> {
+        self.checksum_cache
+            .as_ref()
+            .and_then(|cache| cache.lookup(source))
+    }
+
+    /// Stores destination `lstat` metadata gathered during checksum-mode
+    /// prefetch so `copy_file` can reuse it instead of re-lstat'ing.
+    pub(super) fn set_destination_metadata_cache(
+        &mut self,
+        cache: HashMap<PathBuf, fast_io::EntryMetadata>,
+    ) {
+        self.destination_metadata_cache = cache;
+    }
+
+    /// Removes and returns the cached destination `lstat` metadata for `dest`,
+    /// if the checksum-mode prefetch recorded it. Returns `None` when absent
+    /// (non-checksum mode, a non-regular destination, or already consumed), in
+    /// which case the caller performs its own `lstat`.
+    pub(super) fn take_cached_destination_metadata(
+        &mut self,
+        dest: &Path,
+    ) -> Option<fast_io::EntryMetadata> {
+        self.destination_metadata_cache.remove(dest)
+    }
+
+    /// Borrows the reusable readdir buffer and the anchor the directory scan
+    /// resolves beneath, if any.
+    ///
+    /// Callers should `clear()` the buffer before filling it. The Vec's heap
+    /// capacity persists across calls, eliminating per-directory allocations
+    /// during recursive traversal.
+    ///
+    /// The scan needs both at once, and taking them through separate accessors
+    /// would borrow `self` mutably and immutably in one call. Handing back
+    /// disjoint field borrows keeps the anchor allocation-free on the recursive
+    /// traversal path, where copying it would cost one `PathBuf` per directory
+    /// visited.
+    ///
+    /// The anchor is withheld under a symlink-following mode, on the same rule
+    /// [`follow_source_symlinks`] applies to the content open: `-k` exists to
+    /// follow a symlinked *parent*, and the scan resolves exactly those parents,
+    /// so confining it would refuse the traversal the operator asked for.
+    ///
+    /// `--insecure-links` withholds it too: upstream picks the legacy
+    /// `opendir()` whenever `symlink_optout_allowed()` holds
+    /// (`rsync-3.5.2/flist.c:2368-2372`, `syscall.c:139-144`).
+    ///
+    /// [`follow_source_symlinks`]: Self::follow_source_symlinks
+    /// A `--files-from` scan takes the ownership walk ahead of the anchor, as
+    /// upstream's `secure_opendir()` tests `filesfrom_owner_walk_active()`
+    /// first (`rsync-3.5.2/flist.c:2273-2276`).
+    pub(super) fn readdir_buf_with_confined_anchor(
+        &mut self,
+    ) -> (&mut Vec<(OsString, PathBuf)>, ScanRoot<'_>) {
+        #[cfg(unix)]
+        if let Some(base) = self.files_from_base.as_ref() {
+            return (&mut self.readdir_buf, ScanRoot::FilesFrom(base));
+        }
+        let confine =
+            !self.follow_source_symlinks() && !fast_io::confinement::session_optout_allowed();
+        let root = match confine.then_some(self.source_anchor.as_deref()).flatten() {
+            Some(anchor) => ScanRoot::Beneath(anchor),
+            None => ScanRoot::Unconfined,
+        };
+        (&mut self.readdir_buf, root)
+    }
+
+    /// Clears the checksum cache to free memory after directory processing.
+    pub(super) fn clear_checksum_cache(&mut self) {
+        if let Some(ref mut cache) = self.checksum_cache {
+            cache.clear();
+        }
+        self.destination_metadata_cache.clear();
+    }
+
+    /// Returns the configured delete timing (before, during, after, or delay).
+    pub(super) const fn delete_timing(&self) -> Option<DeleteTiming> {
+        self.options.delete_timing()
+    }
+
+    /// Returns the `--min-size` limit, if set.
+    pub(super) const fn min_file_size_limit(&self) -> Option<u64> {
+        self.options.min_file_size_limit()
+    }
+
+    /// Returns the `--max-size` limit, if set.
+    pub(super) const fn max_file_size_limit(&self) -> Option<u64> {
+        self.options.max_file_size_limit()
+    }
+
+    /// Returns an Arc reference to the shared buffer pool.
+    ///
+    /// The Arc is returned so that `BufferGuard` can hold an owned reference,
+    /// avoiding borrow checker issues when the context is mutably borrowed.
+    pub(super) fn buffer_pool(&self) -> Arc<BufferPool> {
+        Arc::clone(&self.buffer_pool)
+    }
+
+    /// Returns whether the buffer pool should be used for I/O operations.
+    pub(super) const fn use_buffer_pool(&self) -> bool {
+        self.use_buffer_pool
+    }
+
+    /// Flushes all pending sync operations.
+    pub(super) fn flush_deferred_syncs(&mut self) -> Result<(), LocalCopyError> {
+        self.deferred_sync
+            .flush()
+            .map_err(|error| LocalCopyError::io("flush syncs", PathBuf::new(), error))
+    }
+
+    /// Records a general I/O error found while walking the source.
+    ///
+    /// Without `--ignore-errors` it suppresses every later delete pass.
+    pub(super) fn record_io_error(&mut self) {
+        self.walk_io_error = true;
+        self.note_batch_flist_error();
+    }
+
+    /// Records a general I/O error the receiving side raised on the
+    /// destination (a directory chmod), which suppresses deletes like a walk
+    /// error but is not part of the sender's file-list `io_error`.
+    ///
+    /// upstream: generator.c:1944-1947 sets the generator's own `io_error`;
+    /// the sender never sees it, so a batch does not carry it.
+    #[cfg(unix)]
+    pub(super) fn record_generator_io_error(&mut self) {
+        self.walk_io_error = true;
+    }
+
+    /// Records a destination directory the delete pass could not list. Like
+    /// a walk error it suppresses every later delete pass.
+    ///
+    /// upstream: flist.c:2376-2385 send_directory() sets the generator's
+    /// `io_error |= IOERR_GENERAL` when the delete pass's get_dirlist() fails.
+    pub(super) fn record_delete_listing_error(&mut self) {
+        self.walk_io_error = true;
+    }
+
+    /// Records a general I/O error raised while sending an already-listed
+    /// entry. Without `--ignore-errors` it suppresses only the
+    /// `--delete-after` pass.
+    pub(super) fn record_transfer_io_error(&mut self) {
+        self.transfer_io_error = true;
+    }
+
+    /// Records that a source entry was dropped from the file list after its
+    /// diagnostic was printed (an untranscodable `--iconv` name or an
+    /// unfollowable `--copy-links` referent).
+    ///
+    /// Also suppresses deletions like any other general I/O error, matching
+    /// upstream where `io_error |= IOERR_GENERAL` gates the delete pass.
+    /// upstream: flist.c:2021-2023 send_file_name() and flist.c:1696-1699 make_file()
+    /// set io_error |= IOERR_GENERAL.
+    pub(super) fn record_flist_io_error(&mut self) {
+        self.flist_io_error = true;
+        self.walk_io_error = true;
+        self.note_batch_flist_error();
+    }
+
+    /// Reports whether any source entry was dropped from the file list, so the
+    /// transfer can finish with exit code 23 (`RERR_PARTIAL`).
+    pub(super) const fn flist_io_error_occurred(&self) -> bool {
+        self.flist_io_error
+    }
+
+    /// Reports whether any entry was skipped because its creation is
+    /// unsupported on this platform without privilege (a Windows unprivileged
+    /// file symlink), so the transfer can finish with exit code 23
+    /// (`RERR_PARTIAL`) even though every other entry was copied.
+    pub(super) const fn unsupported_operation_skipped(&self) -> bool {
+        self.unsupported_operation_skipped
+    }
+
+    /// Records that a `--remove-source-files` source could not be removed - it
+    /// was refused by a safety guard (changed since it was copied, or it is the
+    /// same inode as the destination) or its unlink failed. The run continues
+    /// but finishes `RERR_PARTIAL` (exit 23).
+    ///
+    /// upstream: `sender.c:successful_send()` sets `got_xfer_error` via
+    /// `FERROR_XFER` and returns without aborting; `cleanup.c:217-218` then
+    /// exits `RERR_PARTIAL`.
+    pub(super) fn record_sender_remove_error(&mut self) {
+        self.sender_remove_error = true;
+    }
+
+    /// Reports whether any `--remove-source-files` removal was refused or
+    /// failed, so the transfer can finish with exit code 23 (`RERR_PARTIAL`)
+    /// even though every other entry was copied.
+    pub(super) const fn sender_remove_error_occurred(&self) -> bool {
+        self.sender_remove_error
+    }
+
+    /// Records that a directory obstacle survived the `rmdir` that had to make
+    /// way for an incoming regular file, symlink, or special. The entry is
+    /// skipped, the rest of the transfer continues, and the run finishes
+    /// `RERR_PARTIAL` (23).
+    ///
+    /// upstream: `delete.c:283-285` emits `could not make way for %s %s` at
+    /// `FERROR_XFER`, `log.c:337-338` sets `got_xfer_error`, and
+    /// `cleanup.c:217-218` lifts a zero exit to `RERR_PARTIAL`.
+    pub(crate) fn record_make_way_error(&mut self) {
+        self.make_way_error = true;
+    }
+
+    /// Reports whether any obstacle removal was refused, so the transfer can
+    /// finish with exit code 23 (`RERR_PARTIAL`) even though every other entry
+    /// was copied.
+    pub(super) const fn make_way_error_occurred(&self) -> bool {
+        self.make_way_error
+    }
+    /// Adds deletions `--max-delete` refused to the run's tally.
+    ///
+    /// upstream: `delete.c:217-218` - `skipped_deletes++` for every capped
+    /// entry, whether a delete-pass victim or a make-room obstacle's child.
+    pub(crate) const fn record_skipped_deletes(&mut self, skipped: u64) {
+        self.skipped_deletes = self.skipped_deletes.saturating_add(skipped);
+    }
+    /// The deletions `--max-delete` refused across the run.
+    pub(super) const fn skipped_deletes(&self) -> u64 {
+        self.skipped_deletes
+    }
+
+    /// Records an `FERROR_XFER` failure of one entry - an `atomic_create()`
+    /// or a `set_file_attrs()` step. The rest of the transfer continues and
+    /// the run finishes `RERR_PARTIAL` (23).
+    ///
+    /// upstream: `generator.c:2533-2565` and `hlink.c:500` report the failure
+    /// at `FERROR_XFER`, which sets `got_xfer_error` (`log.c:337-338`).
+    pub(crate) fn record_create_error(&mut self) {
+        self.create_error = true;
+    }
+
+    /// Reports whether any entry could not be created.
+    pub(super) const fn create_error_occurred(&self) -> bool {
+        self.create_error
+    }
+
+    /// Settles one entry's `set_file_attrs()` result the way upstream does.
+    ///
+    /// A refused chown, chgrp, utimes or chmod is one `FERROR_XFER` line for
+    /// this entry, tagged with `role` (upstream's `who_am_i()` at the call
+    /// site): the run goes on and finishes `RERR_PARTIAL` (23). Any other
+    /// failure still stops the copy.
+    ///
+    /// upstream: rsync.c:685-688 (chown/chgrp), rsync.c:784-785 (times) and
+    /// rsync.c:814-817 (chmod) - `rsyserr(FERROR_XFER, ...)` then
+    /// `goto cleanup`; log.c:337-338 sets `got_xfer_error`
+    pub(crate) fn settle_set_file_attrs(
+        &mut self,
+        role: &str,
+        result: Result<(), ::metadata::MetadataError>,
+    ) -> Result<(), LocalCopyError> {
+        let Err(error) = result else {
+            return Ok(());
+        };
+        let fname = logging::full_fname(error.path());
+        self.settle_set_file_attrs_named(role, Err(error), &fname)
+    }
+
+    /// [`Self::settle_set_file_attrs`] with the `full_fname()` rendering
+    /// supplied by the caller, for a name the destination path cannot carry
+    /// (the `.` of a transfer root).
+    pub(crate) fn settle_set_file_attrs_named(
+        &mut self,
+        role: &str,
+        result: Result<(), ::metadata::MetadataError>,
+        fname: &str,
+    ) -> Result<(), LocalCopyError> {
+        let Err(error) = result else {
+            return Ok(());
+        };
+        let Some(text) = error.set_file_attrs_text(fname) else {
+            return Err(map_metadata_error(error));
+        };
+        logging::escape::eprint_terminal_fmt(format_args!("rsync: [{role}] {text}"));
+        self.record_create_error();
+        Ok(())
+    }
+
+    /// Records that a source file ended before the length this transfer was
+    /// sized from, and suppresses deletions like any other general I/O error.
+    ///
+    /// Upstream reaches the same state through `map_ptr()`: a `read()` that
+    /// returns 0 with the window unfilled stores `ENODATA` in `map->status`
+    /// (fileio.c:401-407), `unmap_file()` hands that status back
+    /// (fileio.c:427), and the sender turns it into `io_error |=
+    /// IOERR_GENERAL` plus one `read errors mapping %s` line at `FERROR_XFER`
+    /// before moving on to the next entry (sender.c:789-797).
+    pub(super) fn record_source_read_error(&mut self) {
+        self.source_read_error = true;
+        self.transfer_io_error = true;
+        self.source_read_events += 1;
+    }
+
+    /// Monotonic count of short-source-read reports. A transfer pass snapshots
+    /// it before copying and compares after: a difference means THIS pass read
+    /// a source that ended early, so its staged result is inconsistent and the
+    /// pass must be discarded and redone. The sticky
+    /// [`source_read_error_occurred`](Self::source_read_error_occurred) flag
+    /// cannot carry that per-pass signal once any earlier file has set it.
+    pub(in crate::local_copy) const fn source_read_events(&self) -> u64 {
+        self.source_read_events
+    }
+
+    /// Starts a copy pass whose temp earns `promotion` once literal data
+    /// lands. upstream: receiver.c:978 clears `cleanup_got_literal` per file.
+    pub(in crate::local_copy) fn arm_literal_latch(
+        &mut self,
+        promotion: Option<crate::local_copy::PartialPromotion>,
+    ) {
+        self.literal_latch.arm(promotion);
+    }
+
+    /// Records that literal data is about to reach the destination.
+    /// upstream: receiver.c:575 `cleanup_got_literal = 1`.
+    #[inline]
+    pub(super) fn note_literal(&mut self) {
+        self.literal_latch.note();
+    }
+
+    /// Ends a copy pass, returning whether it wrote literal data.
+    pub(in crate::local_copy) fn take_literal_latch(&mut self) -> bool {
+        self.literal_latch.take()
+    }
+
+    /// Reports whether a short source read must force `RERR_PARTIAL` (23).
+    ///
+    /// Deliberately not gated on `--ignore-errors`: that flag decides whether
+    /// the sender *transmits* its `io_error` to the peer and whether the
+    /// delete pass proceeds, not whether the process that saw the read error
+    /// exits non-zero.
+    pub(super) const fn source_read_error_occurred(&self) -> bool {
+        self.source_read_error
+    }
+
+    /// Records that the delete emitter stepped over a genuine unlink/rmdir
+    /// error during a recursive peel. The pass still deletes the rest of the
+    /// tree; this flag only forces the final `RERR_PARTIAL` (exit 23) exit
+    /// code.
+    ///
+    /// upstream: `delete.c:264-267` - `delete_item()` logs each un-removable
+    /// entry via `rsyserr(FERROR_XFER, ...)`, which sets `got_xfer_error`
+    /// (`log.c:337-338`); `cleanup.c:217-218` then exits `RERR_PARTIAL`.
+    pub(super) fn record_delete_io_error(&mut self) {
+        self.delete_io_error = true;
+    }
+
+    /// Reports whether a swallowed delete-pass error must force
+    /// `RERR_PARTIAL` (exit 23). `--ignore-errors` suppresses it.
+    ///
+    /// Deviation from upstream: `got_xfer_error` lifts the exit to
+    /// `RERR_PARTIAL` at `cleanup.c:217-218` whether or not `--ignore-errors`
+    /// is set.
+    pub(super) const fn io_error_requires_partial_exit(&self) -> bool {
+        self.delete_io_error && !self.options.ignore_errors_enabled()
+    }
+
+    /// Reports whether a delete pass decided during the walk may proceed: no
+    /// walk-time general I/O error, or `--ignore-errors`.
+    pub(super) const fn deletions_allowed(&self) -> bool {
+        !self.walk_io_error || self.options.ignore_errors_enabled()
+    }
+
+    /// Reports whether the `--delete-after` pass may proceed: no general I/O
+    /// error from either the walk or the send, or `--ignore-errors`.
+    const fn after_pass_deletions_allowed(&self) -> bool {
+        !(self.walk_io_error || self.transfer_io_error) || self.options.ignore_errors_enabled()
+    }
+
+    /// Returns `true` when the delete pass must be skipped because a general
+    /// I/O error occurred and `--ignore-errors` was not given, emitting the
+    /// upstream skip notice exactly once.
+    ///
+    /// The message is a level-0 info event, so no `--info` setting hides it
+    /// and only `--quiet` does, as for upstream's bare `rprintf(FINFO, ...)`.
+    /// `--ignore-errors` keeps [`Self::deletions_allowed`] true, so
+    /// neither the warning nor the skip fires in that case - matching
+    /// upstream, where the flag both suppresses the notice and lets the
+    /// delete pass run.
+    /// upstream: generator.c:339-346 delete_in_dir() prints "IO error
+    /// encountered -- skipping file deletion" once (guarded by a static
+    /// `already_warned`) and returns without deleting whenever
+    /// `io_error & IOERR_GENERAL && !ignore_errors`.
+    pub(super) fn delete_pass_blocked_by_io_error(&mut self) -> bool {
+        let allowed = self.deletions_allowed();
+        self.delete_blocked_unless(allowed)
+    }
+
+    /// The `--delete-after` counterpart of
+    /// [`Self::delete_pass_blocked_by_io_error`], consulted when the after
+    /// pass actually runs so it also sees every send-time error.
+    ///
+    /// upstream: generator.c do_delete_pass() calls delete_in_dir() only after
+    /// the transfer, when io_error already holds the sender's MSG_IO_ERROR.
+    pub(super) fn after_pass_blocked_by_io_error(&mut self) -> bool {
+        let allowed = self.after_pass_deletions_allowed();
+        self.delete_blocked_unless(allowed)
+    }
+
+    fn delete_blocked_unless(&mut self, allowed: bool) -> bool {
+        if allowed {
+            return false;
+        }
+        if !self.io_error_delete_warning_emitted {
+            self.io_error_delete_warning_emitted = true;
+            info_log!(Misc, 0, "IO error encountered -- skipping file deletion");
+        }
+        true
+    }
+}
+
+/// The directory absolute-path rules match under when a side works in `dir`.
+///
+/// upstream: exclude.c:1022-1027 reads `curr_dir`, which change_dir() fills
+/// from getcwd() (util1.c), so the directory is resolved as the kernel sees it.
+/// A destination not yet created resolves lexically.
+fn current_dir_abs_root(dir: &Path) -> Option<Arc<Path>> {
+    let resolved = fs::canonicalize(dir)
+        .or_else(|_| std::path::absolute(dir))
+        .ok()?;
+    filters::abs_rule_root(&resolved, None)
+}

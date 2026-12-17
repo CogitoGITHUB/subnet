@@ -1,0 +1,295 @@
+# Nightly CI: runs beta/nightly compiler toolchain matrices on schedule
+# (`30 3 * * *`) and manual dispatch, with zero skipped jobs.
+
+name: CI (nightly)
+'on':
+  schedule:
+  - cron: 30 3 * * *
+  workflow_dispatch:
+concurrency:
+  group: ci-nightly-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  RUSTFLAGS: -D warnings
+  RUST_BACKTRACE: full
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CACHE_VERSION: ${{ vars.CACHE_VERSION || 'v1' }}
+jobs:
+  test:
+    name: nextest (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: ${{ matrix.toolchain != 'stable' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+        - beta
+        - nightly
+        exclude:
+        - toolchain: ${{ github.event_name == 'push' && 'beta' || '' }}
+        - toolchain: ${{ github.event_name == 'push' && 'nightly' || '' }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup CI environment
+      uses: ./.github/actions/ci-setup-linux
+    - name: Free disk space
+      uses: ./.github/actions/free-disk-space
+      with:
+        remove-packages: 'true'
+    - name: Install Rust (${{ matrix.toolchain }})
+      uses: ./.github/actions/rust-toolchain
+      with:
+        channel: ${{ matrix.toolchain }}
+    - name: Rust cache
+      uses: ./.github/actions/rust-cache
+      with:
+        shared-key: ci-${{ runner.os }}-${{ matrix.toolchain }}-cargo-${{ env.CACHE_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
+        key: test
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+      with:
+        tool: cargo-nextest
+    - name: Regenerate Cargo.lock
+      # A cold cache (new toolchain, new lockfile hash) leaves the registry
+      # empty and the offline update cannot resolve anything; fetch the
+      # locked crates first, as cargo-lockfile-sync.yml does.
+      run: |
+        cargo fetch
+        cargo update --workspace --offline
+      continue-on-error: true
+    - name: Build pinned OpenSSH (ssh_config oracle)
+      uses: ./.github/actions/build-openssh
+    - name: Run tests
+      env:
+        OC_RSYNC_REQUIRE_SSH_G: '1'
+      shell: bash
+      run: |
+        cargo nextest run --locked --profile ci --workspace --all-features 2>&1 | tee nextest-run.log
+        bash tools/ci/nextest_flaky_summary.sh nextest-run.log
+    - name: Set up SSH loopback
+      run: |
+        sudo systemctl start ssh
+        mkdir -p ~/.ssh
+        ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""
+        cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+        chmod 600 ~/.ssh/authorized_keys
+        ssh -o StrictHostKeyChecking=no localhost true
+    - name: Run SSH integration tests
+      continue-on-error: true
+      run: cargo nextest run --locked --workspace --all-features --run-ignored ignored-only -E 'test(ssh) and not test(=ssh_push_throughput_regression_ssr1)'
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: build-linux-${{ matrix.toolchain }}
+        path: |
+          target/debug/oc-rsync
+          target/debug/xtask
+        if-no-files-found: warn
+        retention-days: 7
+  live-interop-fuzz:
+    name: live interop fuzz (upstream 3.5.2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup CI environment
+      uses: ./.github/actions/ci-setup-linux
+      with:
+        install_nextest: 'true'
+        apt_packages: acl libzstd-dev liblz4-dev libxxhash-dev
+    - name: Build upstream rsync 3.5.2 (oracle)
+      uses: ./.github/actions/build-upstream-rsync
+      with:
+        only-version: '3.5.2'
+    - name: Build oc-rsync
+      run: cargo build --locked -p bin --bin oc-rsync
+    # The seed is drawn per run and printed; the failure message names the
+    # seed and iteration count that reproduce it.
+    - name: Run live interop fuzz
+      env:
+        OC_RSYNC_UPSTREAM_COMPAT: '1'
+        OC_RSYNC_FUZZ_ITERATIONS: '48'
+      run: cargo nextest run --locked -p bin --test live_interop_fuzz_1196 --run-ignored all --no-capture
+  windows-test:
+    name: Windows (${{ matrix.toolchain }})
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'windows-latest' }}
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.toolchain != 'stable' }}
+    env:
+      OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+        - beta
+        - nightly
+        exclude:
+        - toolchain: ${{ github.event_name == 'push' && 'beta' || '' }}
+        - toolchain: ${{ github.event_name == 'push' && 'nightly' || '' }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup CI environment
+      uses: ./.github/actions/ci-setup-linux
+      with:
+        toolchain: ${{ matrix.toolchain }}
+        install_nextest: 'true'
+    - name: Build per-process temp-dir runner
+      shell: bash
+      run: |
+        cargo build --locked -p test-support --bin tmp-runner
+        cp target/debug/tmp-runner.exe "$RUNNER_TEMP/tmp-runner.exe"
+    - name: Test
+      env:
+        CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER: ${{ runner.temp }}\tmp-runner.exe
+        OC_REQUIRE_TMP_RUNNER: '1'
+      shell: bash
+      run: |
+        cargo nextest run --locked --profile ci --workspace --all-features --no-fail-fast 2>&1 | tee nextest-run.log
+        bash tools/ci/nextest_flaky_summary.sh nextest-run.log
+    - name: Report UDP offload capabilities
+      timeout-minutes: 10
+      shell: bash
+      run: cargo nextest run --locked --profile ci -p rsync_io --all-features --no-capture -E 'test(transmit_segments_follow_the_reported_capability)'
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: build-windows-${{ matrix.toolchain }}
+        path: |
+          target/debug/oc-rsync.exe
+          target/debug/xtask.exe
+        if-no-files-found: warn
+        retention-days: 7
+  macos-test:
+    name: macOS (${{ matrix.toolchain }})
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-latest' || 'macos-latest' }}
+    timeout-minutes: 30
+    continue-on-error: ${{ matrix.toolchain != 'stable' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+        - beta
+        - nightly
+        exclude:
+        - toolchain: ${{ github.event_name == 'push' && 'beta' || '' }}
+        - toolchain: ${{ github.event_name == 'push' && 'nightly' || '' }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup CI environment
+      uses: ./.github/actions/ci-setup-linux
+      with:
+        toolchain: ${{ matrix.toolchain }}
+        install_nextest: 'true'
+    - name: Build oc-rsync (for subprocess integration tests)
+      run: rustup run "$OC_RUST_TOOLCHAIN" cargo build --locked -p bin --bin oc-rsync
+    - name: Test
+      shell: bash
+      run: |
+        # Run macOS-specific crates only (core, engine, cli have platform code).
+        # Full test suite runs on Linux; macOS validates platform-specific paths.
+        # metadata covers the Darwin acl_exacl branch and the macOS timestamp
+        # path in crates/metadata/src/apply/timestamps.rs. apple-fs covers the
+        # AppleDouble round-trip plus the macOS-only resource fork pipeline.
+        # Tests that need root self-skip via geteuid() (see acl_handling.rs)
+        # and the resource-fork test probes xattr support and skips on
+        # filesystems that do not support it (e.g. FAT-mounted /tmp).
+        #
+        # fast_io was missing from this list, which is the worst possible
+        # omission: it is the crate whose entire purpose is platform-specific
+        # I/O, so its Linux-vs-fallback branches are exactly what a macOS cell
+        # exists to exercise. Three dir_sandbox tests asserted the
+        # openat2/RESOLVE_BENEATH branch unconditionally and were red on
+        # macOS while every required check stayed green, because no cell ran
+        # the crate off Linux. Measured on master before adding it: 665 tests,
+        # 662 passed, 3 failed - the whole cost of closing the hole.
+        rustup run "$OC_RUST_TOOLCHAIN" cargo nextest run --locked -p core -p engine -p cli -p metadata -p apple-fs -p fast_io --all-features 2>&1 | tee nextest-run.log
+        bash tools/ci/nextest_flaky_summary.sh nextest-run.log
+    - name: Build quic forwarding (rsync_io + cli + daemon, --features quic)
+      timeout-minutes: 15
+      run: rustup run "$OC_RUST_TOOLCHAIN" cargo build --locked -p rsync_io -p cli -p daemon --features quic
+    - name: Test rsync_io (--features quic)
+      timeout-minutes: 15
+      shell: bash
+      run: |
+        rustup run "$OC_RUST_TOOLCHAIN" cargo nextest run --locked --profile ci -p rsync_io --features quic 2>&1 | tee nextest-quic.log
+        bash tools/ci/nextest_flaky_summary.sh nextest-quic.log
+    - name: Report UDP offload capabilities
+      timeout-minutes: 10
+      run: rustup run "$OC_RUST_TOOLCHAIN" cargo nextest run --locked --profile ci -p rsync_io --features quic --no-capture -E 'test(transmit_segments_follow_the_reported_capability)'
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: build-macos-${{ matrix.toolchain }}
+        path: |
+          target/debug/oc-rsync
+          target/debug/xtask
+        if-no-files-found: warn
+        retention-days: 7
+  linux-musl:
+    name: Linux musl (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: ${{ matrix.toolchain != 'stable' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+        - beta
+        - nightly
+        exclude:
+        - toolchain: ${{ github.event_name == 'push' && 'beta' || '' }}
+        - toolchain: ${{ github.event_name == 'push' && 'nightly' || '' }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup CI environment
+      uses: ./.github/actions/ci-setup-linux
+    - name: Free disk space
+      uses: ./.github/actions/free-disk-space
+    - name: Install Rust (${{ matrix.toolchain }})
+      uses: ./.github/actions/rust-toolchain
+      with:
+        channel: ${{ matrix.toolchain }}
+        targets: x86_64-unknown-linux-musl
+    - name: Install musl toolchain
+      run: bash tools/ci/ensure_apt_packages.sh musl-tools
+    - name: Install musl libacl (release image packages)
+      run: sudo bash tools/ci/install_musl_libacl.sh x86_64 tools/ci/musl-libacl.sha256 /usr/local/x86_64-linux-musl
+    - name: Rust cache
+      uses: ./.github/actions/rust-cache
+      with:
+        shared-key: ci-musl-x86_64-${{ matrix.toolchain }}-cargo-${{ env.CACHE_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
+    - name: Install cargo-nextest
+      uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+      with:
+        tool: cargo-nextest
+    - name: Build
+      run: cargo build --locked --workspace --target x86_64-unknown-linux-musl --no-default-features --features "zstd,lz4,acl,xattr,iconv,parallel,copy_file_range"
+    - name: Test
+      shell: bash
+      run: |
+        cargo nextest run --locked --workspace --target x86_64-unknown-linux-musl --no-default-features --features "zstd,lz4,acl,xattr,iconv,parallel,copy_file_range" 2>&1 | tee nextest-run.log
+        bash tools/ci/nextest_flaky_summary.sh nextest-run.log
+    - name: Verify static linking
+      run: |
+        set -euo pipefail
+        BINARY="target/x86_64-unknown-linux-musl/debug/oc-rsync"
+        if [ -f "${BINARY}" ]; then
+          file "${BINARY}"
+          if ldd "${BINARY}" 2>&1 | grep -q "not a dynamic executable"; then
+            printf 'Binary is statically linked\n'
+          else
+            printf 'Warning: binary may not be fully statically linked\n'
+            ldd "${BINARY}" || true
+          fi
+        fi

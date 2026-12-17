@@ -1,0 +1,145 @@
+[package]
+name = "rsync_io"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Socket and pipe I/O utilities for the Rust rsync implementation (mirrors upstream io.c)"
+
+[package.metadata.docs.rs]
+all-features = true
+no-default-features = false
+rustdoc-args = ["--cfg", "docsrs", "-D", "rustdoc::broken_intra_doc_links"]
+targets = ["x86_64-unknown-linux-gnu"]
+
+[dependencies]
+thiserror = { workspace = true }
+protocol = { path = "../protocol" }
+logging = { path = "../logging" }
+bandwidth = { path = "../bandwidth", optional = true }
+memchr = { workspace = true }
+shell-words = "1.1"
+# io_uring RECV/SEND (and the SEND_ZC probe) on the ssh socketpair wire, and
+# the poll(2) readiness waits for the QUIC driver's non-blocking socket.
+fast_io = { path = "../fast_io", default-features = false }
+russh = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
+rpassword = { workspace = true, optional = true }
+is-terminal = { workspace = true, optional = true }
+hmac = { workspace = true, optional = true }
+sha1 = { workspace = true, optional = true }
+rand = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
+quinn-proto = { workspace = true, optional = true }
+quinn-udp = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+rcgen = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+dns-lookup = { version = "4.0", optional = true }
+
+[features]
+default = ["ssh-config-parse"]
+embedded-ssh = [
+    "dep:russh",
+    "dep:url",
+    "dep:rpassword",
+    "dep:is-terminal",
+    "dep:tokio",
+    # HashKnownHosts: hashed `known_hosts` entry writing.
+    "dep:hmac",
+    "dep:sha1",
+    "dep:rand",
+    "dep:base64",
+    # Zero-copy hand-off of russh channel chunks across the sync bridge.
+    "dep:bytes",
+    # ssh_config CNAME following needs getaddrinfo's canonical name.
+    "dep:dns-lookup",
+]
+# QUIC transport: quinn-proto (sans-IO) + rustls (aws-lc-rs provider) behind an
+# off-by-default gate, driven by a dedicated I/O thread - no async runtime.
+# Establishes a connection with an in-process self-signed certificate and
+# exposes one bidirectional stream as blocking `Read`/`Write`. Not wired into
+# any CLI, daemon, or config surface. Concurrency-model decision:
+# docs/design/quic-transport-concurrency-model.md.
+quic = [
+    "dep:bandwidth",
+    "dep:quinn-proto",
+    "dep:quinn-udp",
+    "dep:bytes",
+    "dep:rustls",
+    "dep:rcgen",
+]
+# Async SSH transport: opt-in tokio-process backing for `SshConnection`.
+# See `docs/design/async-ssh-transport.md` (#1593) for the staging plan.
+async-ssh = ["dep:tokio"]
+# ssh-config-parse:
+#   what:    Extends `SshCommand::has_ssh_compression` to consult
+#            `~/.ssh/config` and `/etc/ssh/ssh_config` for `Compression yes`
+#            at top level or under a matching `Host` or `Match` block,
+#            closing the SSC-3 gap where a user-configured default would
+#            silently double-compress when paired with rsync's `--compress`.
+#   why:     SSC-1 (argv warning) misses the case where the user sets
+#            `Compression yes` globally in ssh_config and never passes `-C`
+#            on the rsync command line.
+#   scope:   Top-level directives, `Host` blocks (SSC-5.b: glob and
+#            negation tokens matched against the connection target, so
+#            `Host foo` and `Host !bad *` both resolve), and `Match`
+#            blocks over the `host`, `originalhost`, `user`, `localuser`
+#            and `all` conditions (SSC-4.c). The warning site supplies
+#            that context from the connection target and user - see
+#            `SshCommand::has_ssh_compression` in `src/ssh/builder.rs`.
+#            `Match exec` is refused by design: evaluating it would run
+#            arbitrary commands from a passive lookup path, so the block
+#            is inert and a `Compression yes` inside one draws a warning
+#            naming the workaround. `canonical`, `final` and `tagged`
+#            likewise render their block inert, as oc neither canonicalises
+#            hostnames nor makes a final pass.
+#   safety:  Pure Rust, no extra dependencies, no unsafe code.
+#   opt out: `cargo build -p rsync_io --no-default-features` (then re-add
+#            any other features you need). Without this feature the
+#            argv-only SSC-1 detection path remains in place.
+ssh-config-parse = []
+
+# The ssh_config owner/permission check mirrors OpenSSH's `getuid()`
+# comparison (openssh/readconf.c:2579-2587); `platform` owns identity
+# syscalls per the unsafe-code policy, so the real uid comes from there.
+[target.'cfg(unix)'.dependencies]
+platform = { path = "../platform" }
+
+# `platform` is a unix-only production dependency above, but the token-expand
+# and ssh_config test modules use `platform::env::EnvGuard` to serialise
+# env-mutating tests on every target. Declare it as an all-target dev
+# dependency so those cross-platform tests compile on Windows too.
+[dev-dependencies]
+bandwidth = { path = "../bandwidth", features = ["test-support"] }
+base64 = { workspace = true }
+test-support = { path = "../test-support" }
+platform = { path = "../platform" }
+proptest = { workspace = true }
+rand = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "rt", "macros", "net", "io-util"] }
+criterion = { workspace = true }
+aes-gcm = "0.11"
+chacha20poly1305 = "0.11"
+
+# Exercise the io_uring wire paths when this crate is tested on its own.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+fast_io = { path = "../fast_io", default-features = false, features = ["io_uring"] }
+
+[[bench]]
+name = "ssh_cipher"
+harness = false
+
+[[bench]]
+name = "ssh_sync_vs_async"
+harness = false
+
+[[bench]]
+name = "concurrent_session_scaling"
+harness = false
+
+[lints]
+workspace = true

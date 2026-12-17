@@ -1,0 +1,35 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anstyle = "1"
+camino = "1"
+clap = { workspace = true, features = ["derive"] }
+branding = { path = "../crates/branding" }
+filetime = { workspace = true }
+# `touch` sets file times through the I/O owner rather than its own FFI.
+fast_io = { path = "../crates/fast_io", default-features = false }
+toml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+cargo_metadata = "0.23"
+flate2 = { workspace = true }
+tar = "0.4"
+walkdir = "2"
+tempfile = { workspace = true }
+regex = "1"
+
+# `spawn_with_timeout` delegates to the workspace's single bounded
+# drain-and-wait primitive rather than carrying its own poll loop.
+[dev-dependencies]
+platform = { path = "../crates/platform" }
+test-support = { path = "../crates/test-support" }
+
+[lints]
+workspace = true

@@ -8,6 +8,9 @@
 #[path = "../entry/live/live.rs"]
 mod live;
 
+#[path = "../entry/mcp.rs"]
+mod mcp;
+
 use std::path::{absolute, PathBuf};
 
 /// A program built next to this executable, if it is there.
@@ -32,6 +35,9 @@ fn name_siblings() {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        std::process::exit(mcp::main());
+    }
     name_siblings();
     let Some(given) = std::env::args().nth(1).or_else(|| {
         ["README.run", "README.md"]

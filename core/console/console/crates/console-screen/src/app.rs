@@ -142,6 +142,27 @@ impl App {
             self.prompt_key(key);
             return;
         }
+        if self.state.menu_shown() && !self.float_open {
+            match key.code {
+                KeyCode::Up => {
+                    self.state.menu_scroll = self.state.menu_scroll.saturating_sub(1);
+                    return;
+                }
+                KeyCode::Down => {
+                    self.state.menu_scroll += 1;
+                    return;
+                }
+                KeyCode::PageUp => {
+                    self.state.menu_scroll = self.state.menu_scroll.saturating_sub(10);
+                    return;
+                }
+                KeyCode::PageDown => {
+                    self.state.menu_scroll += 10;
+                    return;
+                }
+                _ => {}
+            }
+        }
         let base = self.state.mode == Mode::Visual
             && self.state.key.pending.is_empty()
             && !self.state.modal_open();
@@ -176,30 +197,6 @@ impl App {
                     }
                     KeyCode::PageDown => {
                         self.float_scroll += 10;
-                        return;
-                    }
-                    _ => {}
-                }
-            }
-            let menu_shown = self.state.menu_open
-                || self.state.menu_pinned
-                || !self.state.key.pending.is_empty();
-            if menu_shown {
-                match key.code {
-                    KeyCode::Up => {
-                        self.state.menu_scroll = self.state.menu_scroll.saturating_sub(1);
-                        return;
-                    }
-                    KeyCode::Down => {
-                        self.state.menu_scroll += 1;
-                        return;
-                    }
-                    KeyCode::PageUp => {
-                        self.state.menu_scroll = self.state.menu_scroll.saturating_sub(10);
-                        return;
-                    }
-                    KeyCode::PageDown => {
-                        self.state.menu_scroll += 10;
                         return;
                     }
                     _ => {}
@@ -383,6 +380,20 @@ impl App {
             }
             "float-shrink" => {
                 self.float_preset = self.float_preset.saturating_sub(1);
+            }
+            "open-settings" => crate::command_runner::toggle_settings(),
+            "open-git" => crate::command_runner::request_fullscreen(&format!(
+                "{} git-tui",
+                crate::command_runner::self_bin().display()
+            )),
+            "open-ssh" => crate::command_runner::request_fullscreen(&format!(
+                "{} ssh-manager",
+                crate::command_runner::self_bin().display()
+            )),
+            "open-jump" => crate::command_runner::request_jump(),
+            "open-theme" => crate::command_runner::request_theme_picker(),
+            "open-website" => {
+                self.state.notice = crate::command_runner::open_website();
             }
             _ => {}
         }

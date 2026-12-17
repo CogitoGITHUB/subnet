@@ -1,0 +1,1368 @@
+//! Local-replay (`--read-batch`) receiver drive.
+//!
+//! Drives the real receiver off a pre-recorded batch stream. Unlike the
+//! network drivers, which plan requests and expect the sender to echo them
+//! back in lockstep, a recorded stream is authoritative: upstream's
+//! `recv_files()` reads each `NDX + iflags` row off `f_in` and obeys it -
+//! non-transfer itemize rows are logged and skipped, transfer rows carry
+//! their own recorded sum head and delta tokens (`receiver.c:844-1066`).
+//! The record-time generator's choices (which rows to itemize, which data
+//! the stream carries) therefore rule the replay. The replaying generator
+//! still decides which recorded updates are applied: upstream's receiver
+//! reads its requests back from `batch_gen_fd` and skips every recorded
+//! update it did not ask for (`receiver.c:772-803`, `:980-993`).
+
+use std::collections::HashSet;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use logging::{PhaseTimer, debug_log, info_log};
+use protocol::codec::{MonotonicNdxWriter, create_ndx_codec};
+
+use metadata::apply_metadata_with_cached_stat;
+
+use engine::CleanupManager;
+
+use crate::delta_apply::ChecksumVerifier;
+use crate::receiver::stats::TransferStats;
+use crate::receiver::wire::{SenderAttrs, SumHead};
+use crate::receiver::{PipelineSetup, ReceiverContext, apply_acls_from_receiver_cache};
+use crate::temp_guard::TempFileGuard;
+#[cfg(not(unix))]
+use crate::temp_guard::open_tmpfile;
+#[cfg(unix)]
+use crate::temp_guard::open_tmpfile_sandboxed;
+use crate::token_reader::TokenReader;
+#[cfg(unix)]
+use crate::transfer_ops::open_usable_basis;
+#[cfg(not(unix))]
+use crate::transfer_ops::usable_basis;
+use crate::transfer_ops::wire_basis::WireBasis;
+
+/// The replaying generator's requests: what upstream's generator writes to
+/// `batch_gen_fd` and `gen_wants_ndx()` reads back (`receiver.c:772-803`).
+#[derive(Default)]
+struct GeneratorWants {
+    /// Requested flat indices with their hard-link group, ascending: file
+    /// lists arrive in flat-index order and each list's requests are sorted.
+    files: Vec<(usize, Option<u32>)>,
+    /// How many of `files` the rows have read: upstream's `next_ndx`.
+    next: usize,
+    /// Hard-link groups with a requested member.
+    hlink_groups: HashSet<u32>,
+    /// Hard-link groups a recorded row updated.
+    hlink_rows: HashSet<u32>,
+    /// Requests of hard-linked members the rows went past, settled once the
+    /// rows of every list are in (see [`Self::take`]).
+    hlink_passed: Vec<(usize, u32)>,
+}
+
+impl GeneratorWants {
+    fn request(&mut self, flat_idx: usize, entry: &protocol::flist::FileEntry) {
+        let group = entry.hardlink_idx();
+        self.files.push((flat_idx, group));
+        if let Some(group) = group {
+            self.hlink_groups.insert(group);
+        }
+    }
+
+    /// Whether the recorded update for `entry` was asked for. Every request
+    /// the rows went past without an update lands in `missed`.
+    ///
+    /// upstream: receiver.c:772-803 gen_wants_ndx() - requests are read in
+    /// order up to the row's index, and each one passed is reported by
+    /// no_batched_update() (receiver.c:738-751).
+    ///
+    /// Deliberate, temporary deviation: a hard-link group is decided as a
+    /// whole, where upstream asks per file index. The recording carries the
+    /// group's data under the member rsync 3.5.2 transfers (the last), while
+    /// oc's generator requests another member, so a per-file check would skip
+    /// the group's only data row and leave every member unwritten. For the
+    /// same reason a passed request of a hard-linked member is held until
+    /// [`Self::settle_hlinks`] and reported only when no row updated its
+    /// group. Task 772 makes oc transfer upstream's member; this rule then
+    /// reverts to the per-file check.
+    fn take(
+        &mut self,
+        flat_idx: usize,
+        entry: &protocol::flist::FileEntry,
+        missed: &mut Vec<usize>,
+    ) -> bool {
+        self.pass_below(flat_idx, missed);
+        let requested = self.files.get(self.next).map(|&(idx, _)| idx) == Some(flat_idx);
+        if requested {
+            self.next += 1;
+        }
+        let group = entry.hardlink_idx();
+        let wanted = requested || group.is_some_and(|g| self.hlink_groups.contains(&g));
+        if wanted && let Some(group) = group {
+            self.hlink_rows.insert(group);
+        }
+        wanted
+    }
+
+    /// Passes every request below `end`, as a list's `NDX_DONE` does.
+    ///
+    /// upstream: receiver.c:858-869 - `gen_wants_ndx(first_flist->used +
+    /// first_flist->ndx_start)` when a list is done.
+    fn pass_below(&mut self, end: usize, missed: &mut Vec<usize>) {
+        while let Some(&(idx, group)) = self.files.get(self.next) {
+            if idx >= end {
+                break;
+            }
+            self.next += 1;
+            match group {
+                Some(group) => self.hlink_passed.push((idx, group)),
+                None => missed.push(idx),
+            }
+        }
+    }
+
+    /// Reports the passed hard-linked requests whose group no row updated.
+    fn settle_hlinks(&mut self, missed: &mut Vec<usize>) {
+        let rows = &self.hlink_rows;
+        missed.extend(
+            self.hlink_passed
+                .drain(..)
+                .filter(|(_, group)| !rows.contains(group))
+                .map(|(idx, _)| idx),
+        );
+    }
+}
+
+/// The replay's redo bookkeeping: which rows it already obeyed and which
+/// files failed verification and wait for a recorded resend.
+#[derive(Default)]
+struct BatchRedo {
+    /// Flat indices whose row was obeyed: upstream's `FLAG_FILE_SENT`
+    /// (receiver.c:990, :1339-1340). A later row for one of them is a resend.
+    sent: Vec<bool>,
+    /// upstream's `batch_redo_list`: files that failed verification, in
+    /// failure order (receiver.c:1373-1374).
+    queue: std::collections::VecDeque<usize>,
+    /// upstream's `redo_ndx`: the entry popped and not yet matched.
+    pending: Option<usize>,
+}
+
+impl BatchRedo {
+    fn was_sent(&self, flat_idx: usize) -> bool {
+        self.sent.get(flat_idx).copied().unwrap_or(false)
+    }
+
+    fn mark_sent(&mut self, flat_idx: usize) {
+        if flat_idx >= self.sent.len() {
+            self.sent.resize(flat_idx + 1, false);
+        }
+        self.sent[flat_idx] = true;
+    }
+
+    /// Whether a resend row for `flat_idx` was asked for. Every queued file
+    /// the rows went past lands in `missed`.
+    ///
+    /// upstream: receiver.c:753-770 we_want_redo().
+    fn take(&mut self, flat_idx: usize, missed: &mut Vec<usize>) -> bool {
+        while self.pending.is_none_or(|idx| idx < flat_idx) {
+            if let Some(idx) = self.pending {
+                missed.push(idx);
+            }
+            self.pending = self.queue.pop_front();
+            if self.pending.is_none() {
+                return false;
+            }
+        }
+        if self.pending == Some(flat_idx) {
+            self.pending = None;
+            return true;
+        }
+        false
+    }
+}
+
+impl ReceiverContext {
+    /// Drives the receiver over a recorded batch stream, sender-driven.
+    ///
+    /// The loop mirrors upstream `recv_files()` under `read_batch`
+    /// (`receiver.c:844-1066`): each recorded `NDX + iflags` row is read off
+    /// the stream and obeyed. `NDX_DONE` advances the phase
+    /// (`receiver.c:852-878`, `max_phase = protocol >= 29 ? 2 : 1`); a row
+    /// without `ITEM_TRANSFER` is a metadata-only itemize record and is
+    /// skipped (`receiver.c:920-941`); a transfer row names the flist entry,
+    /// and its recorded sum head describes the block layout the recorded
+    /// `COPY` tokens reference (`receiver.c:510 read_sum_head` inside
+    /// `receive_data`).
+    ///
+    /// The generator half still runs locally, exactly as upstream's forked
+    /// generator does on `--read-batch` (`main.c:652-664`): directories,
+    /// symlinks and specials are created, and metadata-only fixes for
+    /// up-to-date entries are applied - and its requests decide which recorded
+    /// updates are applied (`receiver.c:980-993`).
+    pub(in crate::receiver) fn run_replay<
+        R: Read,
+        W: Write + crate::writer::MsgInfoSender + ?Sized,
+    >(
+        &mut self,
+        reader: crate::reader::ServerReader<R>,
+        writer: &mut W,
+    ) -> io::Result<TransferStats> {
+        let _t = PhaseTimer::new("receiver-transfer-replay");
+        // Buffer itemize rows so the generator-half's speculative local rows can
+        // be dropped below and only the recorded stream's authoritative rows are
+        // flushed, in flist-index order (like run_pipelined). Under a custom
+        // `--out-format` the buffered rows are metadata events drained by the
+        // dispatch after this returns.
+        self.defer_itemize = true;
+        let mut reader = reader;
+        let reader = &mut reader;
+        let (file_count, setup) = self.setup_transfer(reader, writer)?;
+
+        // upstream: main.c:1442-1450 - a client handed an empty list skips
+        // do_recv() entirely; same gate as the network drivers.
+        if self.is_empty_client_flist(file_count) {
+            return self.finish_empty_client_flist(reader, writer);
+        }
+
+        let inc_recurse = self
+            .compat_flags
+            .is_some_and(|f| f.contains(protocol::CompatibilityFlags::INC_RECURSE));
+        let PipelineSetup {
+            dest_dir,
+            metadata_opts,
+            acl_cache,
+            acl_id_map,
+            #[cfg(unix)]
+            sandbox,
+            ..
+        } = &setup;
+        debug_log!(Recv, 1, "recv_files({}) starting", file_count);
+        let mut failed_dirs = crate::receiver::directory::FailedDirectories::new();
+        let mut generated_segments = 0usize;
+        // upstream: main.c:652-661 - the replaying generator writes every index
+        // it wants to `batch_gen_fd`, and receiver.c:772-803 gen_wants_ndx()
+        // reads them back to decide each recorded row.
+        let mut wanted = GeneratorWants::default();
+        let (mut metadata_errors, mut stats) = if inc_recurse {
+            // upstream: under INC_RECURSE the replaying generator takes each
+            // file list as it arrives (generator.c:2770-2841), and the recorded
+            // stream carries the sub-lists among the data rows wherever the
+            // sender's lookahead put them (sender.c:515-547). The generator
+            // half therefore runs per list: the initial list now, each later
+            // one as the row loop below receives it.
+            let mut metadata_errors = Vec::new();
+            let mut stats = TransferStats {
+                files_listed: file_count,
+                entries_received: file_count as u64,
+                ..Default::default()
+            };
+            self.generate_replay_segments(
+                &mut generated_segments,
+                &setup,
+                &mut failed_dirs,
+                writer,
+                &mut metadata_errors,
+                &mut stats,
+                &mut wanted,
+            )?;
+            (metadata_errors, stats)
+        } else {
+            // Generator half: create directories, symlinks and specials, then the
+            // quick-check walk that applies metadata-only fixes for up-to-date
+            // entries. upstream runs the real generator locally on --read-batch
+            // (main.c:652-664); only its outbound requests go to the dead pipe.
+            let mut metadata_errors = self.create_directories(
+                dest_dir,
+                metadata_opts,
+                acl_cache.as_ref(),
+                acl_id_map.as_deref(),
+                &mut failed_dirs,
+                writer,
+                #[cfg(unix)]
+                sandbox.as_deref(),
+            )?;
+            self.ensure_relative_parents(
+                dest_dir,
+                #[cfg(unix)]
+                sandbox.as_deref(),
+                &failed_dirs,
+                writer,
+            );
+            #[cfg(unix)]
+            self.create_symlinks(dest_dir, sandbox.as_deref(), writer)?;
+            #[cfg(not(unix))]
+            self.create_symlinks(dest_dir, writer)?;
+            #[cfg(unix)]
+            self.create_specials(
+                dest_dir,
+                acl_cache.as_ref(),
+                acl_id_map.as_deref(),
+                sandbox.as_deref(),
+                writer,
+            )?;
+            #[cfg(not(unix))]
+            self.create_specials(dest_dir, writer)?;
+            self.process_missing_args_sentinels(
+                dest_dir,
+                #[cfg(unix)]
+                sandbox.as_deref(),
+                writer,
+            )?;
+
+            let (num_dirs, num_symlinks, num_devices, num_specials) = self.file_type_counts();
+            let mut stats = TransferStats {
+                files_listed: file_count,
+                num_dirs,
+                num_symlinks,
+                num_devices,
+                num_specials,
+                entries_received: file_count as u64,
+                io_error: self.flist_reader_io_error() | self.flist_io_error,
+                ..Default::default()
+            };
+
+            // upstream: generator.c:2839-2840 - `do_delete_pass()` runs regardless
+            // of read_batch (the replaying generator forks and runs locally,
+            // main.c:652-664). --delete-before / --delete-during sweep here, before
+            // the row loop, exactly as the network drivers do (pipelined.rs Early);
+            // --delete-after / --delete-delay defer to the late site below.
+            if self.delete_pass_is_early() {
+                self.run_receiver_delete_pass(
+                    super::DeletePassPhase::Early,
+                    dest_dir,
+                    #[cfg(unix)]
+                    sandbox.as_ref(),
+                    writer,
+                    &mut stats,
+                )?;
+            }
+
+            // Quick-check walk: metadata-only fixes for identical files
+            // (upstream generator.c:2288 set_file_attrs) and the request list
+            // the row loop consults.
+            let requested = self.build_files_to_transfer(
+                writer,
+                dest_dir,
+                #[cfg(unix)]
+                sandbox.as_deref(),
+                metadata_opts,
+                Some(&failed_dirs),
+                &mut metadata_errors,
+                &mut stats,
+                acl_cache.as_ref(),
+                acl_id_map.as_deref(),
+            )?;
+            for (flat_idx, ..) in requested {
+                wanted.request(flat_idx, &self.file_list[flat_idx]);
+            }
+            self.no_transfer_itemize.borrow_mut().clear();
+            // The generator half above itemizes against the LOCAL quick-check (it
+            // classifies which files it would transfer), but on a replay the
+            // recorded stream - not the local plan - decides what is itemized and
+            // transferred (upstream drives itemize off the stream iflags:
+            // receiver.c:919 maybe_log_item for non-transfer rows, receiver.c:1290
+            // log_item for transfer rows). Drop the speculative rows so only the
+            // recorded rows emitted in the loop below survive; this is the itemize
+            // counterpart of the no_transfer_itemize clear above.
+            self.itemize_rows.borrow_mut().clear();
+            self.event_rows.borrow_mut().clear();
+            (metadata_errors, stats)
+        };
+        let mut ndx_read_codec = create_ndx_codec(self.protocol.as_u8());
+
+        // upstream: compat.c:414-416 getenv_nstr() pins every batch to the zlib
+        // codec, carried on the compact `-z` flag; there is no negotiated
+        // vstring on a replay (compat.c:797 do_negotiated_strings = 0).
+        let compression = if self.config.flags.compress {
+            Some(protocol::CompressionAlgorithm::Zlib)
+        } else {
+            self.negotiated_algorithms.map(|n| n.compression)
+        };
+        let mut token_reader = TokenReader::new(compression, u32::from(self.protocol.as_u8()))?;
+        // Trailing whole-file digest length of a recorded delta, for rows whose
+        // data is discarded rather than applied.
+        let discard_digest_len = ChecksumVerifier::new(
+            self.negotiated_algorithms.as_ref(),
+            self.protocol,
+            self.checksum_seed,
+            self.compat_flags.as_ref(),
+        )
+        .digest_len();
+        let mut skip_notice: Vec<u8> = Vec::new();
+        let mut redo = BatchRedo::default();
+        let mut missed: Vec<usize> = Vec::new();
+
+        let preserve_xattrs = self.config.flags.xattrs;
+        let want_xattr_optim = self.protocol.as_u8() >= 31
+            && self.compat_flags.is_some_and(|f| {
+                !f.contains(protocol::CompatibilityFlags::AVOID_XATTR_OPTIMIZATION)
+            });
+
+        let mut files_transferred = 0usize;
+        let mut transferred_file_size = 0u64;
+        let mut bytes_received = 0u64;
+        let mut literal_data = 0u64;
+        let mut matched_data = 0u64;
+
+        // upstream: receiver.c:825 - max_phase = protocol >= 29 ? 2 : 1.
+        let max_phase: i32 = if self.protocol.as_u8() >= 29 { 2 } else { 1 };
+        let mut phase: i32 = 0;
+
+        // upstream: receiver.c:875-886 - with INC_RECURSE each NDX_DONE frees
+        // the oldest list still held and, while another remains, does not
+        // advance the phase. The lists counted are those received so far: the
+        // recording sender echoes a DONE as each list is freed, which can be
+        // before the later sub-lists arrive (sender.c:525-545).
+        let mut freed_lists = 0usize;
+        let mut gap_heads = self.gap_ndx_heads();
+
+        loop {
+            // No decline can arrive here: a batch records only the data bytes
+            // read_buf() returns (io.c:2175-2177), never a MSG_NO_SEND frame.
+            let row = crate::receiver::ndx_stream::read_ndx_and_attrs(
+                reader,
+                &mut ndx_read_codec,
+                self,
+                preserve_xattrs,
+                want_xattr_optim,
+            )?;
+            // A sub-list read with this row is generated before the row is
+            // obeyed, as upstream's generator handles a list ahead of its data.
+            if inc_recurse && generated_segments < self.ndx_segments.len() {
+                self.generate_replay_segments(
+                    &mut generated_segments,
+                    &setup,
+                    &mut failed_dirs,
+                    writer,
+                    &mut metadata_errors,
+                    &mut stats,
+                    &mut wanted,
+                )?;
+                gap_heads = self.gap_ndx_heads();
+            }
+            let Some((ndx, attrs)) = row else {
+                // upstream: receiver.c:858-869 - a done list passes every
+                // request still unread in it.
+                if inc_recurse && freed_lists < self.ndx_segments.len() {
+                    wanted.pass_below(self.segment_end(freed_lists), &mut missed);
+                    self.report_no_batched_updates(writer, &mut missed, false)?;
+                    freed_lists += 1;
+                    if freed_lists < self.ndx_segments.len() {
+                        continue;
+                    }
+                } else if !inc_recurse {
+                    wanted.pass_below(self.file_list.len(), &mut missed);
+                    self.report_no_batched_updates(writer, &mut missed, false)?;
+                }
+                if phase == 0 {
+                    wanted.settle_hlinks(&mut missed);
+                    self.report_no_batched_updates(writer, &mut missed, false)?;
+                }
+                // upstream: receiver.c:870-875 - NDX_DONE advances the phase;
+                // the loop ends once phase > max_phase.
+                phase += 1;
+                if phase > max_phase {
+                    break;
+                }
+                debug_log!(Recv, 1, "recv_files phase={}", phase);
+                continue;
+            };
+
+            if attrs.iflags & SenderAttrs::ITEM_TRANSFER == 0 {
+                // upstream: receiver.c:919 maybe_log_item(file, iflags, ...) - a
+                // metadata-only itemize row carries no data payload; the local
+                // generator half already applied the attribute fixes, so the row
+                // is only itemized and consumed. The recorded iflags are
+                // authoritative, so re-emit the row here from them. A row may
+                // name a segment's parent directory on the segment's gap NDX
+                // `ndx_start - 1` (generator.c:2787), which receiver.c:880-887
+                // resolves from dir_flist; when the index resolves to neither
+                // there is nothing to itemize, so it is only consumed.
+                if let Some(flat_idx) = self
+                    .wire_to_flat_ndx(ndx)
+                    .or_else(|| gap_heads.get(&ndx).copied())
+                {
+                    let entry = self.file_list[flat_idx].clone();
+                    self.apply_non_transfer_echo(
+                        writer,
+                        dest_dir,
+                        metadata_opts,
+                        &entry,
+                        &attrs,
+                        &mut metadata_errors,
+                    );
+                    let iflags = crate::generator::ItemFlags::from_raw(u32::from(attrs.iflags));
+                    self.emit_or_record_itemize(writer, flat_idx, &iflags, &entry)?;
+                }
+                continue;
+            }
+
+            let Some(flat_idx) = self.wire_to_flat_ndx(ndx) else {
+                return Err(protocol::protocol_violation(format!(
+                    "recorded batch names file index {ndx} outside the file list"
+                )));
+            };
+            let file_entry = self.file_list[flat_idx].clone();
+            let relative_path = file_entry.path();
+
+            // upstream: receiver.c:942-946 - phase 2 carries no transfers.
+            if phase == 2 {
+                return Err(protocol::protocol_violation(
+                    "got transfer request in phase 2 [receiver]",
+                ));
+            }
+            // upstream: receiver.c:948-993 - a row for a file already obeyed
+            // is a resend, decided by we_want_redo(); any other row by
+            // gen_wants_ndx(). An update not asked for still counts as
+            // transferred, is announced, and has its data discarded; the
+            // destination is left alone.
+            let redoing = redo.was_sent(flat_idx);
+            let wants = if redoing {
+                redo.take(flat_idx, &mut missed)
+            } else {
+                wanted.take(flat_idx, &file_entry, &mut missed)
+            };
+            self.report_no_batched_updates(writer, &mut missed, redoing)?;
+            if !wants {
+                redo.mark_sent(flat_idx);
+                files_transferred += 1;
+                transferred_file_size += file_entry.size();
+                skip_notice.clear();
+                skip_notice.extend_from_slice(if redoing {
+                    b"(Skipping batched update for resend of \"".as_slice()
+                } else {
+                    b"(Skipping batched update for \"".as_slice()
+                });
+                skip_notice.extend_from_slice(relative_path.as_os_str().as_encoded_bytes());
+                skip_notice.extend_from_slice(b"\")\n");
+                self.emit_info_bytes(writer, &skip_notice)?;
+                let sum_head = SumHead::read(reader)?;
+                token_reader.reset();
+                crate::delta_apply::discard_delta_stream(
+                    reader,
+                    &mut token_reader,
+                    sum_head.layout(),
+                    discard_digest_len,
+                )?;
+                continue;
+            }
+
+            // upstream: receiver.c:1060-1066 - a transfer row must name a
+            // regular file.
+            if !file_entry.is_file() {
+                return Err(protocol::protocol_violation(format!(
+                    "recorded transfer for non-regular file {}",
+                    relative_path.display()
+                )));
+            }
+
+            let file_path = if relative_path.as_os_str() == "." {
+                dest_dir.clone()
+            } else {
+                dest_dir.join(relative_path)
+            };
+            debug_log!(Recv, 1, "recv_files({})", relative_path.display());
+
+            // upstream: receiver.c:474 receive_data() begins with
+            // read_sum_head(f_in) - the recorded head describes the block
+            // layout the recorded COPY tokens reference.
+            let sum_head = SumHead::read(reader)?;
+
+            // The recorded sum head is the applicator's block layout; the
+            // strong sums themselves are not needed to resolve COPY offsets.
+            let layout_signature = sum_head.block_signature();
+
+            // upstream: receiver.c:1212-1241 - under --inplace the destination
+            // itself is opened (never truncated: it is the delta basis) and the
+            // pre-image is backed up by copy first (generator.c:2281-2301);
+            // otherwise a temp file is staged and renamed over it.
+            let inplace = self.config.write.inplace;
+            if inplace {
+                self.backup_existing_dest_by_copy(
+                    dest_dir,
+                    &file_path,
+                    metadata_opts,
+                    #[cfg(unix)]
+                    sandbox.as_deref(),
+                )?;
+            }
+            // upstream: receiver.c:1009-1062 - the recorded fnamecmp_type names
+            // the basis. It is resolved after the in-place backup above: a
+            // FNAMECMP_BACKUP row's basis is that copy, which upstream's
+            // generator makes before the receiver opens it (generator.c:2328).
+            let basis_path = self
+                .recorded_basis(&attrs, relative_path, &file_path, dest_dir)?
+                .unwrap_or_else(|| file_path.clone());
+            #[cfg(unix)]
+            let basis_file = open_usable_basis(sandbox.as_deref(), dest_dir, &basis_path);
+            #[cfg(not(unix))]
+            let basis_file =
+                usable_basis(&basis_path).and_then(|path| fast_io::open_basis_nofollow(&path).ok());
+            let basis_path = basis_file.as_ref().map(|_| basis_path);
+            let open_result = if inplace {
+                open_inplace_dest(
+                    &file_path,
+                    relative_path,
+                    dest_dir,
+                    #[cfg(unix)]
+                    sandbox.as_deref(),
+                )
+                .map(|file| (file, TempFileGuard::keep_dest(file_path.clone())))
+            } else {
+                // upstream: receiver.c:1248-1251 records the temp with
+                // cleanup_set() as it opens it; the abort sweep unlinks it
+                // (cleanup.c:201-202), and no temp is opened after the sweep.
+                CleanupManager::global().create_swept_temp(
+                    || {
+                        #[cfg(unix)]
+                        let staged = open_tmpfile_sandboxed(
+                            &file_path,
+                            self.config.temp_dir.as_deref(),
+                            sandbox.as_ref(),
+                            Some(dest_dir.as_path()),
+                        );
+                        #[cfg(not(unix))]
+                        let staged = open_tmpfile(&file_path, self.config.temp_dir.as_deref());
+                        staged
+                    },
+                    |(_, guard)| guard.swept_unlink(),
+                )
+            };
+
+            // upstream: receiver.c:1015-1022 - a failed open drains this
+            // file's delta off the stream and continues (see sync.rs for the
+            // full rationale).
+            let (file, mut temp_guard) = match open_result {
+                Ok(pair) => pair,
+                Err(open_err) if crate::shared::is_signal_shutdown(&open_err) => {
+                    return Err(open_err);
+                }
+                Err(open_err) => {
+                    token_reader.reset();
+                    crate::delta_apply::discard_delta_stream(
+                        reader,
+                        &mut token_reader,
+                        sum_head.layout(),
+                        discard_digest_len,
+                    )?;
+                    // upstream: receiver.c:1243 "open %s failed" (inplace) vs
+                    // receiver.c:466 "mkstemp %s failed" (temp file).
+                    let what = if inplace { "open" } else { "mkstemp" };
+                    metadata_errors.push((file_path, format!("{what} failed: {open_err}")));
+                    self.flist_io_error |= crate::generator::io_error_flags::IOERR_GENERAL;
+                    continue;
+                }
+            };
+            if !inplace {
+                temp_guard.mark_registered();
+            }
+
+            let file_verifier = ChecksumVerifier::new(
+                self.negotiated_algorithms.as_ref(),
+                self.protocol,
+                self.checksum_seed,
+                self.compat_flags.as_ref(),
+            );
+
+            let config = crate::delta_apply::DeltaApplyConfig {
+                sparse: self.config.flags.sparse,
+                writer_kind: crate::delta_apply::BasisWriterKind::Standard,
+                cow_policy: fast_io::CowPolicy::Auto,
+            };
+
+            token_reader.reset();
+
+            // upstream: receiver.c:1156-1157 - a block already at its offset
+            // in the file being rewritten is skipped, as skip_matched() does.
+            let updating_basis = crate::transfer_ops::updates_basis_in_place(
+                false,
+                self.config.write.inplace,
+                attrs.fnamecmp_type == Some(protocol::FnameCmpType::Backup),
+                basis_path.as_deref(),
+                file_path.as_path(),
+            );
+            // upstream: receiver.c:524-545 - under --append the recorded sum
+            // head's flength is the kept prefix; the tail is written after it.
+            // A redo row runs with append_mode negated (receiver.c:949-957).
+            let append_offset = if self.config.flags.append && !redoing {
+                sum_head.flength()
+            } else {
+                0
+            };
+            let mut applicator = crate::delta_apply::DeltaApplicator::with_basis_file(
+                file,
+                &config,
+                file_verifier,
+                layout_signature.as_ref(),
+                basis_file,
+            )?
+            .with_updating_basis(updating_basis)
+            .starting_at(append_offset, self.config.flags.append_verify)?;
+
+            // upstream: receiver.c:616-620 - a match token with no basis is a
+            // protocol error naming the file, as on the network receiver.
+            crate::delta_apply::apply_delta_stream(reader, &mut applicator, &mut token_reader)
+                .map_err(|error| {
+                    if crate::delta_apply::BlockMatchWithoutBasis::is(&error) {
+                        // full_fname() prefixes upstream's absolute curr_dir.
+                        let root =
+                            std::path::absolute(dest_dir).unwrap_or_else(|_| dest_dir.clone());
+                        crate::transfer_ops::block_match_without_basis(
+                            &self.full_fname(relative_path, Some(&root)),
+                        )
+                    } else {
+                        error
+                    }
+                })?;
+            let (file, result) = match applicator.finish(reader, None) {
+                Ok(done) => done,
+                Err(e) => {
+                    let failure = e.downcast::<crate::delta_apply::VerificationFailure>()?;
+                    // upstream: receiver.c:1342-1376 - the update is
+                    // discarded (dropping the guard unlinks the temp; an
+                    // in-place update is retained), the file is queued for a
+                    // recorded resend unless this row was one, and the run
+                    // goes on.
+                    redo.mark_sent(flat_idx);
+                    let result = failure.result;
+                    self.record_touched_blocks(result.touched_blocks_4k);
+                    bytes_received += result.literal_bytes;
+                    literal_data += result.literal_bytes;
+                    matched_data += result.bytes_written.saturating_sub(result.literal_bytes);
+                    files_transferred += 1;
+                    transferred_file_size += file_entry.size();
+                    self.report_failed_verification(writer, relative_path, redoing, inplace)?;
+                    if !redoing {
+                        redo.queue.push_back(flat_idx);
+                    }
+                    continue;
+                }
+            };
+            redo.mark_sent(flat_idx);
+            self.record_touched_blocks(result.touched_blocks_4k);
+
+            if let Some(final_pos) = result.final_pos {
+                let expected_size = file_entry.size();
+                if final_pos != expected_size {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "sparse file size mismatch for {file_path:?}: \
+                             expected {expected_size} bytes, got {final_pos} bytes {}{}",
+                            crate::role_trailer::error_location!(),
+                            crate::role_trailer::receiver(),
+                        ),
+                    ));
+                }
+            }
+
+            let literal_bytes = result.literal_bytes;
+
+            // upstream: receiver.c:664-671 receive_data() - an in-place write
+            // truncates the destination to the end offset it reconstructed
+            // (the kept prefix plus the bytes written); a failure is
+            // reported, not fatal.
+            if inplace
+                && result.final_pos.is_none()
+                && let Err(e) = file.set_len(append_offset + result.bytes_written)
+            {
+                metadata_errors.push((file_path.clone(), format!("ftruncate failed: {e}")));
+            }
+
+            if self.config.write.fsync {
+                file.sync_all().map_err(|e| {
+                    io::Error::new(
+                        e.kind(),
+                        format!(
+                            "fsync failed for {file_path:?}: {e} {}{}",
+                            crate::role_trailer::error_location!(),
+                            crate::role_trailer::receiver()
+                        ),
+                    )
+                })?;
+            }
+            // upstream: receiver.c:1296-1300 - a failed close is fatal,
+            // exit_cleanup(RERR_FILEIO).
+            crate::disk_commit::close_received_file(Some(file), temp_guard.path())?;
+
+            if !inplace {
+                // upstream: generator.c:2322-2330 - read_batch with make_backups>0
+                // still resolves the backup name and preserves the pre-image before
+                // the destination is overwritten. Routed through the same
+                // commit-tier owner the network commit uses (see
+                // `ReceiverContext::backup_existing_dest`).
+                self.backup_existing_dest(
+                    dest_dir,
+                    &file_path,
+                    metadata_opts,
+                    #[cfg(unix)]
+                    sandbox.as_deref(),
+                )?;
+
+                // Commit: rename the temp file over the destination. Mirrors the
+                // SEC-1.j routing of sync.rs (the sandbox-anchored renameat with
+                // the io_uring fast path first). A `--temp-dir` on another
+                // filesystem takes robust_rename's copy fallback (util1.c:599).
+                #[cfg(unix)]
+                crate::robust_rename::robust_rename(
+                    crate::robust_rename::CommitAnchor {
+                        sandbox: sandbox.as_deref(),
+                        root: dest_dir,
+                        fsync: self.config.write.fsync,
+                    },
+                    temp_guard.path(),
+                    &file_path,
+                    None,
+                    |old, new| {
+                        if let Some(result) = fast_io::try_rename_via_io_uring(old, new) {
+                            return result;
+                        }
+                        let old_rel = old.strip_prefix(dest_dir).unwrap_or(old);
+                        fast_io::renameat_via_sandbox_or_fallback(
+                            sandbox.as_deref(),
+                            dest_dir,
+                            old_rel,
+                            old,
+                            dest_dir,
+                            relative_path,
+                            new,
+                            true,
+                        )
+                    },
+                )?;
+                #[cfg(not(unix))]
+                if let Some(rename_result) =
+                    fast_io::try_rename_via_io_uring(temp_guard.path(), &file_path)
+                {
+                    rename_result?;
+                } else {
+                    #[cfg(windows)]
+                    {
+                        crate::temp_guard::commit_rename_no_follow(temp_guard.path(), &file_path)?;
+                    }
+                    #[cfg(all(not(unix), not(windows)))]
+                    {
+                        std::fs::rename(temp_guard.path(), &file_path)?;
+                    }
+                }
+                CleanupManager::global().unregister_temp_file(temp_guard.path());
+                temp_guard.keep();
+            }
+
+            if let Err(meta_err) =
+                apply_metadata_with_cached_stat(&file_path, &file_entry, metadata_opts, None)
+            {
+                metadata_errors.push((file_path.clone(), meta_err.to_string()));
+            } else if let Some(xattr_list) = {
+                // upstream: xattrs.c:779-794 recv_xattr_request() - the full
+                // values the row carried under ITEM_REPORT_XATTR replace the
+                // digests the file list holds for them.
+                self.record_xattr_values(&file_entry, &attrs.xattr_values);
+                self.resolve_xattr_list(&file_entry)
+            } {
+                let xattr_list = &xattr_list;
+                let filter = self.xattr_name_filter().map(|set| {
+                    move |name: &str| set.xattr_name_allowed(name, filters::XattrSide::Receiver)
+                });
+                let filter_ref = filter.as_ref().map(|f| f as &dyn Fn(&str) -> bool);
+                if let Err(e) = metadata::apply_xattrs_from_list(
+                    &file_path,
+                    xattr_list,
+                    true,
+                    Some(&file_path),
+                    filter_ref,
+                    Some(dest_dir.as_path()),
+                    self.config.am_root(),
+                ) {
+                    metadata_errors.push((file_path.clone(), e.to_string()));
+                }
+            }
+
+            if let Err(acl_err) = apply_acls_from_receiver_cache(
+                &file_path,
+                &file_entry,
+                acl_cache.as_ref(),
+                acl_id_map.as_deref(),
+                !file_entry.is_symlink(),
+                Some(dest_dir.as_path()),
+                self.config.fake_super,
+            ) {
+                metadata_errors.push((file_path.clone(), acl_err.to_string()));
+            }
+
+            // upstream: receiver.c:1290 - `log_item(log_code, file, iflags,
+            // NULL)` itemizes every transferred row locally, regardless of
+            // read_batch (generator.c:602's `!read_batch` guards only the wire
+            // itemize header, not the per-file local log). The recorded iflags
+            // carry the generator's itemize decision (ITEM_IS_NEW /
+            // ITEM_REPORT_* / ITEM_TRANSFER), so reuse them through the same
+            // owner the network receiver uses. A no-op unless `-i` /
+            // `--out-format` is active (emit_itemize gates on
+            // should_emit_itemize()).
+            let iflags = crate::generator::ItemFlags::from_raw(u32::from(attrs.iflags));
+            self.emit_or_record_itemize(writer, flat_idx, &iflags, &file_entry)?;
+
+            // upstream: rsync.c:824-829 - name the updated file under -v. Under
+            // `-i`/`--out-format` the itemize row above carries the name, so the
+            // bare name is suppressed (should_emit_itemize()).
+            if self.config.flags.verbose
+                && self.config.connection.client_mode
+                && !self.should_emit_itemize()
+            {
+                info_log!(Name, 1, "{}", relative_path.display());
+            }
+
+            // upstream: hlink.c:510-599 finish_hard_link() links a cluster to
+            // the member that completed its transfer. Record the just-committed
+            // member as this group's data-holder so create_hardlinks() links the
+            // rest to the fresh payload. Which member the batch transferred is
+            // stream-dictated - upstream (and oc, post the sorted-last fix) ships
+            // it under the sorted-last FLAG_HLINK_LAST member, not necessarily
+            // the sorted-first hlink_first one - so the source cannot be inferred
+            // from disk presence (a stale pre-existing member would win).
+            if file_entry.hlinked()
+                && let Some(gnum) = file_entry.hardlink_idx()
+                && let Some(tracker) = self.hardlink_tracker.as_mut()
+            {
+                let _ = tracker.record_leader(gnum, file_path);
+            }
+
+            bytes_received += literal_bytes;
+            literal_data += literal_bytes;
+            matched_data += result.bytes_written.saturating_sub(literal_bytes);
+            files_transferred += 1;
+            transferred_file_size += file_entry.size();
+        }
+
+        // upstream: generator.c:2685 finish_hard_link() itemizes each follower
+        // before the phase's NDX_DONE, then the followers are linked.
+        let mut ndx_write_codec = MonotonicNdxWriter::new(self.protocol.as_u8());
+        // A replay has no sender to echo the rows, so the batches follow one
+        // another without a read between them.
+        let leaders = self.hardlink_leaders();
+        let end = self.file_list.len();
+        let mut next = 0;
+        while next < end {
+            #[cfg(unix)]
+            let resume = self.emit_hardlink_follower_itemize(
+                writer,
+                ndx_write_codec.inner_mut(),
+                &leaders,
+                next..end,
+                dest_dir,
+                sandbox.as_deref(),
+            )?;
+            #[cfg(not(unix))]
+            let resume = self.emit_hardlink_follower_itemize(
+                writer,
+                ndx_write_codec.inner_mut(),
+                &leaders,
+                next..end,
+                dest_dir,
+            )?;
+            next = resume;
+        }
+        drop(leaders);
+
+        #[cfg(unix)]
+        self.create_hardlinks(dest_dir, sandbox.as_deref(), writer)?;
+        #[cfg(not(unix))]
+        self.create_hardlinks(dest_dir, writer)?;
+
+        // Drain the recorded stream's accumulated io_error before the late
+        // sweep consults `stats.io_error`, mirroring the network drivers
+        // (pipelined.rs, upstream generator.c:339-346 gates delete_in_dir on the
+        // global io_error). `take_io_error` is destructive and ORs, so the
+        // second drain below folds in anything read during finalization without
+        // double-counting.
+        stats.io_error |= reader.take_io_error();
+
+        // upstream: generator.c:2991-2994 - --delete-after / --delete-delay run
+        // the sweep only after every file has landed. Runs before touch_up_dirs
+        // so deletion-induced parent mtime changes are re-tidied, matching the
+        // network drivers and upstream's touch_up_dirs-after-late-delete order.
+        if self.delete_pass_is_late() {
+            self.run_receiver_delete_pass(
+                super::DeletePassPhase::Late,
+                dest_dir,
+                #[cfg(unix)]
+                sandbox.as_ref(),
+                writer,
+                &mut stats,
+            )?;
+        }
+
+        // upstream: generator.c:2609-2662 - touch_up_dirs() re-applies
+        // directory mtimes after file writes clobber them.
+        self.touch_up_dirs(
+            dest_dir,
+            #[cfg(unix)]
+            sandbox.as_deref(),
+            writer,
+            &failed_dirs,
+        );
+
+        // Flush any buffered `-v` names then the deferred itemize rows in
+        // flist-index order before the goodbye handshake, matching run_pipelined.
+        // Under a custom `--out-format` the rows are metadata events left in
+        // `event_rows` for the dispatch to drain and render (batch.rs).
+        self.flush_names_all()?;
+        self.flush_itemize_rows(writer)?;
+
+        self.finalize_replay(reader, writer)?;
+
+        stats.io_error |= reader.take_io_error();
+        if inc_recurse {
+            // The list is complete only now that every sub-list has arrived.
+            let (num_dirs, num_symlinks, num_devices, num_specials) = self.file_type_counts();
+            stats.num_dirs = num_dirs;
+            stats.num_symlinks = num_symlinks;
+            stats.num_devices = num_devices;
+            stats.num_specials = num_specials;
+            // upstream: flist.c recv_file_list() counts every received entry,
+            // sub-lists included, into stats.num_files.
+            stats.files_listed = self.file_list.len();
+            stats.entries_received = self.file_list.len() as u64;
+            stats.io_error |= self.flist_reader_io_error() | self.flist_io_error;
+        }
+        stats.got_xfer_error = reader.xfer_error_count() > 0
+            || logging::xfer_error_reported()
+            || self.got_xfer_error.get();
+        stats.files_transferred = files_transferred;
+        stats.transferred_file_size = transferred_file_size;
+        stats.bytes_received = bytes_received;
+        stats.literal_data = literal_data;
+        stats.matched_data = matched_data;
+        // upstream: main.c:366-376 handle_stats() - the replaying client takes
+        // the byte counters and file-list times from the recorded trailer,
+        // with read and write swapped as on any client receiver.
+        if let Some(sender) = self.sender_stats.as_ref() {
+            stats.bytes_sent = sender.total_read;
+            stats.bytes_received = sender.total_written;
+            stats.flist_buildtime_ms = sender.flist_buildtime_ms.unwrap_or(0);
+            stats.flist_xfertime_ms = sender.flist_xfertime_ms.unwrap_or(0);
+        }
+        stats.touched_blocks_4k = self.touched_blocks_4k;
+        stats.total_source_bytes = self.total_source_size();
+        if !metadata_errors.is_empty() {
+            stats.io_error |= crate::generator::io_error_flags::IOERR_GENERAL;
+        }
+        stats.metadata_errors = metadata_errors;
+        if self.dest_root == crate::receiver::dest_root::DestRoot::Created {
+            self.record_created(protocol::flist::FileType::Directory.to_mode_bits());
+        }
+        stats.created_stats = self.created_stats.get();
+        stats.delete_stats = self.effective_del_stats();
+
+        Ok(stats)
+    }
+
+    /// Finalizes a replay after the phase `NDX_DONE`s have been consumed by
+    /// the row loop: reads the recorded stats trailer, then completes the
+    /// pipeline FSM.
+    ///
+    /// The network `finalize_transfer` cannot be reused here: its
+    /// `exchange_phase_done` writes and reads the phase boundary markers
+    /// itself, but a sender-driven loop has already consumed them, exactly as
+    /// upstream's `recv_files()` does before `handle_stats()` runs
+    /// (`main.c:1102-1109`, `main.c:366-373`).
+    ///
+    /// No goodbye read follows the stats: upstream's replay receiver ends at
+    /// `handle_stats(f_in)` - `read_final_goodbye()` is sender-only
+    /// (`main.c:921`) - so any recorded goodbye bytes (written only when the
+    /// recording sender teed them, protocol >= 31) are left unread exactly as
+    /// upstream leaves them. A protocol-29/30 recording carries none at all.
+    /// Runs the replay's generator half over every file list received since
+    /// the last call, one list at a time, in the order the streaming network
+    /// driver walks a segment.
+    ///
+    /// The generator half's itemize rows are speculative - the recorded rows
+    /// rule a replay - so each list's are dropped again here, leaving the
+    /// recorded rows already buffered by the row loop untouched.
+    ///
+    /// # Upstream Reference
+    ///
+    /// - `generator.c:2770-2841` - each list's directory, `delete_in_dir()`,
+    ///   then `recv_generator()` over its entries, as the list arrives.
+    /// - `main.c:652-661` - on `--read-batch` that generator runs locally and
+    ///   writes the indices it wants to `batch_gen_fd`, which the receiver
+    ///   reads back; each list's requests are added to `wanted`.
+    #[allow(clippy::too_many_arguments)]
+    fn generate_replay_segments<W: Write + crate::writer::MsgInfoSender + ?Sized>(
+        &mut self,
+        generated: &mut usize,
+        setup: &PipelineSetup,
+        failed_dirs: &mut crate::receiver::directory::FailedDirectories,
+        writer: &mut W,
+        metadata_errors: &mut Vec<(std::path::PathBuf, String)>,
+        stats: &mut TransferStats,
+        wanted: &mut GeneratorWants,
+    ) -> io::Result<()> {
+        let walk_dirs = !self.config.flags.dry_run;
+        while *generated < self.ndx_segments.len() {
+            let segment_idx = *generated;
+            *generated += 1;
+            let range = self.ndx_segments[segment_idx].0..self.segment_end(segment_idx);
+            // The rows already buffered are recorded ones; set them aside so
+            // this list's speculative rows land in empty buffers and are
+            // dropped, then put them back.
+            let recorded_rows = std::mem::take(&mut *self.itemize_rows.borrow_mut());
+            let recorded_events = std::mem::take(&mut *self.event_rows.borrow_mut());
+            let recorded_no_transfer = std::mem::take(&mut *self.no_transfer_itemize.borrow_mut());
+            stats.io_error |= self.flist_reader_io_error() | self.flist_io_error;
+            let head = if walk_dirs {
+                self.segment_root_head(segment_idx)
+            } else {
+                None
+            };
+            if let Some(flist_idx) = head {
+                self.walk_streamed_directory(flist_idx, setup, &mut *writer, failed_dirs, stats)?;
+            }
+            self.delete_in_segment(
+                segment_idx,
+                &setup.dest_dir,
+                #[cfg(unix)]
+                setup.sandbox.as_ref(),
+                failed_dirs,
+                writer,
+                stats,
+            )?;
+            if walk_dirs {
+                for flist_idx in range.clone() {
+                    if head != Some(flist_idx) && self.file_list[flist_idx].is_dir() {
+                        self.walk_streamed_directory(
+                            flist_idx,
+                            setup,
+                            &mut *writer,
+                            failed_dirs,
+                            stats,
+                        )?;
+                    }
+                }
+            }
+            self.run_segment_post_passes(range.clone(), setup, failed_dirs, writer)?;
+            let walked = self.build_files_to_transfer_in_range(
+                range,
+                writer,
+                &setup.dest_dir,
+                #[cfg(unix)]
+                setup.sandbox.as_deref(),
+                &setup.metadata_opts,
+                Some(failed_dirs),
+                metadata_errors,
+                stats,
+                setup.acl_cache.as_ref(),
+                setup.acl_id_map.as_deref(),
+            );
+            *self.itemize_rows.borrow_mut() = recorded_rows;
+            *self.event_rows.borrow_mut() = recorded_events;
+            *self.no_transfer_itemize.borrow_mut() = recorded_no_transfer;
+            for (flat_idx, ..) in walked? {
+                wanted.request(flat_idx, &self.file_list[flat_idx]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Reports each requested update the recorded stream did not carry, and
+    /// empties `missed`.
+    ///
+    /// upstream: receiver.c:738-751 no_batched_update() - an `FERROR_XFER`
+    /// line per file, so the run ends with exit 23. Its `MSG_NO_SEND` under
+    /// INC_RECURSE is not sent: it only tells upstream's forked generator to
+    /// stop waiting for the file, and this replay's generator half has
+    /// already finished with it. Deliberate deviation: on an INC_RECURSE
+    /// replay rsync 3.5.2 hangs after reporting a requested file (not a
+    /// resend); oc completes with exit 23.
+    fn report_no_batched_updates<W: crate::writer::MsgInfoSender + ?Sized>(
+        &self,
+        writer: &mut W,
+        missed: &mut Vec<usize>,
+        is_redo: bool,
+    ) -> io::Result<()> {
+        for flat_idx in missed.drain(..) {
+            let mut line: Vec<u8> = Vec::new();
+            line.extend_from_slice(if is_redo {
+                b"(No batched update for resend of \"".as_slice()
+            } else {
+                b"(No batched update for \"".as_slice()
+            });
+            line.extend_from_slice(
+                self.file_list[flat_idx]
+                    .path()
+                    .as_os_str()
+                    .as_encoded_bytes(),
+            );
+            line.extend_from_slice(b"\")\n");
+            self.emit_error_xfer_line(writer, &line)?;
+        }
+        Ok(())
+    }
+
+    /// Reports a recorded update whose whole-file checksum failed.
+    ///
+    /// upstream: receiver.c:1349-1371 - `WARNING: ... (may try again)` when
+    /// `-v` or `%i` asks for it, or an unconditional `FERROR_XFER` `ERROR:`
+    /// line on a resend. A replay keeps no partial file, so the update is
+    /// "discarded" unless it was written in place.
+    fn report_failed_verification<W: crate::writer::MsgInfoSender + ?Sized>(
+        &self,
+        writer: &mut W,
+        name: &std::path::Path,
+        redoing: bool,
+        inplace: bool,
+    ) -> io::Result<()> {
+        let state = logging::VerifyFailure {
+            redoing,
+            read_batch: true,
+            stdout_format_has_i: self.config.flags.info_flags.out_format_forwards_i,
+            keep_partial: false,
+            has_partial_path: false,
+            partial_dir: false,
+            inplace,
+        };
+        let Some((code, text)) = logging::verification_failure(name, state) else {
+            return Ok(());
+        };
+        let line = format!("{text}\n");
+        match code {
+            logging::LogCode::ErrorXfer => self.emit_error_xfer_line(writer, &line),
+            _ => self.emit_warning_line(writer, &line),
+        }
+    }
+
+    fn finalize_replay<R: Read, W: Write + ?Sized>(
+        &mut self,
+        reader: &mut crate::reader::ServerReader<R>,
+        writer: &mut W,
+    ) -> io::Result<()> {
+        self.pipeline
+            .advance_to(crate::transfer_state::TransferPhase::Finalization)
+            .map_err(crate::fsm_error)?;
+
+        // upstream: main.c:362-373 - the client receiver reads the sender's
+        // recorded byte counters from the trailer.
+        if self.config.connection.client_mode {
+            self.sender_stats = Some(self.receive_stats(reader)?);
+        }
+
+        writer.flush()?;
+        debug_log!(Recv, 1, "recv_files finished");
+
+        self.pipeline
+            .advance_to(crate::transfer_state::TransferPhase::Complete)
+            .map_err(crate::fsm_error)?;
+        Ok(())
+    }
+
+    /// The basis a recorded transfer row names, or `None` for the destination
+    /// itself (`FNAMECMP_FNAME`).
+    ///
+    /// The recorded `fnamecmp_type` is the record-time generator's choice and
+    /// rules the replay like every other recorded field: a delta made against a
+    /// partial file or an alternate-basis file applies only to that file. Each
+    /// arm is resolved against the replaying invocation's own options, as
+    /// upstream's receiver resolves it against its globals, so a replay without
+    /// the option that named the basis has no basis for that row.
+    ///
+    /// # Errors
+    ///
+    /// A basis-dir index past the replay's `--compare-dest` / `--copy-dest` /
+    /// `--link-dest` list is a protocol violation (exit 2), as are the fuzzy
+    /// refusals [`WireBasis::resolve`] reports.
+    ///
+    /// # Upstream Reference
+    ///
+    /// - `receiver.c:1009` - `partialptr = partial_dir ? partial_dir_fname(fname) : fname`
+    /// - `receiver.c:1012-1020` - `FNAMECMP_FNAME`, `FNAMECMP_PARTIAL_DIR`, and
+    ///   `FNAMECMP_BACKUP` via `get_backup_name()`
+    /// - `receiver.c:1021-1053` - the fuzzy arms, then `basis_dir[fnamecmp_type]`
+    ///   or `invalid basis_dir index` past `basis_dir_cnt`
+    /// - `options.c:2627-2628` - `--delay-updates` without `--partial-dir` uses `.~tmp~`
+    pub(in crate::receiver) fn recorded_basis(
+        &self,
+        attrs: &SenderAttrs,
+        relative_path: &Path,
+        file_path: &Path,
+        dest_dir: &Path,
+    ) -> io::Result<Option<PathBuf>> {
+        use protocol::FnameCmpType;
+        Ok(match attrs.fnamecmp_type {
+            None | Some(FnameCmpType::Fname) => None,
+            Some(FnameCmpType::PartialDir) => {
+                let partial_dir = match self.config.partial_dir.as_deref() {
+                    Some(dir) => Some(dir),
+                    None if self.config.write.delay_updates => {
+                        Some(Path::new(crate::disk_commit::DELAY_UPDATES_PARTIAL_DIR))
+                    }
+                    None => None,
+                };
+                partial_dir.and_then(|dir| crate::temp_guard::partial_dir_fname(file_path, dir))
+            }
+            Some(FnameCmpType::Backup) => Some(engine::compute_backup_path(
+                dest_dir,
+                file_path,
+                None,
+                self.config.backup_dir.as_deref().map(Path::new),
+                std::ffi::OsStr::new(self.config.effective_backup_suffix()),
+            )),
+            Some(FnameCmpType::BasisDir(index)) => {
+                let Some(basis_dir) = self.config.reference_directories.get(usize::from(index))
+                else {
+                    return Err(protocol::protocol_violation(format!(
+                        "invalid basis_dir index: {index}."
+                    )));
+                };
+                Some(basis_dir.path.join(relative_path))
+            }
+            Some(FnameCmpType::Fuzzy(_)) => WireBasis {
+                entry_relative_path: relative_path,
+                basis_dirs: &self.config.reference_directories,
+                fuzzy_level: self.config.flags.fuzzy_level,
+            }
+            .resolve(attrs.fnamecmp_type, attrs.xname.as_deref(), file_path)?,
+        })
+    }
+}
+
+/// Opens the replay destination for an in-place write, anchored beneath the
+/// destination sandbox when one is held.
+///
+/// upstream: receiver.c:1212-1241 - the three-arm in-place open; never
+/// truncates, since the destination is the delta basis.
+fn open_inplace_dest(
+    file_path: &std::path::Path,
+    relative_path: &std::path::Path,
+    dest_dir: &std::path::Path,
+    #[cfg(unix)] sandbox: Option<&fast_io::DirSandbox>,
+) -> io::Result<std::fs::File> {
+    #[cfg(unix)]
+    {
+        fast_io::open_inplace_output_via_sandbox_or_fallback(
+            sandbox,
+            dest_dir,
+            relative_path,
+            file_path,
+            false,
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (relative_path, dest_dir);
+        fast_io::open_inplace_output(file_path, false, fast_io::InplaceResolution::Direct)
+    }
+}
+
+/// The batch stream of a `--read-batch` replay, stopped by the first shutdown
+/// signal.
+///
+/// upstream: rsync.c:868-874 `sig_int()` - a process that is neither
+/// `am_server` nor `am_receiver` calls `exit_cleanup(RERR_SIGNAL)` on the first
+/// signal, and a client replaying a batch runs its generator as that process.
+/// The replay has no socket for the signal watcher to close, so the check runs
+/// before each read of the batch.
+pub(in crate::receiver) struct StopOnSignal<R>(pub(in crate::receiver) R);
+
+impl<R: Read> Read for StopOnSignal<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        crate::shared::check_shutdown()?;
+        self.0.read(buf)
+    }
+}

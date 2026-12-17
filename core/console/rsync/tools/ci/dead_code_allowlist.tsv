@@ -1,0 +1,12 @@
+# Allowlist for the dead-code census gate (tools/ci/dead_code_census.py).
+#
+# Every row is a pub fn with ZERO production callers and ZERO test references
+# that is deliberately being kept for now.  Four tab-separated fields:
+#
+#   name<TAB>file<TAB>expiry (YYYY-MM-DD)<TAB>reason
+#
+# The gate fails when a row EXPIRES, and when a row goes STALE (the function
+# was wired, tested, or deleted) - remove the row in the change that made it
+# stale.  To renew an expiry, do it deliberately, with a reason that still
+# holds.  Baseline generated 2026-09-08 from the tree; rows not tied to a
+# ledger task are marked "unreviewed baseline row" and expire together.

@@ -765,6 +765,36 @@ const GROUPS: &[Group] = &[
         label: "smaller",
     },
     Group {
+        command: "open-settings",
+        group: "app",
+        label: "settings",
+    },
+    Group {
+        command: "open-git",
+        group: "app",
+        label: "git",
+    },
+    Group {
+        command: "open-ssh",
+        group: "app",
+        label: "ssh",
+    },
+    Group {
+        command: "open-jump",
+        group: "app",
+        label: "jump",
+    },
+    Group {
+        command: "open-theme",
+        group: "app",
+        label: "theme",
+    },
+    Group {
+        command: "open-website",
+        group: "app",
+        label: "web",
+    },
+    Group {
         command: "pane-focus-left",
         group: "focus",
         label: "left",
@@ -917,8 +947,8 @@ const GROUPS: &[Group] = &[
 ];
 
 const GROUP_ORDER: &[&str] = &[
-    "file", "page", "blocks", "view", "move", "edit", "kind", "todo", "go", "place", "style",
-    "level", "focus", "split", "swap", "size", "layout", "keys", "leave",
+    "file", "page", "blocks", "view", "move", "edit", "kind", "todo", "go", "app", "float",
+    "place", "style", "level", "focus", "split", "swap", "size", "layout", "keys", "leave",
 ];
 
 pub fn group_of(command: &str) -> &'static str {

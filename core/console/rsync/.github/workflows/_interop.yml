@@ -1,0 +1,429 @@
+name: Interop Tests
+
+on:
+  workflow_call:
+    inputs:
+      cache_version:
+        description: 'Cache version for invalidation'
+        type: string
+        default: 'v1'
+      upstream_rsync_version:
+        description: 'Upstream rsync version for cache key'
+        type: string
+        default: '3.5.2'
+      rust_toolchain:
+        description: 'Rust toolchain version'
+        type: string
+        default: 'stable'
+      timeout_minutes:
+        description: 'Job timeout in minutes'
+        type: number
+        default: 30
+      skip:
+        description: >-
+          Skip the job. Set for docs-only pull requests: skipping HERE rather
+          than at the caller keeps the required context's full
+          `<caller> / interop with upstream rsync` name.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  # libidn2-dev: rsync 3.5.1's configure aborts without idn2.h, and the
+  # interop sweep builds 3.5.1 alongside the older peers.
+
+jobs:
+  interop:
+    name: interop with upstream rsync
+    if: ${{ !inputs.skip }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-D warnings"
+      RUST_BACKTRACE: "full"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust (${{ inputs.rust_toolchain }})
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: ${{ inputs.rust_toolchain }}
+
+      - name: Rust cache
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: ci-${{ runner.os }}-cargo-${{ inputs.cache_version }}-${{ hashFiles('**/Cargo.lock') }}
+          key: interop
+
+      - name: Install APT packages
+        uses: ./.github/actions/apt-packages
+        with:
+          packages: acl libzstd-dev liblz4-dev libxxhash-dev attr strace
+          cache-version: ${{ inputs.cache_version }}
+
+      - name: Build upstream rsync
+        uses: ./.github/actions/build-upstream-rsync
+
+      - name: Set up SSH loopback
+        run: |
+          sudo systemctl start ssh
+          mkdir -p ~/.ssh
+          ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""
+          cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+          chmod 600 ~/.ssh/authorized_keys
+          ssh -o StrictHostKeyChecking=no localhost true
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+        with:
+          tool: cargo-nextest
+
+      # The upstream_compat oracle cells below spawn the oc-rsync binary through
+      # the test-support resolver, which only looks in the profile directory
+      # Cargo baked in. The `-p bin` cells link the binary as a side effect of
+      # their own build, but the other packages' cells do not, so build it
+      # once here first. Keeps the interop job covered under the
+      # bin-build-coverage guard.
+      - name: Build oc-rsync (for subprocess integration tests)
+        run: cargo build --locked -p bin --bin oc-rsync
+
+      # Every cross-implementation cell: each top-level test file that calls
+      # test_support::require_upstream_rsync, derived from the tree by
+      # upstream_oracle_tests.py. OC_RSYNC_UPSTREAM_COMPAT=1 turns a missing or
+      # wrong oracle into a test failure instead of a skip, and check-log
+      # rejects any skip line and a run of zero tests.
+      - name: Run upstream oracle cells
+        env:
+          OC_RSYNC_UPSTREAM_COMPAT: "1"
+          OC_RSYNC_DELETE_INTEROP: "1"
+          OC_RSYNC_METADATA_INTEROP: "1"
+        run: |
+          set -euo pipefail
+          mapfile -t oracle_args < <(python3 tools/ci/upstream_oracle_tests.py args)
+          log="$RUNNER_TEMP/upstream-oracle.log"
+          # check-log must run even when nextest fails, so a run that both
+          # failed and skipped reports both.
+          set +e
+          cargo nextest run --locked --profile ci --no-fail-fast "${oracle_args[@]}" 2>&1 | tee "$log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          python3 tools/ci/upstream_oracle_tests.py check-log "$log"
+          exit "$rc"
+
+      - name: Run interop tests
+        run: |
+          set -euo pipefail
+          mkdir -p target/interop
+          bash tools/ci/run_interop.sh 2>&1 | tee target/interop/interop-output.log
+          # pipefail ensures the exit code of run_interop.sh propagates
+
+      # RP28.e.2 - daemon-mode interop with rsync 2.6.9 as the client.
+      # Inverts the run_interop.sh 2.6.9 daemon cells: oc-rsync runs `--daemon
+      # --no-detach` and the 2.6.9 binary issues pulls and pushes against
+      # the `[test]` module. Exercises the D1-D10 fixture matrix from
+      # `docs/design/rp28-e-1-daemon-2-6-9-client-harness.md` (spec
+      # shipped in RP28.e.1, PR #4928). Reuses the 2.6.9 binary built
+      # by the earlier `Build upstream rsync` step under
+      # `target/interop/upstream-install/2.6.9/bin/rsync`; if absent we
+      # rebuild it via `run_interop.sh build-only` to keep the cell
+      # self-sufficient. The harness exits 77 when either binary is
+      # missing so the cell becomes a no-op rather than a false failure.
+      # Blocking: the pre-30 daemon-sender end-of-transfer stats deadlock is
+      # fixed (proto < 30 now emits fixed 4-byte longint stats, matching
+      # `write_varlong30`), so the full D1-D10 matrix passes against 2.6.9.
+      - name: Run rsync 2.6.9 daemon-mode client interop (RP28.e.2)
+        run: |
+          set -euo pipefail
+          RSYNC_269="target/interop/upstream-install/2.6.9/bin/rsync"
+          if [[ ! -x "$RSYNC_269" ]]; then
+            echo "rsync 2.6.9 binary missing at $RSYNC_269; building via run_interop.sh build-only" >&2
+            bash tools/ci/run_interop.sh build-only
+            if [[ ! -x "$RSYNC_269" ]]; then
+              echo "rsync 2.6.9 build did not produce $RSYNC_269" >&2
+              exit 1
+            fi
+          fi
+
+          OC_RSYNC="target/release/oc-rsync"
+          if [[ ! -x "$OC_RSYNC" ]]; then
+            OC_RSYNC="target/dist/oc-rsync"
+          fi
+          if [[ ! -x "$OC_RSYNC" ]]; then
+            echo "oc-rsync binary missing at target/release/oc-rsync and target/dist/oc-rsync" >&2
+            exit 1
+          fi
+
+          # Outer wall-clock guard: bound total runtime so an unexpected stall in
+          # any fixture cannot consume the whole job budget. The harness traps
+          # SIGTERM to stop its daemon; a timeout here surfaces as a hard failure.
+          timeout --signal=TERM --kill-after=30 360 \
+            bash scripts/rp28_e_1_run.sh \
+            --oc-rsync "$OC_RSYNC" \
+            --rsync-2-6-9 "$RSYNC_269"
+
+      - name: Capture RP28.e.2 daemon log on failure
+        if: failure()
+        run: |
+          if [[ -f /tmp/rp28-e/daemon.log ]]; then
+            echo "--- /tmp/rp28-e/daemon.log ---"
+            cat /tmp/rp28-e/daemon.log
+          else
+            echo "no /tmp/rp28-e/daemon.log to capture"
+          fi
+
+      # RP28.f.2 - client-mode interop with rsync 2.6.9 as the daemon.
+      # Inverse of RP28.e.2: rsync 2.6.9 runs `--daemon --no-detach` on an
+      # ephemeral 127.0.0.1 port and oc-rsync issues pulls and pushes
+      # against the `[legacy]` module. Exercises the F1-F12 fixture
+      # matrix from `docs/design/rp28-f-1-client-2-6-9-daemon-harness.md`
+      # (spec shipped in RP28.f.1, PR #4929). Reuses the cached 2.6.9
+      # binary published by the RP28.b.3 cache step (PR #4947) under
+      # `target/interop/upstream-install/2.6.9/bin/rsync`; falls back to
+      # `run_interop.sh build-only` if the cache is cold. The harness
+      # exits 77 when either binary is missing so the cell becomes a
+      # no-op rather than a false failure. Blocking: the pre-30 stats
+      # deadlock that stalled the proto-29 legs is fixed, so the full
+      # F1-F12 matrix passes with 2.6.9 as the daemon.
+      - name: Run rsync 2.6.9 client-mode daemon interop (RP28.f.2)
+        run: |
+          set -euo pipefail
+          RSYNC_269="target/interop/upstream-install/2.6.9/bin/rsync"
+          if [[ ! -x "$RSYNC_269" ]]; then
+            echo "rsync 2.6.9 binary missing at $RSYNC_269; building via run_interop.sh build-only" >&2
+            bash tools/ci/run_interop.sh build-only
+            if [[ ! -x "$RSYNC_269" ]]; then
+              echo "rsync 2.6.9 build did not produce $RSYNC_269" >&2
+              exit 1
+            fi
+          fi
+
+          OC_RSYNC="target/release/oc-rsync"
+          if [[ ! -x "$OC_RSYNC" ]]; then
+            OC_RSYNC="target/dist/oc-rsync"
+          fi
+          if [[ ! -x "$OC_RSYNC" ]]; then
+            echo "oc-rsync binary missing at target/release/oc-rsync and target/dist/oc-rsync" >&2
+            exit 1
+          fi
+
+          # Outer wall-clock guard (see RP28.e.2 cell): bound total runtime so an
+          # unexpected stall in any fixture cannot consume the job budget. The
+          # harness traps SIGTERM to stop its daemon; a timeout is a hard failure.
+          timeout --signal=TERM --kill-after=30 360 \
+            bash scripts/rp28_f_1_run.sh \
+            --oc-rsync "$OC_RSYNC" \
+            --rsync-2-6-9 "$RSYNC_269"
+
+      - name: Capture RP28.f.2 daemon log on failure
+        if: failure()
+        run: |
+          if [[ -f /tmp/rp28-f/daemon.log ]]; then
+            echo "--- /tmp/rp28-f/daemon.log ---"
+            cat /tmp/rp28-f/daemon.log
+          else
+            echo "no /tmp/rp28-f/daemon.log to capture"
+          fi
+
+      # NOTE: upstream's own `testsuite/*.test` corpus is deliberately NOT run
+      # here. `upstream-testsuite-3.5.2.yml` drives it through
+      # `_upstream-testsuite.yml`, which calls the same
+      # `tools/ci/run_upstream_testsuite.sh` with the same `OC_RSYNC_BIN`,
+      # pinned to the 3.5.2 reference release - but blocking, as the required
+      # upstream-testsuite contexts (and their `(root)` variants). A second, `continue-on-error` copy inside this
+      # job re-ran an already-required gate and could only ever report a green
+      # `interop` context while the suite failed. Add suite coverage there, not
+      # here.
+
+      # Exercised against EACH upstream peer we must interoperate with over a
+      # real ssh loopback. run_interop.sh already sweeps every version by
+      # explicit path, but the push/pull/remote-sender legs below drive the
+      # `rsync` on PATH, so they reinstall and re-verify per version. 3.4.4
+      # stays (the conservative regression-fix peer), and 3.5.0, 3.5.1 and 3.5.2 are
+      # added (the releases this project targets); all are built and cached by
+      # `run_interop.sh build-only`. Keeping this one job preserves the
+      # `interop / interop with upstream rsync` required check as a single gate
+      # that reddens if EITHER peer regresses - a per-version job matrix would
+      # rename that context and drop the required check.
+      - name: Run SSH interop tests
+        run: |
+          set -euo pipefail
+          OC_RSYNC="target/dist/oc-rsync"
+          # --rsync-path is resolved by the REMOTE shell, whose cwd is $HOME,
+          # so the oc-rsync path handed to upstream has to be absolute.
+          OC_RSYNC_ABS="$(pwd)/${OC_RSYNC}"
+
+          # The version ci.yml passes stays the first arm; 3.5.2, 3.5.1, 3.5.0 and
+          # 3.4.4 are always added. Dedupe so an operator override runs each
+          # leg once.
+          SSH_INTEROP_VERSIONS="$(printf '%s\n' "${{ inputs.upstream_rsync_version }}" 3.5.2 3.5.1 3.5.0 3.4.4 | awk 'NF && !seen[$0]++' | tr '\n' ' ')"
+
+          run_ssh_interop_for_version() {
+            local VER="$1"
+
+            # Install this peer to PATH from the freshly built source tree;
+            # fail loud if it is absent rather than silently testing the distro
+            # rsync (the banner check below is the second line of defence).
+            local UPSTREAM="target/interop/upstream-src/rsync-${VER}/rsync"
+            if [ ! -f "$UPSTREAM" ]; then
+              echo "upstream rsync ${VER} binary missing at $UPSTREAM" >&2
+              exit 1
+            fi
+            sudo cp "$UPSTREAM" /usr/local/bin/rsync
+            hash -r
+
+            local SRC DST DST2 DST3 i
+            SRC=$(mktemp -d)
+            DST=$(mktemp -d)
+            DST2=$(mktemp -d)
+            DST3=$(mktemp -d)
+            trap 'rm -rf "$SRC" "$DST" "$DST2" "$DST3"' RETURN
+
+            # Create test data
+            for i in $(seq 1 10); do
+              dd if=/dev/urandom of="$SRC/file_$i.bin" bs=1024 count=10 2>/dev/null
+            done
+            mkdir -p "$SRC/subdir"
+            echo "nested" > "$SRC/subdir/nested.txt"
+
+            # Verify binaries. The upstream peer is only an oracle if it really
+            # is the requested version, so assert on the --version banner and
+            # never on the path: if the install above found no freshly built
+            # binary, `rsync` on PATH is silently the distro build instead.
+            local UP_BANNER
+            UP_BANNER="$(rsync --version 2>&1 | head -1)"
+            echo "=== SSH interop vs upstream rsync ${VER} ==="
+            echo "oc-rsync: $($OC_RSYNC --version 2>&1 | head -1)"
+            echo "upstream rsync: $UP_BANNER"
+            echo "upstream rsync path: $(which rsync)"
+            case "$UP_BANNER" in
+              "rsync  version ${VER} "*) ;;
+              *) echo "expected upstream rsync ${VER} on PATH, got: $UP_BANNER" >&2; exit 1 ;;
+            esac
+
+            # Baseline: upstream rsync → upstream rsync via SSH
+            echo "=== Baseline: upstream rsync SSH pull ==="
+            timeout 60 rsync -av --timeout=30 "localhost:$SRC/" "$DST2/" 2>&1
+            diff -r "$SRC" "$DST2"
+            echo "PASS: upstream SSH pull baseline"
+
+            # SSH push: oc-rsync client → upstream rsync server
+            echo "=== SSH push: oc-rsync → upstream rsync ==="
+            timeout 60 "$OC_RSYNC" -av --timeout=30 "$SRC/" "localhost:$DST/" 2>&1 || {
+              RC=$?
+              echo "SSH push failed with exit $RC"
+
+              # Show oc-rsync diagnostic output (eprintln goes to stderr)
+              echo "--- Attempting push with verbose stderr capture ---"
+              timeout 60 "$OC_RSYNC" -avvv --timeout=30 "$SRC/" "localhost:$DST/" > /tmp/oc_push_stdout.txt 2>/tmp/oc_push_stderr.txt || true
+              echo "=== oc-rsync stderr ==="
+              cat /tmp/oc_push_stderr.txt || true
+              echo "=== oc-rsync stdout ==="
+              cat /tmp/oc_push_stdout.txt || true
+
+              # Diagnostic: manually invoke remote rsync with strace to see what it reads
+              echo "--- Remote rsync manual test ---"
+              echo "Remote rsync args that oc-rsync would send:"
+              "$OC_RSYNC" -av --timeout=30 --dry-run "$SRC/" "localhost:$DST/" 2>&1 | head -5 || true
+
+              # Test: upstream rsync client → upstream rsync server (same args)
+              echo "--- Baseline upstream push for comparison ---"
+              timeout 60 rsync -av --timeout=30 "$SRC/" "localhost:$DST/" 2>&1 || true
+
+              # Capture what upstream rsync server sees from oc-rsync via raw pipe
+              echo "--- Raw protocol capture ---"
+              ARGS=$(echo "--server -logDtprv -e.LsfxCIvu . $DST/")
+              echo "Remote rsync args: rsync $ARGS"
+              # Send oc-rsync's output through a pipe to see what the server gets
+              timeout 30 ssh localhost "strace -e trace=read,write -f rsync $ARGS" < /dev/null > /tmp/strace_out.txt 2>&1 || true
+              echo "=== strace output (first 100 lines) ==="
+              head -100 /tmp/strace_out.txt || true
+
+              exit 1
+            }
+            diff -r "$SRC" "$DST"
+            echo "PASS: SSH push initial sync"
+
+            # SSH pull: oc-rsync client ← upstream rsync server
+            rm -rf "$DST"/*
+            echo "=== SSH pull: oc-rsync ← upstream rsync ==="
+            timeout 60 "$OC_RSYNC" -avvv --timeout=30 "localhost:$SRC/" "$DST/" 2>&1 || {
+              RC=$?
+              echo "SSH pull failed with exit $RC"
+
+              # Show oc-rsync diagnostic output
+              echo "--- Attempting pull with verbose stderr capture ---"
+              timeout 60 "$OC_RSYNC" -avvv --timeout=30 "localhost:$SRC/" "$DST/" > /tmp/oc_pull_stdout.txt 2>/tmp/oc_pull_stderr.txt || true
+              echo "=== oc-rsync stderr ==="
+              cat /tmp/oc_pull_stderr.txt || true
+              echo "=== oc-rsync stdout ==="
+              cat /tmp/oc_pull_stdout.txt || true
+
+              exit 1
+            }
+            diff -r "$SRC" "$DST"
+            echo "PASS: SSH pull initial sync"
+
+            # SSH pull no-change
+            timeout 60 "$OC_RSYNC" -av --timeout=30 "localhost:$SRC/" "$DST/"
+            echo "PASS: SSH pull no-change sync"
+
+            # SSH pull with oc-rsync as the REMOTE SENDER: upstream rsync is the
+            # client and spawns oc-rsync as `--server --sender` over SSH. Every
+            # other SSH leg here runs oc-rsync as the client, so without this one
+            # oc-rsync's server-sender wire output has no upstream oracle: an
+            # oc<->oc transfer cannot see a divergence that both sides share.
+            echo "=== SSH pull: upstream rsync client <- oc-rsync remote sender ==="
+            timeout 60 rsync -av --timeout=30 --rsync-path="$OC_RSYNC_ABS" \
+              "localhost:$SRC/" "$DST3/" 2>&1
+            diff -r "$SRC" "$DST3"
+            echo "PASS: SSH pull with oc-rsync as remote sender"
+
+            echo "All SSH interop tests passed for upstream rsync ${VER}."
+          }
+
+          for VER in $SSH_INTEROP_VERSIONS; do
+            run_ssh_interop_for_version "$VER"
+          done
+
+      - name: Regenerate interop compatibility matrix
+        if: always()
+        run: |
+          set -euo pipefail
+          LOG="target/interop/interop-output.log"
+          if [[ -f "$LOG" ]]; then
+            python3 tools/ci/regenerate_interop_matrix.py "$LOG"
+            echo "Matrix regenerated from interop log."
+          else
+            echo "No interop log found; skipping matrix regeneration."
+          fi
+
+      - name: Upload interop matrix
+        if: always()
+        # Diagnostic logs only: an upload outage must not fail a job whose tests passed.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interop-compatibility-matrix
+          path: docs/user/interop-compatibility-matrix.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload interop log
+        if: always()
+        # Diagnostic logs only: an upload outage must not fail a job whose tests passed.
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interop-output-log
+          path: target/interop/interop-output.log
+          if-no-files-found: ignore
+          retention-days: 14
+

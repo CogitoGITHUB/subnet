@@ -1,0 +1,55 @@
+import type { ComputerUseDict } from "../types";
+
+/**
+ * Japanese dictionary for `app/[locale]/computer-use/page.tsx` and the
+ * Computer Use section of the install page. Product names, the menu items
+ * Pause, Stop and Check for updates, and the macOS setting names stay as the
+ * app shows them; the macOS setting and folder names use the labels of the
+ * Japanese system UI (アクセシビリティ / 画面収録 / アプリケーション).
+ */
+export const computerUse: ComputerUseDict = {
+  metaTitle: "Computer Use · プレビュー · Codewhale",
+  metaDescription: "エージェントに macOS と Windows のアプリでの作業を任せられます。Mac では、エージェントの作業中もコンピューターを使い続けられます。Computer Use ヘルパーをダウンロードできます。",
+  title: "Computer Use",
+  lead: "エージェントに macOS と Windows のアプリでの作業を任せられます。Mac では、エージェントの作業中もコンピューターを使い続けられます。",
+  publisher: "Codewhale 提供",
+  download: "Mac 版をダウンロード",
+  downloadZip: "ZIP アーカイブ（アプリ内アップデーターが使用）",
+  downloadWindows: "Windows 版をダウンロード（x64 プレビュー）",
+  windowsReceipt: "Windows SHA-256 チェックサム",
+  requirements: "macOS 13.5 以降（Apple シリコン・Intel）· Windows 11 x64 プレビュー",
+  included: "ダウンロードするのはアプリひとつだけ。Node やコンパイラーを別途インストールする必要はありません。",
+  pendingTitle: "Mac 版ダウンロードを準備中",
+  pendingBody: "Apple の公証とリリース前チェックが完了し次第、公開インストーラーをここで提供します。",
+  unavailableTitle: "ダウンロードの提供状況を確認できませんでした",
+  unavailableBody: "ページを再読み込みして再試行するか、下の公開済みリリースをご確認ください。",
+  releases: "公開済みリリース",
+  receipt: "ダウンロードの検証情報",
+  setup: "Computer Use をセットアップする",
+  steps: [
+    { title: "アプリをインストールする", body: "ディスクイメージを開き、Codewhale Computer Use を「アプリケーション」フォルダにドラッグします。「アプリケーション」から起動し、メニューバーのクジラのアイコンから Computer Use を選択してください。Windows では ZIP を展開し、Codewhale Computer Use.exe を起動します。" },
+    { title: "権限を確認する", body: "セットアップのボタンから、システム設定の「アクセシビリティ」と「画面収録」を開きます。どの権限を許可するかはあなたが決めます。Windows では追加の権限は必要ありません。" },
+    { title: "エージェントを接続する", body: "下にある macOS 用または Windows 用の MCP 設定コマンドを実行してください。" },
+  ],
+  controlsTitle: "いつでも操作を管理",
+  controlsBody: "macOS の権限を許可すると、標準モードではアプリごとの確認なしで動作します。拒否したアプリにはアクセスできません。Pause は操作を一時停止し、Stop computer use は現在のセッションを終了します。厳格な承認モードも選べます。作業を見たいときはライブプレビューを依頼してください。",
+  updateTitle: "アップデートはあなたのタイミングで",
+  updateBody: "アプリから Check for updates（アップデートを確認）を選択します。インストール前にダウンロードしたファイル、Codewhale の署名、Apple の公証を検証し、復旧用に以前のアプリを保持します。Windows では最新の ZIP をダウンロードし、SHA-256 チェックサムを確認します。",
+  help: "セットアップとトラブルシューティング",
+  notes: "リリースノート",
+  demo: "バックグラウンドチェックを見る",
+  source: "GitHub で見る",
+  platforms: "macOS アプリは公証済みです。Windows 11 x64 プレビューは署名されていません。Linux は実験的で、ソースまたは Docker から利用します。Windows と Linux では、エージェントが一部の操作で、あなたの実際のマウスとキーボードを使います。",
+  connectTitle: "Codewhale に接続",
+  connectVersion: "Codewhale 0.10.2 には旧版の Computer Use プラグインが内蔵されています。カタログからインストールしても更新されません。インストール済みの Mac ヘルパーに MCP で直接接続してください。",
+  connectLimit: "MCP での直接接続はツールを追加しますが、プラグインのスキルは含みません。旧版の内蔵プラグインと併用しないでください。有効なら、先に /plugin disable computer-use を実行してください。",
+  connectRuntime: "アプリには Node が含まれるため、別途インストールする必要はありません。別の場所にインストールした場合は、APP を実際のアプリバンドルのパスに設定してください。",
+  connectReload: "実行中のターミナルセッションで /mcp reload を実行し、次のように依頼します：",
+  connectPrompt: "request_access で Computer Use の権限を確認してください。入力操作は行わないでください。",
+  connectExpected: "応答の via: app、ヘルパーのバージョン、不足している権限を確認してください。ヘルパーが見つからない場合は停止し、設定の案内に従ってください。これは接続と権限のみの確認です。",
+  connectGuide: "MCP 設定ガイド",
+  contributeTitle: "Computer Use の改善に参加",
+  contributeBody: "ドキュメントの改善や、アプリの操作手順のテストと再現可能な結果の共有で協力できます。",
+  contributeGuide: "貢献ガイド",
+  contributeIssue: "問題を報告",
+};

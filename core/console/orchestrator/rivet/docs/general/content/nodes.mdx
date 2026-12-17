@@ -1,0 +1,149 @@
+---
+title: "Nodes & Node Pools"
+description: "Run your registry as a node, configure the node pool it joins, and add capacity."
+skill: true
+---
+
+A node is a long-running process running your app with the Rivet SDK. Start it with `registry.start()`. It connects outbound to the control plane and hosts the Actors assigned to it.
+
+A node pool groups nodes by name within a [namespace](/docs/namespaces). For example, use `default` for general workloads and `gpu` for Actors that need GPUs.
+
+## Quickstart
+
+<Steps>
+<Step title="Create the pool">
+
+Set `$RIVET_API` to your control plane URL, `$RIVET_NAMESPACE` to the namespace slug, and `$RIVET_TOKEN` to your Rivet token:
+
+```bash
+curl -X PUT "$RIVET_API/pools/default?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{}'
+```
+
+The control plane refuses a node whose pool does not exist. Local development is the exception: when the endpoint is on `localhost`, RivetKit creates the pool itself.
+
+If registration or a reconnect fails with `pool.not_found`, the node stops and reports its namespace and pool. A cached serverless runtime returns the same error and reports unhealthy until restarted. Check the configured namespace and pool, or restore the original control-plane storage before restarting the node. Recreating a pool does not restore lost Actor data. Transient connection failures still reconnect automatically.
+
+</Step>
+<Step title="Connect nodes">
+
+Set the namespace and pool on each node that should serve this workload:
+
+```bash
+RIVET_ENDPOINT=https://production:<rivet-token>@rivet.mycompany.com
+RIVET_POOL=default
+```
+
+`RIVET_POOL` defaults to `default`. Start your registry with `registry.start()`.
+
+</Step>
+</Steps>
+
+Actor traffic uses the outbound connection, so nodes need no public URL or inbound port. Your app can expose its own [health and metrics routes](/docs/actors/http-server#add-health-and-metrics-routes).
+
+## Configure a pool
+
+A pool's configuration persists whether or not nodes are connected. Attach your own JSON `metadata` of up to 16 KiB to describe it:
+
+```bash
+curl -X PUT "$RIVET_API/pools/gpu?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"metadata":{"hardware":"gpu"}}'
+```
+
+`PUT` replaces the whole configuration, so send every field you want to keep. Metadata describes the pool; it does not provision hardware. Run the pool's nodes on the machines you want to use.
+
+### Pool settings
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `drain_on_version_upgrade` | `bool` | `false` | When nodes with a newer version connect, stop the older nodes' actors so they wake on the new version. See [Versions & Upgrades](/docs/versions#drain-on-version-upgrade). |
+| `actor_eviction_delay` | `u32` (seconds) | `0` | Delay before actor eviction begins after a drain starts, when a node shuts down or a newer version supersedes it. Gives clients time to see the drain before actors move. |
+| `actor_eviction_period` | `u32` (seconds) | `0` | Window after the delay over which a draining node's actors are evicted. Every actor has been evicted by its end. `0` evicts them all at once. |
+| `actor_eviction_rate` | `f32` (actors/sec) | `1.0` | Slowest pace of eviction once it is underway. Eviction goes faster when the period requires it, so the rate only shortens a drain. |
+| `metadata` | `object` | none | Your own JSON metadata, up to 16 KiB. |
+| `scale_up_experimental` | `object` | none | Experimental. Endpoint the control plane calls when an actor finds no node in the pool. See [Scale up on demand](#scale-up-on-demand). |
+
+### Tuning eviction
+
+Eviction runs when nodes are drained: when a node shuts down, for example during a rolling deploy, and during a version upgrade with `drain_on_version_upgrade` enabled. A typical starting point:
+
+- `actor_eviction_delay: 5` gives clients a five-second head start before actors move.
+- `actor_eviction_period: 60` spreads evictions over one minute.
+- `actor_eviction_rate: 1` evicts at least one actor per second.
+
+A longer period spreads the reschedule load of a large node further. Raise `actor_eviction_rate` for small pools where a full cutover should finish in seconds.
+
+### Node shutdown
+
+When a node shuts down, for example during a rolling deploy, it stops accepting new actors and the control plane stops its actors for it, paced by the pool's eviction settings, so a deploy does not move every actor of a node at once. They wake on other nodes on their next request. Every actor has been asked to stop once `actor_eviction_delay` plus `actor_eviction_period` have passed, and each still has the actor stop threshold (30 seconds by default) to finish.
+
+A node therefore needs the eviction delay plus the period plus the actor stop threshold to shut down. RivetKit waits that long by default, and whatever supervises the node must allow it too, for example with Kubernetes `terminationGracePeriodSeconds`.
+
+### Scale up on demand
+
+<Warning>
+Scale up on demand is experimental. Its configuration and behavior may change in any release, which is why the field is named `scale_up_experimental`.
+</Warning>
+
+Set `scale_up_experimental` to have the control plane ask your autoscaler for capacity when an actor has nowhere to run:
+
+```bash
+curl -X PUT "$RIVET_API/pools/default?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "scale_up_experimental": {
+      "url": "https://autoscaler.example.com/scale?token=SECRET",
+      "timeout_ms": 30000
+    }
+  }'
+```
+
+When a request, create, alarm or retry finds no connected node in the pool, the control plane sends one `POST` to `url` per actor with a JSON body of `namespace`, `pool`, `actor_name` and `actor_id`. While the call is pending, the actor is pending a scale-up: requests, alarms and retries that arrive wait for the same call instead of looking for a node themselves, and the actor lists with `pending_scale_up_ts` set to when the call started. Once the endpoint answers, with any status, or `timeout_ms` (default 30 seconds, at most 5 minutes) passes, the control plane looks for a node once. Respond once the new node has connected so the actor starts on the first try.
+
+Asking the actor to sleep while the call is pending ends the wait when nothing else needs the actor. A due alarm, a retry of a failed start, or a request still waiting keeps it.
+
+If the pool still has no node, the actor goes back to sleep and alarms and retries wait their usual backoff. Requests to it keep waiting for a node to connect until their deadline, then fail with `actor.no_nodes` (503) instead of a timeout. A pool without `scale_up_experimental` behaves the same way without the call.
+
+Put any credential in the URL's path or query. The control plane follows no redirects and refuses URLs with user info, a fragment, or a destination its outbound policy blocks, with `pool.invalid`; the error's `reason` says which. A self-hosted control plane refuses private network addresses by default; to reach an autoscaler inside your network, set `outbound.allow_hosts` to its host name or `outbound.allow_private_networks` to `true` in its config. The control plane connects to the endpoint directly and ignores `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` for it, since a proxy would look up the destination outside the policy, so the endpoint must be reachable without one.
+
+## Read pools and nodes
+
+```bash
+# One pool
+curl "$RIVET_API/pools/gpu?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN"
+
+# All pools in the namespace
+curl "$RIVET_API/pools?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN"
+
+# Connected nodes in one pool
+curl "$RIVET_API/pools/gpu/nodes?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN"
+```
+
+The single-pool response has a `pool` object. The pool list has a `pools` array, and the node list has a `nodes` array; both include a `pagination.cursor` for the next page.
+
+## Add capacity
+
+Run more copies of your app with the same namespace and pool. Use your hosting platform's autoscaler to change the number of node processes. Keep spare capacity so Actors can wake while another node restarts.
+
+When a node stops, its Actors sleep and can wake on another node in the pool. See [Versions & Upgrades](/docs/versions) for rolling deployments.
+
+## Remove a pool
+
+Stop the pool's nodes first. The control plane refuses to delete a pool while nodes are connected.
+
+```bash
+curl -X DELETE "$RIVET_API/pools/gpu?namespace=$RIVET_NAMESPACE" \
+  -H "Authorization: Bearer $RIVET_TOKEN"
+```
+
+## Deploy
+
+Use the shared [node deployment guides](/docs/deploy/self-host/nodes/) for Kubernetes, Docker, virtual machines, and other platforms that run a persistent process. Nodes can connect to Rivet Cloud or a self-hosted control plane.

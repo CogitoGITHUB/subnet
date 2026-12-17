@@ -1,0 +1,205 @@
+pub use gix_status as plumbing;
+
+use crate::{Repository, Result, config, config::cache::util::ApplyLeniencyDefault};
+
+#[cfg(feature = "parallel")]
+type Interrupt<'repo> = std::sync::Arc<dyn Fn() -> bool + Send + Sync + 'static>;
+#[cfg(not(feature = "parallel"))]
+type Interrupt<'repo> = Box<dyn Fn() -> bool + Sync + 'repo>;
+
+/// A structure to hold options configuring the status request, which can then be turned into an iterator.
+pub struct Platform<'repo, Progress>
+where
+    Progress: gix_utils::progress::Progress + 'static,
+{
+    repo: &'repo Repository,
+    progress: Progress,
+    index: Option<crate::worktree::IndexPersistedOrInMemory>,
+    head_tree: Option<Option<gix_hash::ObjectId>>,
+    submodules: Submodule,
+    index_worktree_options: index_worktree::Options,
+    tree_index_renames: tree_index::TrackRenames,
+    should_interrupt: Option<Interrupt<'repo>>,
+}
+
+/// How to obtain a submodule's status.
+#[derive(Copy, Clone, Debug, Ord, PartialOrd, Eq, PartialEq, Hash)]
+pub enum Submodule {
+    /// Use an eligible `diff.ignoreSubmodules` setting or fall back to the submodule's own
+    /// [`ignore` value](crate::Submodule::ignore) to determine which submodules participate
+    /// in the status query and to what extent.
+    AsConfigured {
+        /// If `true`, default `false`, the computation will stop once the first in a ladder operations
+        /// ordered from cheap to expensive shows that the submodule is dirty.
+        /// Thus, submodules that are clean will still impose the complete set of computation, as configured.
+        check_dirty: bool,
+    },
+    /// Instead of the configuration, use the given ['ignore' value](crate::submodule::config::Ignore).
+    /// This makes it possible to fine-tune the amount of work invested in this status, while allowing
+    /// to turn off all submodule status information.
+    Given {
+        /// The portion of the submodule status to ignore.
+        ignore: crate::submodule::config::Ignore,
+        /// If `true`, default `false`, the computation will stop once the first in a ladder operations
+        /// ordered from cheap to expensive shows that the submodule is dirty.
+        /// Thus, submodules that are clean will still impose the complete set of computation, as given.
+        check_dirty: bool,
+    },
+}
+
+/// How untracked files should be handled.
+#[derive(Default, Copy, Clone, Debug, Ord, PartialOrd, Eq, PartialEq, Hash)]
+pub enum UntrackedFiles {
+    /// Do not show any untracked files.
+    ///
+    /// This can mean no directory walk is performed.
+    None,
+    /// If possible, collapse files into their parent folders to reduce the amount of
+    /// emitted untracked files.
+    #[default]
+    Collapsed,
+    /// Show each individual untracked file or directory (if empty directories are emitted) that the dirwalk encountered .
+    Files,
+}
+
+impl Default for Submodule {
+    fn default() -> Self {
+        Submodule::AsConfigured { check_dirty: false }
+    }
+}
+
+/// Status
+impl Repository {
+    /// Obtain a platform for configuring iterators for traversing git repository status information.
+    ///
+    /// By default, this is set to the fastest and most immediate way of obtaining a status,
+    /// which is most similar to
+    ///
+    /// `git status --ignored=no`
+    ///
+    /// which implies that submodule information is provided by default.
+    ///
+    /// Note that `status.showUntrackedFiles` is respected, which leads to untracked files being
+    /// collapsed by default. If that needs to be controlled,
+    /// [configure the directory walk explicitly](Platform::dirwalk_options) or more [implicitly](Platform::untracked_files).
+    ///
+    /// Pass `progress` to receive progress information on file modifications on this repository.
+    /// Use [`progress::Discard`](crate::progress::Discard) to discard all progress information.
+    ///
+    /// ### Deviation
+    ///
+    /// Whereas Git runs the index-modified check before the directory walk to set entries
+    /// as up-to-date to (potentially) safe some disk-access, we run both in parallel which
+    /// ultimately is much faster.
+    pub fn status<P>(&self, progress: P) -> Result<Platform<'_, P>>
+    where
+        P: gix_utils::progress::Progress + 'static,
+    {
+        let platform = Platform {
+            repo: self,
+            progress,
+            index: None,
+            submodules: Submodule::default(),
+            should_interrupt: None,
+            head_tree: Some(None),
+            tree_index_renames: Default::default(),
+            index_worktree_options: index_worktree::Options {
+                dirwalk_options: Some(self.dirwalk_options()?),
+                ..Default::default()
+            },
+        };
+
+        let untracked = self
+            .config
+            .resolved
+            .string_implicit(config::tree::Status::SHOW_UNTRACKED_FILES)
+            .flatten()
+            .map(|value| {
+                config::tree::Status::SHOW_UNTRACKED_FILES
+                    .try_into_show_untracked_files(value)
+                    .with_lenient_default(self.config.lenient_config)
+            })
+            .transpose()?
+            .unwrap_or_default();
+        Ok(platform.untracked_files(untracked))
+    }
+}
+
+///
+pub mod is_dirty {
+    use crate::{Repository, Result};
+
+    impl Repository {
+        /// Returns `true` if the repository is dirty.
+        /// This means it's changed in one of the following ways:
+        ///
+        /// * the index was changed in comparison to its working tree
+        /// * the working tree was changed in comparison to the index
+        /// * submodules are taken in consideration, along with their `ignore` and `isActive` configuration
+        ///
+        /// Untracked files do not affect this flag. If no change can be established and a tracked
+        /// entry could not be checked, return its error.
+        // TODO(performance): this could be its very own implementation with parallelism and the special:
+        //                    stop once there is a change flag, but without using the iterator for
+        //                    optimal resource usage.
+        pub fn is_dirty(&self) -> Result<bool> {
+            {
+                let head_tree_id = self.head_tree_id_or_empty()?;
+                let mut index_is_dirty = false;
+
+                // Check the whole repository even when called from a subdirectory.
+                let mut pathspec = self
+                    .pathspec(
+                        None::<&str>,
+                        &gix_index::State::new(self.object_hash()),
+                        gix_worktree::stack::state::attributes::Source::IdMapping,
+                        Default::default(),
+                    )
+                    .expect("Impossible for this to fail without patterns");
+                // Run this first as there is a high likelihood to find something, and it's very fast.
+                self.tree_index_status(
+                    &head_tree_id,
+                    &*self.index_or_empty()?,
+                    Some(&mut pathspec),
+                    crate::status::tree_index::TrackRenames::Disabled,
+                    |_, _, _| {
+                        index_is_dirty = true;
+                        Ok(std::ops::ControlFlow::Break(()))
+                    },
+                )?;
+                if index_is_dirty {
+                    return Ok(true);
+                }
+            }
+            let iter = self
+                .status(gix_utils::progress::Discard)?
+                .index_worktree_rewrites(None)
+                .index_worktree_submodules(crate::status::Submodule::AsConfigured { check_dirty: true })
+                .index_worktree_options_mut(|opts| {
+                    opts.dirwalk_options = None;
+                })
+                .into_index_worktree_iter(Vec::new())?;
+            let mut incomplete = None;
+            for item in iter {
+                match item {
+                    Ok(_) => return Ok(true),
+                    Err(err) if err.error().is::<gix_status::EntryError>() => incomplete = Some(err),
+                    Err(err) => return Err(err),
+                }
+            }
+            incomplete.map_or(Ok(false), Err)
+        }
+    }
+}
+
+mod platform;
+
+///
+pub mod index_worktree;
+
+///
+pub mod tree_index;
+
+///
+pub mod iter;
+pub use iter::types::{Item, Iter, Outcome};

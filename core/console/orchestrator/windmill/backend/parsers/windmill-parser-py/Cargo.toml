@@ -1,0 +1,28 @@
+[package]
+name = "windmill-parser-py"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+name = "windmill_parser_py"
+path = "./src/lib.rs"
+# src/ has no doctests: remove this line before adding one, or cargo test never runs it.
+doctest = false
+
+[dependencies]
+windmill-parser.workspace = true
+ruff_python_parser.workspace = true
+ruff_python_ast.workspace = true
+itertools.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+phf.workspace = true
+serde.workspace = true
+lazy_static.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+regex-lite.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+regex.workspace = true

@@ -1,0 +1,187 @@
+name: Web Frontend
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional exact 40-character commit SHA selected by --ref
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('web-pr-{0}', github.event.pull_request.number) || format('web-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint & Type Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # `check:facts` derives each model's `addedAt` from the commit date on
+          # which its id first appeared in the model declaration paths
+          # (web/scripts/facts-lib.mjs). A shallow checkout cannot see that
+          # history, so every date collapses to the tip commit and the committed
+          # facts always read as stale. ci.yml pins depth 0 for the same reason.
+          fetch-depth: 0
+      - name: Verify expected commit
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${EXPECTED_SHA}" ]]; then
+            if [[ "${#EXPECTED_SHA}" -ne 40 || "${EXPECTED_SHA}" =~ [^0-9a-fA-F] ]]; then
+              echo "::error::expected_sha must be a full 40-character commit SHA." >&2
+              exit 1
+            fi
+            actual="$(git rev-parse HEAD)"
+            expected_normalized="$(printf '%s' "${EXPECTED_SHA}" | tr '[:upper:]' '[:lower:]')"
+            if [[ "${actual}" != "${expected_normalized}" ]]; then
+              echo "::error::Dispatch resolved to ${actual}, not requested ${EXPECTED_SHA}." >&2
+              exit 1
+            fi
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: Check web surface
+        # The shared gate checks committed facts before generating build inputs.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run check
+
+  deploy-reminder:
+    name: Deployment approval needed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: lint
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Surface the manual deployment gate
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          echo "::notice title=Web deployment approval needed::Revision ${REVISION} passed the web gates but is not deployed. Dispatch web.yml on main to publish it."
+          {
+            echo "## Web deployment approval needed"
+            echo
+            echo "Revision \`${REVISION}\` passed the web gates but has **not** been deployed."
+            echo
+            echo "A maintainer can publish it with \`gh workflow run web.yml --repo codewhale-hq/CodeWhale --ref main\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy to Cloudflare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    needs: lint
+    # Deploy is MANUAL ONLY: an authorized dispatch on main runs `lint`
+    # before deploying. Pushes and pull requests do not start this workflow.
+    # This mirrors scripts/check-cloudflare-deploy-env.mjs, which fails closed
+    # unless GITHUB_EVENT_NAME is workflow_dispatch, GITHUB_REF is
+    # refs/heads/main, and GITHUB_SHA is an exact 40-hex revision — a push
+    # trigger here would only produce a red job after `lint` had already run.
+    # lib/deploy-preflight.test.ts asserts both halves of that contract.
+    # `needs: lint` is the gate: facts drift, docs parity, tests, ESLint, tsc,
+    # and a production build all pass before anything reaches Cloudflare.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+    # Serialize deploys so two dispatches landing close together cannot race and
+    # leave Cloudflare serving the older bundle. Never cancel in progress: a
+    # half-finished OpenNext upload is worse than a queued one.
+    concurrency:
+      group: deploy-codewhale-web
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: web
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        # Pin the checkout to the exact revision this dispatch resolved, so the
+        # SHA reported to compare:deployed-facts and asserted on the public
+        # receipt below is the SHA that was actually built, even if main moves
+        # while the run is queued behind the concurrency group.
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Verify expected commit
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${EXPECTED_SHA}" ]]; then
+            if [[ "${#EXPECTED_SHA}" -ne 40 || "${EXPECTED_SHA}" =~ [^0-9a-fA-F] ]]; then
+              echo "::error::expected_sha must be a full 40-character commit SHA." >&2
+              exit 1
+            fi
+            actual="$(git rev-parse HEAD)"
+            expected_normalized="$(printf '%s' "${EXPECTED_SHA}" | tr '[:upper:]' '[:lower:]')"
+            if [[ "${actual}" != "${expected_normalized}" ]]; then
+              echo "::error::Dispatch resolved to ${actual}, not requested ${EXPECTED_SHA}." >&2
+              exit 1
+            fi
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Refresh published release facts
+        # Clear CLOUDFLARE_API_TOKEN so only the deploy step sees the Cloudflare credential.
+        env:
+          CLOUDFLARE_API_TOKEN: ''
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/sync-latest-release.mjs
+          node scripts/derive-facts.mjs
+          node scripts/derive-release-docs.mjs
+          node scripts/check-cloud-facts.mjs
+          node scripts/check-facts.mjs
+          node scripts/check-release-docs.mjs
+      - name: Refresh GitHub activity
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ''
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run sync:repo-stats
+      - name: Record deployed/source drift
+        # Read-only and credential-free. A mismatch is the normal state here —
+        # it is the gap this run is about to close — so this step reports
+        # without gating. The real assertion is the post-deploy verification
+        # below, which must observe this exact revision on the public receipt.
+        run: npm run compare:deployed-facts -- --expected-revision "$GITHUB_SHA"
+      - name: Check Cloudflare deploy environment
+        run: npm run check:deploy-env
+      # npm's deploy script performs one OpenNext build, then deploys that exact
+      # bundle. OpenNext populates the remote cache before cf deploy --prebuilt;
+      # the bundler has no custom build that could invalidate that cache.
+      - name: Build and deploy exact OpenNext bundle
+        run: npm run deploy
+      - name: Verify exact deployed revision
+        # The public /api/facts receipt must identify this workflow's exact
+        # checkout before the manual deployment run can finish green.
+        run: npm run check:deployed-facts -- --expected-revision "$GITHUB_SHA" --attempts 10 --retry-delay-ms 3000

@@ -1,0 +1,2528 @@
+//! The capability-gated host API a plugin worker calls over the worker
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use anyhow::Context as _;
+use aoe_plugin_api::{SuggestionsSpec, UiSlot};
+use rusqlite::{Connection, OptionalExtension};
+use serde_json::{json, Value};
+
+use crate::events::{self, Order, Schema, SeqBound};
+use crate::plugin::phone_push::{PhonePush, PhonePushes, PushTarget};
+use crate::plugin::protocol::codes;
+use crate::plugin::suggestions;
+use crate::plugin::ui_state::{NotifyTarget, Tone, UiError, UiSnapshot, UiStore};
+use crate::session::Storage;
+
+/// File name of the plugin database under the app directory.
+pub(crate) const EVENTS_DB: &str = "plugin_events.db";
+
+const CAP_WORKER: &str = "runtime.worker";
+pub(crate) const CAP_SESSION_READ: &str = "session.read";
+const CAP_SESSION_WRITE: &str = "session.write";
+pub(crate) const CAP_NOTIFICATIONS: &str = "notifications";
+const CAP_COMPOSER_WRITE: &str = "composer.write";
+const CAP_BROWSER_OPEN: &str = "browser_open";
+
+const STORAGE_MAX_KEYS: usize = 64;
+const STORAGE_MAX_KEY_BYTES: usize = 256;
+const STORAGE_MAX_VALUE_BYTES: usize = 64 * 1024;
+
+pub struct HostApiState {
+    events: Mutex<Connection>,
+    schema: Schema,
+    retention: usize,
+    profile: String,
+    ui: UiStore,
+    settings_revision: std::sync::atomic::AtomicU64,
+    /// Providers asked to refresh: when, and the provider's publish count at that moment.
+    refreshing: Mutex<HashMap<String, (Instant, u64)>>,
+    /// Publishes seen per provider. Counted, not timestamped: a publish in the same second
+    /// as a refresh request must still end it.
+    publishes: Mutex<HashMap<String, u64>>,
+    /// Wakes the auto start sweep; a permit is kept when nothing waits, so publishes coalesce.
+    published: tokio::sync::Notify,
+    /// Criteria whose switch was just turned on, each for a sweep of that kind
+    /// alone. A publish sweeps every kind, so a wake lost to a slow receiver
+    /// only delays one kind to the next publish.
+    auto_start_wakes: tokio::sync::broadcast::Sender<(String, String)>,
+    phone_pushes: PhonePushes,
+    /// Where launch failures are recorded; absent in reduced hosts.
+    pub(crate) start_errors: Option<std::sync::Arc<crate::acp::control_cache::ControlStateCache>>,
+}
+
+/// A worker that never answers stops counting as refreshing after this long.
+const REFRESH_TTL: Duration = Duration::from_secs(120);
+
+/// Switch-ons buffered for the sweep; a batch larger than this only costs one
+/// kind a wait until the next publish.
+const AUTO_START_WAKES: usize = 32;
+
+impl HostApiState {
+    pub fn open(
+        db_path: &std::path::Path,
+        profile: &str,
+        retention: usize,
+    ) -> anyhow::Result<Self> {
+        let schema = Schema::new("plugin_host")?;
+        let conn = events::open(db_path, &schema)?;
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS plugin_storage (
+                 plugin_id  TEXT NOT NULL,
+                 key        TEXT NOT NULL,
+                 value_json TEXT NOT NULL,
+                 updated_at INTEGER NOT NULL,
+                 PRIMARY KEY (plugin_id, key)
+             );",
+        )
+        .context("create plugin_storage table")?;
+        suggestions::init(&conn).context("create suggestion tables")?;
+        Ok(Self {
+            events: Mutex::new(conn),
+            schema,
+            retention,
+            profile: profile.to_string(),
+            ui: UiStore::new(),
+            settings_revision: std::sync::atomic::AtomicU64::new(0),
+            refreshing: Mutex::new(HashMap::new()),
+            publishes: Mutex::new(HashMap::new()),
+            published: tokio::sync::Notify::new(),
+            auto_start_wakes: tokio::sync::broadcast::channel(AUTO_START_WAKES).0,
+            phone_pushes: PhonePushes::new(),
+            start_errors: None,
+        })
+    }
+
+    /// Why a session in `status` failed to start; only an `Error` session has one.
+    pub(crate) fn start_error(
+        &self,
+        session_id: &str,
+        status: crate::session::Status,
+    ) -> Option<crate::acp::control_cache::StartError> {
+        if status != crate::session::Status::Error {
+            return None;
+        }
+        self.start_errors.as_ref()?.start_error(session_id)
+    }
+
+    pub(crate) fn mark_refreshing(&self, provider_id: &str) {
+        let seen = self.publish_count(provider_id);
+        self.refreshing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(provider_id.to_string(), (Instant::now(), seen));
+    }
+
+    pub(crate) fn clear_refreshing(&self, provider_id: &str) {
+        self.refreshing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(provider_id);
+    }
+
+    fn publish_count(&self, provider_id: &str) -> u64 {
+        let publishes = self.publishes.lock().unwrap_or_else(|p| p.into_inner());
+        publishes.get(provider_id).copied().unwrap_or(0)
+    }
+
+    fn record_publish(&self, provider_id: &str) {
+        let mut publishes = self.publishes.lock().unwrap_or_else(|p| p.into_inner());
+        *publishes.entry(provider_id.to_string()).or_insert(0) += 1;
+        self.published.notify_one();
+    }
+
+    pub(crate) fn notify_published(&self) {
+        self.published.notify_one();
+    }
+
+    /// Wakes the sweep for the criterion whose switch was just turned on, so it
+    /// starts what it can before the next publish.
+    pub(crate) fn wake_auto_start(&self, provider_id: String, criterion: String) {
+        let _ = self.auto_start_wakes.send((provider_id, criterion));
+    }
+
+    pub(crate) fn auto_start_wakes(&self) -> tokio::sync::broadcast::Receiver<(String, String)> {
+        self.auto_start_wakes.subscribe()
+    }
+
+    pub(crate) fn phone_pushes(&self) -> tokio::sync::broadcast::Receiver<PhonePush> {
+        self.phone_pushes.subscribe()
+    }
+
+    pub(crate) async fn wait_published(&self) {
+        self.published.notified().await;
+    }
+
+    /// Providers asked to refresh, within [`REFRESH_TTL`], that have not published since.
+    pub(crate) fn refreshing_providers(&self) -> HashSet<String> {
+        self.refreshing_providers_at(Instant::now())
+    }
+
+    fn refreshing_providers_at(&self, now: Instant) -> HashSet<String> {
+        let mut pending = self.refreshing.lock().unwrap_or_else(|p| p.into_inner());
+        pending.retain(|_, (at, _)| now.saturating_duration_since(*at) < REFRESH_TTL);
+        pending
+            .iter()
+            .filter(|(id, (_, seen))| self.publish_count(id) == *seen)
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    fn storage(&self) -> anyhow::Result<Storage> {
+        Storage::new_unwatched(&self.profile)
+    }
+
+    pub(crate) fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    /// The profile key suggestions are stored and read under.
+    pub(crate) fn suggestions_profile(&self) -> String {
+        crate::session::config::effective_profile(&self.profile)
+    }
+
+    /// Run `f` on the plugin database with the profile key suggestions are
+    /// stored and read under. The key is resolved before the shared lock is
+    /// taken, and `f` must stay a short query: every worker RPC waits behind it.
+    pub(crate) fn with_suggestions_db<T>(&self, f: impl FnOnce(&Connection, &str) -> T) -> T {
+        let profile = self.suggestions_profile();
+        let conn = self.events.lock().unwrap_or_else(|p| p.into_inner());
+        f(&conn, &profile)
+    }
+
+    /// `with_suggestions_db` for a worker's write: refused, under the same lock
+    /// `forget_publication` takes, once the worker's generation is retired, so
+    /// an RPC admitted before a restart or uninstall cannot recreate or replace
+    /// what the host cleared or the new worker published.
+    fn with_suggestions_db_as<T>(
+        &self,
+        ctx: &PluginRpcContext,
+        f: impl FnOnce(&Connection, &str) -> Result<T, DispatchError>,
+    ) -> Result<T, DispatchError> {
+        self.with_suggestions_db(|conn, profile| {
+            if !self.ui.is_current(&ctx.plugin_id, ctx.ui_generation) {
+                return Err(DispatchError {
+                    code: codes::FAILED_PRECONDITION,
+                    message: "plugin worker was replaced or stopped".into(),
+                    data: None,
+                });
+            }
+            f(conn, profile)
+        })
+    }
+
+    pub fn bump_settings_revision(&self) -> u64 {
+        self.settings_revision
+            .fetch_add(1, std::sync::atomic::Ordering::Release)
+            + 1
+    }
+
+    pub(super) fn settings_revision(&self) -> u64 {
+        self.settings_revision
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    pub fn begin_ui_generation(&self, plugin_id: &str) -> u64 {
+        self.ui.begin_generation(plugin_id)
+    }
+
+    pub fn clear_ui(&self, plugin_id: &str, generation: u64) -> bool {
+        self.ui.clear_plugin(plugin_id, generation)
+    }
+
+    pub fn ui_snapshot(&self) -> UiSnapshot {
+        self.ui.snapshot()
+    }
+
+    pub fn ui_revision(&self, plugin_id: &str, session_id: Option<&str>) -> u64 {
+        self.ui.revision(plugin_id, session_id)
+    }
+
+    /// Publishes session-scoped UI entries as one live worker generation of the plugin would.
+    #[cfg(test)]
+    pub fn set_ui_entries_for_test(
+        &self,
+        plugin_id: &str,
+        session_id: &str,
+        entries: &[(UiSlot, &str, Value)],
+    ) {
+        let generation = self.ui.begin_generation(plugin_id);
+        for (slot, id, payload) in entries {
+            self.ui
+                .set(plugin_id, generation, *slot, id, Some(session_id), payload)
+                .expect("a valid UI entry");
+        }
+    }
+
+    pub fn notify_host(
+        &self,
+        plugin_id: &str,
+        tone: crate::plugin::ui_state::Tone,
+        title: String,
+        body: Option<String>,
+    ) {
+        if let Err(error) = self.ui.notify(plugin_id, tone, title, body, None, None) {
+            tracing::debug!(target: "plugin.host", plugin = %plugin_id, ?error, "host notify rejected");
+        }
+    }
+}
+
+pub struct PluginRpcContext {
+    pub plugin_id: String,
+    pub granted_capabilities: Vec<String>,
+    pub ui_contributions: HashSet<(UiSlot, String)>,
+    /// Ids of the plugin's pages that declare `deep_link`.
+    pub deep_link_pages: HashSet<String>,
+    pub ui_generation: u64,
+    /// The `[suggestions]` spec of the manifest this worker was launched from.
+    pub suggestions_spec: Option<SuggestionsSpec>,
+}
+
+impl PluginRpcContext {
+    pub(crate) fn require(&self, capability: &str) -> Result<(), DispatchError> {
+        if self.granted_capabilities.iter().any(|c| c == capability) {
+            Ok(())
+        } else {
+            Err(DispatchError {
+                code: codes::FORBIDDEN,
+                message: format!(
+                    "plugin {} did not declare or was not granted capability {capability:?}",
+                    self.plugin_id
+                ),
+                data: Some(serde_json::json!({
+                    "kind": "capability_missing",
+                    "required_capability": capability,
+                })),
+            })
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct DispatchError {
+    pub code: i64,
+    pub message: String,
+    pub data: Option<Value>,
+}
+
+impl DispatchError {
+    pub(crate) fn invalid_params(msg: impl Into<String>) -> Self {
+        Self {
+            code: codes::INVALID_PARAMS,
+            message: msg.into(),
+            data: None,
+        }
+    }
+    pub(crate) fn internal(msg: impl Into<String>) -> Self {
+        Self {
+            code: codes::INTERNAL_ERROR,
+            message: msg.into(),
+            data: None,
+        }
+    }
+    fn method_not_found(method: &str) -> Self {
+        Self {
+            code: codes::METHOD_NOT_FOUND,
+            message: format!("unknown method {method:?}"),
+            data: None,
+        }
+    }
+
+    pub(crate) fn with_kind(code: i64, kind: &str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            data: Some(serde_json::json!({ "kind": kind })),
+        }
+    }
+}
+
+pub fn dispatch(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    method: &str,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    match method {
+        "suggestions.set" => {
+            ctx.require(CAP_WORKER)?;
+            let spec = suggestions_spec(ctx)?;
+            let api_version = plugin_api_version(ctx);
+            let stored = state.with_suggestions_db_as(ctx, |conn, profile| {
+                suggestions::set(conn, profile, &ctx.plugin_id, &spec, api_version, params)
+            });
+            if stored.is_ok() {
+                state.record_publish(&ctx.plugin_id);
+            }
+            stored
+        }
+        "suggestions.error" => {
+            ctx.require(CAP_WORKER)?;
+            suggestions_spec(ctx)?;
+            let stored = state.with_suggestions_db_as(ctx, |conn, profile| {
+                suggestions::error(conn, profile, &ctx.plugin_id, params)
+            });
+            if stored.is_ok() {
+                state.record_publish(&ctx.plugin_id);
+            }
+            stored
+        }
+        "suggestions.checks.set" => {
+            ctx.require(CAP_WORKER)?;
+            suggestions_spec(ctx)?;
+            let stored = state.with_suggestions_db_as(ctx, |conn, profile| {
+                suggestions::set_checks(conn, profile, &ctx.plugin_id, params)
+            });
+            // A worker may answer a refresh with checks alone, which leaves `updated_at` as it was.
+            if stored.is_ok() {
+                state.clear_refreshing(&ctx.plugin_id);
+            }
+            stored
+        }
+        "suggestions.sources" => {
+            ctx.require(CAP_WORKER)?;
+            let spec = suggestions_spec(ctx)?;
+            state.with_suggestions_db_as(ctx, |conn, profile| {
+                suggestions::sources(conn, profile, &ctx.plugin_id, &spec)
+            })
+        }
+        "projects.list" => {
+            ctx.require(CAP_SESSION_READ)?;
+            projects_list(state)
+        }
+        "events.publish" => {
+            ctx.require(CAP_WORKER)?;
+            events_publish(state, params)
+        }
+        "events.subscribe" => {
+            ctx.require(CAP_WORKER)?;
+            events_subscribe(state, params)
+        }
+        "session.meta.get" => {
+            ctx.require(CAP_SESSION_READ)?;
+            session_meta_get(state, ctx, params)
+        }
+        "session.meta.set" => {
+            ctx.require(CAP_SESSION_WRITE)?;
+            session_meta_set(state, ctx, params)
+        }
+        "session.meta.cas" => {
+            ctx.require(CAP_SESSION_WRITE)?;
+            session_meta_cas(state, ctx, params)
+        }
+        "session.capture.set" => {
+            ctx.require(CAP_SESSION_WRITE)?;
+            session_capture_set(state, ctx, params)
+        }
+        "sessions.list" => {
+            ctx.require(CAP_SESSION_READ)?;
+            sessions_list(state, params)
+        }
+        "config.get" => {
+            ctx.require(CAP_WORKER)?;
+            config_get(state, ctx, params)
+        }
+        "ui.state.set" => {
+            ctx.require(CAP_WORKER)?;
+            ui_state_set(state, ctx, params)
+        }
+        "ui.state.remove" => {
+            ctx.require(CAP_WORKER)?;
+            ui_state_remove(state, ctx, params)
+        }
+        "ui.notify" => {
+            ctx.require(CAP_NOTIFICATIONS)?;
+            ui_notify(state, ctx, params)
+        }
+        "ui.open_url" => {
+            ctx.require(CAP_BROWSER_OPEN)?;
+            ui_open_url(state, ctx, params)
+        }
+        "plugin.storage.get" => {
+            ctx.require(CAP_WORKER)?;
+            plugin_storage_get(state, ctx, params)
+        }
+        "plugin.storage.set" => {
+            ctx.require(CAP_WORKER)?;
+            plugin_storage_set(state, ctx, params)
+        }
+        "plugin.storage.cas" => {
+            ctx.require(CAP_WORKER)?;
+            plugin_storage_cas(state, ctx, params)
+        }
+        "plugin.storage.remove" => {
+            ctx.require(CAP_WORKER)?;
+            plugin_storage_remove(state, ctx, params)
+        }
+        other => Err(DispatchError::method_not_found(other)),
+    }
+}
+
+/// The `api_version` of the plugin's manifest, which gates payload fields a
+/// worker may publish.
+fn plugin_api_version(ctx: &PluginRpcContext) -> u32 {
+    crate::plugin::registry()
+        .get(&ctx.plugin_id)
+        .filter(|p| p.active())
+        .map_or(0, |p| p.manifest.api_version)
+}
+
+/// The spec the worker launched with, refused once the installed manifest has moved on.
+fn suggestions_spec(ctx: &PluginRpcContext) -> Result<SuggestionsSpec, DispatchError> {
+    let forbidden = || DispatchError {
+        code: codes::FORBIDDEN,
+        message: "plugin did not declare suggestions".into(),
+        data: None,
+    };
+    let launched = ctx.suggestions_spec.clone().ok_or_else(forbidden)?;
+    let current = crate::plugin::registry()
+        .get(&ctx.plugin_id)
+        .filter(|p| p.active())
+        .and_then(|p| p.manifest.suggestions.clone())
+        .ok_or_else(forbidden)?;
+    if suggestions::spec_hash(&current) != suggestions::spec_hash(&launched) {
+        return Err(DispatchError {
+            code: codes::FAILED_PRECONDITION,
+            message: "plugin manifest changed since this worker launched".into(),
+            data: None,
+        });
+    }
+    Ok(launched)
+}
+
+fn projects_list(state: &HostApiState) -> Result<Value, DispatchError> {
+    let profile = crate::session::config::effective_profile(&state.profile);
+    let projects: Vec<Value> = crate::session::projects::load_merged(&profile)
+        .map_err(|e| DispatchError::internal(e.to_string()))?
+        .into_iter()
+        .map(|project| json!({ "name": project.name, "path": project.path }))
+        .collect();
+    Ok(json!({ "projects": projects }))
+}
+
+fn str_param<'a>(params: &'a Value, key: &str) -> Result<&'a str, DispatchError> {
+    params
+        .get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| DispatchError::invalid_params(format!("missing string param {key:?}")))
+}
+
+fn optional_str_param<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, DispatchError> {
+    match params.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value)),
+        Some(_) => Err(DispatchError::invalid_params(format!(
+            "param {key:?} must be a string"
+        ))),
+    }
+}
+
+fn events_publish(state: &HostApiState, params: &Value) -> Result<Value, DispatchError> {
+    let topic = str_param(params, "topic")?;
+    let payload = params
+        .get("payload")
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"payload\""))?;
+    let payload_json =
+        serde_json::to_string(payload).map_err(|e| DispatchError::internal(e.to_string()))?;
+    let conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    let seq = events::highest_seq(&conn, &state.schema, topic) + 1;
+    let created_at = crate::time::Timestamp::now().as_millis();
+    events::insert_event(&conn, &state.schema, topic, seq, &payload_json, created_at)
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    events::prune_retention(&conn, &state.schema, topic, state.retention, &[]);
+    Ok(json!({ "seq": seq }))
+}
+
+fn events_subscribe(state: &HostApiState, params: &Value) -> Result<Value, DispatchError> {
+    let topics = params
+        .get("topics")
+        .and_then(Value::as_array)
+        .ok_or_else(|| DispatchError::invalid_params("missing array param \"topics\""))?;
+    if topics.len() != 1 {
+        return Err(DispatchError::invalid_params(
+            "\"topics\" currently supports exactly one topic; per-topic cursors are not implemented yet",
+        ));
+    }
+    let after_seq = params.get("after_seq").and_then(Value::as_u64).unwrap_or(0);
+
+    let conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    let mut out = Vec::new();
+    let mut high_seq = after_seq;
+    for topic in topics {
+        let Some(topic) = topic.as_str() else {
+            return Err(DispatchError::invalid_params("\"topics\" must be strings"));
+        };
+        for (seq, payload_json) in events::scan(
+            &conn,
+            &state.schema,
+            topic,
+            SeqBound::After(after_seq),
+            Order::Asc,
+            None,
+        ) {
+            high_seq = high_seq.max(seq);
+            let payload: Value = serde_json::from_str(&payload_json).unwrap_or(Value::Null);
+            out.push(json!({ "topic": topic, "seq": seq, "payload": payload }));
+        }
+    }
+    Ok(json!({ "events": out, "high_seq": high_seq }))
+}
+
+fn session_meta_get(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let session_id = str_param(params, "session_id")?;
+    let key = str_param(params, "key")?;
+    let storage = state
+        .storage()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let instances = storage
+        .load()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let inst = instances
+        .iter()
+        .find(|i| i.id == session_id)
+        .ok_or_else(|| DispatchError::invalid_params(format!("unknown session {session_id:?}")))?;
+    let value = inst
+        .plugin_meta
+        .get(&ctx.plugin_id)
+        .and_then(|slot| slot.get(key))
+        .cloned()
+        .unwrap_or(Value::Null);
+    Ok(json!({ "value": value }))
+}
+
+fn session_meta_set(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let session_id = str_param(params, "session_id")?.to_string();
+    let key = str_param(params, "key")?.to_string();
+    let value = params
+        .get("value")
+        .cloned()
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"value\""))?;
+    let plugin_id = ctx.plugin_id.clone();
+    let storage = state
+        .storage()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let found = storage
+        .update(|instances, _groups| {
+            let Some(inst) = instances.iter_mut().find(|i| i.id == session_id) else {
+                return Ok(false);
+            };
+            set_in_slot(inst, &plugin_id, &key, value.clone());
+            Ok(true)
+        })
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    if !found {
+        return Err(DispatchError::invalid_params(format!(
+            "unknown session {session_id:?}"
+        )));
+    }
+    Ok(json!({ "ok": true }))
+}
+
+/// Adopt a session id the declaring plugin captured for one of its rows.
+///
+/// The plugin owns the provider's store, so it reports what it found; the host
+/// keeps the write on the capture path the pollers use, which refuses a sid
+/// another row owns, honours capture excludes and the launch pin.
+///
+/// The report names no execution and no launch, so the id is stored unscoped
+/// and a late report for an earlier launch is applied to whatever the row holds
+/// now. See `docs/plugin-api.md` for the contract this places on a worker.
+fn session_capture_set(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let session_id = str_param(params, "session_id")?.to_string();
+    let captured = str_param(params, "agent_session_id")?;
+    if !crate::session::capture::is_valid_session_id(captured) {
+        return Err(DispatchError::invalid_params(
+            "\"agent_session_id\" is not a session id",
+        ));
+    }
+    let storage = state
+        .storage()
+        .map_err(|error| DispatchError::internal(error.to_string()))?;
+    let instance = storage
+        .load()
+        .map_err(|error| DispatchError::internal(error.to_string()))?
+        .into_iter()
+        .find(|instance| instance.id == session_id)
+        .ok_or_else(|| DispatchError::invalid_params(format!("unknown session {session_id:?}")))?;
+    if !super::agent_integration::owns_capture(&instance, &ctx.plugin_id) {
+        return Err(DispatchError::with_kind(
+            codes::FORBIDDEN,
+            "not_capture_owner",
+            "this plugin does not own session-id capture for the session's tool",
+        ));
+    }
+    let expected = instance.conversation_state();
+    let mut observation =
+        crate::session::poller::SessionIdObservation::unguarded(captured.to_string());
+    // The report carries no launch identity, so stamp the row's current launch:
+    // the observation's own launch check would otherwise refuse every row that
+    // has an active execution. The transaction CAS against `expected` still
+    // covers a relaunch that lands between this read and the write.
+    observation.execution = expected.active.clone();
+    let commit = crate::session::persist_session_with_storage(
+        &storage,
+        &session_id,
+        &observation,
+        &expected,
+    );
+    match commit.outcome {
+        crate::session::SidWrite::Applied => Ok(json!({ "applied": true })),
+        crate::session::SidWrite::PinnedForeign => {
+            Ok(json!({ "applied": false, "reason": "pinned" }))
+        }
+        crate::session::SidWrite::OwnershipConflict => {
+            Ok(json!({ "applied": false, "reason": "owned_elsewhere" }))
+        }
+        crate::session::SidWrite::Skipped => Ok(json!({ "applied": false, "reason": "stale" })),
+        crate::session::SidWrite::Failed => Err(DispatchError::internal("capture write failed")),
+    }
+}
+
+fn session_meta_cas(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let session_id = str_param(params, "session_id")?.to_string();
+    let key = str_param(params, "key")?.to_string();
+    let expected = params.get("expected").cloned().unwrap_or(Value::Null);
+    let value = params
+        .get("value")
+        .cloned()
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"value\""))?;
+    let plugin_id = ctx.plugin_id.clone();
+    let storage = state
+        .storage()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let outcome = storage
+        .update(|instances, _groups| {
+            let Some(inst) = instances.iter_mut().find(|i| i.id == session_id) else {
+                return Ok(None);
+            };
+            let current = inst
+                .plugin_meta
+                .get(&plugin_id)
+                .and_then(|slot| slot.get(&key))
+                .cloned()
+                .unwrap_or(Value::Null);
+            if current == expected {
+                set_in_slot(inst, &plugin_id, &key, value.clone());
+                Ok(Some((true, value.clone())))
+            } else {
+                Ok(Some((false, current)))
+            }
+        })
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let (swapped, current) = outcome
+        .ok_or_else(|| DispatchError::invalid_params(format!("unknown session {session_id:?}")))?;
+    Ok(json!({ "swapped": swapped, "current": current }))
+}
+
+#[derive(Default)]
+struct SessionListExclude {
+    archived: bool,
+    snoozed: bool,
+    trashed: bool,
+}
+
+fn parse_sessions_exclude(params: &Value) -> Result<SessionListExclude, DispatchError> {
+    let mut out = SessionListExclude::default();
+    let raw = match params.get("exclude") {
+        None | Some(Value::Null) => return Ok(out),
+        Some(v) => v,
+    };
+    let arr = raw
+        .as_array()
+        .ok_or_else(|| DispatchError::invalid_params("param \"exclude\" must be an array"))?;
+    for item in arr {
+        match item.as_str() {
+            Some("archived") => out.archived = true,
+            Some("snoozed") => out.snoozed = true,
+            Some("trashed") => out.trashed = true,
+            Some(other) => {
+                return Err(DispatchError::invalid_params(format!(
+                    "unknown sessions.list exclude value {other:?}"
+                )))
+            }
+            None => {
+                return Err(DispatchError::invalid_params(
+                    "\"exclude\" entries must be strings",
+                ))
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn sessions_list(state: &HostApiState, params: &Value) -> Result<Value, DispatchError> {
+    let exclude = parse_sessions_exclude(params)?;
+    let storage = state
+        .storage()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let instances = storage
+        .load()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let sessions: Vec<Value> = instances
+        .iter()
+        .filter(|i| {
+            !((exclude.archived && i.is_archived())
+                || (exclude.snoozed && i.is_snoozed())
+                || (exclude.trashed && i.is_trashed()))
+        })
+        .map(|i| {
+            let mut row = session_summary(i);
+            if let Some(error) = state.start_error(&i.id, i.status) {
+                row["error"] = json!(error);
+            }
+            row
+        })
+        .collect();
+    Ok(json!({ "sessions": sessions }))
+}
+
+/// Per-session summary shared by `sessions.list` and any plugin event that
+/// describes a session, so the two payloads cannot drift.
+pub(crate) fn session_summary(i: &crate::session::Instance) -> Value {
+    let mut row = json!({
+        "id": i.id,
+        "title": i.title,
+        "project_path": i.project_path,
+        "tool": i.tool,
+        "status": format!("{:?}", i.status),
+        "archived": i.is_archived(),
+        "snoozed": i.is_snoozed(),
+        "trashed": i.is_trashed(),
+        "unread": i.is_unread() && crate::session::unread_enabled(),
+        "workspace_repos": i
+            .all_repos()
+            .iter()
+            .map(|r| {
+                json!({
+                    "source_path": r.source_path,
+                    "branch": r.branch,
+                    "worktree_path": r.worktree_path,
+                })
+            })
+            .collect::<Vec<_>>(),
+    });
+    if let Some(w) = &i.worktree_info {
+        row["worktree"] = json!({
+            "branch": w.branch,
+            "main_repo_path": w.main_repo_path,
+            "managed_by_aoe": w.managed_by_aoe,
+        });
+    }
+    // The suggestion this Session was started from. `source_url` is what the item
+    // pointed at, stamped by the host when it claimed the link, so a provider can
+    // recognise its own item and bind the thing the Session is about (a pull
+    // request, an issue) without guessing from the checkout's branch.
+    if let Some(s) = &i.suggestion {
+        let mut origin = json!({ "provider_id": s.provider_id, "id": s.id });
+        if let Some(url) = s.source_url.as_deref().filter(|u| !u.is_empty()) {
+            origin["source_url"] = json!(url);
+        }
+        row["suggestion"] = origin;
+    }
+    row
+}
+
+fn config_get(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    use crate::session::config::settings_schema::resolve_plugin_setting;
+
+    let key = str_param(params, "key")?;
+    let project_path = optional_str_param(params, "project_path")?;
+    let registry = crate::plugin::registry();
+    let decl = registry
+        .get(&ctx.plugin_id)
+        .and_then(|p| p.manifest.settings.iter().find(|s| s.key == key));
+    let mut resolved = None;
+    let mut revision = state.settings_revision();
+    // Retry when a settings write lands mid-load so the value and revision stay paired.
+    for _ in 0..8 {
+        let rev_before = revision;
+        let config =
+            crate::session::Config::load().map_err(|e| DispatchError::internal(e.to_string()))?;
+        let global = config
+            .plugins
+            .get(&ctx.plugin_id)
+            .and_then(|plugin| plugin.settings.get(key))
+            .map(serde_json::to_value)
+            .transpose()
+            .map_err(|e| DispatchError::internal(e.to_string()))?;
+        let project = match project_path.filter(|_| decl.is_some_and(|d| d.per_project)) {
+            Some(path) => crate::session::projects::find_by_canonical_path_strict(
+                &state.profile,
+                std::path::Path::new(path),
+            )
+            .map_err(|e| DispatchError::internal(e.to_string()))?,
+            None => None,
+        };
+        resolved = resolve_plugin_setting(&ctx.plugin_id, key, decl, project.as_ref(), global);
+        revision = state.settings_revision();
+        if revision == rev_before {
+            break;
+        }
+    }
+    let (value, scope) = match resolved {
+        Some((value, scope)) => (value, json!(scope.as_str())),
+        None => (Value::Null, Value::Null),
+    };
+    Ok(json!({ "value": value, "scope": scope, "revision": revision }))
+}
+
+fn storage_key(params: &Value) -> Result<String, DispatchError> {
+    let key = str_param(params, "key")?;
+    if key.is_empty() {
+        return Err(DispatchError::invalid_params(
+            "storage key must be non-empty",
+        ));
+    }
+    if key.len() > STORAGE_MAX_KEY_BYTES {
+        return Err(DispatchError::with_kind(
+            codes::FORBIDDEN,
+            "storage_quota_exceeded",
+            format!("storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"),
+        ));
+    }
+    Ok(key.to_string())
+}
+
+fn storage_value(params: &Value) -> Result<String, DispatchError> {
+    let value = params
+        .get("value")
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"value\""))?;
+    let json = serde_json::to_string(value)
+        .map_err(|e| DispatchError::invalid_params(format!("value is not serializable: {e}")))?;
+    if json.len() > STORAGE_MAX_VALUE_BYTES {
+        return Err(DispatchError::with_kind(
+            codes::FORBIDDEN,
+            "storage_quota_exceeded",
+            format!("storage value exceeds {STORAGE_MAX_VALUE_BYTES} bytes"),
+        ));
+    }
+    Ok(json)
+}
+
+fn plugin_storage_get(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let key = storage_key(params)?;
+    let conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    let stored: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM plugin_storage WHERE plugin_id = ?1 AND key = ?2",
+            rusqlite::params![ctx.plugin_id, key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let value = decode_stored(stored)?;
+    Ok(json!({ "value": value }))
+}
+
+fn plugin_storage_set(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let key = storage_key(params)?;
+    let value_json = storage_value(params)?;
+    let now = crate::time::Timestamp::now().as_millis();
+    let conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    enforce_key_quota(&conn, &ctx.plugin_id, &key)?;
+    conn.execute(
+        "INSERT INTO plugin_storage (plugin_id, key, value_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (plugin_id, key) DO UPDATE SET value_json = ?3, updated_at = ?4",
+        rusqlite::params![ctx.plugin_id, key, value_json, now],
+    )
+    .map_err(|e| DispatchError::internal(e.to_string()))?;
+    Ok(json!({}))
+}
+
+fn plugin_storage_cas(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let key = storage_key(params)?;
+    let value_json = storage_value(params)?;
+    let expected = params
+        .get("expected")
+        .cloned()
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"expected\""))?;
+    let now = crate::time::Timestamp::now().as_millis();
+    let mut conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    let tx = conn
+        .transaction()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let stored: Option<String> = tx
+        .query_row(
+            "SELECT value_json FROM plugin_storage WHERE plugin_id = ?1 AND key = ?2",
+            rusqlite::params![ctx.plugin_id, key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let current = decode_stored(stored)?;
+    if current != expected {
+        return Ok(json!({ "swapped": false, "current": current }));
+    }
+    enforce_key_quota_tx(&tx, &ctx.plugin_id, &key)?;
+    tx.execute(
+        "INSERT INTO plugin_storage (plugin_id, key, value_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (plugin_id, key) DO UPDATE SET value_json = ?3, updated_at = ?4",
+        rusqlite::params![ctx.plugin_id, key, value_json, now],
+    )
+    .map_err(|e| DispatchError::internal(e.to_string()))?;
+    let new_value: Value =
+        serde_json::from_str(&value_json).map_err(|e| DispatchError::internal(e.to_string()))?;
+    tx.commit()
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    Ok(json!({ "swapped": true, "current": new_value }))
+}
+
+fn plugin_storage_remove(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let key = storage_key(params)?;
+    let conn = state.events.lock().unwrap_or_else(|p| p.into_inner());
+    let removed = conn
+        .execute(
+            "DELETE FROM plugin_storage WHERE plugin_id = ?1 AND key = ?2",
+            rusqlite::params![ctx.plugin_id, key],
+        )
+        .map_err(|e| DispatchError::internal(e.to_string()))?;
+    Ok(json!({ "removed": removed > 0 }))
+}
+
+fn decode_stored(stored: Option<String>) -> Result<Value, DispatchError> {
+    match stored {
+        Some(json) => {
+            serde_json::from_str(&json).map_err(|e| DispatchError::internal(e.to_string()))
+        }
+        None => Ok(Value::Null),
+    }
+}
+
+fn enforce_key_quota(conn: &Connection, plugin_id: &str, key: &str) -> Result<(), DispatchError> {
+    let exists: bool = conn
+        .query_row(
+            "SELECT 1 FROM plugin_storage WHERE plugin_id = ?1 AND key = ?2",
+            rusqlite::params![plugin_id, key],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(|e| DispatchError::internal(e.to_string()))?
+        .is_some();
+    if exists {
+        return Ok(());
+    }
+    let count: usize = conn
+        .query_row(
+            "SELECT COUNT(*) FROM plugin_storage WHERE plugin_id = ?1",
+            rusqlite::params![plugin_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .map_err(|e| DispatchError::internal(e.to_string()))? as usize;
+    if count >= STORAGE_MAX_KEYS {
+        return Err(DispatchError::with_kind(
+            codes::FORBIDDEN,
+            "storage_quota_exceeded",
+            format!("plugin storage is limited to {STORAGE_MAX_KEYS} keys"),
+        ));
+    }
+    Ok(())
+}
+
+fn enforce_key_quota_tx(
+    tx: &rusqlite::Transaction<'_>,
+    plugin_id: &str,
+    key: &str,
+) -> Result<(), DispatchError> {
+    enforce_key_quota(tx, plugin_id, key)
+}
+
+fn parse_ui_slot(params: &Value) -> Result<UiSlot, DispatchError> {
+    let raw = params
+        .get("slot")
+        .ok_or_else(|| DispatchError::invalid_params("missing string param \"slot\""))?;
+    serde_json::from_value::<UiSlot>(raw.clone())
+        .map_err(|_| DispatchError::invalid_params(format!("unknown ui slot {raw}")))
+}
+
+fn ui_dispatch_error(e: UiError) -> DispatchError {
+    match e {
+        UiError::BadRequest(message) => DispatchError::invalid_params(message),
+        UiError::QuotaExceeded => DispatchError {
+            code: codes::FORBIDDEN,
+            message: "plugin UI-state quota exceeded".into(),
+            data: None,
+        },
+        UiError::StaleWorker => DispatchError {
+            code: codes::FORBIDDEN,
+            message: "worker generation is no longer active".into(),
+            data: None,
+        },
+    }
+}
+
+fn require_declared_slot(
+    ctx: &PluginRpcContext,
+    slot: UiSlot,
+    id: &str,
+) -> Result<(), DispatchError> {
+    if ctx.ui_contributions.contains(&(slot, id.to_string())) {
+        Ok(())
+    } else {
+        Err(DispatchError {
+            code: codes::FORBIDDEN,
+            message: format!(
+                "plugin {} did not declare ui slot {slot:?} with id {id:?}",
+                ctx.plugin_id
+            ),
+            data: None,
+        })
+    }
+}
+
+fn ui_state_set(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let slot = parse_ui_slot(params)?;
+    let id = str_param(params, "id")?;
+    require_declared_slot(ctx, slot, id)?;
+    let session_id = optional_str_param(params, "session_id")?;
+    let payload = params
+        .get("payload")
+        .ok_or_else(|| DispatchError::invalid_params("missing param \"payload\""))?;
+    if slot == UiSlot::ComposerAction && payload.get("draft_operation").is_some() {
+        ctx.require(CAP_COMPOSER_WRITE)?;
+    }
+    state
+        .ui
+        .set(
+            &ctx.plugin_id,
+            ctx.ui_generation,
+            slot,
+            id,
+            session_id,
+            payload,
+        )
+        .map_err(ui_dispatch_error)?;
+    Ok(json!({ "ok": true }))
+}
+
+fn ui_state_remove(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let slot = parse_ui_slot(params)?;
+    let id = str_param(params, "id")?;
+    require_declared_slot(ctx, slot, id)?;
+    let session_id = optional_str_param(params, "session_id")?;
+    state
+        .ui
+        .remove(&ctx.plugin_id, ctx.ui_generation, slot, id, session_id)
+        .map_err(ui_dispatch_error)?;
+    Ok(json!({ "ok": true }))
+}
+
+fn ui_notify(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let title = str_param(params, "title")?.to_string();
+    let body = optional_str_param(params, "body")?.map(str::to_string);
+    let session_id = optional_str_param(params, "session_id")?.map(str::to_string);
+    let tone = match params.get("tone") {
+        None => Tone::Info,
+        Some(v) => serde_json::from_value::<Tone>(v.clone())
+            .map_err(|_| DispatchError::invalid_params(format!("unknown tone {v}")))?,
+    };
+    let link = notify_link_path(ctx, params.get("link"))?;
+    let push = push_tag(params.get("push"))?.map(|tag| {
+        let target = match (&link, &session_id) {
+            (Some(path), _) => PushTarget::Page(path.clone()),
+            (None, Some(id)) => PushTarget::Session(id.clone()),
+            (None, None) => PushTarget::Dashboard,
+        };
+        PhonePush::new(&ctx.plugin_id, tag, &title, body.as_deref(), target)
+    });
+    let seq = state
+        .ui
+        .notify(
+            &ctx.plugin_id,
+            tone,
+            title,
+            body,
+            session_id,
+            link.map(NotifyTarget::Link),
+        )
+        .map_err(ui_dispatch_error)?;
+    let mut reply = json!({ "seq": seq });
+    if let Some(push) = push {
+        // This call may have outlived its worker, which must not reach a phone any more.
+        if !state.ui.is_current(&ctx.plugin_id, ctx.ui_generation) {
+            return Err(ui_dispatch_error(UiError::StaleWorker));
+        }
+        let queued = state.phone_pushes.request(push);
+        reply["push"] = json!(if queued { "queued" } else { "rate_limited" });
+    }
+    Ok(reply)
+}
+
+/// The `tag` of a notification's `push` `{ tag }`: what the notification is about.
+fn push_tag(push: Option<&Value>) -> Result<Option<&str>, DispatchError> {
+    let push = match push {
+        None | Some(Value::Null) => return Ok(None),
+        Some(push) => push,
+    };
+    let tag = str_param(push, "tag")?;
+    if !aoe_plugin_api::deep_link_value_ok(tag) {
+        return Err(DispatchError::invalid_params(
+            "push tag must be 1 to 128 characters of letters, digits, - _ . ~",
+        ));
+    }
+    Ok(Some(tag))
+}
+
+/// The dashboard path for a notification `link` `{ page, value }`: an opted-in page of the plugin.
+fn notify_link_path(
+    ctx: &PluginRpcContext,
+    link: Option<&Value>,
+) -> Result<Option<String>, DispatchError> {
+    let link = match link {
+        None | Some(Value::Null) => return Ok(None),
+        Some(link) => link,
+    };
+    let page = str_param(link, "page")?;
+    let value = str_param(link, "value")?;
+    if !ctx.deep_link_pages.contains(page) {
+        return Err(DispatchError::invalid_params(format!(
+            "link page {page:?} is not a page of this plugin with deep_link = true"
+        )));
+    }
+    if !aoe_plugin_api::deep_link_value_ok(value) {
+        return Err(DispatchError::invalid_params(
+            "link value must be 1 to 128 characters of letters, digits, - _ . ~",
+        ));
+    }
+    Ok(Some(format!(
+        "/plugins/{}/{page}?link={value}",
+        ctx.plugin_id
+    )))
+}
+
+fn ui_open_url(
+    state: &HostApiState,
+    ctx: &PluginRpcContext,
+    params: &Value,
+) -> Result<Value, DispatchError> {
+    let url = str_param(params, "url")?.to_string();
+    let session_id = optional_str_param(params, "session_id")?.map(str::to_string);
+    let title = optional_str_param(params, "title")?
+        .map(str::to_string)
+        .unwrap_or_else(|| "Open link".to_string());
+    let seq = state
+        .ui
+        .notify(
+            &ctx.plugin_id,
+            Tone::Info,
+            title,
+            None,
+            session_id,
+            Some(NotifyTarget::Href(url)),
+        )
+        .map_err(ui_dispatch_error)?;
+    Ok(json!({ "seq": seq }))
+}
+
+fn set_in_slot(inst: &mut crate::session::Instance, plugin_id: &str, key: &str, value: Value) {
+    let slot = inst
+        .plugin_meta
+        .entry(plugin_id.to_string())
+        .or_insert_with(|| Value::Object(serde_json::Map::new()));
+    if !slot.is_object() {
+        *slot = Value::Object(serde_json::Map::new());
+    }
+    if let Some(map) = slot.as_object_mut() {
+        map.insert(key.to_string(), value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx(caps: &[&str]) -> PluginRpcContext {
+        PluginRpcContext {
+            plugin_id: "acme.worker".to_string(),
+            granted_capabilities: caps.iter().map(|c| c.to_string()).collect(),
+            ui_contributions: HashSet::new(),
+            deep_link_pages: Default::default(),
+            ui_generation: 0,
+            suggestions_spec: None,
+        }
+    }
+
+    fn state(dir: &std::path::Path) -> HostApiState {
+        HostApiState::open(&dir.join("plugin_events.db"), "default", 100).unwrap()
+    }
+
+    #[test]
+    fn projects_list_is_capability_gated() {
+        let tmp = tempfile::tempdir().unwrap();
+        let err = dispatch(
+            &state(tmp.path()),
+            &ctx(&[CAP_WORKER]),
+            "projects.list",
+            &json!({}),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn projects_list_returns_registered_name_and_path() {
+        let _guard = crate::session::test_support::isolate_app_dir();
+        crate::session::projects::add(
+            "default",
+            crate::session::projects::ProjectScope::Global,
+            crate::session::projects::Project::new(
+                "target",
+                "/tmp/project-target",
+                crate::session::projects::ProjectScope::Global,
+            ),
+            false,
+        )
+        .unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let result = dispatch(
+            &state(tmp.path()),
+            &ctx(&[CAP_SESSION_READ]),
+            "projects.list",
+            &json!({}),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!({ "projects": [{ "name": "target", "path": "/tmp/project-target" }] })
+        );
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn projects_list_merges_profile_projects_over_global() {
+        use crate::session::projects::{add, Project, ProjectScope};
+        let _guard = crate::session::test_support::isolate_app_dir();
+        crate::session::create_profile("work").unwrap();
+        let put = |scope, name: &str, path: &str| {
+            add("work", scope, Project::new(name, path, scope), true).unwrap();
+        };
+        put(ProjectScope::Global, "shared", "/tmp/project-shared");
+        put(ProjectScope::Global, "only-global", "/tmp/project-global");
+        put(ProjectScope::Profile, "renamed", "/tmp/project-shared");
+        put(ProjectScope::Profile, "only-work", "/tmp/project-work");
+        let tmp = tempfile::tempdir().unwrap();
+        let state = HostApiState::open(&tmp.path().join("plugin_events.db"), "work", 100).unwrap();
+        let result = dispatch(
+            &state,
+            &ctx(&[CAP_SESSION_READ]),
+            "projects.list",
+            &json!({}),
+        )
+        .unwrap();
+        assert_eq!(
+            result,
+            json!({ "projects": [
+                { "name": "renamed", "path": "/tmp/project-shared" },
+                { "name": "only-global", "path": "/tmp/project-global" },
+                { "name": "only-work", "path": "/tmp/project-work" },
+            ] })
+        );
+    }
+
+    #[test]
+    fn a_refresh_counts_until_reported_or_expired() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        state.mark_refreshing("a");
+        state.mark_refreshing("b");
+        state.clear_refreshing("a");
+        assert_eq!(
+            state.refreshing_providers(),
+            HashSet::from(["b".to_string()])
+        );
+        let later = Instant::now() + REFRESH_TTL + Duration::from_secs(1);
+        assert!(
+            state.refreshing_providers_at(later).is_empty(),
+            "a silent worker expires"
+        );
+    }
+
+    #[test]
+    fn a_publish_ends_a_refresh_even_in_the_same_second() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        state.record_publish("a");
+        state.mark_refreshing("a");
+        assert!(
+            state.refreshing_providers().contains("a"),
+            "earlier publish"
+        );
+        state.record_publish("a");
+        assert!(state.refreshing_providers().is_empty(), "next publish");
+    }
+
+    fn provider_ctx(generation: u64) -> PluginRpcContext {
+        PluginRpcContext {
+            ui_generation: generation,
+            suggestions_spec: crate::plugin::registry()
+                .get("acme.gh")
+                .and_then(|p| p.manifest.suggestions.clone()),
+            ..ctx_for("acme.gh", &[CAP_WORKER])
+        }
+    }
+
+    fn assigned_item() -> Value {
+        json!({ "items": [{
+            "id": "a", "title": "Fix it", "reason": "assigned",
+            "source_url": "https://example.com/1", "source_ref": "acme/web#1",
+            "preview": "body", "criterion": "assigned",
+            "variables": { "number": "1" },
+            "draft": { "title": "Fix", "prompt": "Fix #{number}" },
+        }]})
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_worker_launched_under_an_older_spec_cannot_publish_or_report() {
+        let _guard = crate::session::test_support::isolate_app_dir();
+        let _reload = crate::server::api::suggestions_tests::register_provider();
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let generation = state.begin_ui_generation("acme.gh");
+        let worker = provider_ctx(generation);
+        let accepted = dispatch(&state, &worker, "suggestions.set", &assigned_item()).unwrap();
+        assert_eq!(accepted["accepted"], 1);
+
+        // The installed manifest gains a source while the old worker keeps running.
+        let dir = crate::plugin::plugins_dir().unwrap().join("acme.gh");
+        let manifest = std::fs::read_to_string(dir.join("aoe-plugin.toml")).unwrap();
+        let changed = format!(
+            "{manifest}\n[[suggestions.sources]]\ncriterion = \"mentioned\"\nlabel = \"Mentioned\"\n"
+        );
+        std::fs::write(dir.join("aoe-plugin.toml"), &changed).unwrap();
+        crate::session::update_config(|config| {
+            let plugin = config.plugins.get_mut("acme.gh").unwrap();
+            plugin.grant.as_mut().unwrap().manifest_hash =
+                aoe_plugin_api::PluginManifest::hash_bytes(changed.as_bytes());
+        })
+        .unwrap();
+        crate::plugin::reload_registry();
+
+        for (method, params) in [
+            ("suggestions.set", assigned_item()),
+            ("suggestions.error", json!({ "message": "late" })),
+            ("suggestions.checks.set", json!({ "checks": [] })),
+            ("suggestions.sources", json!({})),
+        ] {
+            let err = dispatch(&state, &worker, method, &params).unwrap_err();
+            assert_eq!(err.code, codes::FAILED_PRECONDITION, "{method}");
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn an_error_report_ends_the_refresh() {
+        let _guard = crate::session::test_support::isolate_app_dir();
+        let _reload = crate::server::api::suggestions_tests::register_provider();
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let worker = provider_ctx(state.begin_ui_generation("acme.gh"));
+        state.mark_refreshing("acme.gh");
+        assert!(state.refreshing_providers().contains("acme.gh"));
+        dispatch(
+            &state,
+            &worker,
+            "suggestions.error",
+            &json!({ "message": "rate limited" }),
+        )
+        .unwrap();
+        assert!(state.refreshing_providers().is_empty());
+        let providers = crate::plugin::suggestions::providers();
+        let snapshot = state
+            .with_suggestions_db(|conn, profile| {
+                crate::plugin::suggestions::snapshot(conn, profile, &providers)
+            })
+            .unwrap();
+        assert_eq!(snapshot["providers"][0]["error"], "rate limited");
+    }
+
+    #[test]
+    fn ungranted_capability_is_forbidden() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let err = dispatch(
+            &state,
+            &ctx(&[]),
+            "events.publish",
+            &json!({"topic": "t", "payload": {}}),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+
+        let err = dispatch(
+            &state,
+            &ctx(&[CAP_SESSION_READ]),
+            "session.meta.set",
+            &json!({"session_id": "s", "key": "k", "value": 1}),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    #[test]
+    fn suggestions_and_projects_rpcs_are_capability_gated() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        for (method, caps) in [
+            ("suggestions.set", &[][..]),
+            ("suggestions.error", &[][..]),
+            ("suggestions.checks.set", &[][..]),
+            ("suggestions.sources", &[CAP_SESSION_READ][..]),
+            ("projects.list", &[CAP_WORKER][..]),
+        ] {
+            let err = dispatch(&state, &ctx(caps), method, &json!({"items": []})).unwrap_err();
+            assert_eq!(err.code, codes::FORBIDDEN, "{method}");
+        }
+        // A worker whose manifest declares no [suggestions] is refused too.
+        for method in ["suggestions.sources", "suggestions.checks.set"] {
+            let err = dispatch(&state, &ctx(&[CAP_WORKER]), method, &json!({})).unwrap_err();
+            assert!(
+                err.message.contains("did not declare suggestions"),
+                "{method}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_retired_worker_generation_cannot_write_suggestions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let worker = |generation| PluginRpcContext {
+            ui_generation: generation,
+            suggestions_spec: None,
+            ..ctx_for("acme.worker", &[CAP_WORKER])
+        };
+        let write = |ctx: &PluginRpcContext| {
+            state.with_suggestions_db_as(ctx, |conn, profile| {
+                conn.execute(
+                    "INSERT INTO suggestion_providers (profile, provider_id, updated_at)
+                     VALUES (?1, 'acme.worker', 1)
+                     ON CONFLICT (profile, provider_id) DO NOTHING",
+                    [profile],
+                )
+                .map(|_| ())
+                .map_err(|e| DispatchError::internal(e.to_string()))
+            })
+        };
+        let published = || {
+            state.with_suggestions_db(|conn, _| {
+                conn.query_row("SELECT COUNT(*) FROM suggestion_providers", [], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .unwrap()
+            })
+        };
+
+        // Restart: the old worker's RPC runs after the new generation began.
+        let old = state.begin_ui_generation("acme.worker");
+        let new = state.begin_ui_generation("acme.worker");
+        let err = write(&worker(old)).unwrap_err();
+        assert_eq!(err.code, codes::FAILED_PRECONDITION);
+        assert_eq!(published(), 0, "a stale write must not touch the store");
+        write(&worker(new)).unwrap();
+        assert_eq!(published(), 1);
+
+        // Uninstall, then reinstall with the same spec: the stopped worker's
+        // late RPC cannot recreate what the host cleared, and the reinstalled
+        // worker owns a fresh generation.
+        state.clear_ui("acme.worker", new);
+        state.with_suggestions_db(|conn, _| {
+            crate::plugin::suggestions::forget_publication(conn, "acme.worker").unwrap()
+        });
+        assert!(write(&worker(new)).is_err());
+        assert_eq!(published(), 0);
+        let reinstalled = state.begin_ui_generation("acme.worker");
+        assert!(write(&worker(new)).is_err(), "the retired id stays retired");
+        write(&worker(reinstalled)).unwrap();
+        assert_eq!(published(), 1);
+    }
+
+    fn ctx_for(plugin_id: &str, caps: &[&str]) -> PluginRpcContext {
+        PluginRpcContext {
+            plugin_id: plugin_id.to_string(),
+            granted_capabilities: caps.iter().map(|c| c.to_string()).collect(),
+            ui_contributions: HashSet::new(),
+            deep_link_pages: Default::default(),
+            ui_generation: 0,
+            suggestions_spec: None,
+        }
+    }
+
+    #[test]
+    fn plugin_storage_roundtrip_namespace_persistence_and_cas() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cron = ctx_for("cron", &[CAP_WORKER]);
+        let other = ctx_for("other", &[CAP_WORKER]);
+        let key = || json!({"key": "watermark"});
+        {
+            let state = state(tmp.path());
+            let get = |c| dispatch(&state, c, "plugin.storage.get", &key()).unwrap();
+            assert_eq!(get(&cron), json!({ "value": Value::Null }));
+
+            dispatch(
+                &state,
+                &cron,
+                "plugin.storage.set",
+                &json!({"key": "watermark", "value": {"seq": 7}}),
+            )
+            .unwrap();
+            assert_eq!(get(&cron), json!({ "value": {"seq": 7} }));
+            assert_eq!(
+                get(&other),
+                json!({ "value": Value::Null }),
+                "storage is namespaced per plugin"
+            );
+
+            let removed = dispatch(&state, &cron, "plugin.storage.remove", &key()).unwrap();
+            assert_eq!(removed, json!({ "removed": true }));
+            dispatch(
+                &state,
+                &cron,
+                "plugin.storage.set",
+                &json!({"key": "watermark", "value": "kept"}),
+            )
+            .unwrap();
+        }
+        let state = state(tmp.path());
+        let got = dispatch(&state, &cron, "plugin.storage.get", &key()).unwrap();
+        assert_eq!(got, json!({ "value": "kept" }), "storage survives a reopen");
+
+        let cas = |params: Value| dispatch(&state, &cron, "plugin.storage.cas", &params);
+        let cases = [
+            (json!({"key": "k", "expected": null, "value": 1}), true, 1),
+            (json!({"key": "k", "expected": 99, "value": 2}), false, 1),
+            (json!({"key": "k", "expected": 1, "value": 2}), true, 2),
+        ];
+        for (params, swapped, current) in cases {
+            assert_eq!(
+                cas(params.clone()).unwrap(),
+                json!({ "swapped": swapped, "current": current }),
+                "{params}"
+            );
+        }
+        let err = cas(json!({"key": "k", "value": 3})).unwrap_err();
+        assert_eq!(err.code, codes::INVALID_PARAMS, "expected is required");
+    }
+
+    #[test]
+    fn plugin_storage_enforces_quotas() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let c = ctx(&[CAP_WORKER]);
+        let set = |key: String, value: Value| {
+            dispatch(
+                &state,
+                &c,
+                "plugin.storage.set",
+                &json!({"key": key, "value": value}),
+            )
+        };
+
+        let big = "x".repeat(STORAGE_MAX_VALUE_BYTES + 1);
+        let err = set("k".into(), json!(big)).unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+        assert_eq!(err.data.as_ref().unwrap()["kind"], "storage_quota_exceeded");
+
+        for i in 0..STORAGE_MAX_KEYS {
+            set(format!("k{i}"), json!(i)).unwrap();
+        }
+        let err = set("overflow".into(), json!(1)).unwrap_err();
+        assert_eq!(err.data.as_ref().unwrap()["kind"], "storage_quota_exceeded");
+        set("k0".into(), json!("updated"))
+            .expect("an existing key may still be rewritten at the key cap");
+    }
+
+    #[test]
+    fn unknown_method_is_method_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        for method in [
+            "no.such",
+            "config.read",
+            "config.write",
+            "mcp.list",
+            "mcp.resolve",
+            "mcp.add",
+            "mcp.edit",
+            "mcp.delete",
+            "mcp.keep",
+            "mcp.drop",
+            "mcp.resolve-conflict",
+            "fs.read",
+            "fs.write",
+            "skills.list",
+            "skills.read",
+            "skills.create",
+            "skills.edit",
+            "skills.delete",
+            "skills.adopt",
+            "skills.propagate",
+        ] {
+            let err = dispatch(&state, &ctx(&[CAP_WORKER]), method, &json!({})).unwrap_err();
+            assert_eq!(err.code, codes::METHOD_NOT_FOUND, "{method}");
+        }
+    }
+
+    #[test]
+    fn events_publish_then_subscribe_replays_after_cursor() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let c = ctx(&[CAP_WORKER]);
+        for n in 1..=3 {
+            dispatch(
+                &state,
+                &c,
+                "events.publish",
+                &json!({"topic": "build", "payload": {"n": n}}),
+            )
+            .unwrap();
+        }
+        let got = dispatch(
+            &state,
+            &c,
+            "events.subscribe",
+            &json!({"topics": ["build"], "after_seq": 1}),
+        )
+        .unwrap();
+        let events = got["events"].as_array().unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0]["seq"], json!(2));
+        assert_eq!(events[0]["payload"]["n"], json!(2));
+        assert_eq!(got["high_seq"], json!(3));
+    }
+
+    #[test]
+    fn session_summary_names_the_suggestion_a_session_was_started_from() {
+        let mut linked = crate::session::Instance::new("terminal", "/tmp/x");
+        assert!(
+            session_summary(&linked).get("suggestion").is_none(),
+            "an ordinary Session names no suggestion"
+        );
+        linked.suggestion = Some(crate::session::SuggestionOrigin {
+            provider_id: "agent-of-empires.github".into(),
+            id: "abc".into(),
+            profile: None,
+            source_url: Some("https://github.com/acme/widgets/pull/42".into()),
+        });
+        let row = session_summary(&linked);
+        assert_eq!(
+            row["suggestion"],
+            json!({
+                "provider_id": "agent-of-empires.github",
+                "id": "abc",
+                "source_url": "https://github.com/acme/widgets/pull/42",
+            })
+        );
+        // An origin with no source (a Session linked before the field existed)
+        // omits it rather than publishing an empty string.
+        linked.suggestion.as_mut().unwrap().source_url = None;
+        assert!(session_summary(&linked)["suggestion"]
+            .get("source_url")
+            .is_none());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn session_summary_reports_unread_only_while_the_indicator_is_enabled() {
+        let mut inst = crate::session::Instance::new("t", "/tmp/plugin-host-test");
+        let unread = |inst: &crate::session::Instance| session_summary(inst)["unread"].clone();
+
+        crate::session::set_unread_enabled(true);
+        assert_eq!(unread(&inst), json!(false));
+        inst.mark_unread();
+        assert_eq!(unread(&inst), json!(true));
+        crate::session::set_unread_enabled(false);
+        assert_eq!(unread(&inst), json!(false));
+        crate::session::set_unread_enabled(true);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn session_meta_is_namespaced_and_sessions_list_honors_dormancy() {
+        use crate::session::{Instance, Storage};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+        let now = crate::time::Timestamp::now();
+        let hour = crate::time::Duration::hours(1);
+
+        let mut rows = Vec::new();
+        let mut seed = |title: &str, f: &dyn Fn(&mut Instance)| {
+            let mut inst = Instance::new(title, "/tmp/plugin-host-test");
+            f(&mut inst);
+            let id = inst.id.clone();
+            rows.push(inst);
+            id
+        };
+        let active_id = seed("active", &|_| {});
+        let archived_id = seed("archived", &|i| i.archived_at = Some(now));
+        let snoozed_id = seed("future-snooze", &|i| i.snoozed_until = Some(now + hour));
+        let woken_id = seed("past-snooze", &|i| i.snoozed_until = Some(now - hour));
+        let trashed_id = seed("trashed", &|i| i.trashed_at = Some(now));
+        let failed_id = seed("failed", &|i| i.status = crate::session::Status::Error);
+        let multi_id = seed("multi", &|i| {
+            let repo = |name: &str| crate::session::WorkspaceRepo {
+                name: name.into(),
+                source_path: format!("/src/{name}"),
+                branch: "feat/x".into(),
+                worktree_path: format!("/ws/{name}"),
+                main_repo_path: format!("/src/{name}"),
+                managed_by_aoe: true,
+                branch_preexisting: false,
+                base_branch: None,
+                base_branch_override: None,
+                diff_base_generation: 0,
+            };
+            i.workspace_info = Some(crate::session::WorkspaceInfo {
+                branch: "feat/x".into(),
+                workspace_dir: "/ws".into(),
+                repos: vec![repo("api"), repo("web")],
+                created_at: now,
+                cleanup_on_delete: true,
+            });
+            i.worktree_info = Some(crate::session::WorktreeInfo {
+                branch: "feat/x".into(),
+                main_repo_path: "/src/api".into(),
+                managed_by_aoe: true,
+                created_at: now,
+                base_branch: None,
+            });
+        });
+
+        let storage = Storage::new_unwatched("default").unwrap();
+        storage
+            .update(|instances, _groups| {
+                instances.extend(rows.clone());
+                Ok(())
+            })
+            .unwrap();
+
+        let mut state =
+            HostApiState::open(&tmp.path().join("plugin_events.db"), "default", 100).unwrap();
+        let start_errors = std::sync::Arc::new(crate::acp::control_cache::ControlStateCache::new());
+        for id in [&failed_id, &active_id] {
+            start_errors.record_start_error(id, &crate::acp::Event::startup_error("boom"));
+        }
+        state.start_errors = Some(start_errors);
+        let writer = ctx(&[CAP_SESSION_READ, CAP_SESSION_WRITE]);
+        let meta = |c: &PluginRpcContext, method: &str, extra: Value| {
+            let mut params = json!({"session_id": active_id, "key": "k"});
+            for (k, v) in extra.as_object().expect("object").clone() {
+                params[k] = v;
+            }
+            dispatch(&state, c, method, &params).unwrap()
+        };
+        meta(&writer, "session.meta.set", json!({ "value": 42 }));
+        assert_eq!(
+            meta(&writer, "session.meta.get", json!({}))["value"],
+            json!(42)
+        );
+        let lose = meta(
+            &writer,
+            "session.meta.cas",
+            json!({"expected": 0, "value": 99}),
+        );
+        assert_eq!(
+            (&lose["swapped"], &lose["current"]),
+            (&json!(false), &json!(42))
+        );
+        let win = meta(
+            &writer,
+            "session.meta.cas",
+            json!({"expected": 42, "value": 99}),
+        );
+        assert_eq!(win["swapped"], json!(true));
+        assert_eq!(
+            meta(
+                &ctx_for("other.plugin", &[CAP_SESSION_READ]),
+                "session.meta.get",
+                json!({})
+            )["value"],
+            json!(null),
+            "session meta is namespaced per plugin"
+        );
+
+        let reader = ctx(&[CAP_SESSION_READ]);
+        let list = |params: Value| dispatch(&state, &reader, "sessions.list", &params).unwrap();
+        let ids = |v: &Value| -> Vec<String> {
+            v["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| s["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let entry = |v: &Value, id: &str| {
+            v["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["id"] == json!(id))
+                .unwrap()
+                .clone()
+        };
+
+        let all = list(json!({}));
+        let all_ids = ids(&all);
+        for (label, id, archived, snoozed) in [
+            ("active", &active_id, false, false),
+            ("archived", &archived_id, true, false),
+            ("snoozed", &snoozed_id, false, true),
+            ("woken", &woken_id, false, false),
+        ] {
+            assert!(all_ids.contains(id), "no-exclude list missing {label}");
+            let row = entry(&all, id);
+            assert_eq!(row["archived"], json!(archived), "{label}");
+            assert_eq!(row["snoozed"], json!(snoozed), "{label}");
+        }
+        assert!(all_ids.contains(&trashed_id));
+        let trashed = entry(&all, &trashed_id);
+        assert_eq!(trashed["trashed"], json!(true));
+        assert_eq!(trashed["archived"], json!(false));
+        assert_eq!(entry(&all, &active_id)["trashed"], json!(false));
+
+        let plain = entry(&all, &active_id);
+        assert!(plain.get("error").is_none(), "only an Error row has one");
+        assert_eq!(
+            entry(&all, &failed_id)["error"],
+            json!({ "kind": "startup_failed", "message": "boom" })
+        );
+        assert_eq!(plain["unread"], json!(false));
+        assert_eq!(plain["workspace_repos"], json!([]));
+        assert!(plain.get("worktree").is_none());
+        let multi = entry(&all, &multi_id);
+        assert_eq!(
+            multi["workspace_repos"],
+            json!([
+                {"source_path": "/src/api", "branch": "feat/x", "worktree_path": "/ws/api"},
+                {"source_path": "/src/web", "branch": "feat/x", "worktree_path": "/ws/web"},
+            ])
+        );
+        assert_eq!(
+            multi["worktree"],
+            json!({"branch": "feat/x", "main_repo_path": "/src/api", "managed_by_aoe": true})
+        );
+
+        let no_trash = list(json!({ "exclude": ["trashed"] }));
+        let no_trash_ids = ids(&no_trash);
+        assert!(!no_trash_ids.contains(&trashed_id));
+        assert!(no_trash_ids.contains(&archived_id));
+        assert!(no_trash_ids.contains(&active_id));
+        assert_eq!(
+            entry(&no_trash, &archived_id)["archived"],
+            json!(true),
+            "an excluded bucket must not flatten the flags of what survives"
+        );
+
+        let no_archived = ids(&list(json!({ "exclude": ["archived"] })));
+        assert!(!no_archived.contains(&archived_id));
+        assert!(no_archived.contains(&trashed_id));
+
+        let live = ids(&list(
+            json!({ "exclude": ["archived", "snoozed", "trashed"] }),
+        ));
+        assert!(live.contains(&active_id));
+        assert!(live.contains(&woken_id), "an expired snooze is live again");
+        for id in [&archived_id, &snoozed_id, &trashed_id] {
+            assert!(!live.contains(id), "dormant {id} should be excluded");
+        }
+
+        for bad in [
+            json!({ "exclude": "trashed" }),
+            json!({ "exclude": ["deleted"] }),
+            json!({ "exclude": [1] }),
+        ] {
+            let err = dispatch(&state, &reader, "sessions.list", &bad).unwrap_err();
+            assert_eq!(err.code, codes::INVALID_PARAMS, "{bad}");
+        }
+
+        storage
+            .update(|instances, _groups| {
+                instances.retain(|i| !rows.iter().any(|seeded| seeded.id == i.id));
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn config_get_scopes_to_caller_and_requires_worker() {
+        use crate::session::{update_config, PluginConfig};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+
+        update_config(|config| {
+            let mut plugin = PluginConfig::default();
+            plugin
+                .settings
+                .insert("poll_interval_ms".to_string(), toml::Value::Integer(5000));
+            config.plugins.insert("acme.worker".to_string(), plugin);
+        })
+        .unwrap();
+
+        let state = state(tmp.path());
+        let get = |c: &PluginRpcContext, key: &str| {
+            dispatch(&state, c, "config.get", &json!({ "key": key }))
+        };
+
+        let worker = ctx(&[CAP_WORKER]);
+        assert_eq!(
+            get(&worker, "poll_interval_ms").unwrap()["value"],
+            json!(5000)
+        );
+        assert_eq!(get(&worker, "nope").unwrap()["value"], json!(null));
+
+        let other = PluginRpcContext {
+            plugin_id: "other.plugin".to_string(),
+            granted_capabilities: vec![CAP_WORKER.to_string()],
+            ui_contributions: HashSet::new(),
+            deep_link_pages: Default::default(),
+            ui_generation: 0,
+            suggestions_spec: None,
+        };
+        assert_eq!(
+            get(&other, "poll_interval_ms").unwrap()["value"],
+            json!(null),
+            "settings are scoped to the calling plugin"
+        );
+
+        let err = get(&ctx(&[CAP_SESSION_READ]), "poll_interval_ms").unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    fn ui_ctx(state: &HostApiState, caps: &[&str], slot: UiSlot, id: &str) -> PluginRpcContext {
+        let mut contributions = HashSet::new();
+        contributions.insert((slot, id.to_string()));
+        PluginRpcContext {
+            plugin_id: "acme.worker".to_string(),
+            granted_capabilities: caps.iter().map(|c| c.to_string()).collect(),
+            ui_contributions: contributions,
+            deep_link_pages: Default::default(),
+            ui_generation: state.begin_ui_generation("acme.worker"),
+            suggestions_spec: None,
+        }
+    }
+
+    #[test]
+    fn ui_state_set_gates_slot_capability_and_payload() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let set =
+            |c: &PluginRpcContext, params: Value| dispatch(&state, c, "ui.state.set", &params);
+        let c = ui_ctx(&state, &[CAP_WORKER], UiSlot::StatusBar, "main");
+
+        let rejected = [
+            (
+                "slot the plugin did not declare",
+                json!({"slot": "row-badge", "id": "main", "session_id": "s1", "payload": {"text": "x"}}),
+                codes::FORBIDDEN,
+            ),
+            (
+                "slot the host does not know",
+                json!({"slot": "sidebar", "id": "main", "payload": {"text": "x"}}),
+                codes::INVALID_PARAMS,
+            ),
+            (
+                "payload missing its required text",
+                json!({"slot": "status-bar", "id": "main", "payload": {"tone": "info"}}),
+                codes::INVALID_PARAMS,
+            ),
+        ];
+        for (name, params, code) in rejected {
+            assert_eq!(set(&c, params).unwrap_err().code, code, "{name}");
+        }
+
+        set(
+            &c,
+            json!({"slot": "status-bar", "id": "main", "payload": {"text": "ok", "tone": "success"}}),
+        )
+        .unwrap();
+        let snap = state.ui_snapshot();
+        assert_eq!(snap.entries.len(), 1);
+        assert_eq!(snap.entries[0].payload["text"], json!("ok"));
+
+        let without_worker = ui_ctx(&state, &[], UiSlot::StatusBar, "main");
+        let err = set(
+            &without_worker,
+            json!({"slot": "status-bar", "id": "main", "payload": {"text": "x"}}),
+        )
+        .unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+    }
+
+    #[test]
+    fn ui_notify_and_open_url_require_their_capabilities() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let open = |c: &PluginRpcContext, url: &str| {
+            dispatch(&state, c, "ui.open_url", &json!({ "url": url }))
+        };
+
+        let params = json!({"title": "Build failed", "tone": "danger"});
+        let c = ui_ctx(&state, &[CAP_WORKER], UiSlot::Notification, "n");
+        let err = dispatch(&state, &c, "ui.notify", &params).unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+        assert_eq!(
+            open(&c, "https://example.com").unwrap_err().code,
+            codes::FORBIDDEN
+        );
+        let notifier = ui_ctx(&state, &[CAP_NOTIFICATIONS], UiSlot::Notification, "n");
+        let ok = dispatch(&state, &notifier, "ui.notify", &params).unwrap();
+        assert_eq!(ok["seq"], json!(1));
+
+        let c = ui_ctx(&state, &[CAP_BROWSER_OPEN], UiSlot::Notification, "n");
+        assert_eq!(
+            open(&c, "file:///etc/passwd").unwrap_err().code,
+            codes::INVALID_PARAMS
+        );
+
+        let ok = open(&c, "https://example.com/pr/1").unwrap();
+        assert_eq!(ok["seq"], json!(2));
+        let notifs = state.ui_snapshot().notifications;
+        assert_eq!(notifs.len(), 2);
+        assert_eq!(notifs[1].href.as_deref(), Some("https://example.com/pr/1"));
+    }
+
+    #[test]
+    fn ui_notify_link_builds_a_dashboard_path_for_an_opted_in_page() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let mut c = ui_ctx(&state, &[CAP_NOTIFICATIONS], UiSlot::Page, "approvals");
+        c.ui_contributions
+            .insert((UiSlot::Page, "plain".to_string()));
+        c.deep_link_pages.insert("approvals".to_string());
+        let notify = |link: Value| {
+            dispatch(
+                &state,
+                &c,
+                "ui.notify",
+                &json!({"title": "Approve?", "tone": "danger", "link": link}),
+            )
+        };
+
+        notify(json!({"page": "approvals", "value": "ab12-CD_3.~"})).unwrap();
+        let notifs = state.ui_snapshot().notifications;
+        assert_eq!(
+            notifs[0].link.as_deref(),
+            Some("/plugins/acme.worker/approvals?link=ab12-CD_3.~")
+        );
+        assert_eq!(notifs[0].href, None);
+
+        for bad in [
+            json!({"page": "other", "value": "a"}),
+            json!({"page": "plain", "value": "a"}),
+            json!({"page": "approvals", "value": "a b"}),
+            json!({"page": "approvals", "value": ""}),
+            json!({"page": "approvals"}),
+            json!("approvals"),
+        ] {
+            let err = notify(bad.clone()).unwrap_err();
+            assert_eq!(err.code, codes::INVALID_PARAMS, "{bad}");
+        }
+        assert_eq!(state.ui_snapshot().notifications.len(), 1);
+    }
+
+    #[test]
+    fn ui_notify_push_hands_the_sender_a_namespaced_notification() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let mut c = ui_ctx(&state, &[CAP_NOTIFICATIONS], UiSlot::Page, "desk");
+        c.deep_link_pages.insert("desk".to_string());
+        let mut sent = state.phone_pushes();
+        let notify = |extra: Value| {
+            let mut params = json!({"title": "Ship it?", "body": "Two checks are red."});
+            params
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            dispatch(&state, &c, "ui.notify", &params)
+        };
+
+        let plain = notify(json!({})).unwrap();
+        assert_eq!(plain.get("push"), None);
+        assert!(sent.try_recv().is_err(), "a plain message stays in aoe");
+
+        let page = PushTarget::Page("/plugins/acme.worker/desk?link=c-1".to_string());
+        let session = PushTarget::Session("s1".to_string());
+        let link = json!({"page": "desk", "value": "c-1"});
+        for (mut params, target) in [
+            (json!({"link": link, "session_id": "s1"}), page),
+            (json!({"session_id": "s1"}), session),
+            (json!({}), PushTarget::Dashboard),
+        ] {
+            params["push"] = json!({"tag": "session-s1"});
+            assert_eq!(notify(params).unwrap()["push"], json!("queued"));
+            let push = sent.try_recv().unwrap();
+            assert_eq!(push.tag, "plugin:acme.worker:session-s1");
+            assert_eq!(
+                (push.title.as_str(), push.body.as_str()),
+                ("Ship it?", "Two checks are red.")
+            );
+            assert_eq!(push.target, target);
+        }
+
+        let shown = state.ui_snapshot().notifications.len();
+        for bad in [
+            json!(true),
+            json!({}),
+            json!({"tag": ""}),
+            json!({"tag": "a b"}),
+        ] {
+            let err = notify(json!({"push": bad.clone()})).unwrap_err();
+            assert_eq!(err.code, codes::INVALID_PARAMS, "{bad}");
+        }
+        assert_eq!(state.ui_snapshot().notifications.len(), shown);
+
+        let mut last = json!(null);
+        for _ in 0..20 {
+            last = notify(json!({"push": {"tag": "t"}})).unwrap();
+        }
+        assert_eq!(last["push"], json!("rate_limited"));
+        assert_eq!(
+            state.ui_snapshot().notifications.last().unwrap().seq,
+            last["seq"].as_u64().unwrap(),
+            "over the cap the message still shows in aoe"
+        );
+    }
+
+    #[test]
+    fn a_retired_worker_sends_nothing_to_a_phone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let worker = || ui_ctx(&state, &[CAP_NOTIFICATIONS], UiSlot::Notification, "n");
+        let mut sent = state.phone_pushes();
+        let params = json!({"title": "Ship it?", "push": {"tag": "c-1"}});
+
+        let mut refused = |late: &PluginRpcContext| {
+            let err = dispatch(&state, late, "ui.notify", &params).unwrap_err();
+            assert_eq!(err.code, codes::FORBIDDEN);
+            assert!(sent.try_recv().is_err());
+        };
+
+        let (replaced, current) = (worker(), worker());
+        refused(&replaced);
+        state.clear_ui("acme.worker", current.ui_generation);
+        refused(&current);
+    }
+
+    #[test]
+    fn composer_action_draft_operation_requires_composer_write() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state(tmp.path());
+        let action = |draft: bool| {
+            let mut payload = json!({"label": "Voice", "method": "voice.start"});
+            if draft {
+                payload["draft_operation"] =
+                    json!({"kind": "insert-text", "id": "op-1", "text": "hello"});
+            }
+            json!({
+                "slot": "composer-action",
+                "id": "voice",
+                "session_id": "s1",
+                "payload": payload
+            })
+        };
+
+        let c = ui_ctx(&state, &[CAP_WORKER], UiSlot::ComposerAction, "voice");
+        dispatch(&state, &c, "ui.state.set", &action(false)).unwrap();
+        let err = dispatch(&state, &c, "ui.state.set", &action(true)).unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+
+        let c = ui_ctx(
+            &state,
+            &[CAP_WORKER, CAP_COMPOSER_WRITE],
+            UiSlot::ComposerAction,
+            "voice",
+        );
+        dispatch(&state, &c, "ui.state.set", &action(true)).unwrap();
+    }
+
+    /// Install an approved plugin that declares session-id capture for `tool`.
+    fn install_capture_plugin(plugin_id: &str, tool: &str) {
+        let manifest = format!(
+            r#"id = "{plugin_id}"
+name = "Capture"
+version = "1.0.0"
+api_version = 22
+capabilities = ["runtime.worker"]
+
+[runtime]
+kind = "command"
+system = true
+command = ["node"]
+
+[[agent_integrations]]
+tool = "{tool}"
+command = "{tool}"
+
+[agent_integrations.session_id]
+method = "{tool}.session_id"
+"#
+        );
+        let dir = crate::plugin::plugins_dir().unwrap().join(plugin_id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aoe-plugin.toml"), &manifest).unwrap();
+        crate::session::update_config(|config| {
+            config.plugins.insert(
+                plugin_id.to_string(),
+                crate::session::PluginConfig {
+                    grant: Some(crate::session::CapabilityGrant {
+                        manifest_hash: aoe_plugin_api::PluginManifest::hash_bytes(
+                            manifest.as_bytes(),
+                        ),
+                        capabilities: vec!["runtime.worker".into()],
+                        env_policy: None,
+                        granted_at: crate::time::Timestamp::now(),
+                    }),
+                    ..Default::default()
+                },
+            );
+        })
+        .unwrap();
+        crate::plugin::reload_registry();
+    }
+
+    /// Seed one row for `tool` in `cwd` and return its id.
+    fn seed_row(
+        cwd: &std::path::Path,
+        tool: &str,
+        f: &dyn Fn(&mut crate::session::Instance),
+    ) -> String {
+        let mut inst = crate::session::Instance::new("capture", &cwd.to_string_lossy());
+        inst.tool = tool.to_string();
+        f(&mut inst);
+        let id = inst.id.clone();
+        crate::session::Storage::new_unwatched("default")
+            .unwrap()
+            .update(|instances, _groups| {
+                instances.push(inst.clone());
+                Ok(())
+            })
+            .unwrap();
+        id
+    }
+
+    fn row(id: &str) -> crate::session::Instance {
+        crate::session::Storage::new_unwatched("default")
+            .unwrap()
+            .load()
+            .unwrap()
+            .into_iter()
+            .find(|inst| inst.id == id)
+            .expect("row exists")
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_declaring_plugin_adopts_a_captured_session_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _reload = crate::plugin::ReloadRegistryOnDrop;
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+        install_capture_plugin("acme.capture", "capture-helper");
+        let id = seed_row(tmp.path(), "capture-helper", &|_| {});
+        let state = state(tmp.path());
+
+        let set = |sid: &str| {
+            dispatch(
+                &state,
+                &ctx_for("acme.capture", &[CAP_SESSION_WRITE]),
+                "session.capture.set",
+                &json!({ "session_id": id, "agent_session_id": sid }),
+            )
+        };
+
+        assert_eq!(set("session-abc").unwrap(), json!({ "applied": true }));
+        assert_eq!(row(&id).agent_session_id.as_deref(), Some("session-abc"));
+        assert!(
+            row(&id).agent_session_binding.is_none(),
+            "a bare report names no execution, so the id is stored unscoped"
+        );
+        assert_eq!(
+            set("session-abc").unwrap(),
+            json!({ "applied": true }),
+            "a repeat of the same id is harmless"
+        );
+        assert_eq!(
+            set("session-def").unwrap(),
+            json!({ "applied": true }),
+            "the owner may follow a conversation into a new store entry"
+        );
+        assert_eq!(row(&id).agent_session_id.as_deref(), Some("session-def"));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn capture_writes_stay_inside_the_owner_and_the_pin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _reload = crate::plugin::ReloadRegistryOnDrop;
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+        install_capture_plugin("acme.capture", "capture-helper");
+        let owned = seed_row(tmp.path(), "capture-helper", &|_| {});
+        let pinned = seed_row(tmp.path(), "capture-helper", &|inst| {
+            inst.resume_intent = crate::session::ResumeIntent::Use("pinned-sid".into());
+            inst.agent_session_id = Some("pinned-sid".into());
+        });
+        let undeclared = seed_row(tmp.path(), "other-tool", &|_| {});
+        let state = state(tmp.path());
+
+        let set = |plugin: &str, caps: &[&str], id: &str| {
+            dispatch(
+                &state,
+                &ctx_for(plugin, caps),
+                "session.capture.set",
+                &json!({ "session_id": id, "agent_session_id": "session-abc" }),
+            )
+        };
+
+        assert_eq!(
+            set("acme.capture", &[CAP_SESSION_WRITE], &pinned).unwrap(),
+            json!({ "applied": false, "reason": "pinned" }),
+            "a launch pin to another conversation is never overwritten"
+        );
+        assert_eq!(row(&pinned).agent_session_id.as_deref(), Some("pinned-sid"));
+
+        // Nothing declares `other-tool`, so no plugin owns its capture.
+        let err = set("acme.capture", &[CAP_SESSION_WRITE], &undeclared).unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN);
+        assert_eq!(
+            err.data.as_ref().and_then(|d| d["kind"].as_str()),
+            Some("not_capture_owner")
+        );
+        assert_eq!(row(&undeclared).agent_session_id, None);
+
+        // A second declaration for the same tool makes ownership ambiguous, so
+        // neither plugin may attribute an id.
+        install_capture_plugin("acme.rival", "capture-helper");
+        for plugin in ["acme.capture", "acme.rival"] {
+            let err = set(plugin, &[CAP_SESSION_WRITE], &owned).unwrap_err();
+            assert_eq!(err.code, codes::FORBIDDEN, "{plugin}");
+        }
+        assert_eq!(row(&owned).agent_session_id, None);
+
+        let err = set("acme.capture", &[CAP_SESSION_READ], &owned).unwrap_err();
+        assert_eq!(err.code, codes::FORBIDDEN, "needs session.write");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn capture_refuses_a_peer_owned_or_excluded_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _reload = crate::plugin::ReloadRegistryOnDrop;
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+        install_capture_plugin("acme.capture", "capture-helper");
+        let holder = seed_row(tmp.path(), "capture-helper", &|inst| {
+            inst.agent_session_id = Some("session-peer".into());
+        });
+        let target = seed_row(tmp.path(), "capture-helper", &|inst| {
+            inst.retroactive_capture_excludes
+                .insert(crate::session::ConversationBinding::unknown(
+                    "session-excluded",
+                ));
+        });
+        let state = state(tmp.path());
+
+        let set = |id: &str, sid: &str| {
+            dispatch(
+                &state,
+                &ctx_for("acme.capture", &[CAP_SESSION_WRITE]),
+                "session.capture.set",
+                &json!({ "session_id": id, "agent_session_id": sid }),
+            )
+            .unwrap()
+        };
+
+        assert_eq!(
+            set(&target, "session-peer"),
+            json!({ "applied": false, "reason": "owned_elsewhere" }),
+            "a peer row durably owns the id"
+        );
+        assert_eq!(
+            row(&holder).agent_session_id.as_deref(),
+            Some("session-peer")
+        );
+        assert_eq!(row(&target).agent_session_id, None);
+
+        assert_eq!(
+            set(&target, "session-excluded"),
+            json!({ "applied": false, "reason": "stale" }),
+            "the row refuses this id through a capture exclude"
+        );
+        assert_eq!(row(&target).agent_session_id, None);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn capture_rejects_a_malformed_session_id() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _reload = crate::plugin::ReloadRegistryOnDrop;
+        let _home = crate::session::test_support::isolate_app_dir_at(tmp.path());
+        install_capture_plugin("acme.capture", "capture-helper");
+        let id = seed_row(tmp.path(), "capture-helper", &|_| {});
+        let state = state(tmp.path());
+
+        for agent_session_id in ["--resume", "", &"s".repeat(257)] {
+            let err = dispatch(
+                &state,
+                &ctx_for("acme.capture", &[CAP_SESSION_WRITE]),
+                "session.capture.set",
+                &json!({ "session_id": id, "agent_session_id": agent_session_id }),
+            )
+            .unwrap_err();
+            assert_eq!(err.code, codes::INVALID_PARAMS, "{agent_session_id:?}");
+        }
+        assert_eq!(row(&id).agent_session_id, None);
+    }
+}

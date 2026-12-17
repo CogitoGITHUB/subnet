@@ -1,0 +1,226 @@
+//! `agent-of-empires group` subcommands implementation
+
+use anyhow::Result;
+use clap::{Args, Subcommand};
+
+use crate::acp::client::require_daemon;
+use crate::daemon::{
+    ApiErrorCode, CreateGroupBody, DaemonClient, DaemonClientError, DeleteGroupBody,
+    DeleteGroupMode, GroupLocation, RuntimeHealth, RUNTIME_PROTOCOL_VERSION,
+};
+use crate::session::config::resolve_default_profile;
+
+#[derive(Subcommand)]
+pub enum GroupCommands {
+    /// List all groups
+    #[command(alias = "ls")]
+    List(GroupListArgs),
+
+    /// Create a new group
+    Create(GroupCreateArgs),
+
+    /// Delete a group
+    Delete(GroupDeleteArgs),
+
+    /// Move session to group
+    Move(GroupMoveArgs),
+}
+
+#[derive(Args)]
+pub struct GroupListArgs {
+    /// Output as JSON
+    #[arg(long)]
+    pub(crate) json: bool,
+}
+
+impl GroupListArgs {
+    pub(crate) fn json(&self) -> bool {
+        self.json
+    }
+}
+
+#[derive(Args)]
+pub struct GroupCreateArgs {
+    /// Group name
+    name: String,
+
+    /// Parent group for creating subgroups
+    #[arg(long)]
+    parent: Option<String>,
+}
+
+#[derive(Args)]
+pub struct GroupDeleteArgs {
+    /// Group name
+    name: String,
+
+    /// Force delete by moving sessions to default group
+    #[arg(long)]
+    force: bool,
+}
+
+#[derive(Args)]
+pub struct GroupMoveArgs {
+    /// Session ID or title
+    identifier: String,
+
+    /// Target group
+    group: String,
+}
+
+#[tracing::instrument(target = "cli.session", skip_all, fields(profile = %profile))]
+pub async fn run(profile: &str, command: GroupCommands) -> Result<()> {
+    match command {
+        GroupCommands::List(_) => {
+            anyhow::bail!("internal error: runtime read reached local dispatch")
+        }
+        GroupCommands::Create(args) => create_group(profile, args).await,
+        GroupCommands::Delete(args) => delete_group(profile, args).await,
+        GroupCommands::Move(args) => move_session(profile, args).await,
+    }
+}
+
+pub(super) async fn daemon_client() -> Result<(DaemonClient, String)> {
+    let client = require_daemon().await?.daemon_client()?;
+    let info = client.runtime_info().await?;
+    anyhow::ensure!(
+        info.protocol_version == RUNTIME_PROTOCOL_VERSION && info.health == RuntimeHealth::Healthy,
+        "Daemon runtime is not ready"
+    );
+    Ok((client, info.epoch))
+}
+
+fn group_location(profile: &str, path: &str) -> GroupLocation {
+    let profile = if profile.is_empty() {
+        resolve_default_profile()
+    } else {
+        profile.to_string()
+    };
+    GroupLocation {
+        profile,
+        path: path.to_string(),
+    }
+}
+
+async fn create_group(profile: &str, args: GroupCreateArgs) -> Result<()> {
+    let name = args.name.trim();
+    let group_path = match args.parent.as_deref().map(str::trim) {
+        Some(parent) if !parent.is_empty() => format!("{parent}/{name}"),
+        _ => name.to_string(),
+    };
+
+    let (client, epoch) = daemon_client().await?;
+    client
+        .create_group(
+            &CreateGroupBody {
+                group: group_location(profile, &group_path),
+                sessions: None,
+            },
+            &epoch,
+        )
+        .await?;
+
+    println!("✓ Created group: {}", group_path);
+    Ok(())
+}
+
+async fn delete_group(profile: &str, args: GroupDeleteArgs) -> Result<()> {
+    let name = args.name.trim().to_string();
+    let force = args.force;
+
+    let (client, epoch) = daemon_client().await?;
+    let body = DeleteGroupBody {
+        group: group_location(profile, &name),
+        mode: if force {
+            DeleteGroupMode::KeepSessions
+        } else {
+            DeleteGroupMode::EmptyOnly
+        },
+        cleanup: Default::default(),
+    };
+    let receipt = client.delete_group(&body, &epoch).await.map_err(|e| {
+        let not_empty = matches!(
+            &e,
+            DaemonClientError::Status {
+                code: Some(ApiErrorCode::GroupNotEmpty),
+                ..
+            }
+        );
+        if !force && not_empty {
+            anyhow::Error::from(e).context(format!(
+                "Group '{name}' is not empty. Use --force to move its sessions to default group."
+            ))
+        } else {
+            e.into()
+        }
+    })?;
+
+    println!("✓ Deleted group: {}", name);
+    let moved = receipt.outcome.sessions.len();
+    if force && moved > 0 {
+        println!("  Moved {} sessions to default group", moved);
+    }
+
+    Ok(())
+}
+
+async fn move_session(profile: &str, args: GroupMoveArgs) -> Result<()> {
+    let identifier = args.identifier.trim();
+    let group = args.group.trim();
+    let (client, info, (id, profile)) = super::session::daemon_row(Some(profile), |rows| {
+        let row = super::resolve_session(identifier, rows)?;
+        Ok((row.id.clone(), row.profile.clone()))
+    })
+    .await?;
+    let receipt = client
+        .move_session_group(
+            &id,
+            GroupLocation {
+                profile,
+                path: group.into(),
+            },
+            identifier.into(),
+            &info.epoch,
+        )
+        .await
+        .map_err(|error| {
+            if matches!(
+                &error,
+                DaemonClientError::Status {
+                    code: Some(ApiErrorCode::StaleTarget),
+                    ..
+                }
+            ) {
+                anyhow::Error::from(error)
+                    .context("Session selection changed; no group move was made")
+            } else {
+                error.into()
+            }
+        })?;
+    let old_group = super::terminal_text(&receipt.outcome.previous_group);
+
+    if old_group.is_empty() {
+        println!("✓ Moved session to group: {}", group);
+    } else {
+        println!("✓ Moved session from '{}' to '{}'", old_group, group);
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn empty_profile_resolves_to_the_configured_default() {
+        let home = tempfile::tempdir().unwrap();
+        let _guard = crate::session::test_support::isolate_app_dir_at(home.path());
+        crate::session::create_profile("configured").unwrap();
+        crate::session::config::update_config(|c| c.default_profile = "configured".into()).unwrap();
+
+        assert_eq!(group_location("", "team").profile, "configured");
+        assert_eq!(group_location("work", "team").profile, "work");
+    }
+}

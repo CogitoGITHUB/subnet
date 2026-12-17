@@ -1,0 +1,131 @@
+name: "csharp restore/build"
+
+mode: ONCE
+hostname: "csharp"
+log_level: ERROR
+time_limit: {TIMEOUT}
+
+disable_rl: true
+
+cwd: "{BUILD_DIR}"
+
+clone_newnet: false
+clone_newuser: {CLONE_NEWUSER}
+
+skip_setsid: true
+keep_caps: false
+keep_env: true
+mount_proc: true
+
+mount {
+    src: "/bin"
+    dst: "/bin"
+    is_bind: true
+}
+
+mount {
+    src: "/lib"
+    dst: "/lib"
+    is_bind: true
+}
+
+mount {
+    src: "/lib64"
+    dst: "/lib64"
+    is_bind: true
+    mandatory: false
+}
+
+mount {
+    src: "/usr"
+    dst: "/usr"
+    is_bind: true
+}
+
+mount {
+    src: "{DOTNET_ROOT}"
+    dst: "{DOTNET_ROOT}"
+    is_bind: true
+}
+
+mount {
+    src: "/etc"
+    dst: "/etc"
+	is_bind: true
+}
+
+# Container runtimes bind exactly these 3 files as separate submounts over
+# /etc; nsjail's ro remount of /etc is non-recursive so they stay writable.
+# Load-bearing -- do not remove as redundant with the /etc bind above.
+mount {
+    src: "/etc/resolv.conf"
+    dst: "/etc/resolv.conf"
+    is_bind: true
+    mandatory: false
+}
+
+mount {
+    src: "/etc/hosts"
+    dst: "/etc/hosts"
+    is_bind: true
+    mandatory: false
+}
+
+mount {
+    src: "/etc/hostname"
+    dst: "/etc/hostname"
+    is_bind: true
+    mandatory: false
+}
+
+mount {
+    src: "/dev/null"
+    dst: "/dev/null"
+    is_bind: true
+    rw: true
+}
+
+mount {
+    src: "/dev/urandom"
+    dst: "/dev/urandom"
+    is_bind: true
+}
+
+mount {
+    src: "/dev/random"
+    dst: "/dev/random"
+    is_bind: true
+}
+
+{TMP_MOUNT_BLOCK}
+
+{NUGET_USER_MOUNT}
+
+# The staging dir holding the project, its restore output and the published output; the
+# only writable path besides /tmp. Never the job dir, which the run is assembled from.
+mount {
+    src: "{BUILD_DIR}"
+    dst: "{BUILD_DIR}"
+    is_bind: true
+    rw: true
+}
+
+# Writable only for the restore, which runs no package logic; the build only reads the
+# packages, as other builds trust what is there.
+mount {
+    src: "{NUGET_PACKAGES}"
+    dst: "{NUGET_PACKAGES}"
+    is_bind: true
+    rw: {NUGET_PACKAGES_RW}
+}
+
+mount {
+    src: "{TRACING_PROXY_CA_CERT_PATH}"
+    dst: "{TRACING_PROXY_CA_CERT_PATH}"
+    is_bind: true
+    mandatory: false
+}
+
+envar: "HOME=/tmp"
+
+#{DEV}

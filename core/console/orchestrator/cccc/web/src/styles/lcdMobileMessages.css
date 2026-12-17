@@ -1,0 +1,56 @@
+/* Keep the message header compact on phones while leaving the route readable. */
+@media (max-width: 767px) and (pointer: coarse) {
+  :root[data-ui-style="lcd"] .lcd-row-head {
+    gap: 0 0.5rem;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row-head > .lcd-row-route {
+    max-width: 100%;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row-route > [data-message-recipient-label] {
+    max-width: 100%;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  /* The avatar is in the header, so the message can use the full phone width. */
+  :root[data-ui-style="lcd"] .lcd-row .lcd-row-body,
+  :root[data-ui-style="lcd"] .lcd-row[data-lcd-continued] .lcd-row-head {
+    padding-left: 0;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row [data-message-insight] {
+    display: block;
+    margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 2px solid var(--lcd-rule-strong);
+    background: var(--lcd-panel);
+    text-align: left;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row [data-message-insight] > :first-child {
+    margin: 0 0 0.25rem;
+    font-size: 0.75rem;
+    white-space: normal;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row [data-message-insight] > :last-child {
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    text-align: left;
+  }
+
+  /* Keep delivery status at the start of the text column. */
+  :root[data-ui-style="lcd"] .lcd-row [data-message-footer] {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding-inline: 0;
+  }
+
+  :root[data-ui-style="lcd"] .lcd-row [data-message-footer] > div {
+    margin-right: auto;
+    margin-left: 0;
+  }
+}

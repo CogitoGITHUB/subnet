@@ -1,0 +1,632 @@
+//! Making a pane ready to receive input before a send.
+
+use super::*;
+
+/// Outcome of `Instance::ensure_pane_ready`. Callers surface this so the user
+/// knows what (if anything) happened on their behalf before a send.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnsureReadyOutcome {
+    /// Pane was already alive; no action taken.
+    AlreadyAlive,
+    /// Pane was dead (`#{pane_dead}=1`) and was respawned via the restart path.
+    Respawned,
+    /// Tmux session did not exist and was started via the resume-fallback
+    /// path. Healthy resume and fresh launch both use this outcome;
+    /// ambiguous probe failures use `ResumeFailed` instead.
+    Started,
+    /// Resume failed ambiguously while trying to start or respawn the pane.
+    /// The durable sid remains stored for an explicit retry.
+    ResumeFailed { sid: String },
+    /// Readiness is unknown. No input may be sent on this outcome.
+    Indeterminate { cause: LaunchIndeterminateCause },
+}
+
+/// Errors `ensure_pane_ready` can return. Separating transient lifecycle
+/// states from real tmux failures lets HTTP callers map them to 409 (retry)
+/// vs 500 (real failure) instead of lumping everything as a tmux error.
+#[derive(Debug)]
+pub enum EnsureReadyError {
+    /// Instance is mid-lifecycle (Creating/Deleting). Caller should retry.
+    Transient(Status),
+    /// Instance is structured view-mode (no backing tmux pane); send is not supported.
+    StructuredView,
+    /// The pane needed a start, but the session is archived or trashed.
+    Blocked(StartBlocked),
+    /// Underlying tmux operation failed.
+    Tmux(anyhow::Error),
+}
+
+impl From<anyhow::Error> for EnsureReadyError {
+    fn from(error: anyhow::Error) -> Self {
+        match error.downcast_ref::<StartBlocked>() {
+            Some(blocked) => EnsureReadyError::Blocked(*blocked),
+            None => EnsureReadyError::Tmux(error),
+        }
+    }
+}
+
+impl std::fmt::Display for EnsureReadyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EnsureReadyError::Transient(status) => {
+                write!(
+                    f,
+                    "Session is mid-lifecycle ({status:?}); cannot send right now"
+                )
+            }
+            EnsureReadyError::StructuredView => write!(
+                f,
+                "Acp-mode sessions have no tmux pane; send is not supported"
+            ),
+            EnsureReadyError::Blocked(blocked) => write!(f, "{blocked}"),
+            EnsureReadyError::Tmux(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for EnsureReadyError {}
+
+/// A peer purged the stored row while a caller still held its cached copy.
+#[derive(Debug, thiserror::Error)]
+#[error("session no longer exists")]
+pub struct SessionGone;
+
+impl Instance {
+    /// Smart-send precondition: bring this session's tmux pane to a state
+    /// where `send_keys_with_delay` is safe.
+    ///
+    /// Without this, a send to a dead pane silently writes keystrokes to a
+    /// corpse with no agent to respond, and the user sees no error.
+    ///
+    /// Handles three states the caller would otherwise hit:
+    /// - Tmux session missing: start from scratch via `start_with_size`.
+    /// - Pane dead (`#{pane_dead}=1`): reuse the restart path (same path
+    ///   E/F5 uses; well-tested).
+    /// - Already alive: no-op.
+    ///
+    /// Bails on Creating/Deleting (transient lifecycle states) and on
+    /// structured view-mode sessions (no backing tmux pane).
+    ///
+    /// On `Started` / `Respawned`, polls briefly so keystrokes don't race the
+    /// agent's startup splash. An expired settling window returns `Indeterminate`;
+    /// failed observation never establishes readiness.
+    ///
+    /// Latency: `AlreadyAlive` is ~tmux RTT. The `Respawned` path routes
+    /// through `restart_with_size` -> `start_with_resume_fallback`, which
+    /// on a dead resume-eligible pane can block for the resume probe window
+    /// (~3s; see `start_with_resume_fallback` for the breakdown) plus up to
+    /// 3s of `wait_for_pane_ready` polling.
+    /// Smart-send, TUI Enter, and `aoe send` callers should size timeouts
+    /// and spinner copy accordingly.
+    ///
+    /// Note: callers that mutate a clone (e.g. inside `spawn_blocking`) must
+    /// sync the post-start state (`status`, `agent_session_id`,
+    /// `last_start_time`, `last_error`) back onto the in-memory entry, since
+    /// `finalize_launch` writes those fields and they would otherwise be
+    /// dropped with the clone. See `apply_post_restart_sync`.
+    pub fn ensure_pane_ready(&mut self) -> Result<EnsureReadyOutcome, EnsureReadyError> {
+        self.ensure_pane_ready_with_size(None)
+    }
+
+    /// Like [`ensure_pane_ready`](Self::ensure_pane_ready), but seeds a
+    /// freshly created or respawned pane at `size` (cols, rows) instead of
+    /// letting tmux fall back to its 80x24 default.
+    ///
+    /// Live-send entry passes the visible preview-pane size here so the agent
+    /// boots at the width it will be shown at. Without it the agent boots
+    /// narrow (80 cols) and depends on a single post-boot `resize-window`
+    /// SIGWINCH to grow into the live area. That SIGWINCH races the agent's
+    /// startup: if it lands before the agent installs its resize handler the
+    /// reflow is lost, and because the per-frame resize loop is deduped on the
+    /// (already-correct) tmux window size, nothing re-issues it. The pane then
+    /// stays pinned at ~80 cols (≈50% of a wide live area) until live mode is
+    /// exited and re-entered. Booting at the right size sidesteps the race.
+    ///
+    /// `None` keeps tmux's default for callers with no target geometry.
+    pub fn ensure_pane_ready_with_size(
+        &mut self,
+        size: Option<(u16, u16)>,
+    ) -> Result<EnsureReadyOutcome, EnsureReadyError> {
+        if matches!(self.status, Status::Creating | Status::Deleting) {
+            return Err(EnsureReadyError::Transient(self.status));
+        }
+        if self.is_structured() {
+            return Err(EnsureReadyError::StructuredView);
+        }
+        let session = self.tmux_session().map_err(EnsureReadyError::Tmux)?;
+        let probe = crate::tmux::utils::probe_pane(session.name());
+        if probe == crate::tmux::utils::PaneProbe::Unknown {
+            return Ok(EnsureReadyOutcome::Indeterminate {
+                cause: LaunchIndeterminateCause::ObservationFailed,
+            });
+        }
+        if probe == crate::tmux::utils::PaneProbe::Missing {
+            // Sends permit resume regardless of the automatic restart setting.
+            let outcome =
+                self.start_with_resume_fallback(size, false, ResumeAttemptPolicy::Allow)?;
+            match outcome {
+                StartOutcome::ResumeFailed { sid } => {
+                    return Ok(EnsureReadyOutcome::ResumeFailed { sid });
+                }
+                StartOutcome::Indeterminate { cause } => {
+                    return Ok(EnsureReadyOutcome::Indeterminate { cause });
+                }
+                StartOutcome::Resumed
+                | StartOutcome::Fresh
+                | StartOutcome::FreshAfterFailedResume { .. } => {}
+            }
+            return Ok(match self.wait_for_pane_ready() {
+                Ok(()) => EnsureReadyOutcome::Started,
+                Err(cause) => EnsureReadyOutcome::Indeterminate { cause },
+            });
+        }
+        if probe == crate::tmux::utils::PaneProbe::Dead {
+            let outcome =
+                self.start_with_resume_fallback(size, false, ResumeAttemptPolicy::Allow)?;
+            match outcome {
+                StartOutcome::ResumeFailed { sid } => {
+                    return Ok(EnsureReadyOutcome::ResumeFailed { sid });
+                }
+                StartOutcome::Indeterminate { cause } => {
+                    return Ok(EnsureReadyOutcome::Indeterminate { cause });
+                }
+                StartOutcome::Resumed
+                | StartOutcome::Fresh
+                | StartOutcome::FreshAfterFailedResume { .. } => {}
+            }
+            return Ok(match self.wait_for_pane_ready() {
+                Ok(()) => EnsureReadyOutcome::Respawned,
+                Err(cause) => EnsureReadyOutcome::Indeterminate { cause },
+            });
+        }
+        Ok(match self.positive_pane_readiness() {
+            Ok(true) => EnsureReadyOutcome::AlreadyAlive,
+            Ok(false) => EnsureReadyOutcome::Indeterminate {
+                cause: LaunchIndeterminateCause::StabilizationExpired,
+            },
+            Err(error) => EnsureReadyOutcome::Indeterminate {
+                cause: self.probe_failure_cause(error),
+            },
+        })
+    }
+
+    pub(super) fn positive_pane_readiness(&self) -> Result<bool> {
+        let panes = crate::tmux::batch_pane_metadata()?;
+        let Some((_, pane)) = crate::tmux::agent_pane_metadata_in(&panes, &self.id, &self.title)?
+        else {
+            return Ok(false);
+        };
+        self.pane_is_ready(pane, true)
+    }
+
+    pub(crate) fn pane_is_ready(
+        &self,
+        pane: &crate::tmux::PaneMetadata,
+        trust_hook_status: bool,
+    ) -> Result<bool> {
+        self.pane_is_ready_before(
+            pane,
+            trust_hook_status,
+            &crate::tmux::TmuxCommandDeadline::new(),
+        )
+    }
+
+    fn pane_is_ready_before(
+        &self,
+        pane: &crate::tmux::PaneMetadata,
+        trust_hook_status: bool,
+        deadline: &crate::tmux::TmuxCommandDeadline,
+    ) -> Result<bool> {
+        if pane.pane_dead {
+            return Ok(false);
+        }
+        anyhow::ensure!(
+            self.unproven_native_birth_generation.is_none(),
+            LaunchIndeterminateCause::OwnershipUnproven
+        );
+        if self.expects_shell() || !self.launches_agent_itself() {
+            return Ok(true);
+        }
+        if pane.pane_current_command.as_deref().is_some_and(|command| {
+            !crate::tmux::utils::is_pane_running_shell_command(
+                command,
+                pane.pane_start_command_is_protected,
+            )
+        }) {
+            return Ok(true);
+        }
+        if trust_hook_status && self.current_launch_hook_status(pane, deadline).is_some() {
+            return Ok(true);
+        }
+        anyhow::ensure!(
+            pane.pane_current_command.is_some(),
+            "Agent pane command is unknown"
+        );
+        Ok(false)
+    }
+
+    fn current_launch_hook_status(
+        &self,
+        pane: &crate::tmux::PaneMetadata,
+        deadline: &crate::tmux::TmuxCommandDeadline,
+    ) -> Option<crate::session::Status> {
+        let active = self.active_execution.as_ref()?;
+        let binding = self.agent_session_binding.as_ref()?;
+        let session_id = self.agent_session_id.as_deref()?;
+        if active.binding.agent != self.tool
+            || binding.session_id != session_id
+            || !Self::execution_identity_matches(binding.execution.as_ref()?, &active.binding)
+        {
+            return None;
+        }
+        let status =
+            crate::hooks::read_hook_status_for_launch(&self.id, &active.launch_id, session_id)?;
+        let pid = pane.pane_pid?;
+        let output = deadline
+            .run(crate::tmux::tmux_query_command().args([
+                "display-message",
+                "-t",
+                &pane.pane_id,
+                "-p",
+                "#{session_id}|#{pane_id}|#{pane_pid}|#{@aoe-hook-launch}",
+            ]))
+            .ok()?;
+        let expected = format!(
+            "{}|{}|{pid}|{pid}:{}",
+            pane.session_id, pane.pane_id, active.launch_id
+        );
+        (output.status.success() && str::from_utf8(&output.stdout).ok()?.trim_end() == expected)
+            .then_some(status)
+    }
+
+    /// Locks the stored row until input is delivered. Archived or trashed rows
+    /// refuse input. With `Some(expected_generation)`, a replacement run is
+    /// refused too; `None` checks only that the row still accepts input.
+    /// Acquire this after `ensure_pane_ready`, which takes the same lock.
+    pub(crate) fn lock_for_input(
+        &self,
+        expected_generation: Option<u64>,
+    ) -> Result<crate::session::storage::StorageFlock> {
+        let storage = crate::session::storage::Storage::new(
+            &self.effective_profile(),
+            self.resolve_file_watch(),
+        )?;
+        let lock = storage.acquire_instance_lifecycle_lock(&self.id)?;
+        let Some(row) = storage.load()?.into_iter().find(|row| row.id == self.id) else {
+            return Err(SessionGone.into());
+        };
+        row.ensure_startable()?;
+        anyhow::ensure!(
+            row.unproven_native_birth_generation.is_none(),
+            LaunchIndeterminateCause::OwnershipUnproven
+        );
+        anyhow::ensure!(
+            expected_generation.is_none_or(|generation| generation == row.lifecycle_generation),
+            crate::session::LifecycleReservationError::Superseded
+        );
+        Ok(lock)
+    }
+
+    /// Wait up to three seconds for a newly born live pane to leave its boot shell.
+    /// Missing, dead, unknown and still-settling panes remain indeterminate.
+    pub(crate) fn wait_for_pane_ready(&self) -> Result<(), LaunchIndeterminateCause> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(3000);
+        let tmux_deadline = crate::tmux::TmuxCommandDeadline::until(deadline);
+        loop {
+            let panes = crate::tmux::batch_pane_metadata_before(&tmux_deadline)
+                .map_err(|error| self.probe_failure_cause(error))?;
+            let Some((_, pane)) =
+                crate::tmux::agent_pane_metadata_in(&panes, &self.id, &self.title)
+                    .map_err(|error| self.probe_failure_cause(error))?
+            else {
+                return Err(LaunchIndeterminateCause::OwnershipUnproven);
+            };
+            let ready = self
+                .pane_is_ready_before(pane, true, &tmux_deadline)
+                .map_err(|error| self.probe_failure_cause(error))?;
+            match readiness_retry_delay(
+                ready,
+                deadline.saturating_duration_since(std::time::Instant::now()),
+            )? {
+                Some(delay) => std::thread::sleep(delay),
+                None => return Ok(()),
+            }
+        }
+    }
+}
+
+fn readiness_retry_delay(
+    ready: bool,
+    remaining: std::time::Duration,
+) -> Result<Option<std::time::Duration>, LaunchIndeterminateCause> {
+    if ready {
+        return Ok(None);
+    }
+    if remaining.is_zero() {
+        return Err(LaunchIndeterminateCause::StabilizationExpired);
+    }
+    Ok(Some(remaining.min(std::time::Duration::from_millis(50))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_completed_readiness_probe_is_accepted_at_the_deadline() {
+        let boundary = std::time::Duration::ZERO;
+        assert!(matches!(readiness_retry_delay(true, boundary), Ok(None)));
+        assert!(matches!(
+            readiness_retry_delay(false, boundary),
+            Err(LaunchIndeterminateCause::StabilizationExpired)
+        ));
+    }
+
+    #[test]
+    fn test_ensure_pane_ready_bails_on_creating() {
+        let mut inst = Instance::new("test", "/tmp/test");
+        inst.status = Status::Creating;
+        match inst.ensure_pane_ready() {
+            Err(EnsureReadyError::Transient(Status::Creating)) => {}
+            other => panic!("expected Transient(Creating), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_ensure_pane_ready_bails_on_deleting() {
+        let mut inst = Instance::new("test", "/tmp/test");
+        inst.status = Status::Deleting;
+        match inst.ensure_pane_ready() {
+            Err(EnsureReadyError::Transient(Status::Deleting)) => {}
+            other => panic!("expected Transient(Deleting), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_ensure_pane_ready_bails_on_structured() {
+        let mut inst = Instance::new("test", "/tmp/test");
+        inst.view = View::Structured;
+        match inst.ensure_pane_ready() {
+            Err(EnsureReadyError::StructuredView) => {}
+            other => panic!("expected StructuredView, got {other:?}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial_test::serial]
+    fn cached_presence_never_makes_an_unknown_probe_ready() {
+        if std::env::var_os("AOE_TEST_READY_UNKNOWN_CHILD").is_none() {
+            crate::tmux::test_helpers::require_tmux!();
+            let root = tempfile::tempdir().unwrap();
+            let not_directory = root.path().join("not-directory");
+            std::fs::write(&not_directory, b"not a socket directory").unwrap();
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .args([
+                    "--exact",
+                    "session::instance::ready::tests::cached_presence_never_makes_an_unknown_probe_ready",
+                    "--nocapture",
+                ])
+                .env("AOE_TEST_READY_UNKNOWN_CHILD", "1")
+                .env("AOE_TMUX_SOCKET", not_directory.join("socket"))
+                .env("HOME", root.path())
+                .env("XDG_CONFIG_HOME", root.path().join("config"));
+            let output =
+                crate::process::run_with_timeout(&mut child, crate::tmux::TMUX_COMMAND_TIMEOUT * 3)
+                    .unwrap()
+                    .expect("private unknown-probe test must complete");
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let _app = crate::session::test_support::isolate_app_dir_at(root.path());
+        let mut instance = Instance::new("cached-unknown-readiness", root.path().to_str().unwrap());
+        instance.status = Status::Running;
+        let session = instance.tmux_session().unwrap();
+        assert_eq!(
+            crate::tmux::utils::probe_pane(session.name()),
+            crate::tmux::utils::PaneProbe::Unknown
+        );
+        let cache = crate::tmux::SessionCacheGuard::capture();
+        cache.force_present(&[session.name()]);
+        assert!(
+            session.exists(),
+            "the stale positive cache must be established"
+        );
+        assert_eq!(
+            instance.ensure_pane_ready().unwrap(),
+            EnsureReadyOutcome::Indeterminate {
+                cause: LaunchIndeterminateCause::ObservationFailed,
+            }
+        );
+        assert_eq!(instance.status, Status::Running);
+        assert_eq!(instance.last_start_time, None);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn alive_boot_shell_requires_positive_readiness_before_reuse() {
+        crate::tmux::test_helpers::require_tmux!();
+        let root = tempfile::tempdir().unwrap();
+        let _app = crate::session::test_support::isolate_app_dir_at(root.path());
+        let mut instance = Instance::new("unsettled-readiness", root.path().to_str().unwrap());
+        instance.tool = "claude".into();
+        instance.command = "claude".into();
+        instance.source_profile = "unsettled-readiness".into();
+        instance.status = Status::Starting;
+        let storage = crate::session::Storage::new_unwatched(&instance.source_profile).unwrap();
+        storage
+            .update(|rows, _| {
+                rows.push(instance.clone());
+                Ok(())
+            })
+            .unwrap();
+        let name = crate::tmux::Session::generate_name(&instance.id, &instance.title);
+        let _pane = crate::tmux::test_helpers::TmuxTestSession::from_name(&name);
+        assert!(crate::tmux::tmux_command()
+            .args(["new-session", "-d", "-s", &name, "/bin/sh",])
+            .status()
+            .unwrap()
+            .success());
+        let pane = crate::tmux::test_helpers::only_pane_id(&name);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let panes = crate::tmux::batch_pane_metadata().unwrap();
+            let (_, observed) =
+                crate::tmux::agent_pane_metadata_in(&panes, &instance.id, &instance.title)
+                    .expect("unambiguous boot-shell target")
+                    .expect("the boot shell must appear in the readiness batch");
+            assert_eq!(observed.pane_id, pane);
+            if !observed.pane_dead
+                && observed.pane_pid.is_some()
+                && observed
+                    .pane_current_command
+                    .as_deref()
+                    .is_some_and(|command| {
+                        crate::tmux::utils::is_pane_running_shell_command(
+                            command,
+                            observed.pane_start_command_is_protected,
+                        )
+                    })
+            {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the controlled unprotected boot shell did not become observable: {:?}",
+                observed.pane_current_command
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(matches!(
+            instance.ensure_pane_ready().unwrap(),
+            EnsureReadyOutcome::Indeterminate { .. }
+        ));
+        assert_eq!(crate::tmux::test_helpers::only_pane_id(&name), pane);
+        for command in ["sh", "custom-wrapper"] {
+            instance.command = command.into();
+            assert_eq!(
+                instance.ensure_pane_ready().unwrap(),
+                EnsureReadyOutcome::AlreadyAlive,
+                "a live shell is usable when the configured command is {command}"
+            );
+            assert_eq!(crate::tmux::test_helpers::only_pane_id(&name), pane);
+        }
+        instance.command = "claude".into();
+        assert!(crate::tmux::tmux_command()
+            .args(["respawn-pane", "-k", "-t", &pane, "exec sleep 60",])
+            .status()
+            .unwrap()
+            .success());
+        crate::tmux::test_helpers::wait_for_pane_command(&pane, "sleep");
+        assert_eq!(
+            instance.ensure_pane_ready().unwrap(),
+            EnsureReadyOutcome::AlreadyAlive
+        );
+        assert_eq!(crate::tmux::test_helpers::only_pane_id(&name), pane);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn missing_pane_with_positive_cache_requires_a_real_launch() {
+        crate::tmux::test_helpers::require_tmux!();
+        let root = tempfile::tempdir().unwrap();
+        let _app = crate::session::test_support::isolate_app_dir_at(root.path());
+        crate::session::config::update_config(|config| {
+            config.systemd.enabled = false;
+            config.session.agent_hooks = false;
+            config.session.smart_rename = false;
+        })
+        .unwrap();
+        let mut instance = Instance::new("missing-positive-cache", root.path().to_str().unwrap());
+        instance.tool = "bash".into();
+        instance.command = "bash".into();
+        instance.source_profile = "missing-positive-cache".into();
+        let storage = crate::session::Storage::new_unwatched(&instance.source_profile).unwrap();
+        storage
+            .update(|rows, _| {
+                rows.push(instance.clone());
+                Ok(())
+            })
+            .unwrap();
+        let session = instance.tmux_session().unwrap();
+        let _pane = crate::tmux::test_helpers::TmuxTestSession::from_name(session.name());
+        let cache = crate::tmux::SessionCacheGuard::capture();
+        cache.force_present(&[session.name()]);
+        assert_eq!(
+            crate::tmux::utils::probe_pane(session.name()),
+            crate::tmux::utils::PaneProbe::Missing
+        );
+        let outcome = instance.ensure_pane_ready().unwrap();
+        assert_eq!(
+            crate::tmux::utils::probe_pane(session.name()),
+            crate::tmux::utils::PaneProbe::Alive,
+            "successful ensure must create a physical pane, not trust cached presence: {outcome:?}"
+        );
+        assert!(matches!(outcome, EnsureReadyOutcome::Started));
+    }
+
+    /// Real-tmux integration: an alive pane yields AlreadyAlive with no
+    /// status/start_time mutations. Skipped if tmux isn't installed.
+    // Serialized: this test creates and kills a real tmux session.
+    #[test]
+    #[serial_test::serial]
+    fn test_ensure_pane_ready_alive_pane_is_noop() {
+        if crate::tmux::tmux_command().arg("-V").output().is_err() {
+            crate::test_require::skip_or_fail("tmux not available");
+            return;
+        }
+
+        let root = tempfile::TempDir::new().unwrap();
+        let cwd = root.path().to_str().unwrap();
+        let mut inst = Instance::new("ensure_alive_test", cwd);
+        inst.tool = "claude".into();
+        inst.command = "sleep 60".into();
+        assert_eq!(
+            crate::agents::get_agent(&inst.tool).map(|agent| agent.binary),
+            Some("claude")
+        );
+        // An explicit command override accepts its live protected launch shell.
+        assert!(inst.has_command_override());
+        let session = inst.tmux_session().unwrap();
+        let _pane_guard = crate::tmux::test_helpers::TmuxTestSession::from_name(session.name());
+        session
+            .create_with_size(
+                cwd,
+                Some(&inst.command),
+                Some((80, 24)),
+                &inst.source_profile,
+            )
+            .expect("managed agent pane");
+        crate::tmux::refresh_session_cache();
+        let pane = crate::tmux::test_helpers::only_pane_id(session.name());
+        let panes = crate::tmux::batch_pane_metadata().unwrap();
+        let (_, before) = crate::tmux::agent_pane_metadata_in(&panes, &inst.id, &inst.title)
+            .expect("unambiguous managed agent target")
+            .expect("managed agent pane appears in the readiness batch");
+        assert_eq!(before.pane_id, pane);
+        assert!(!before.pane_dead);
+        let pid = before.pane_pid.expect("live pane has a PID");
+
+        inst.status = Status::Running;
+        let prev_start = inst.last_start_time;
+        let prev_status = inst.status;
+
+        let outcome = inst.ensure_pane_ready().expect("ensure_pane_ready ok");
+        assert_eq!(outcome, EnsureReadyOutcome::AlreadyAlive);
+        assert_eq!(inst.last_start_time, prev_start);
+        assert_eq!(inst.status, prev_status);
+        let panes = crate::tmux::batch_pane_metadata().unwrap();
+        let (_, after) = crate::tmux::agent_pane_metadata_in(&panes, &inst.id, &inst.title)
+            .unwrap()
+            .expect("same managed agent after ensure");
+        assert_eq!(after.pane_id, pane);
+        assert_eq!(after.pane_pid, Some(pid));
+    }
+}

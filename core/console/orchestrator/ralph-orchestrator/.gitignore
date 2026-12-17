@@ -1,0 +1,134 @@
+# Rust
+/target/
+
+# Test configs with secrets
+ralph.test.yml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+ENV/
+env/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+*.orig
+.DS_Store
+
+# Node.js
+node_modules/
+*.tsbuildinfo
+test-results/
+
+# Web dashboard ephemeral (nested .ralph/.agent in subprojects)
+backend/**/.ralph/
+backend/**/.agent/
+frontend/**/.ralph/
+frontend/**/.agent/
+# Same for crates: tests run with a crate dir as cwd and write .ralph/diagnostics etc.
+crates/**/.ralph/
+frontend/**/dist/
+backend/**/dist/
+backend/**/target/
+crates/**/.ralph/
+crates/**/.agent/
+
+# Ephemeral agent state
+.agent/
+IMPLEMENTATION_PLAN.md
+
+# Ralph specific
+.sop/
+.logs/
+# Scratch space Ralph's prompts point agents at for temporary artifacts
+/logs/
+prompts/
+prompts/archive/
+ralph_*.log
+ralph_metrics_*.json
+
+# Ephemeral logs and debug output
+*.log
+test_output.txt
+schema_debug.txt
+pbcopy
+
+# Local configs
+.claude/settings.json
+.claude/*.local.md
+.claude/worktrees/
+.kiro/
+.envrc
+
+# Playwright screenshots
+.playwright-mcp/
+
+# Test
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+tui-validation/
+.e2e-tests/
+coverage/
+
+# Documentation
+docs/_build/site/
+site/
+
+.worktrees
+PROMPT.md
+# But allow benchmark task prompts
+!bench/tasks/**/PROMPT.md
+.tmp-ralph-claude-code
+
+# Ralph orchestrator state
+# Keep runtime state ignored while allowing committed text artifacts.
+.ralph/*
+
+# Track git-friendly content (negations must follow the ignore)
+!.ralph/specs/
+!.ralph/specs/**
+!.ralph/tasks/
+.ralph/tasks/**
+!.ralph/tasks/**/
+!.ralph/tasks/*.code-task.md
+!.ralph/tasks/**/*.code-task.md
+!.ralph/agent/
+.ralph/agent/*
+!.ralph/agent/decisions.md
+!.ralph/agent/memories.md
+# Verification logs inside spec dirs are run output, not spec content
+.ralph/specs/**/logs/
+
+# Codex local state
+.codex/
+.agents/
+.playwright-cli/

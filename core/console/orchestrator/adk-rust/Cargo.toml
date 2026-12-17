@@ -1,0 +1,264 @@
+[workspace]
+resolver = "3"
+members = [
+    # Core packages (publishable to crates.io)
+    "adk-core",
+    "adk-rust-macros",
+    "adk-agent",
+    "adk-model",
+    "adk-tool",
+    "adk-runner",
+    "adk-server",
+    "adk-session",
+    "adk-artifact",
+    "adk-memory",
+    "adk-cli",
+    "adk-realtime",
+    "adk-graph",
+    "adk-browser",
+    "adk-computer-use",
+    "adk-eval",
+    "adk-telemetry",
+    "adk-guardrail",
+    "adk-auth",
+    "adk-plugin",
+    "adk-skill",
+    "adk-rust",
+    "adk-gemini",
+    "adk-gcp",
+    "adk-code",
+    "adk-devtools",
+    "adk-sandbox",
+    "adk-rag",
+    "adk-audio",
+    "adk-deploy",
+    "adk-payments",
+    "adk-action",
+    "adk-anthropic",
+    "adk-retry-reflect",
+
+    # Python CodeRuntime for the CodeActAgent (Monty is on crates.io since 0.0.19)
+    "adk-codeact-monty",
+
+    # AWP protocol crates
+    "awp-types",
+    "adk-awp",
+
+    # ACP integration
+    "adk-acp",
+
+    # CLI tools
+    "cargo-adk",
+
+    # Repo-internal task runner (publish = false, never published)
+    "xtask",
+
+    # Multi-process durability gates on every durable backend (publish = false)
+    "adk-durability-gates",
+
+    # Local LLM inference via mistral.rs; GPU features (cuda, metal) are opt-in
+    "adk-mistralrs",
+
+    # Managed agent runtime
+    "adk-managed",
+
+    # Enterprise client SDK
+    "adk-enterprise",
+
+    # Benchmarking framework
+    "adk-bench",
+
+    # Governed harness agent (spec 3.1)
+    "adk-harness",
+
+    # Agent kernel: the harness's resident form (spec 3.2)
+    "adk-kernel",
+
+    # Agent surfaces: one engine, every surface (spec 3.3)
+    "adk-surface",
+
+    # Site pipeline for AWP 2.0 websites (spec 3.5)
+    "adk-site",
+
+    # Service drivers: DNS, email, analytics, social, advertising (spec 3.5 §7.13)
+    "adk-drivers",
+
+    # The prebuilt AWP website: kinds, team, onboarding, jobs (spec 3.5 Part C)
+    "adk-website",
+
+    # Local-first perception: media, regions, manifests, traits, runtime (spec 3.7)
+    "adk-vision",
+
+    # The sam-3.1 mask codec, ported from Meta's @meta-sam/parser: SAM License, not Apache-2.0
+    "adk-vision-sam-codec",
+]
+exclude = [
+    # Extracted to standalone repo: https://github.com/zavora-ai/adk-studio
+    "adk-studio",
+
+    # Local-only directories (gitignored, not part of CI)
+    "learning",
+
+    # The desktop tray: its own unpublished, Experimental workspace (spec 3.3 §5.5)
+    "adk-surface/desktop",
+]
+
+[profile.dev]
+debug = 1                    # Line tables only — faster builds, still get backtraces
+split-debuginfo = "packed"
+incremental = true           # Faster recompilation on code changes
+opt-level = 0                # No optimization in dev — fastest compile
+
+[profile.dev.package."*"]
+opt-level = 1                # Slight optimization for dependencies (they rarely change)
+debug = false                # No debug info for deps — saves link time
+
+[profile.release]
+strip = true
+opt-level = 3
+lto = true
+
+# Fast example builds: no debug info, max codegen parallelism
+# Usage: cargo build --examples --profile example-dev
+[profile.example-dev]
+inherits = "dev"
+opt-level = 0
+debug = 0
+codegen-units = 256
+incremental = true
+
+[profile.example-dev.package."*"]
+incremental = false
+opt-level = 1
+
+# CI profile: like release but faster to compile (no LTO)
+[profile.ci]
+inherits = "release"
+lto = false
+strip = false
+opt-level = 2
+
+[workspace.package]
+version = "3.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "Apache-2.0"
+authors = ["James Karanja Maina <james.karanja@zavora.ai>"]
+homepage = "https://www.zavora.ai"
+repository = "https://github.com/zavora-ai/adk-rust"
+
+[workspace.dependencies]
+# External dependencies
+tokio = { version = "1.53.3", default-features = false }
+tokio-stream = "0.1"
+async-trait = "0.1"
+futures = "0.3"
+async-stream = "0.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# YAML in skill frontmatter, site front matter and YAML agent definitions: pure Rust and
+# maintained, where serde_yaml is deprecated and its unsafe-libyaml unmaintained.
+serde-saphyr = { version = "2.1", default-features = false, features = ["serialize", "deserialize"] }
+jsonschema = { version = "0.47", default-features = false }
+thiserror = "2.0"
+anyhow = "1.0"
+uuid = { version = "1.23", features = ["v4", "serde"] }
+chrono = { version = "0.4.44", features = ["serde"] }
+regex = "1.10"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+opentelemetry = "0.32"
+# Unify rustls crypto provider to 'aws-lc-rs' across the workspace.
+rustls = { version = "0.23", features = ["aws-lc-rs"] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots", "connect"] }
+# `rustls` is rustls on aws-lc-rs with the platform verifier (the OS trust store), the one
+# crypto provider the workspace uses.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls", "multipart", "query", "form"] }
+toml = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+flate2 = "1.0"
+tar = "0.4"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+livekit = { version = "=0.8.1", default-features = false, features = ["tokio", "native-tls"] }
+# livekit 0.8.1 declares `livekit-data-stream = "0.1"`, and 0.1.2 changed
+# `incoming::Manager::new`'s arity and added a `topic` field, so livekit's own
+# source stops compiling. Pinned here until the livekit 0.8.4 stack lands.
+livekit-data-stream = { version = "=0.1.1", default-features = false }
+livekit-api = { version = "=0.6.1", default-features = false, features = ["services-tokio", "access-token"] }
+livekit-datatrack = { version = "=0.1.13", default-features = false }
+libwebrtc = { version = "=0.3.43", default-features = false }
+webrtc-sys = { version = "=0.3.40", default-features = false }
+# webrtc-sys 0.3.40 asks for `webrtc-sys-build = "0.3.18"`, whose build script downloads the
+# prebuilt libwebrtc it names. 0.3.21 names webrtc-a545de4, whose headers lack
+# `webrtc::ArrayView`, so webrtc-sys 0.3.40 stops compiling; a consumer's fresh resolve picks
+# 0.3.21 unless a dependency pins it. Pinned with webrtc-sys until the livekit 0.8.4 stack lands.
+webrtc-sys-build = "=0.3.18"
+# The livekit 0.8.1 stack asks for `livekit-protocol = "0.7.12"` and `livekit-common = "0.1.0"`.
+# livekit-protocol 0.7.13 adds `SyncState::data_subscription`, which livekit 0.8.1's struct
+# literal lacks, and livekit-common 0.1.7 moves to livekit-protocol 0.8, so `EncryptionType` no
+# longer converts; either release stops livekit compiling. Pinned until the livekit 0.8.4 stack.
+livekit-protocol = "=0.7.12"
+livekit-common = "=0.1.1"
+
+# Shared database API types; all public pool constructors use this SQLx line.
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio"] }
+pgvector = "0.4.2"
+
+# ONNX Runtime for every crate that runs ONNX models. One exact pin: every 2.0.0 pre-release is
+# one Cargo compatibility range, so two exact pins cannot resolve together. It is the version
+# `oar-ocr` 0.11 pins (spec 3.7 Q7). Default features are off so each crate states how it links.
+# `ort` allows one environment per process: crates take it from `adk_core::onnx`. No crate turns
+# on an `api-*` level of 22 or more: from 22 `ort` lets onnxruntime pick each session's device,
+# which on Apple silicon is CoreML, and `oar-ocr` sessions offer no way to opt out.
+ort = { version = "=2.0.0-rc.15", default-features = false }
+
+# ADK internal crates (use { workspace = true } in member crates)
+adk-core = { path = "adk-core", version = "3.0.0" }
+adk-rust-macros = { path = "adk-rust-macros", version = "3.0.0" }
+adk-agent = { path = "adk-agent", version = "3.0.0", default-features = false }
+adk-model = { path = "adk-model", version = "3.0.0", default-features = false }
+adk-tool = { path = "adk-tool", version = "3.0.0" }
+adk-runner = { path = "adk-runner", version = "3.0.0", default-features = false }
+adk-server = { path = "adk-server", version = "3.0.0" }
+adk-session = { path = "adk-session", version = "3.0.0" }
+adk-artifact = { path = "adk-artifact", version = "3.0.0" }
+adk-memory = { path = "adk-memory", version = "3.0.0" }
+adk-cli = { path = "adk-cli", version = "3.0.0", default-features = false }
+adk-realtime = { path = "adk-realtime", version = "3.0.0" }
+adk-graph = { path = "adk-graph", version = "3.0.0" }
+adk-browser = { path = "adk-browser", version = "3.0.0" }
+adk-computer-use = { path = "adk-computer-use", version = "3.0.0" }
+adk-eval = { path = "adk-eval", version = "3.0.0" }
+adk-telemetry = { path = "adk-telemetry", version = "3.0.0" }
+adk-guardrail = { path = "adk-guardrail", version = "3.0.0" }
+adk-auth = { path = "adk-auth", version = "3.0.0" }
+adk-plugin = { path = "adk-plugin", version = "3.0.0" }
+adk-skill = { path = "adk-skill", version = "3.0.0" }
+adk-gemini = { path = "adk-gemini", version = "3.0.0" }
+adk-gcp = { path = "adk-gcp", version = "3.0.0" }
+adk-code = { path = "adk-code", version = "3.0.0" }
+adk-codeact-monty = { path = "adk-codeact-monty", version = "3.0.0" }
+adk-devtools = { path = "adk-devtools", version = "3.0.0" }
+adk-sandbox = { path = "adk-sandbox", version = "3.0.0" }
+adk-rag = { path = "adk-rag", version = "3.0.0" }
+adk-audio = { path = "adk-audio", version = "3.0.0" }
+adk-mistralrs = { path = "adk-mistralrs", version = "3.0.0", default-features = false }
+adk-deploy = { path = "adk-deploy", version = "3.0.0" }
+adk-payments = { path = "adk-payments", version = "3.0.0" }
+adk-action = { path = "adk-action", version = "3.0.0" }
+adk-anthropic = { path = "adk-anthropic", version = "3.0.0" }
+adk-managed = { path = "adk-managed", version = "3.0.0", default-features = false }
+adk-enterprise = { path = "adk-enterprise", version = "3.0.0" }
+adk-bench = { path = "adk-bench", version = "3.0.0" }
+adk-harness = { path = "adk-harness", version = "3.0.0" }
+adk-kernel = { path = "adk-kernel", version = "3.0.0" }
+adk-surface = { path = "adk-surface", version = "3.0.0" }
+adk-drivers = { path = "adk-drivers", version = "3.0.0" }
+awp-types = { path = "awp-types", version = "3.0.0" }
+adk-awp = { path = "adk-awp", version = "3.0.0" }
+adk-acp = { path = "adk-acp", version = "3.0.0" }
+adk-site = { path = "adk-site", version = "3.0.0" }
+adk-website = { path = "adk-website", version = "3.0.0" }
+adk-vision = { path = "adk-vision", version = "3.0.0" }
+adk-vision-sam-codec = { path = "adk-vision-sam-codec", version = "3.0.0" }

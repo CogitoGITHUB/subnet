@@ -1,0 +1,1050 @@
+//! The CityHall config bundle: one document describing how a CityHall-hosted aoe workspace should
+//! be set up.
+
+use anyhow::{anyhow, bail, Context, Result};
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use super::config::settings_schema::{
+    apply_changed_leaves, merge_json, schema, strip_local_only, validate_patch, Scope,
+};
+use super::config::{update_config, Config};
+use super::get_app_dir;
+use super::mcp::mcp_overrides::reconcile_cityhall_servers;
+use super::mcp::project_mcp::{ProjectMcpServer, ProjectMcpTransport};
+use super::projects::{self, Project, ProjectScope};
+
+/// Oldest format version. [`export`] writes it, so any aoe can read an export.
+const BASE_SCHEMA_VERSION: u32 = 1;
+
+/// Format version of a bundle with `[[mcp_servers]]`. An older aoe refuses it outright
+/// instead of silently dropping the section.
+const MCP_SCHEMA_VERSION: u32 = 2;
+
+/// Subdirectory of the app dir bundle repos are cloned into.
+const REPOS_DIR: &str = "repos";
+
+/// Credential store the `[git]` section writes, read by
+/// `credential.helper store --file=...`.
+const CREDENTIALS_FILE: &str = "git-credentials";
+
+/// Where the `[git]` section's SSH key and its host keys go, read by the `core.sshCommand` it
+/// configures.
+const SSH_DIR: &str = "ssh";
+const SSH_KEY_FILE: &str = "id_cityhall";
+const SSH_KNOWN_HOSTS_FILE: &str = "known_hosts";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct CityHallBundle {
+    pub schema_version: u32,
+
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<Meta>,
+
+    /// Sparse aoe settings overrides: section -> field -> value.
+    #[serde(default = "empty_object", skip_serializing_if = "is_empty_object")]
+    pub settings: Value,
+
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<BundleProject>,
+
+    /// Git identity and credential. Spliced in by CityHall per user; never
+    /// written by [`export`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<GitIdentity>,
+
+    /// Global MCP servers (HTTP), written to `mcp.json`. Needs `schema_version = 2`. A v1 bundle
+    /// leaves managed servers alone and an empty v2 list removes them. Never written by [`export`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_servers: Vec<BundleMcpServer>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Meta {
+    /// Which aoe wrote the document. Informational.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generated_by: Option<String>,
+}
+
+/// A repo a workspace should have, addressed by remote so it is reproducible on
+/// a machine that has never seen the admin's filesystem.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct BundleProject {
+    /// Registry name, and the directory name under `<app_dir>/repos`.
+    pub name: String,
+    pub remote: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_base_branch: Option<String>,
+}
+
+/// An HTTP MCP server. Headers may hold tokens, so `Debug` omits their values.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct BundleMcpServer {
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for BundleMcpServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BundleMcpServer")
+            .field("name", &self.name)
+            .field("url", &self.url)
+            .field("headers", &self.headers.keys().collect::<Vec<_>>())
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct GitIdentity {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_email: Option<String>,
+    /// Origin the credential is for, e.g. `https://github.com`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_username: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_token: Option<String>,
+    /// Private key for `git@host:...` remotes, which a token cannot authenticate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_private_key: Option<String>,
+    /// `known_hosts` lines the key is used with. Goes in with the key or not at
+    /// all: without them the connection would trust whatever answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_known_hosts: Option<String>,
+}
+
+fn empty_object() -> Value {
+    Value::Object(serde_json::Map::new())
+}
+
+fn is_empty_object(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| o.is_empty())
+}
+
+/// What [`apply`] did, so the CLI can print it and the serve path can log it.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApplyReport {
+    /// Settings leaves merged into `config.toml`.
+    pub settings_applied: usize,
+    /// Projects cloned by this run (an existing checkout is left alone).
+    pub cloned: Vec<String>,
+    /// Projects added to the registry by this run.
+    pub registered: Vec<String>,
+    /// Projects already checked out and already registered, so this run had nothing to do.
+    pub preserved: Vec<String>,
+    /// Names of the MCP servers now managed in `mcp.json`.
+    #[serde(default)]
+    pub mcp_servers: Vec<String>,
+    /// Names of managed MCP servers this run removed from `mcp.json`.
+    #[serde(default)]
+    pub mcp_removed: Vec<String>,
+    /// Per-section failures, pre-formatted for display.
+    pub failures: Vec<String>,
+}
+
+impl CityHallBundle {
+    pub fn to_toml(&self) -> Result<String> {
+        toml::to_string_pretty(self).context("serializing the CityHall bundle")
+    }
+
+    pub fn from_toml(raw: &str) -> Result<Self> {
+        let bundle: Self = toml::from_str(raw).map_err(|e| parse_error(raw, &e))?;
+        bundle.check_version()?;
+        Ok(bundle)
+    }
+
+    /// Refuses versions this aoe does not understand and MCP servers an older aoe would ignore.
+    fn check_version(&self) -> Result<()> {
+        if !(BASE_SCHEMA_VERSION..=MCP_SCHEMA_VERSION).contains(&self.schema_version) {
+            bail!(
+                "unsupported CityHall bundle schema_version {} (this aoe understands {BASE_SCHEMA_VERSION} to {MCP_SCHEMA_VERSION})",
+                self.schema_version
+            );
+        }
+        if self.schema_version < MCP_SCHEMA_VERSION && !self.mcp_servers.is_empty() {
+            bail!("a CityHall bundle with mcp_servers needs schema_version {MCP_SCHEMA_VERSION}");
+        }
+        Ok(())
+    }
+}
+
+/// A parse error without toml's source snippet or message: type errors echo the offending
+/// value, which may be a header secret.
+fn parse_error(raw: &str, error: &toml::de::Error) -> anyhow::Error {
+    let Some(span) = error.span() else {
+        return anyhow::anyhow!("parsing the CityHall bundle: invalid document");
+    };
+    let before = &raw[..span.start.min(raw.len())];
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    anyhow::anyhow!("parsing the CityHall bundle: invalid at line {line}, column {column}")
+}
+
+/// Build a bundle from this install's global config and project registry.
+pub fn export() -> Result<CityHallBundle> {
+    let baseline = serde_json::to_value(Config::default())?;
+    let current = serde_json::to_value(Config::load()?)?;
+
+    let mut settings = empty_object();
+    apply_changed_leaves(&mut settings, &baseline, &current);
+    // `Config` has sections with no settings descriptors (`hooks`, `agents`, `plugins`,...).
+    retain_schema_fields(&mut settings);
+    // Host-specific paths (node binaries, socket paths) are meaningless in a
+    // container, which is exactly what `local_only` marks.
+    strip_local_only(&mut settings);
+    strip_nulls(&mut settings);
+
+    let mut projects_out = Vec::new();
+    for project in projects::load_global()? {
+        match crate::git::get_remote_url(Path::new(&project.path)) {
+            Some(remote) => projects_out.push(BundleProject {
+                name: project.name,
+                remote: strip_userinfo(&remote),
+                default_base_branch: project.default_base_branch,
+            }),
+            // Without a remote there is nothing a workspace could clone.
+            None => tracing::warn!(
+                project = %project.name,
+                path = %project.path,
+                "skipping project with no origin remote"
+            ),
+        }
+    }
+
+    Ok(CityHallBundle {
+        schema_version: BASE_SCHEMA_VERSION,
+        meta: Some(Meta {
+            generated_by: Some(format!("aoe {}", env!("CARGO_PKG_VERSION"))),
+        }),
+        settings,
+        projects: projects_out,
+        git: None,
+        mcp_servers: Vec::new(),
+    })
+}
+
+/// Apply a bundle to this install: merge its settings, install its git identity, clone and
+/// register its projects, then reconcile its MCP servers.
+pub fn apply(bundle: &CityHallBundle) -> Result<ApplyReport> {
+    bundle.check_version()?;
+
+    let mut report = ApplyReport::default();
+    let app_dir = get_app_dir()?;
+
+    report.settings_applied = apply_settings(&bundle.settings)?;
+
+    if let Some(git) = &bundle.git {
+        apply_git_identity(git, &app_dir)?;
+    }
+
+    apply_projects(&bundle.projects, &app_dir, &mut report);
+    if bundle.schema_version >= MCP_SCHEMA_VERSION {
+        apply_mcp_servers(&bundle.mcp_servers, &mut report);
+    }
+
+    Ok(report)
+}
+
+/// Write the bundle's MCP servers into the global `mcp.json`, all or nothing. Errors name the
+/// server but never carry header values.
+fn apply_mcp_servers(wanted: &[BundleMcpServer], report: &mut ApplyReport) {
+    let servers: Vec<ProjectMcpServer> = wanted
+        .iter()
+        .map(|s| ProjectMcpServer {
+            name: s.name.clone(),
+            transport: ProjectMcpTransport::Http {
+                url: s.url.clone(),
+                headers: s.headers.clone(),
+            },
+        })
+        .collect();
+    match reconcile_cityhall_servers(&servers) {
+        Ok(removed) => {
+            report.mcp_servers = wanted.iter().map(|s| s.name.clone()).collect();
+            report.mcp_removed = removed;
+        }
+        Err(e) => report.failures.push(format!("mcp_servers: {e:#}")),
+    }
+}
+
+/// Merge the sparse settings patch into the global `config.toml`, going through
+/// the same validate-then-merge pair the settings PATCH handler uses.
+fn apply_settings(settings: &Value) -> Result<usize> {
+    let count = leaf_count(settings);
+    if count == 0 {
+        return Ok(0);
+    }
+
+    // Elevated: the bundle is admin-authored, so an elevation-gated field is legitimately settable.
+    validate_patch(settings, Scope::Global, true)
+        .map_err(|e| anyhow!("bundle settings rejected: {}", e.message()))?;
+
+    update_config(|config| -> Result<()> {
+        let mut merged = serde_json::to_value(&*config)?;
+        merge_json(&mut merged, settings);
+        // Build the new value before assigning: `update_config` writes whatever it finds in
+        // `config` even when the closure returns an error, so a failed deserialize must not leave a
+        // half-applied struct behind.
+        let next: Config = serde_json::from_value(merged)?;
+        *config = next;
+        Ok(())
+    })??;
+
+    Ok(count)
+}
+
+/// Install `user.name` / `user.email`, then whichever credentials the bundle carries: an HTTPS
+/// token, an SSH key, both, or neither.
+fn apply_git_identity(git: &GitIdentity, app_dir: &Path) -> Result<()> {
+    if let Some(name) = git.user_name.as_deref().filter(|s| !s.is_empty()) {
+        git_config_global("user.name", name)?;
+    }
+    if let Some(email) = git.user_email.as_deref().filter(|s| !s.is_empty()) {
+        git_config_global("user.email", email)?;
+    }
+
+    apply_https_credential(git, app_dir)?;
+    apply_ssh_key(git, app_dir)
+}
+
+/// When a token is present, a `store` helper pointed at an owner-only file.
+fn apply_https_credential(git: &GitIdentity, app_dir: &Path) -> Result<()> {
+    let (Some(host), Some(username), Some(token)) = (
+        git.credential_host.as_deref().filter(|s| !s.is_empty()),
+        git.credential_username.as_deref().filter(|s| !s.is_empty()),
+        git.credential_token.as_deref().filter(|s| !s.is_empty()),
+    ) else {
+        return Ok(());
+    };
+
+    let path = app_dir.join(CREDENTIALS_FILE);
+    write_owner_only(&path, &credential_line(host, username, token))
+        .with_context(|| format!("writing {}", path.display()))?;
+
+    git_config_global(
+        "credential.helper",
+        &format!("store --file={}", path.display()),
+    )
+}
+
+/// When an SSH key is present, write it and its host keys owner-only and point git at both.
+fn apply_ssh_key(git: &GitIdentity, app_dir: &Path) -> Result<()> {
+    let (Some(key), Some(known_hosts)) = (
+        git.ssh_private_key
+            .as_deref()
+            .filter(|s| !s.trim().is_empty()),
+        git.ssh_known_hosts
+            .as_deref()
+            .filter(|s| !s.trim().is_empty()),
+    ) else {
+        return Ok(());
+    };
+
+    let dir = app_dir.join(SSH_DIR);
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+
+    // Written aside and renamed into place, both of them, before either destination changes.
+    let key_path = dir.join(SSH_KEY_FILE);
+    let known_hosts_path = dir.join(SSH_KNOWN_HOSTS_FILE);
+    let staged_key = stage(&key_path, &line_terminated(key))?;
+    let staged_known_hosts = stage(&known_hosts_path, &line_terminated(known_hosts))?;
+    activate(&staged_key, &key_path)?;
+    activate(&staged_known_hosts, &known_hosts_path)?;
+
+    // Shell-quoted because git hands this to a shell, and the app dir is a path the user chose.
+    git_config_global(
+        "core.sshCommand",
+        &format!(
+            "ssh -i {} -o IdentitiesOnly=yes -o UserKnownHostsFile={} -o StrictHostKeyChecking=yes",
+            shell_quote(&key_path),
+            shell_quote(&known_hosts_path)
+        ),
+    )
+}
+
+/// Write `contents` owner-only to a sibling of `final_path`, and return where.
+fn stage(final_path: &Path, contents: &str) -> Result<PathBuf> {
+    let mut name = final_path.file_name().unwrap_or_default().to_os_string();
+    name.push(".new");
+    let staged = final_path.with_file_name(name);
+    write_owner_only(&staged, contents).with_context(|| format!("writing {}", staged.display()))?;
+    Ok(staged)
+}
+
+/// Move a staged file onto its real path.
+fn activate(staged: &Path, final_path: &Path) -> Result<()> {
+    std::fs::rename(staged, final_path)
+        .with_context(|| format!("installing {}", final_path.display()))
+}
+
+/// `s` with trailing whitespace replaced by exactly one newline.
+fn line_terminated(s: &str) -> String {
+    format!("{}\n", s.trim_end())
+}
+
+/// A path as one POSIX shell word.
+fn shell_quote(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r#"'"'"'"#))
+}
+
+/// One `.git-credentials` line: `https://user:token@host`.
+fn credential_line(host: &str, username: &str, token: &str) -> String {
+    let (scheme, authority) = host
+        .split_once("://")
+        .unwrap_or(("https", host.trim_end_matches('/')));
+    let user = utf8_percent_encode(username, NON_ALPHANUMERIC);
+    let pass = utf8_percent_encode(token, NON_ALPHANUMERIC);
+    format!(
+        "{scheme}://{user}:{pass}@{}\n",
+        authority.trim_end_matches('/')
+    )
+}
+
+/// Write a secret owner-only, replacing `path` atomically so a failure keeps the old file.
+pub(crate) fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    // Created 0600 on unix, and dropped (removed) if anything below fails.
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    file.write_all(contents.as_bytes())?;
+    file.as_file().sync_all()?;
+    file.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+/// Drop any `user[:password]@` from a remote URL.
+fn strip_userinfo(remote: &str) -> String {
+    let Some((scheme, rest)) = remote.split_once("://") else {
+        return remote.to_string();
+    };
+    // Only the authority may hold userinfo; a path is allowed to contain `@`.
+    let (authority, path) = match rest.split_once('/') {
+        Some((authority, path)) => (authority, Some(path)),
+        None => (rest, None),
+    };
+    let authority = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    match path {
+        Some(path) => format!("{scheme}://{authority}/{path}"),
+        None => format!("{scheme}://{authority}"),
+    }
+}
+
+fn git_config_global(key: &str, value: &str) -> Result<()> {
+    let output = std::process::Command::new("git")
+        // --replace-all: without it git refuses a key that already holds several
+        // values, and a bundle apply would fail on a config it could have fixed.
+        .args(["config", "--global", "--replace-all", key, value])
+        .output()
+        .with_context(|| format!("running git config --global {key}"))?;
+    if !output.status.success() {
+        bail!(
+            "git config --global {key} failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
+/// Clone each project that is missing, then register each one that is not in the
+/// global registry yet.
+fn apply_projects(wanted: &[BundleProject], app_dir: &Path, report: &mut ApplyReport) {
+    if wanted.is_empty() {
+        return;
+    }
+
+    let existing = projects::load_global().unwrap_or_default();
+    let repos_dir = app_dir.join(REPOS_DIR);
+    let profile = Config::load()
+        .map(|c| c.default_profile)
+        .unwrap_or_else(|_| "default".to_string());
+
+    for project in wanted {
+        if let Err(e) = check_project_name(&project.name) {
+            report.failures.push(format!("{}: {e}", project.name));
+            continue;
+        }
+        let dest = repos_dir.join(&project.name);
+        let checkout_existed = dest.exists();
+
+        if !checkout_existed {
+            if let Err(e) = std::fs::create_dir_all(&repos_dir) {
+                report.failures.push(format!(
+                    "{}: creating {}: {e}",
+                    project.name,
+                    repos_dir.display()
+                ));
+                continue;
+            }
+            match crate::git::clone_repo(&project.remote, &dest, false) {
+                Ok(()) => report.cloned.push(project.name.clone()),
+                Err(e) => {
+                    report
+                        .failures
+                        .push(format!("{}: clone failed: {e}", project.name));
+                    continue;
+                }
+            }
+        }
+
+        let dest_str = dest.to_string_lossy().to_string();
+        if existing
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(&project.name) || p.path == dest_str)
+        {
+            // Already in place.
+            if checkout_existed {
+                report.preserved.push(project.name.clone());
+            }
+            continue;
+        }
+
+        let mut entry = Project::new(&project.name, &dest_str, ProjectScope::Global);
+        entry.default_base_branch = project.default_base_branch.clone();
+        match projects::add(&profile, ProjectScope::Global, entry, false) {
+            Ok(_) => report.registered.push(project.name.clone()),
+            Err(e) => report
+                .failures
+                .push(format!("{}: could not register: {e}", project.name)),
+        }
+    }
+}
+
+/// A bundle arrives over the network, and its project name becomes a directory
+/// name, so it has to be a plain single path segment.
+fn check_project_name(name: &str) -> Result<()> {
+    if name.is_empty() {
+        bail!("project name is empty");
+    }
+    if name == "." || name == ".." || name.contains('/') || name.contains('\\') {
+        bail!("project name '{name}' is not a single path segment");
+    }
+    Ok(())
+}
+
+/// Drop every `section.field` that has no settings descriptor.
+fn retain_schema_fields(patch: &mut Value) {
+    let known: HashSet<(String, String)> =
+        schema().into_iter().map(|d| (d.section, d.field)).collect();
+    let Some(root) = patch.as_object_mut() else {
+        return;
+    };
+    root.retain(|section, value| {
+        let Some(fields) = value.as_object_mut() else {
+            return false;
+        };
+        fields.retain(|field, _| known.contains(&(section.clone(), field.clone())));
+        !fields.is_empty()
+    });
+}
+
+/// Drop `null` leaves: TOML cannot represent them, and a bundle sets values
+/// rather than unsetting them.
+fn strip_nulls(patch: &mut Value) {
+    let Some(root) = patch.as_object_mut() else {
+        return;
+    };
+    root.retain(|_, value| {
+        let Some(fields) = value.as_object_mut() else {
+            return false;
+        };
+        fields.retain(|_, v| !v.is_null());
+        !fields.is_empty()
+    });
+}
+
+fn leaf_count(patch: &Value) -> usize {
+    patch
+        .as_object()
+        .map(|root| {
+            root.values()
+                .filter_map(|v| v.as_object())
+                .map(|fields| fields.len())
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+/// Where a fetched bundle is cached, so a later boot can tell "CityHall is unreachable and we have
+/// never been configured" from "unreachable but we already are".
+pub fn cache_path() -> Result<PathBuf> {
+    Ok(get_app_dir()?.join("cityhall-bundle.toml"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn shell_quoting_survives_an_apostrophe_in_the_path() {
+        assert_eq!(
+            shell_quote(Path::new("/home/aoe/ssh/id")),
+            "'/home/aoe/ssh/id'"
+        );
+        assert_eq!(
+            shell_quote(Path::new("/home/o'connor/ssh/id")),
+            r#"'/home/o'"'"'connor/ssh/id'"#
+        );
+
+        let quoted = shell_quote(Path::new("/home/o'connor/a b/id"));
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!("printf '%s' {quoted}"))
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "/home/o'connor/a b/id"
+        );
+    }
+
+    #[test]
+    fn schema_version_gates_mcp_servers() {
+        let mcp = "[[mcp_servers]]\nname = \"a\"\nurl = \"https://e/mcp\"\n";
+        let cases = [
+            ("schema_version = 1\n".to_string(), None),
+            (format!("schema_version = 2\n{mcp}"), None),
+            ("schema_version = 2\n".to_string(), None),
+            (
+                format!("schema_version = 1\n{mcp}"),
+                Some("schema_version 2"),
+            ),
+            ("schema_version = 3\n".to_string(), Some("unsupported")),
+        ];
+        for (raw, refused) in cases {
+            let result = CityHallBundle::from_toml(&raw).map_err(|e| e.to_string());
+            match refused {
+                None => assert!(result.is_ok(), "{raw}: {result:?}"),
+                Some(text) => {
+                    let err = result.unwrap_err();
+                    assert!(err.contains(text), "{raw}: {err}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn apply_refuses_mcp_servers_on_a_v1_bundle_without_touching_anything() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let path = mcp_json();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = r#"{"mcpServers":{"mine":{"command":"m"}}}"#;
+        std::fs::write(&path, original).unwrap();
+
+        let mut bundle = mcp_bundle(vec![mcp("docs", "https://e/mcp", &[])]);
+        bundle.schema_version = BASE_SCHEMA_VERSION;
+        bundle.settings = json!({"acp": {"max_concurrent_workers": 7}});
+        let err = apply(&bundle).unwrap_err().to_string();
+        assert!(err.contains("schema_version 2"), "{err}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        let workers = Config::load().unwrap().acp.max_concurrent_workers;
+        assert_ne!(workers, 7);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn export_stays_at_the_base_version_and_reparses() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let exported = export().unwrap();
+        assert_eq!(exported.schema_version, BASE_SCHEMA_VERSION);
+        let reparsed = CityHallBundle::from_toml(&exported.to_toml().unwrap()).unwrap();
+        assert_eq!(reparsed.schema_version, BASE_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn patch_cleanup_drops_unknown_sections_and_null_leaves() {
+        let mut patch = json!({
+            "acp": {"default_agent": "claude-code"},
+            "hooks": {"pre_create": "echo hi"},
+            "theme": {"not_a_field": 1},
+        });
+        retain_schema_fields(&mut patch);
+        assert_eq!(patch, json!({"acp": {"default_agent": "claude-code"}}));
+
+        let mut patch = json!({"session": {"cpu_limit": null, "confirm_delete": true}});
+        strip_nulls(&mut patch);
+        assert_eq!(patch, json!({"session": {"confirm_delete": true}}));
+    }
+
+    #[test]
+    fn an_exported_settings_patch_validates() {
+        let baseline = serde_json::to_value(Config::default()).unwrap();
+        let mut current = baseline.clone();
+        current["acp"]["max_concurrent_workers"] = json!(7);
+
+        let mut settings = empty_object();
+        apply_changed_leaves(&mut settings, &baseline, &current);
+        retain_schema_fields(&mut settings);
+        strip_local_only(&mut settings);
+        strip_nulls(&mut settings);
+
+        assert_eq!(leaf_count(&settings), 1, "only the moved leaf: {settings}");
+        validate_patch(&settings, Scope::Global, true).expect("export must validate");
+    }
+
+    #[test]
+    fn default_instructions_survive_export_and_toml_round_trip() {
+        let baseline = serde_json::to_value(Config::default()).unwrap();
+        let mut current = baseline.clone();
+        current["session"]["default_instructions"] = json!("Be terse.");
+
+        let mut settings = empty_object();
+        apply_changed_leaves(&mut settings, &baseline, &current);
+        retain_schema_fields(&mut settings);
+        strip_local_only(&mut settings);
+        strip_nulls(&mut settings);
+        assert_eq!(
+            settings,
+            json!({"session": {"default_instructions": "Be terse."}})
+        );
+        validate_patch(&settings, Scope::Global, true).expect("must validate");
+
+        let bundle = CityHallBundle {
+            schema_version: BASE_SCHEMA_VERSION,
+            meta: None,
+            settings,
+            projects: Vec::new(),
+            git: None,
+            mcp_servers: Vec::new(),
+        };
+        let parsed = CityHallBundle::from_toml(&bundle.to_toml().unwrap()).unwrap();
+        assert_eq!(parsed.settings, bundle.settings);
+    }
+
+    #[test]
+    fn a_bad_settings_key_is_rejected_by_name() {
+        let err = apply_settings(&json!({"acp": {"nope": 1}}))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("acp.nope"),
+            "must name the offending key: {err}"
+        );
+    }
+
+    #[test]
+    fn credential_line_cases() {
+        let cases = [
+            (
+                ("https://github.com", "someone", "gh/p@ss"),
+                "https://someone:gh%2Fp%40ss@github.com\n",
+            ),
+            (("github.com/", "u", "t"), "https://u:t@github.com\n"),
+        ];
+        for ((host, username, token), expected) in cases {
+            assert_eq!(credential_line(host, username, token), expected, "{host}");
+        }
+    }
+
+    #[test]
+    fn exported_remotes_carry_no_userinfo() {
+        let cases = [
+            (
+                "https://u:ghp_secret@github.com/org/repo.git",
+                "https://github.com/org/repo.git",
+            ),
+            (
+                "https://github.com/org/repo.git",
+                "https://github.com/org/repo.git",
+            ),
+            (
+                "https://github.com/org/re@po.git",
+                "https://github.com/org/re@po.git",
+            ),
+            ("git@github.com:org/repo.git", "git@github.com:org/repo.git"),
+            ("https://u:p@github.com", "https://github.com"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(strip_userinfo(input), expected, "{input}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_credential_file_is_owner_only_even_if_it_already_exists() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("git-credentials");
+        std::fs::write(&path, "stale").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        write_owner_only(&path, "fresh").unwrap();
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "fresh");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "mode was {:o}", mode & 0o777);
+    }
+
+    #[test]
+    fn a_failed_owner_only_write_keeps_the_old_file_and_leaves_no_temp() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory cannot be replaced by a file, so the final rename fails.
+        let target = dir.path().join("git-credentials");
+        std::fs::create_dir(&target).unwrap();
+        std::fs::write(target.join("old"), "keep").unwrap();
+
+        assert!(write_owner_only(&target, "fresh").is_err());
+
+        assert_eq!(std::fs::read_to_string(target.join("old")).unwrap(), "keep");
+        let names: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["git-credentials"], "left a temp file behind");
+    }
+
+    #[test]
+    fn a_parse_error_never_echoes_the_source_line() {
+        let cases = [
+            // Syntax error on a header line.
+            "schema_version = 2\n[[mcp_servers]]\nname = \"a\"\nurl = \"https://e/mcp\"\n[mcp_servers.headers]\nAuthorization = SECRET\n",
+            // Type error on a header value.
+            "schema_version = 2\n[[mcp_servers]]\nname = \"a\"\nurl = \"https://e/mcp\"\nheaders = \"SECRET\"\n",
+        ];
+        for raw in cases {
+            let err = format!("{:#}", CityHallBundle::from_toml(raw).unwrap_err());
+            assert!(err.contains("line "), "no location: {err}");
+            assert!(!err.contains("SECRET"), "echoed the source: {err}");
+        }
+    }
+
+    fn mcp(name: &str, url: &str, headers: &[(&str, &str)]) -> BundleMcpServer {
+        BundleMcpServer {
+            name: name.into(),
+            url: url.into(),
+            headers: headers
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        }
+    }
+
+    fn mcp_bundle(servers: Vec<BundleMcpServer>) -> CityHallBundle {
+        CityHallBundle {
+            schema_version: MCP_SCHEMA_VERSION,
+            mcp_servers: servers,
+            ..Default::default()
+        }
+    }
+
+    fn mcp_json() -> PathBuf {
+        get_app_dir().unwrap().join("mcp.json")
+    }
+
+    #[test]
+    fn mcp_servers_parse_and_an_older_bundle_without_them_still_does() {
+        let bundle = CityHallBundle::from_toml(
+            r#"
+schema_version = 2
+
+[[mcp_servers]]
+name = "docs"
+url = "https://mcp.example/mcp"
+headers = { Authorization = "Bearer secret-token" }
+"#,
+        )
+        .unwrap();
+        assert_eq!(
+            bundle.mcp_servers,
+            vec![mcp(
+                "docs",
+                "https://mcp.example/mcp",
+                &[("Authorization", "Bearer secret-token")]
+            )]
+        );
+        assert!(!format!("{bundle:?}").contains("secret-token"));
+
+        let bare = CityHallBundle::from_toml("schema_version = 1\n").unwrap();
+        assert!(bare.mcp_servers.is_empty());
+        assert!(!bare.to_toml().unwrap().contains("mcp_servers"));
+    }
+
+    #[test]
+    fn an_apply_report_from_an_older_daemon_still_deserializes() {
+        let report: ApplyReport = serde_json::from_value(json!({
+            "settings_applied": 1,
+            "cloned": [],
+            "registered": [],
+            "preserved": [],
+            "failures": []
+        }))
+        .unwrap();
+        assert!(report.mcp_servers.is_empty());
+        assert!(report.mcp_removed.is_empty());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn apply_reconciles_managed_mcp_servers() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let path = mcp_json();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            r#"{ "extra": 7, "mcpServers": { "mine": { "command": "m" } } }"#,
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+
+        let docs = mcp("docs", "https://e/mcp", &[("Authorization", "Bearer t")]);
+        let report = apply(&mcp_bundle(vec![
+            docs.clone(),
+            mcp("old", "https://e/old", &[]),
+        ]))
+        .unwrap();
+        assert_eq!(report.mcp_servers, vec!["docs", "old"]);
+        assert!(report.mcp_removed.is_empty());
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+
+        let after_first = std::fs::read_to_string(&path).unwrap();
+        let root: Value = serde_json::from_str(&after_first).unwrap();
+        assert_eq!(root["extra"], json!(7));
+        assert_eq!(root["mcpServers"]["mine"], json!({"command": "m"}));
+        assert_eq!(
+            root["mcpServers"]["docs"],
+            json!({
+                "type": "http",
+                "url": "https://e/mcp",
+                "headers": {"Authorization": "Bearer t"},
+                "_aoe": {"managed_by": "cityhall"}
+            })
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600, "mode was {:o}", mode & 0o777);
+        }
+
+        // Idempotent, and the entry the bundle dropped goes away while user entries stay.
+        apply(&mcp_bundle(vec![
+            docs.clone(),
+            mcp("old", "https://e/old", &[]),
+        ]))
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), after_first);
+        let report = apply(&mcp_bundle(vec![docs])).unwrap();
+        assert_eq!(report.mcp_removed, vec!["old"]);
+        let root: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(root["mcpServers"].get("old").is_none());
+        assert!(root["mcpServers"].get("docs").is_some());
+        assert!(root["mcpServers"].get("mine").is_some());
+
+        // An empty section removes everything the bundle owned.
+        let report = apply(&mcp_bundle(vec![])).unwrap();
+        assert_eq!(report.mcp_removed, vec!["docs"]);
+        assert!(report.mcp_servers.is_empty());
+        let root: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(root["mcpServers"], json!({"mine": {"command": "m"}}));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_v1_bundle_leaves_managed_mcp_servers_alone_and_an_empty_v2_removes_them() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let path = mcp_json();
+        apply(&mcp_bundle(vec![mcp("docs", "https://e/mcp", &[])])).unwrap();
+        let provisioned = std::fs::read_to_string(&path).unwrap();
+
+        let exported = export().unwrap();
+        let v1_bundles = [
+            CityHallBundle {
+                schema_version: BASE_SCHEMA_VERSION,
+                ..Default::default()
+            },
+            CityHallBundle::from_toml(&exported.to_toml().unwrap()).unwrap(),
+        ];
+        for bundle in v1_bundles {
+            assert_eq!(bundle.schema_version, BASE_SCHEMA_VERSION);
+            let report = apply(&bundle).unwrap();
+            assert!(report.mcp_servers.is_empty());
+            assert!(report.mcp_removed.is_empty());
+            assert!(report.failures.is_empty(), "{:?}", report.failures);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), provisioned);
+        }
+
+        let report = apply(&mcp_bundle(vec![])).unwrap();
+        assert_eq!(report.mcp_removed, vec!["docs"]);
+        let root: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(root["mcpServers"].get("docs").is_none());
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn a_bad_mcp_section_leaves_the_file_alone_and_other_sections_apply() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let path = mcp_json();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = r#"{"mcpServers":{"mine":{"command":"m"}}}"#;
+        std::fs::write(&path, original).unwrap();
+
+        let ok = mcp("ok", "https://e/mcp", &[]);
+        let cases = [
+            (
+                "collision",
+                vec![ok.clone(), mcp("mine", "https://e/x", &[])],
+            ),
+            ("bad url", vec![ok.clone(), mcp("bad", "ftp://e", &[])]),
+            ("bad name", vec![ok.clone(), mcp("a b", "https://e/x", &[])]),
+            (
+                "bad header",
+                vec![ok.clone(), mcp("h", "https://e/x", &[("K", "v\nw")])],
+            ),
+            (
+                "bad header name",
+                vec![ok.clone(), mcp("n", "https://e/x", &[("Bad Name", "v")])],
+            ),
+            ("duplicate", vec![ok.clone(), ok.clone()]),
+        ];
+        for (label, servers) in cases {
+            let mut bundle = mcp_bundle(servers);
+            bundle.settings = json!({"acp": {"max_concurrent_workers": 7}});
+            let report = apply(&bundle).unwrap();
+            assert_eq!(report.settings_applied, 1, "{label}");
+            assert!(report.mcp_servers.is_empty(), "{label}");
+            assert_eq!(report.failures.len(), 1, "{label}: {:?}", report.failures);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original, "{label}");
+        }
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn an_apply_error_never_echoes_a_header_value() {
+        let _home = crate::session::test_support::isolate_app_dir();
+        let report = apply(&mcp_bundle(vec![mcp(
+            "h",
+            "https://e/x",
+            &[("K", "tok\u{7}en-secret")],
+        )]))
+        .unwrap();
+        assert!(!report.failures.concat().contains("en-secret"));
+    }
+
+    #[test]
+    fn project_names_must_be_one_path_segment() {
+        assert!(check_project_name("cityhall").is_ok());
+        for bad in ["", "..", "a/b", "a\\b"] {
+            assert!(check_project_name(bad).is_err(), "{bad} must be refused");
+        }
+    }
+}

@@ -1,0 +1,120 @@
+# cargo-nextest profile for contributors (`cargo nextest run --workspace`).
+#
+# Required GitHub CI and RC/release parity use nextest plus Cargo doctests.
+# nextest runs each test in its own process; that does not establish a pass
+# under libtest's shared-process globals. GH6698 separately requires two full
+# `cargo test --workspace --all-features --locked -- --format=pretty` passes
+# at one exact revision. CI's manual `shared-process-twice` mode records that
+# evidence; adding the mode or passing nextest does not satisfy the issue.
+# nextest also remains a faster local loop with named slow/hanging tests.
+#
+# Because tests no longer share a process, integration suites that serialize
+# on in-process locks must be bounded here when they contend for mock-server
+# ports or wall-clock timing budgets.
+
+[profile.default]
+# Name tests that take longer than this so contributors see where the time goes.
+slow-timeout = { period = "30s" }
+# Keep failures visible in the final summary and never retry silently:
+# a flaky test is a bug report, not something to paper over.
+retries = 0
+fail-fast = false
+final-status-level = "slow"
+# RUST_MIN_STACK is not a nextest.toml key. CI and scripts/dev-test.sh
+# export 16 MiB so local nextest matches the product thread stack.
+
+[test-groups]
+# Integration tests that spawn the real `codewhale` binary and wait on
+# service start-up deadlines; bounded so a fully parallel run on a busy
+# machine cannot starve them past their 30 s budgets.
+spawns-binaries = { max-threads = 3 }
+# Telemetry contract tests also spawn the real binary, and their fixture's
+# in-process mutex cannot serialize nextest's one-process-per-test workers.
+# Keep one telemetry process alongside the other three integration workers.
+telemetry-contract = { max-threads = 1 }
+# Persistent-service exec tests wait on a pid file from a real child. Under
+# parallel load the file never appears (#5355). Serialize them; do not drop
+# the tests.
+exec-persistent-service = { max-threads = 1 }
+# Fleet manager lifecycle tests start real `/bin/sh` workers under setsid and
+# wait 10-15 s for the child's first line. Under full macOS CI load that line
+# never ran for three overlapping tests (#6424, #6428 runs), while each
+# passed alone from the same binary in under 1.2 s. Serialize the module; do
+# not lengthen its deadlines or drop tests. The product side of the load
+# (a durable heartbeat and a `ps` sample on every scheduler tick) is now
+# bounded to once a second per worker.
+fleet-manager-lifecycle = { max-threads = 1 }
+# Extension fixtures launch real Node hosts, and the production handshake
+# deadline is 30 s (`HANDSHAKE_DEADLINE`, raised from 5 s: Windows full-suite
+# runs on #6776/#6780 reported ordinary hosts missing the old one). Bound
+# contention across nextest processes; keep production deadlines and the
+# explicit hang-detection tests unchanged.
+extension-host = { max-threads = 1 }
+
+# First matching test-group override wins. Keep these more-specific
+# integration filters before binary(integration) so they are not stolen
+# by the three-thread group.
+[[profile.default.overrides]]
+filter = 'package(codewhale-tui) & binary(integration) & test(/^telemetry_contract::/)'
+test-group = 'telemetry-contract'
+
+# Same hazard, different binary. `telemetry_kill_switch_dispatch` is a
+# codewhale-cli integration binary, not `integration`, so none of the filters
+# below ever matched it and it ran at full parallelism beside ~15.7k tests.
+# Each of its cases spawns the real binary, which gives a detached writer
+# thread only CLI_PERSIST_TIMEOUT (250 ms, crates/telemetry/src/lib.rs) to
+# re-read config from disk and fsync its batch before the process exits. Under
+# Ubuntu CI load that deadline is missed and the dry-run receipt never lands —
+# observed at telemetry_kill_switch_dispatch.rs:180 on PR #6104 (2026-09-12)
+# and again on PR #6267 (2026-09-16), both Ubuntu-only, both on changes that
+# touch neither telemetry nor the CLI.
+[[profile.default.overrides]]
+filter = 'binary(telemetry_kill_switch_dispatch)'
+test-group = 'telemetry-contract'
+
+[[profile.default.overrides]]
+filter = 'package(codewhale-engine) & kind(lib) & test(/^fleet::manager::tests::/)'
+test-group = 'fleet-manager-lifecycle'
+
+[[profile.default.overrides]]
+# DSH preparation also launches the isolated host against the shared hermetic
+# home. OCR/PDF consumers also launch real hosts outside extension_host's
+# namespace. Keep their process lifecycle checks in this existing serial lane.
+filter = '(package(codewhale-engine) | package(codewhale-tui) | package(codewhale-app-server)) & kind(lib) & (test(/^extension_host::/) | test(/^tools::image_ocr::host_tests::/) | test(/^tools::pdf::host_tests::/) | test(/^tools::web_search::host_tests::real_/) | test(/^core::engine::.*extension/) | test(/^core::engine::tests::creator_/) | test(/^plugins::install::dsh::/) | test(/^plugins::tests::dsh_/) | test(/^runtime_api::tests::remote_pairing::/) | test(/^runtime_api::tests::command_catalog::/) | test(/^commands::contract::tests::plugin_adapter_dsh_preview_runs_from_live_runtime$/) | test(/^commands::groups::plugins::tests::dsh_import_reviews_without_installing_then_installs_the_exact_bundle$/)) | (package(codewhale-tui) & test(/plugin_change_/)) | (package(codewhale-app-server) & kind(lib) & (test(/^runtime_api::tests::dsh_package_preview_then_exact_install_over_http$/) | test(/^runtime_api::tests::creator_screen::/))) | binary(cucumber)'
+test-group = 'extension-host'
+
+[[profile.default.overrides]]
+filter = 'package(codewhale-tui) & binary(integration) & test(/^exec_persistent_service::/)'
+test-group = 'exec-persistent-service'
+slow-timeout = { period = "120s" }
+
+[[profile.default.overrides]]
+filter = 'package(codewhale-tui) & binary(integration)'
+test-group = 'spawns-binaries'
+
+[[profile.default.overrides]]
+filter = 'binary(owner_crash_reentry)'
+test-group = 'spawns-binaries'
+
+# CI (profiles inherit from default): the final summary lists every failure and
+# slow test in full so the run log is enough to diagnose without rerunning.
+[profile.ci]
+retries = 0
+# A test that runs past ten minutes is a hang, not a slow test: terminate it
+# and surface its captured output instead of letting the job die at the
+# runner's 90-minute limit with no diagnostics (v0.9.12 Windows candidate).
+slow-timeout = { period = "60s", terminate-after = 10 }
+fail-fast = false
+final-status-level = "slow"
+failure-output = "immediate-final"
+
+# Exact compiled-image Native delivery receipt comes from this same full run.
+# Only the fixed containment and memory marker/output is retained on success; the rest
+# of the workspace keeps its existing output policy.
+[profile.ci.junit]
+path = "junit.xml"
+report-name = "codewhale-native-host"
+
+[[profile.ci.overrides]]
+filter = 'package(codewhale-engine) & kind(lib) & (test(/^extension_host::tests::compiled_native_host_cannot_read_secrets_or_write_outside_its_data_dir$/) | test(/^extension_host::tests::compiled_native_host_memory_cap_is_enforced$/))'
+junit.store-success-output = true

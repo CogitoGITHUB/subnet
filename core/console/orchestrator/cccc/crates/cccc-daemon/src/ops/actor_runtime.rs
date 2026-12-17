@@ -1,0 +1,803 @@
+use crate::session_owner::runtime as cccc_runtime;
+use cccc_contracts::{Actor, ActorRuntime, RetiredRuntime, RunnerKind, RuntimeMode};
+use cccc_core::{GroupDoc, GroupStore, HomeLayout};
+use cccc_runtime::{LaunchSpec, SessionStatus};
+use std::path::{Path, PathBuf};
+
+use crate::dispatch::OpError;
+use crate::ops::actor_profile_runtime;
+
+mod attributed_reap;
+mod confirmation;
+mod environment;
+mod owner;
+#[cfg(all(test, unix))]
+mod path_selection_tests;
+mod persistence;
+mod reconcile;
+pub(crate) mod terminal_history;
+#[cfg(test)]
+mod untrusted_workspace_tests;
+mod workspace;
+pub(crate) use attributed_reap::reap_group;
+#[cfg(test)]
+pub(super) use confirmation::require_restored_managed_actor;
+pub(super) use confirmation::{
+    AUTOMATIC_LIFECYCLE, actor_response, confirmation_pause_applies, confirmation_required,
+    hermes_setup_open, restore_runtime, user_confirmation_retry,
+};
+pub(crate) use owner::{
+    OwnerIdentity, OwnerState, RegisteredOwner, as_launched, delivery_owner, hold_browser_work,
+    hold_group_browser_work, registered_owner,
+};
+pub use persistence::persist_lifecycle;
+pub(super) use persistence::persist_target_stop;
+#[cfg(test)]
+pub use reconcile::reap_exited;
+pub use reconcile::reconcile_exited;
+pub(crate) use reconcile::record_process_exit;
+pub(crate) use reconcile::{reap_local_exits, reconcile_observed_exits};
+pub(crate) use workspace::LaunchWorkspace;
+pub(super) use workspace::{caller_scope, displayed_scope, effective_scope, session_prompt};
+
+/// Claude Code refused the Actor's workspace; only the operator can accept its trust prompt.
+pub(crate) const CLAUDE_WORKSPACE_UNTRUSTED: &str = "claude_workspace_untrusted";
+pub(crate) const CLAUDE_RESUME_FAILED: &str = "claude_resume_failed";
+pub(crate) const RUNTIME_RESUME_FAILED: &str = "runtime_resume_failed";
+pub(crate) const RUNTIME_CONFIRMATION_PAUSED: &str = "runtime_confirmation_paused";
+
+/// This is a read of next-launch settings and any process the user retained.
+/// A missing Profile can still be shown with its last stored runtime.
+pub(super) fn retirement(
+    home: &HomeLayout,
+    group_id: &str,
+    actor: &Actor,
+) -> std::io::Result<Option<RetiredRuntime>> {
+    let configured = actor_profile_runtime::configured_runtime(home, actor)
+        .unwrap_or(actor.runtime)
+        .require_active()
+        .err();
+    if configured.is_some() || !actor.external_session_id.is_empty() {
+        return Ok(configured);
+    }
+    Ok(
+        owner::retained_runtime(group_id, actor)?
+            .and_then(|runtime| runtime.require_active().err()),
+    )
+}
+
+pub fn apply(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor_id: &str,
+    kind: &str,
+) -> Result<Option<SessionStatus>, OpError> {
+    apply_with_stop_target(home, group, actor_id, kind, None)
+}
+
+pub(super) fn apply_with_stop_target(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor_id: &str,
+    kind: &str,
+    target: Option<&crate::session_owner::OwnedTarget>,
+) -> Result<Option<SessionStatus>, OpError> {
+    let stored_actor = group
+        .actors
+        .iter()
+        .find(|actor| actor.id == actor_id)
+        .ok_or_else(|| OpError::new("not_found", format!("actor not found: {actor_id}")))?;
+    if matches!(kind, "actor.stop" | "actor.restart" | "actor.new_session") {
+        super::group_terminal::revoke_member(home, &group.group_id, actor_id);
+    }
+    if !stored_actor.external_session_id.is_empty() {
+        return apply_resolved(home, group, stored_actor, kind);
+    }
+    let next_actor = if kind == "actor.stop" {
+        None
+    } else {
+        let actor = actor_profile_runtime::resolve(home, stored_actor)?;
+        actor.runtime.require_active()?;
+        Some(actor)
+    };
+    // Configuration may already name a different backend. Lifecycle ownership
+    // comes from the registries, not from the next launch configuration.
+    if matches!(kind, "actor.stop" | "actor.restart" | "actor.new_session") {
+        super::dots_events::invalidate(home, group, actor_id)?;
+        super::grok_webhook::invalidate(home, group, actor_id)?;
+    }
+    if stored_actor.runtime.is_web_model()
+        && stored_actor.runtime != ActorRuntime::ChatgptDots
+        && matches!(kind, "actor.stop" | "actor.restart" | "actor.new_session")
+    {
+        cccc_core::web_model_connectors::interrupt_automatic_pairings(
+            home,
+            &group.group_id,
+            Some(actor_id),
+        )
+        .map_err(OpError::io)?;
+    }
+    if let Some(actor) = next_actor {
+        apply_resolved(home, group, &actor, kind)
+    } else {
+        if let Some(target) = target {
+            return target.stop().map_err(OpError::io);
+        }
+        stop_registered(group, actor_id)
+    }
+}
+
+pub(super) fn require_owner_observation(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor: &Actor,
+) -> Result<(), OpError> {
+    #[cfg(unix)]
+    if actor.external_session_id.is_empty() && crate::session_owner::enabled(home) {
+        crate::session_owner::snapshot(&group.group_id, &actor.id).map_err(OpError::io)?;
+    }
+    let _ = (home, group, actor);
+    Ok(())
+}
+
+/// Restore policy and startup must use the same effective Profile snapshot.
+pub(super) fn apply_resolved(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor: &Actor,
+    kind: &str,
+) -> Result<Option<SessionStatus>, OpError> {
+    if kind != "actor.stop" {
+        actor.runtime.require_active()?;
+    }
+    if !actor.external_session_id.is_empty() {
+        let result = external_lifecycle(kind)?;
+        if matches!(kind, "actor.start" | "actor.restore") {
+            super::capabilities::apply_native_foreman_startup_baseline(home, group, actor);
+        }
+        return Ok(result);
+    }
+    if matches!(kind, "actor.start" | "actor.restore")
+        && let Some(runtime) =
+            owner::retained_runtime(&group.group_id, actor).map_err(OpError::io)?
+    {
+        runtime.require_active()?;
+    }
+    let actor_id = &actor.id;
+    // Recheck at execution in case an owner became unavailable after the caller's preflight.
+    require_owner_observation(home, group, actor)?;
+    if actor_id == "voice-secretary" || actor.internal_kind.as_deref() == Some("voice_secretary") {
+        return Err(OpError::new(
+            "global_secretary_owner",
+            "This Group's secretary is managed by the global Voice Secretary; it is not an Actor runtime",
+        ));
+    }
+    if kind != "actor.stop" && cccc_core::runtime_switches::has_pending(group, actor_id) {
+        // Its handoff is not written yet; the replacement must not run first.
+        return Err(OpError::new(
+            "actor_switch_pending",
+            "This member's last runtime switch has not finished; it starts once the switch completes",
+        ));
+    }
+    if !matches!(kind, "actor.restart" | "actor.new_session") && actor_is_running(group, actor) {
+        // Saving config does not restart an existing session. Explicit restart
+        // applies it; start remains idempotent across backend changes too.
+        super::local_headless::ensure_viewer(&group.group_id, actor_id).map_err(OpError::io)?;
+        super::capabilities::apply_actor_startup_baseline(home, group, actor);
+        return Ok(
+            if super::local_headless::running(&group.group_id, actor_id)
+                || super::deepseek_runtime::running(&group.group_id, actor_id)
+            {
+                None
+            } else {
+                status(&group.group_id, actor_id).filter(|status| status.running)
+            },
+        );
+    }
+    #[cfg(all(test, unix))]
+    start_interleaving::run(&group.group_id, actor_id);
+    // A closed confirmation PTY can still belong to its watcher until the next poll,
+    // and an open one outlives a daemon restart in its session owner. Neither an
+    // automatic delivery nor the restart's restore may cancel it and reopen the prompt,
+    // nor replace the session it connected since the check above. The watcher connects
+    // the member before it releases its recovery, so pending is read first.
+    if matches!(kind, "actor.start" | "actor.restore")
+        && (super::local_headless::confirmation_pending_active(&group.group_id, actor_id)
+            .map_err(OpError::io)?
+            || super::local_headless::running(&group.group_id, actor_id))
+    {
+        return Ok(None);
+    }
+    validate_grok_terminal_command(actor, kind)?;
+    // A confirmation that ends before connecting pauses only this member.
+    // Check it before teardown, startup baselines or provider configuration.
+    if startup_input_paused(&group.group_id, actor_id) {
+        return Err(OpError::new(
+            RUNTIME_CONFIRMATION_PAUSED,
+            "The terminal exited before startup input was ready; ask the user to start this member again",
+        ));
+    }
+    if super::local_headless::pauses_after_confirmation(actor.runtime)
+        && super::local_headless::supports(actor)
+    {
+        super::local_headless::ensure_confirmation_allowed(&group.group_id, actor_id)
+            .map_err(launch_error)?;
+    }
+    if let Some(reason) = super::local_headless::authentication_pause(&group.group_id, actor)
+        .map_err(OpError::io)?
+        .filter(|reason| {
+            reason.runtime() == actor.runtime && super::local_headless::uses_managed_session(actor)
+        })
+    {
+        return Err(OpError::new(reason.code(), reason.guidance()));
+    }
+    // Also retire a disconnected registration whose previous cleanup failed.
+    stop_registered(group, actor_id)?;
+    persistence::adopt_profile_launch(home, group, actor)?;
+    if kind == "actor.new_session" {
+        // Pending trust recovery holds the start guard until its launch is
+        // attached or discarded. Retire its ownership before removing the
+        // receipt, so a late old launch cannot undo the explicit reset.
+        super::runtime_session::remove(home, &group.group_id, actor_id).map_err(OpError::io)?;
+    }
+    super::capabilities::apply_actor_startup_baseline(home, group, actor);
+    if actor.runtime == ActorRuntime::Deepseek {
+        super::deepseek_runtime::apply(home, group, actor, "actor.start")?;
+        return Ok(None);
+    }
+    if super::local_headless::supports(actor) {
+        start_local_headless(home, group, actor)?;
+        return Ok(None);
+    }
+    if is_structured(actor) {
+        super::runtime_state::record_web_instruction_baseline(home, group, actor);
+        return Ok(None);
+    }
+    start(home, group, actor).map(Some)
+}
+
+fn external_lifecycle(kind: &str) -> Result<Option<SessionStatus>, OpError> {
+    if matches!(kind, "actor.restart" | "actor.new_session") {
+        return Err(OpError::new(
+            "external_session_owned",
+            "Continue or reset this session in its original runtime; CCCC only controls its collaboration access",
+        ));
+    }
+    Ok(None)
+}
+
+pub(super) fn uses_acp_launch(actor: &Actor) -> bool {
+    actor.runtime.is_headless_acp(actor.runtime_mode) || actor.runtime == ActorRuntime::Hermes
+}
+
+pub(super) fn validate_grok_terminal_command(actor: &Actor, kind: &str) -> Result<(), OpError> {
+    if actor.runtime != ActorRuntime::Grok
+        || actor.runtime_mode != RuntimeMode::Default
+        || actor.command.first().is_some_and(|program| {
+            !super::runtime_mcp::is_direct_cli_for(program, "grok", cfg!(windows))
+        })
+    {
+        return Ok(());
+    }
+    if actor
+        .command
+        .iter()
+        .skip(1)
+        .take_while(|arg| *arg != "--")
+        .any(|arg| {
+            arg == "--cwd"
+                || arg.starts_with("--cwd=")
+                || arg == "--worktree"
+                || arg.starts_with("--worktree=")
+                || arg.starts_with("-w")
+        })
+    {
+        return Err(OpError::invalid(
+            "Set the Grok member's working directory in CCCC. The native launch command cannot change it with --cwd or --worktree.",
+        ));
+    }
+    if kind == "actor.new_session"
+        && super::runtime_session::grok_terminal_selects_session(&actor.command)
+    {
+        return Err(OpError::invalid(
+            "The Grok command already selects a conversation. Remove its session options before starting a new session from CCCC.",
+        ));
+    }
+    Ok(())
+}
+
+fn start_local_headless(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> Result<(), OpError> {
+    let mut actor = environment::resolve_launch_actor(home, group, actor)?;
+    let cwd = working_directory(group, &actor)?;
+    let mut env = environment::launch_env(home, group, &actor);
+    // Keep the provider search path intact until the managed launcher selects
+    // a program. The owner still needs the current controller's CCCC executable.
+    super::codex_mcp::set_actor_cli(&mut env);
+    if super::local_headless::uses_managed_provider_cli(&actor) {
+        super::runtime_mcp::prepare(home, actor.runtime, &actor.command, &cwd, &mut env)?;
+    }
+    if actor.runtime == ActorRuntime::Hermes {
+        // Only this launch's copy names the profile; the saved command stays.
+        actor.command =
+            super::hermes_runtime::prepare_session_launch(home, &actor.command, &cwd, &env)?;
+    }
+    actor.env = env;
+    let _start_permit = crate::runtime_start_gate::permit(home)
+        .map_err(|message| OpError::new("runtime_shutting_down", message))?;
+    #[cfg(unix)]
+    let result = if crate::session_owner::enabled(home) {
+        crate::session_owner::launch_managed(home, group, &actor)
+    } else {
+        super::local_headless::start(home, group, &actor)
+    };
+    #[cfg(not(unix))]
+    let result = super::local_headless::start(home, group, &actor);
+    if let Some(reason) = result
+        .as_ref()
+        .err()
+        .and_then(super::codex_voice_analyst::AcpAuthenticationRequired::from_io)
+        && !actor_is_running(group, &actor)
+    {
+        super::local_headless::pause_authentication(home, &group.group_id, &actor, reason)
+            .map_err(OpError::io)?;
+    }
+    result.map_err(launch_error)
+}
+
+fn launch_error(error: std::io::Error) -> OpError {
+    if let Some(reason) = super::codex_voice_analyst::AcpAuthenticationRequired::from_io(&error) {
+        return OpError::new(reason.code(), reason.guidance());
+    }
+    if super::local_headless::is_confirmation_paused_error(&error) {
+        return OpError::new(RUNTIME_CONFIRMATION_PAUSED, error.to_string());
+    }
+    if super::runtime_session::resume_failure::is_blocked(&error) {
+        return OpError::new(RUNTIME_RESUME_FAILED, error.to_string());
+    }
+    if super::runtime_session::is_claude_resume_blocked(&error) {
+        return OpError::new(CLAUDE_RESUME_FAILED, error.to_string());
+    }
+    let Some(workspace) = super::codex_voice_analyst::untrusted_claude_workspace(&error) else {
+        return OpError::io(error);
+    };
+    let mut op_error = OpError::new(CLAUDE_WORKSPACE_UNTRUSTED, error.to_string());
+    op_error
+        .details
+        .insert("workspace".into(), serde_json::json!(workspace));
+    op_error
+}
+
+/// A rollback restart refused for the same untrusted workspace is not a separate failure: the
+/// original error already names the workspace to trust, and the Actor simply stays stopped.
+pub(super) fn same_untrusted_workspace(original: &OpError, restart: &OpError) -> bool {
+    original.code == CLAUDE_WORKSPACE_UNTRUSTED
+        && restart.code == original.code
+        && restart.details.get("workspace") == original.details.get("workspace")
+}
+
+fn start(home: &HomeLayout, group: &GroupDoc, actor: &Actor) -> Result<SessionStatus, OpError> {
+    let actor = environment::resolve_launch_actor(home, group, actor)?;
+    let mut command = if actor.command.is_empty() {
+        cccc_runtime::default_command(actor.runtime)
+    } else {
+        actor.command.clone()
+    };
+    let grok_command = (actor.runtime == ActorRuntime::Grok).then(|| command.clone());
+    let cwd = working_directory(group, &actor)?;
+    let mut env = environment::launch_env(home, group, &actor);
+    let preferred = command.first().and_then(|program| {
+        cccc_runtime::resolve_launch_executable(actor.runtime, program, &env, &cwd)
+    });
+    cccc_runtime::normalize_pty_launch_path(&mut env, cfg!(windows));
+    let cccc = super::codex_mcp::configure_actor_cli(home, &mut env).map_err(OpError::io)?;
+    if let Some(program) = command.first_mut() {
+        let executable = preferred.or_else(|| {
+            super::codex_mcp::resolve_launch_fallback(
+                actor.runtime,
+                program,
+                &env,
+                &cwd,
+                cccc.as_deref(),
+            )
+        });
+        if let Some(executable) = executable {
+            *program = executable.to_string_lossy().into_owned();
+        } else {
+            let path = Path::new(program);
+            if path.is_relative() && path.components().count() > 1 {
+                // Keep portable-pty from searching PATH again for a missing relative file.
+                *program = cwd.join(path).to_string_lossy().into_owned();
+            }
+        }
+    }
+    super::runtime_mcp::prepare(home, actor.runtime, &command, &cwd, &mut env)?;
+    if let Some(saved_command) = grok_command
+        && let Some(program) = command.first()
+        && super::runtime_mcp::is_direct_cli_for(program, "grok", cfg!(windows))
+    {
+        let cccc = cccc.as_deref().ok_or_else(|| {
+            OpError::new(
+                "runtime_mcp_executable_missing",
+                "cannot locate the CCCC executable for Grok MCP setup",
+            )
+        })?;
+        cccc_core::runtime_mcp::ensure_grok(
+            cccc_runtime::compatible_path(&cwd),
+            &env,
+            cccc,
+            program,
+        )
+        .map_err(|error| OpError::new("runtime_mcp_setup_failed", error.to_string()))?;
+        if !super::runtime_session::grok_terminal_selects_session(&saved_command)
+            && !saved_command.iter().any(|arg| arg == "--")
+        {
+            let grok = super::runtime_session::GrokLaunch {
+                home,
+                group_id: &group.group_id,
+                actor_id: &actor.id,
+                cwd: &cwd,
+                command: &saved_command,
+                environment: &env,
+                executable: program,
+            };
+            if let Some(args) = grok.terminal_arguments().map_err(launch_error)? {
+                command.extend(args);
+            }
+        }
+    }
+    super::runtime_mcp::inject_pty_arguments(actor.runtime, &mut command, &mut env)?;
+    // Only the PTY registry reads these host-owned attribution fields. Managed
+    // providers capture their workspace directly; changing their environment
+    // would invalidate otherwise compatible persisted conversation receipts.
+    env.insert(
+        "CCCC_SCOPE_KEY".into(),
+        cccc_core::group_scope::effective_scope(group, Some(&actor))
+            .map(|scope| scope.scope_key.clone())
+            .unwrap_or_default(),
+    );
+    env.insert(
+        "CCCC_ACTOR_GENERATION".into(),
+        cccc_core::actors::generation_identity(&actor),
+    );
+    let _start_permit = crate::runtime_start_gate::permit(home)
+        .map_err(|message| OpError::new("runtime_shutting_down", message))?;
+    let history =
+        terminal_history::config(home, &group.group_id, &actor.id).map_err(OpError::io)?;
+    // Read before the launch: a change made while the runtime starts is then
+    // reported instead of being taken as what it loaded.
+    let instructions = super::instruction_files::Snapshot::read(&cwd);
+    let spec = LaunchSpec {
+        group_id: group.group_id.clone(),
+        actor_id: actor.id.clone(),
+        runner: RunnerKind::Pty,
+        command,
+        cwd,
+        env,
+        cols: 120,
+        rows: 40,
+    };
+    let launch = cccc_runtime::ActorLaunch {
+        runtime: actor.runtime,
+        submit: actor.submit,
+    };
+    #[cfg(unix)]
+    let status = if crate::session_owner::enabled(home) {
+        crate::session_owner::launch_pty(home, group, &actor, spec, history, launch)
+            .map_err(OpError::io)?
+    } else {
+        cccc_runtime::start_actor_with_history(spec, history, launch).map_err(runtime_error)?
+    };
+    #[cfg(not(unix))]
+    let status =
+        cccc_runtime::start_actor_with_history(spec, history, launch).map_err(runtime_error)?;
+    if let Some(snapshot) = instructions {
+        super::instruction_files::record(
+            home,
+            &group.group_id,
+            &actor,
+            &pty_instruction_session(&status),
+            snapshot,
+        );
+    }
+    Ok(status)
+}
+
+/// The instruction-file session of a PTY launch; the delivery worker uses the
+/// same key.
+pub(super) fn pty_instruction_session(status: &SessionStatus) -> String {
+    format!("pty:{}", status.started_at)
+}
+
+pub(super) fn stop(group: &GroupDoc, actor_id: &str) -> Result<Option<SessionStatus>, OpError> {
+    #[cfg(unix)]
+    if let Some(stopped) =
+        crate::session_owner::stop_actor(&group.group_id, actor_id).map_err(OpError::io)?
+    {
+        return Ok(stopped);
+    }
+    match cccc_runtime::stop(&group.group_id, actor_id) {
+        Ok(status) => Ok(Some(status)),
+        Err(cccc_runtime::RuntimeError::NotFound(_, _)) => Ok(None),
+        Err(error) => Err(runtime_error(error)),
+    }
+}
+
+fn stop_registered(group: &GroupDoc, actor_id: &str) -> Result<Option<SessionStatus>, OpError> {
+    #[cfg(unix)]
+    if let Some(stopped) =
+        crate::session_owner::stop_actor(&group.group_id, actor_id).map_err(OpError::io)?
+    {
+        return Ok(stopped);
+    }
+    let result = (|| {
+        super::local_headless::stop(&group.group_id, actor_id).map_err(OpError::io)?;
+        super::deepseek_runtime::stop(&group.group_id, actor_id);
+        stop(group, actor_id)
+    })();
+    result.map_err(|mut error: OpError| {
+        error
+            .details
+            .insert("lifecycle_stage".into(), serde_json::json!("stop"));
+        error
+    })
+}
+
+/// Stop every managed owner registered for the Actor, whatever its saved
+/// configuration names, and confirm each stopped. Returns whether one was
+/// running. Used when the runtime owner is replaced: an owner that cannot be
+/// confirmed stopped must keep the Actor.
+pub(super) fn stop_owner_confirmed(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    actor_id: &str,
+) -> Result<bool, OpError> {
+    super::group_terminal::revoke_member(home, &group.group_id, actor_id);
+    // A Web Model has no process to stop: its authority is what ends. Old
+    // credentials stop working here; cloud work already running does not.
+    super::dots_events::invalidate(home, group, actor_id)?;
+    super::grok_webhook::invalidate(home, group, actor_id)?;
+    cccc_core::web_model_connectors::interrupt_automatic_pairings(
+        home,
+        &group.group_id,
+        Some(actor_id),
+    )
+    .map_err(OpError::io)?;
+    #[cfg(unix)]
+    if let Some(snapshot) =
+        crate::session_owner::snapshot(&group.group_id, actor_id).map_err(OpError::io)?
+    {
+        let running = snapshot
+            .owner
+            .is_some_and(|owner| owner.state == OwnerState::Running);
+        crate::session_owner::stop_actor(&group.group_id, actor_id).map_err(OpError::io)?;
+        return Ok(running);
+    }
+    let was_running = super::local_headless::running(&group.group_id, actor_id)
+        || super::deepseek_runtime::running(&group.group_id, actor_id)
+        || cccc_runtime::status(&group.group_id, actor_id).is_ok_and(|status| status.running);
+    super::local_headless::stop(&group.group_id, actor_id).map_err(OpError::io)?;
+    super::deepseek_runtime::stop_confirmed(&group.group_id, actor_id).map_err(OpError::io)?;
+    stop(group, actor_id)?;
+    Ok(was_running)
+}
+
+pub fn status(group_id: &str, actor_id: &str) -> Option<SessionStatus> {
+    #[cfg(unix)]
+    match crate::session_owner::snapshot(group_id, actor_id) {
+        Ok(Some(snapshot)) => return snapshot.terminal,
+        Err(_) => return None,
+        Ok(None) => {}
+    }
+    cccc_runtime::status(group_id, actor_id).ok()
+}
+
+pub(super) fn startup_input_paused(group_id: &str, actor_id: &str) -> bool {
+    status(group_id, actor_id).is_some_and(|status| !status.running && status.startup_input_pending)
+}
+
+/// Whether the Actor's own primary PTY is registered, running or kept after it
+/// exited. A saved runner of another kind applies only from the next launch.
+pub fn has_primary_pty(group_id: &str, actor_id: &str) -> bool {
+    status(group_id, actor_id).is_some_and(|status| status.launch.is_some())
+}
+
+#[must_use]
+pub fn is_structured(actor: &Actor) -> bool {
+    !super::local_headless::uses_managed_session(actor)
+        && (actor.runner == RunnerKind::Headless || actor.runtime.is_web_model())
+}
+
+pub fn start_group(
+    home: &HomeLayout,
+    group: &GroupDoc,
+    retry_confirmation: bool,
+) -> Result<(Vec<SessionStatus>, Vec<String>), OpError> {
+    let mut statuses = Vec::new();
+    let (retired, eligible): (Vec<_>, Vec<_>) = crate::session_owner::read_scope(|| {
+        group
+            .actors
+            .iter()
+            .filter(|actor| {
+                actor.enabled && !cccc_core::runtime_switches::has_pending(group, &actor.id)
+            })
+            .partition(|actor| {
+                retirement(home, &group.group_id, actor).is_ok_and(|state| state.is_some())
+            })
+    });
+    let mut skipped_retired: Vec<_> = retired.into_iter().map(|actor| actor.id.clone()).collect();
+    if retry_confirmation {
+        for actor in &eligible {
+            if !actor_is_running(group, actor) && !hermes_setup_open(home, &group.group_id, actor)?
+            {
+                super::local_headless::retry_confirmation(&group.group_id, &actor.id)
+                    .map_err(OpError::io)?;
+            }
+        }
+    }
+    let mut started_actor_ids = Vec::new();
+    for actor in eligible {
+        let was_running = actor_is_running(group, actor);
+        match apply(home, group, &actor.id, "actor.start") {
+            Ok(status) => {
+                if !was_running && actor_is_running(group, actor) {
+                    started_actor_ids.push(actor.id.clone());
+                }
+                if let Some(status) = status {
+                    statuses.push(status);
+                }
+            }
+            Err(error) if error.code == RetiredRuntime::CODE => {
+                skipped_retired.push(actor.id.clone());
+            }
+            Err(error)
+                if error.code == RUNTIME_CONFIRMATION_PAUSED
+                    || super::codex_voice_analyst::AcpAuthenticationRequired::from_code(
+                        &error.code,
+                    )
+                    .is_some() =>
+            {
+                continue;
+            }
+            Err(error) => {
+                let mut rollback_failures = Vec::new();
+                for actor_id in started_actor_ids.iter().rev() {
+                    if let Err(rollback) = apply(home, group, actor_id, "actor.stop") {
+                        rollback_failures.push(format!("{actor_id}: {}", rollback.message));
+                    }
+                }
+                return if rollback_failures.is_empty() {
+                    Err(error)
+                } else {
+                    Err(OpError::new(
+                        "rollback_failed",
+                        format!(
+                            "{}; failed to stop newly started Actors: {}",
+                            error.message,
+                            rollback_failures.join("; ")
+                        ),
+                    ))
+                };
+            }
+        }
+    }
+    Ok((statuses, skipped_retired))
+}
+
+pub(super) fn actor_is_running(group: &GroupDoc, actor: &Actor) -> bool {
+    super::local_headless::registered_running(&group.group_id, &actor.id).unwrap_or_else(|| {
+        super::deepseek_runtime::running(&group.group_id, &actor.id)
+            || status(&group.group_id, &actor.id).is_some_and(|status| status.running)
+    })
+}
+
+/// Launch of a running receiver on this machine, including a native session.
+pub(super) fn local_receiver_launch(
+    home: &HomeLayout,
+    group_id: &str,
+    actor: &Actor,
+) -> Option<String> {
+    if !actor.enabled
+        || actor.runtime.is_web_model()
+        || cccc_core::session_nodes::is_remote_source(&actor.external_session_id)
+    {
+        return None;
+    }
+    if !actor.external_session_id.is_empty() {
+        let session = cccc_core::local_sessions::read(home, &actor.external_session_id).ok()?;
+        return session.host_alive().then_some(session.revision);
+    }
+    let owner = registered_owner(group_id, &actor.id).ok()??;
+    if owner.state != OwnerState::Running {
+        return None;
+    }
+    match owner.identity {
+        OwnerIdentity::Managed { generation } => generation,
+        OwnerIdentity::DeepSeek { generation } => Some(generation),
+        OwnerIdentity::Pty { started_at, .. } => Some(started_at),
+    }
+}
+
+pub(crate) fn stop_all() -> Result<Vec<SessionStatus>, cccc_runtime::RuntimeError> {
+    super::deepseek_runtime::stop_all();
+    cccc_runtime::stop_all()
+}
+
+pub fn stop_group(home: &HomeLayout, group: &GroupDoc) -> Result<Vec<SessionStatus>, OpError> {
+    super::group_terminal::revoke_managed_invitation(home, group);
+    super::dots_events::invalidate_group(home, group)?;
+    super::grok_webhook::invalidate_group(home, group)?;
+    super::local_headless::stop_group(&group.group_id).map_err(OpError::io)?;
+    super::deepseek_runtime::stop_group(&group.group_id);
+    let mut stopped = Vec::new();
+    for actor in &group.actors {
+        if let Some(status) = stop(group, &actor.id)? {
+            stopped.push(status);
+        }
+    }
+    Ok(stopped)
+}
+
+pub(super) fn working_directory(group: &GroupDoc, actor: &Actor) -> Result<PathBuf, OpError> {
+    let wanted = if actor.default_scope_key.trim().is_empty() {
+        &group.active_scope_key
+    } else {
+        &actor.default_scope_key
+    };
+    if wanted.is_empty() {
+        return Err(OpError::new(
+            "missing_project_root",
+            "missing project root for group (no active scope)",
+        ));
+    }
+    let scope = cccc_core::group_scope::effective_scope(group, Some(actor)).ok_or_else(|| {
+        OpError::new(
+            "scope_not_attached",
+            format!("scope not attached: {wanted}"),
+        )
+    })?;
+    let path = PathBuf::from(&scope.url);
+    if !path.is_dir() {
+        return Err(OpError::new(
+            "invalid_project_root",
+            format!("project root path does not exist: {}", path.display()),
+        ));
+    }
+    path.canonicalize()
+        .map_err(|error| OpError::new("invalid_project_root", error.to_string()))
+}
+
+fn runtime_error(error: cccc_runtime::RuntimeError) -> OpError {
+    OpError::new("runtime_error", error.to_string())
+}
+
+/// Code a test runs once inside one member's start, between its running check
+/// and its recovery check, to replay a recovery that connects the member there.
+#[cfg(all(test, unix))]
+pub(crate) mod start_interleaving {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    type Hook = Box<dyn FnOnce() + Send>;
+    static HOOKS: Mutex<BTreeMap<(String, String), Hook>> = Mutex::new(BTreeMap::new());
+
+    pub(crate) fn after_running_check(
+        group_id: &str,
+        actor_id: &str,
+        hook: impl FnOnce() + Send + 'static,
+    ) {
+        HOOKS
+            .lock()
+            .expect("start hooks")
+            .insert((group_id.to_owned(), actor_id.to_owned()), Box::new(hook));
+    }
+
+    pub(super) fn run(group_id: &str, actor_id: &str) {
+        let hook = HOOKS
+            .lock()
+            .expect("start hooks")
+            .remove(&(group_id.to_owned(), actor_id.to_owned()));
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+}

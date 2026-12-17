@@ -1,0 +1,47 @@
+[advisories]
+ignore = [
+	# SlateDB currently pulls in bincode 1, which is unmaintained without a patched release.
+	"RUSTSEC-2025-0141",
+]
+
+[licenses]
+allow = [
+	# Proprietary license for this repository's own workspace crates. See LICENSE.
+	"LicenseRef-RivetEnterprise",
+	"Apache-2.0",
+	"0BSD",
+	"BSD-2-Clause",
+	"BSD-3-Clause",
+	"ISC",
+	"MIT",
+	"MPL-2.0",
+	"CC0-1.0",
+	"Unicode-3.0",
+	"Zlib",
+	"EPL-2.0",
+	"Unlicense",
+	# Boost Software License, not Business Source License (clipboard-win, error-code, xxhash-rust).
+	"BSL-1.0",
+	# Mozilla's CA root list (webpki-roots, webpki-root-certs).
+	"CDLA-Permissive-2.0",
+]
+unused-allowed-license = "allow"
+
+[[licenses.exceptions]]
+name = "epaint_default_fonts"
+allow = ["OFL-1.1", "Ubuntu-font-1.0"]
+
+[[licenses.exceptions]]
+name = "unicode-ident"
+allow = ["Unicode-DFS-2016"]
+
+[[licenses.exceptions]]
+name = "ring"
+allow = ["OpenSSL"]
+
+# See https://github.com/EmbarkStudios/buildkite-jobify/blob/a1b953b03f3330e499b1af47cc2dc38bd777da7c/deny.toml#LL27C1-L38C1
+[[licenses.clarify]]
+name = "ring"
+expression = "ISC AND MIT AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+

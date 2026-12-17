@@ -1,0 +1,65 @@
+[package]
+name = "adk-telemetry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "OpenTelemetry integration for Rust Agent Development Kit (ADK-Rust) agent observability"
+homepage.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/adk-telemetry"
+keywords = ["ai", "agent", "adk", "telemetry", "tracing"]
+categories = ["api-bindings", "development-tools::debugging"]
+readme = "README.md"
+exclude = ["tests/"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+opentelemetry = { version = "0.32", optional = true }
+opentelemetry_sdk = { version = "0.32", features = ["rt-tokio"], optional = true }
+opentelemetry-otlp = { version = "0.32", features = ["metrics", "grpc-tonic"], optional = true }
+tracing-opentelemetry = { version = "0.33", optional = true }
+serde_json = { workspace = true, optional = true }
+rusqlite = { version = "0.39", features = ["bundled"], optional = true }
+google-cloud-auth = { version = "1.8", optional = true, default-features = false, features = ["default-rustls-provider"] }
+http = { version = "1", optional = true }
+tokio = { workspace = true, optional = true, features = ["rt", "time"] }
+tonic = { version = "0.14", optional = true, default-features = false, features = ["channel", "tls-aws-lc", "tls-webpki-roots"] }
+
+[features]
+default = ["genai-semconv"]
+genai-semconv = []
+otlp = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
+json = ["tracing-subscriber/json"]
+# Telemetry to Google Cloud: OTLP trace export to telemetry.googleapis.com with
+# ADC-minted auth headers, GCP resource detection, and Cloud Logging JSON output.
+# The TLS features are required because the Google endpoint is HTTPS-only;
+# tls-aws-lc keeps the workspace-wide aws-lc-rs rustls provider.
+gcp = [
+    "otlp",
+    "json",
+    "dep:google-cloud-auth",
+    "dep:http",
+    "dep:tokio",
+    "dep:tonic",
+    "dep:serde_json",
+    "opentelemetry-otlp/tls-aws-lc",
+    "opentelemetry-otlp/tls-webpki-roots",
+]
+# Direct span export to a local SQLite file — zero-infrastructure tracing
+# (no collector or backend to deploy). rusqlite 0.39 links libsqlite3-sys 0.37, the
+# newest release sqlx-sqlite 0.9 accepts (`>=0.30.1, <0.38`); `links` allows one copy, so
+# a rusqlite needing another libsqlite3-sys cannot share a lockfile with SQLite sessions.
+sqlite = ["dep:rusqlite", "dep:serde_json"]
+
+[dev-dependencies]
+# The in-memory span exporter the GenAI convention tests assert against.
+opentelemetry_sdk = { version = "0.32", features = ["testing"] }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "registry"] }

@@ -1,0 +1,100 @@
+---
+title: "Fork a Conversation (/fork and /btw)"
+description: "Fork an agent to branch a conversation into a new thread with /fork, or to ask a quick side question with /btw that leaves no trace in the agent's conversation."
+---
+
+Fork an agent to branch a conversation into a new thread with `/fork`, or to ask a quick side question with `/btw` that leaves no trace in the agent's conversation.
+
+<Diagram
+  id="branch-conversations"
+  label="The chat client talks to the agent for the main thread with prompt. A /fork command forks that agent into a new agent with its own key, which starts with the whole history. The client keeps talking to the branch, and the main thread goes on separately. The numbers show the order of the calls. There is one agent per thread."
+  stackLabel="One per thread"
+  nodes={[
+    { id: "client", x: 20, y: 120, w: 150, title: "Chat client", subtitle: "`/fork` command" },
+    { id: "main", x: 400, y: 30, w: 190, product: "agents", stack: true, title: "`agent`", subtitle: "main thread" },
+    { id: "branch", x: 400, y: 210, w: 190, product: "agents", stack: true, highlight: true, title: "`agent`", subtitle: "branch, its own key" },
+  ]}
+  edges={[
+    { from: "client", to: "main", fromSide: "top", toSide: "left", via: [[95, 60]], label: "`prompt`", labelAt: [215, 52], step: 1 },
+    { from: "main", to: "branch", fromSide: "bottom", toSide: "top", label: "`fork` keeps the history", labelAt: [505, 150], labelAnchor: "start", step: 2 },
+    { from: "client", to: "branch", fromSide: "right", toSide: "left", via: [[285, 150], [285, 240]], label: "`prompt`", labelAt: [300, 232], labelAnchor: "start", step: 3 },
+  ]}
+/>
+
+A `/fork` command branches a conversation. The new thread starts with everything said so far, and the original thread goes on separately. Use it to try another direction without losing the current one. Each thread is one [Pi agent](/docs/actors/durable-agents), keyed by the thread, and branching is a [fork](/docs/actors/fork) of that agent.
+
+<Steps>
+
+<Step title="Install">
+
+```sh
+npm add @rivet-dev/pi @earendil-works/pi-durable rivetkit
+```
+
+Forks need `rivetkit` 3.1 or later.
+
+</Step>
+
+<Step title="Create the agent">
+
+`parent` reads `c.forkChain`, which lists the forks behind an agent, oldest first. Its last entry is the thread this one branched from. `discard` and `onFork` are for [/btw](#ask-a-side-question-with-btw).
+
+<CodeSnippet product="agents" file="examples/docs/branch-conversations/server.ts" title="server.ts" />
+
+</Step>
+
+<Step title="Branch a conversation">
+
+`client.agent.fork` gives the branch the main thread's whole history, without copying it, and a key of its own. After the fork, each thread keeps its own messages, so the branch never sees "Add a day trip to Sintra."
+
+<CodeSnippet product="agents" file="examples/docs/branch-conversations/client.ts" title="client.ts" />
+
+</Step>
+
+<Step title="Try it">
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...
+npx tsx server.ts
+```
+
+In another terminal, run `npx tsx client.ts`. It prints the plan, the budget plan from the branch, the main thread's Sintra plan, and the main thread's ID as the branch's parent.
+
+</Step>
+
+</Steps>
+
+## Ask a Side Question with /btw
+
+<Diagram
+  id="btw-side-question"
+  label="The chat client gives the user's agent a long task with prompt. While the agent works, the client forks it, which copies the agent's conversation into a /btw fork without calling the agent. The client asks the fork one question, the fork answers, and the client discards the fork. The numbers show the order of the calls. The agent's own conversation never changes."
+  nodes={[
+    { id: "client", x: 20, y: 120, w: 150, title: "Chat client", subtitle: "`/btw` command" },
+    { id: "agent", x: 400, y: 30, w: 225, product: "agents", title: "`agent`", subtitle: "keeps working" },
+    { id: "btw", x: 400, y: 210, w: 225, product: "agents", highlight: true, title: "`/btw` fork", subtitle: "one answer, then discarded" },
+  ]}
+  edges={[
+    { from: "client", to: "agent", fromSide: "top", toSide: "left", via: [[95, 60]], label: "`prompt` a long task", labelAt: [215, 52], step: 1 },
+    { from: "agent", to: "btw", fromSide: "bottom", toSide: "top", label: "`fork` copies the conversation", labelAt: [522, 150], labelAnchor: "start", step: 2 },
+    { from: "client", to: "btw", fromSide: "right", toSide: "left", via: [[285, 150], [285, 240]], label: "one question", labelAt: [300, 232], labelAnchor: "start", step: 3 },
+    { from: "btw", to: "client", kind: "reply", fromSide: "bottom", toSide: "bottom", via: [[512, 310], [95, 310]], label: "answer", step: 4 },
+  ]}
+/>
+
+A `/btw` command asks an agent about its work without derailing it: "btw, which step looks riskiest?" The client forks the agent, asks the fork one question, shows the answer, and discards the fork. Forking never calls the agent, so it keeps working, and the question never reaches its conversation.
+
+<CodeSnippet product="agents" file="examples/docs/branch-conversations/btw.ts" title="btw.ts" />
+
+Run `npx tsx btw.ts` with the server running. The side answer prints while the agent is still planning.
+
+## Gotchas
+
+- **Abort the copied turn.** A fork copies a turn the source is in the middle of and would continue it, repeating its model calls. `conversation.abort` stops that turn in the fork only.
+- **A fork starts from saved steps.** Pi saves each step as it goes, so text the agent is writing at the moment of the fork is not in the fork.
+- **A key is taken once.** A second fork with the same key fails with `actor.duplicate_key`. Use a new ID for every branch. When you retry a fork whose reply was lost, `actor.duplicate_key` means the branch exists.
+- **Keep your own list of threads.** A fork is not listed under its source. Record the new thread's key wherever your app lists threads.
+- **Use keyless forks for /btw.** Nobody needs to find a side question again, so it gets no key and can never collide.
+- **Discard every /btw fork.** A fork is a full agent that keeps its storage until it is destroyed. The `discard` that `onFork` schedules cleans up after a client that crashed first.
+- **Fork only agents without a sandbox.** A fork of an agent with a [sandbox](/guides/agent-sandboxes) copies the record of that sandbox, so both agents would run their tools in the same sandbox.
+- **Forks cost only what they add.** The shared history is stored once. A branch stores only the messages it writes after the fork.

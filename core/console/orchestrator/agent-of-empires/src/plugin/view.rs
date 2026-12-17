@@ -1,0 +1,143 @@
+//! The shared plugin view-model: one Rust description of a plugin that both the
+
+use aoe_plugin_api::UiSlot;
+use serde::Serialize;
+
+use super::registry::LoadedPlugin;
+use crate::session::Config;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginView {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub icon: Option<String>,
+    pub icon_asset_url: Option<String>,
+    pub enabled: bool,
+    pub builtin: bool,
+    pub validation: String,
+    pub source: Option<String>,
+    pub capabilities: Vec<String>,
+    pub ui_contributions: Vec<UiContributionView>,
+    pub granted: bool,
+    pub needs_reapproval: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct UiContributionView {
+    pub slot: String,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Where a `page` slot's bundle is served.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// A declared page of an active plugin, as listed by `GET /api/plugins/ui-state`.
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginPageView {
+    pub plugin_id: String,
+    pub id: String,
+    pub title: String,
+    pub icon: Option<String>,
+    pub url: String,
+    /// The page's bridge gates on these; the grant covers all of them for an active plugin.
+    pub capabilities: Vec<String>,
+    /// The page opted in to receive the `?link=` value of its dashboard URL.
+    pub deep_link: bool,
+    /// `"header"` or `"sidebar"`: where the desktop dashboard lists the page.
+    pub placement: &'static str,
+    /// The page opted in to showing the session it opens in a split pane.
+    pub split_view: bool,
+    /// The page's `visible_when` setting is off: the dashboard leaves the page out of its lists, and a direct link still opens it.
+    pub hidden: bool,
+}
+
+pub fn page_url(plugin_id: &str, page_id: &str) -> String {
+    format!("/api/plugins/{plugin_id}/pages/{page_id}")
+}
+
+impl LoadedPlugin {
+    pub fn view(&self) -> PluginView {
+        PluginView {
+            id: self.id().to_string(),
+            name: self.manifest.name.clone(),
+            version: self.manifest.version.clone(),
+            description: self.manifest.description.clone(),
+            icon: self.manifest.icon.clone(),
+            icon_asset_url: (self.manifest.icon_asset.is_some() && self.dir.is_some())
+                .then(|| format!("/plugin-icons/{}", self.id())),
+            enabled: self.enabled,
+            builtin: self.builtin(),
+            validation: self.validation.as_str().to_string(),
+            source: self.source.clone(),
+            capabilities: self.capability_ids(),
+            ui_contributions: self
+                .manifest
+                .ui
+                .iter()
+                .map(|u| UiContributionView {
+                    slot: u.slot.as_str().to_string(),
+                    id: u.id.clone(),
+                    title: u.title.clone(),
+                    icon: u.icon.clone(),
+                    url: (u.slot == UiSlot::Page).then(|| page_url(self.id(), &u.id)),
+                })
+                .collect(),
+            granted: self.granted,
+            needs_reapproval: self.needs_reapproval(),
+        }
+    }
+
+    fn capability_ids(&self) -> Vec<String> {
+        self.manifest
+            .capabilities
+            .iter()
+            .map(|c| c.as_str().to_string())
+            .collect()
+    }
+
+    pub fn has_conditional_page(&self) -> bool {
+        self.manifest.ui.iter().any(|u| u.visible_when.is_some())
+    }
+
+    /// A `bool` setting's value in the global config, the only layer plugin settings share across
+    /// profiles and projects; unset falls back to the declared default, then to off.
+    fn bool_setting(&self, config: &Config, key: &str) -> bool {
+        config
+            .plugins
+            .get(self.id())
+            .and_then(|plugin| plugin.settings.get(key)?.as_bool())
+            .or_else(|| {
+                let setting = self.manifest.settings.iter().find(|s| s.key == key)?;
+                setting.default.as_ref()?.as_bool()
+            })
+            .unwrap_or(false)
+    }
+
+    pub fn pages<'a>(&'a self, config: &'a Config) -> impl Iterator<Item = PluginPageView> + 'a {
+        self.manifest
+            .ui
+            .iter()
+            .filter(|u| u.slot == UiSlot::Page)
+            .map(move |u| PluginPageView {
+                plugin_id: self.id().to_string(),
+                id: u.id.clone(),
+                title: u.title.clone().unwrap_or_default(),
+                icon: u.icon.clone(),
+                url: page_url(self.id(), &u.id),
+                capabilities: self.capability_ids(),
+                deep_link: u.deep_link,
+                placement: u.placement.unwrap_or_default().as_str(),
+                split_view: u.split_view,
+                hidden: u
+                    .visible_when
+                    .as_deref()
+                    .is_some_and(|key| !self.bool_setting(config, key)),
+            })
+    }
+}

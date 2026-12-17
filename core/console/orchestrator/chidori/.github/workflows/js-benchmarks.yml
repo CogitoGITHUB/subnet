@@ -1,0 +1,144 @@
+name: JS benchmarks
+
+# Runs the chidori-js cross-runtime benchmark suite (chidori-js interpreter
+# and its opt-in Cranelift kernel-JIT mode vs Node.js vs Bun vs CPython,
+# wall-clock + peak memory) plus the in-process heap-utilization bench
+# (`cargo bench -p chidori-js --bench memory`) on PRs that touch the engine,
+# and posts the results tables as a single sticky comment on the PR (updated
+# in place on each run, not re-posted).
+#
+# These numbers come from a shared GitHub-hosted runner, so treat them as
+# ratios for a quick smell-test, not as a precise performance gate — the job
+# never fails the build on timing, only on a correctness mismatch between
+# runtimes (which the harness exits non-zero on).
+on:
+  pull_request:
+    paths:
+      - "crates/chidori-js/**"
+      - ".github/workflows/js-benchmarks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: js-benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  benchmark:
+    name: chidori-js (interp + JIT) vs Node vs Bun vs CPython
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Reuse the engine build cache so we don't pay a cold compile every run.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: js-benchmarks
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      # The runner image ships a python3, but pin explicitly so the cpython
+      # column doesn't silently vanish (the harness skips missing runtimes)
+      # or drift across image updates.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # GNU time gives the harness exact peak-RSS (ru_maxrss) for the memory
+      # table. Best-effort: without it the harness falls back to polling
+      # /proc/<pid>/status VmHWM, which is near-exact for these workloads.
+      - name: Install GNU time (exact peak-RSS measurement)
+        run: sudo apt-get install -y time || true
+
+      - name: Build chidori-js run example (release)
+        run: cargo build --release -p chidori-js --example run
+
+      # The chidori-js (JIT) column: the same engine with the opt-in
+      # Cranelift kernel JIT compiled in and enabled (docs/cranelift-jit.md).
+      # A separate feature build, so it shares the cache key but adds the
+      # cranelift backend on top.
+      - name: Build chidori-js-jit binary (release, --features jit)
+        run: cargo build --release -p chidori-js --features jit --bin chidori-js-jit
+
+      # In-process heap numbers (tracking allocator: realm footprint, per-run
+      # peak/churn/retained, leak check). Deterministic byte counts, so unlike
+      # the timings they ARE comparable across runs; still informational only —
+      # the step fails solely if the bench itself errors.
+      - name: Run in-process memory benchmarks
+        run: |
+          set -o pipefail
+          cargo bench -p chidori-js --bench memory | tee memory-report.txt
+
+      - name: Run cross-runtime benchmarks
+        run: |
+          node crates/chidori-js/benchmarks/run.mjs \
+            --no-build \
+            --markdown benchmark-report.md \
+            --json benchmark-report.json
+
+      # Fold the heap numbers into the same sticky-comment report, after the
+      # cross-runtime tables.
+      - name: Append memory report to Markdown report
+        run: |
+          {
+            echo ""
+            echo "### In-process heap utilization (exact bytes, tracking allocator)"
+            echo ""
+            echo '```'
+            cat memory-report.txt
+            echo '```'
+          } >> benchmark-report.md
+
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: js-benchmark-report
+          path: |
+            benchmark-report.md
+            benchmark-report.json
+            memory-report.txt
+
+      # Post/update the sticky PR comment. Skipped for fork PRs (their token is
+      # read-only and can't comment) and for manual workflow_dispatch runs.
+      - name: Comment benchmark results on PR
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- chidori-js-benchmarks -->';
+            const body = fs.readFileSync('benchmark-report.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              { owner, repo, issue_number, per_page: 100 },
+            );
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner, repo, comment_id: existing.id, body,
+              });
+              core.info(`Updated benchmark comment ${existing.id}`);
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number, body,
+              });
+              core.info('Created benchmark comment');
+            }

@@ -1,0 +1,32 @@
+[package]
+name = "windmill-dep-map"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+
+[lib]
+name = "windmill_dep_map"
+path = "src/lib.rs"
+# src/ has no doctests: remove this line before adding one, or cargo test never runs it.
+doctest = false
+
+[features]
+default = []
+python = ["windmill-parse-helper/python"]
+private = []
+
+[dependencies]
+windmill-common = { workspace = true, default-features = false }
+windmill-api-auth.workspace = true
+windmill-queue.workspace = true
+windmill-parse-helper.workspace = true
+sqlx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+lazy_static.workspace = true
+chrono.workspace = true
+itertools.workspace = true
+futures.workspace = true
+uuid.workspace = true

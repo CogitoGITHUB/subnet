@@ -1,0 +1,233 @@
+//! Portable edit/diff/undo/retry policy. Hosts own I/O and mutation; typed
+//! outcomes preserve refusal versus conversation-fallback without parsing text.
+
+use super::{CommandResult, DebugAction};
+use codewhale_command_contract::facets::*;
+use codewhale_command_contract::handler::{
+    CommandCapabilities as Caps, CommandContexts, CommandHandler,
+};
+use codewhale_command_contract::metadata::{CommandInfo, RegisterCommand};
+
+macro_rules! registration {
+    ($ty:ident, $name:literal, $usage:literal, $aliases:expr, $key:literal, $caps:expr, $handler:ident) => {
+        pub struct $ty;
+        impl RegisterCommand<CommandResult> for $ty {
+            fn info() -> &'static CommandInfo {
+                &CommandInfo {
+                    name: $name,
+                    aliases: $aliases,
+                    usage: $usage,
+                    description_key: $key,
+                }
+            }
+            fn handler() -> CommandHandler<CommandResult> {
+                CommandHandler::Contextual {
+                    capabilities: $caps,
+                    handler: $handler,
+                }
+            }
+        }
+    };
+}
+registration!(
+    EditCmd,
+    "edit",
+    "/edit",
+    &[],
+    "cmd_edit_description",
+    Caps::DEBUG_HISTORY,
+    edit
+);
+registration!(
+    DiffCmd,
+    "diff",
+    "/diff",
+    &[],
+    "cmd_diff_description",
+    Caps::DEBUG_DIFF.union(Caps::PRESENTATION),
+    diff
+);
+registration!(
+    UndoCmd,
+    "undo",
+    "/undo [force|select]",
+    &[],
+    "cmd_undo_description",
+    Caps::DEBUG_UNDO
+        .union(Caps::DEBUG_HISTORY)
+        .union(Caps::PRESENTATION),
+    undo
+);
+registration!(
+    RetryCmd,
+    "retry",
+    "/retry",
+    &["chongshi"],
+    "cmd_retry_description",
+    Caps::DEBUG_HISTORY,
+    retry
+);
+
+pub(super) fn edit(contexts: CommandContexts<'_>, _: Option<&str>) -> CommandResult {
+    let mut parts = contexts.into_parts();
+    let Some(history) = parts.debug_history.as_deref_mut() else {
+        return CommandResult::error("Command capability unavailable: debug_history");
+    };
+    match history.last_user_input() {
+        Some(input) => {
+            history.load_composer(input);
+            CommandResult::message(
+                "Last message loaded into composer — edit and press Enter to resubmit",
+            )
+        }
+        None => CommandResult::message("No previous message to edit"),
+    }
+}
+
+pub(super) fn retry(contexts: CommandContexts<'_>, _: Option<&str>) -> CommandResult {
+    let mut parts = contexts.into_parts();
+    let Some(history) = parts.debug_history.as_deref_mut() else {
+        return CommandResult::error("Command capability unavailable: debug_history");
+    };
+    match history.last_user_input() {
+        Some(input) => {
+            let undone = history.undo_conversation();
+            let display_input = if input.len() > 50 {
+                let truncate_at = input
+                    .char_indices()
+                    .take_while(|(i, _)| *i <= 50)
+                    .last()
+                    .map_or(0, |(i, _)| i);
+                format!("{}...", &input[..truncate_at])
+            } else {
+                input.clone()
+            };
+            CommandResult::with_message_and_action(
+                format!("Retrying: {display_input}"),
+                DebugAction::ConversationUndo {
+                    sync: undone.sync,
+                    restored_files: 0,
+                    retry_input: Some(input),
+                },
+            )
+        }
+        None => CommandResult::error("No previous request to retry"),
+    }
+}
+
+pub(super) fn diff(contexts: CommandContexts<'_>, _: Option<&str>) -> CommandResult {
+    let mut parts = contexts.into_parts();
+    let Some(diff) = parts.debug_diff.as_deref_mut() else {
+        return CommandResult::error("Command capability unavailable: debug_diff");
+    };
+    let Some(presentation) = parts.presentation.as_deref_mut() else {
+        return CommandResult::error("Command capability unavailable: presentation");
+    };
+    match diff_report(diff.diff(), presentation) {
+        Ok(result) => result,
+        Err(error) => CommandResult::error(error),
+    }
+}
+
+fn diff_report(
+    observation: DebugDiffObservation,
+    presentation: &dyn CommandPresentationContext,
+) -> Result<CommandResult, String> {
+    Ok(match observation {
+        DebugDiffObservation::GitUnavailable => {
+            CommandResult::error(presentation.translate("cmd_diff_git_unavailable", &[])?)
+        }
+        DebugDiffObservation::NoBaseline => {
+            CommandResult::message(presentation.translate("cmd_diff_no_baseline", &[])?)
+        }
+        DebugDiffObservation::Failed(error) => {
+            CommandResult::message(presentation.translate("cmd_diff_failed", &[("error", &error)])?)
+        }
+        DebugDiffObservation::Output {
+            names,
+            stat,
+            patch,
+            patch_truncated,
+        } => {
+            if names.trim().is_empty() {
+                return Ok(CommandResult::message(
+                    presentation.translate("cmd_diff_no_changes", &[])?,
+                ));
+            }
+
+            let files: Vec<&str> = names.lines().filter(|l| !l.is_empty()).collect();
+            let file_count = files.len();
+            let file_list = files.join("\n");
+
+            // Detect rename entries (e.g. "foo -> bar") and exclude them
+            // from the file-count header so the user sees only actual
+            // modifications.
+            let renamed_count = files.iter().filter(|f| f.contains(" -> ")).count();
+            let summary = if renamed_count > 0 {
+                presentation.translate(
+                    "cmd_diff_changed_files_renamed",
+                    &[
+                        ("count", &file_count.to_string()),
+                        ("renamed", &renamed_count.to_string()),
+                        ("files", &file_list),
+                    ],
+                )?
+            } else {
+                presentation.translate(
+                    "cmd_diff_changed_files",
+                    &[("count", &file_count.to_string()), ("files", &file_list)],
+                )?
+            };
+
+            let stat_str = stat.trim();
+            let mut message = summary;
+            if !stat_str.is_empty() {
+                let stat_header = presentation.translate("cmd_diff_stat_header", &[])?;
+                message.push_str(&format!("\n\n── {stat_header} ──\n"));
+                message.push_str(stat_str);
+            }
+            if patch_truncated {
+                message.push_str("\n\n");
+                message.push_str(&presentation.translate("cmd_diff_truncated", &[])?);
+            }
+            if patch.trim().is_empty() {
+                return Ok(CommandResult::message(message));
+            }
+            CommandResult::with_message_and_action(
+                message,
+                DebugAction::OpenDiffPager {
+                    title: presentation.translate("cmd_diff_title", &[])?,
+                    diff: patch,
+                },
+            )
+        }
+    })
+}
+
+pub(super) fn undo(contexts: CommandContexts<'_>, arg: Option<&str>) -> CommandResult {
+    let mut parts = contexts.into_parts();
+    if parts.debug_undo.is_none() {
+        return CommandResult::error("Command capability unavailable: debug_undo");
+    }
+    if parts.debug_history.is_none() {
+        return CommandResult::error("Command capability unavailable: debug_history");
+    }
+    let Some(presentation) = parts.presentation.as_deref_mut() else {
+        return CommandResult::error("Command capability unavailable: presentation");
+    };
+    match arg.map(str::trim).filter(|arg| !arg.is_empty()) {
+        None => CommandResult::action(DebugAction::UndoLatestRequest { force: false }),
+        Some(arg) if arg.eq_ignore_ascii_case("force") => {
+            CommandResult::action(DebugAction::UndoLatestRequest { force: true })
+        }
+        Some(arg) if arg.eq_ignore_ascii_case("select") => {
+            CommandResult::action(DebugAction::OpenUndoSelector)
+        }
+        Some(other) => {
+            match presentation.translate("cmd_undo_unknown_option", &[("option", other)]) {
+                Ok(message) => CommandResult::error(message),
+                Err(error) => CommandResult::error(error),
+            }
+        }
+    }
+}

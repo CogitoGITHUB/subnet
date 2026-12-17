@@ -1,0 +1,348 @@
+// Per-agent structured view defaults. Choices come from what each agent last
+// advertised over ACP; unknown values degrade to free text marked unverified.
+
+import { useEffect, useState } from "react";
+
+import { fetchAcpOptionCatalog, fetchAgents } from "../../lib/api";
+import type { AgentOptionEntry } from "../../lib/api";
+import type { ConfigOptionCategory, ConfigOptionDescriptor } from "../../lib/acpTypes";
+import type { AgentInfo } from "../../lib/types";
+import { rowGroupProps } from "./rowLabel";
+import type { CustomWidgetProps } from "./customWidgets";
+import { INPUT } from "../../lib/surfaces";
+import { BUTTON_GHOST_SM, FIELD_DESCRIPTION, FIELD_LABEL, INSET } from "../../lib/surfaces";
+import { PanelMessage } from "../panelParts";
+import { SelectField, TextField } from "./FormFields";
+
+// Per-model rows sit in a dense line, so their controls stay content-width.
+const ROW_INPUT = `${INPUT} !w-auto`;
+
+interface AcpAgentDefaults {
+  model?: string;
+  effort?: string;
+  mode?: string;
+  effort_by_model?: Record<string, string>;
+}
+
+type DefaultsMap = Record<string, AcpAgentDefaults>;
+
+function asMap(value: unknown): DefaultsMap {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as DefaultsMap;
+  }
+  return {};
+}
+
+function isEmptyDefaults(d: AcpAgentDefaults): boolean {
+  return !d.model && !d.effort && !d.mode && (!d.effort_by_model || Object.keys(d.effort_by_model).length === 0);
+}
+
+function optionByCategory(
+  options: ConfigOptionDescriptor[] | undefined,
+  category: ConfigOptionCategory,
+): ConfigOptionDescriptor | undefined {
+  return options?.find((o) => o.category === category);
+}
+
+/** Keeps a saved value missing from the catalog selected as "(unverified)". */
+function selectOptions(
+  descriptor: ConfigOptionDescriptor | undefined,
+  saved: string | undefined,
+  defaultLabel: string,
+): { value: string; label: string }[] {
+  const opts: { value: string; label: string }[] = [{ value: "", label: defaultLabel }];
+  const choices = descriptor?.options ?? [];
+  for (const c of choices) opts.push({ value: c.value, label: c.name || c.value });
+  if (saved && !choices.some((c) => c.value === saved)) {
+    opts.push({ value: saved, label: `${saved} (unverified)` });
+  }
+  return opts;
+}
+
+function freshness(entry: AgentOptionEntry | undefined): string {
+  if (!entry) {
+    return "No options cached yet. Start a structured session with this agent to populate the lists; you can type values in the meantime.";
+  }
+  const when = new Date(entry.updated_at);
+  const stamp = isNaN(when.getTime()) ? entry.updated_at : when.toLocaleString();
+  return `Options last seen ${stamp}.`;
+}
+
+/** A dropdown when the agent advertised choices, else free text. */
+function OptionField({
+  label,
+  descriptor,
+  value,
+  onChange,
+  defaultLabel,
+  placeholder,
+}: {
+  label: string;
+  descriptor: ConfigOptionDescriptor | undefined;
+  value: string | undefined;
+  onChange: (v: string) => void;
+  defaultLabel: string;
+  placeholder: string;
+}) {
+  if (descriptor && descriptor.options.length > 0) {
+    return (
+      <SelectField
+        label={label}
+        value={value ?? ""}
+        onChange={onChange}
+        options={selectOptions(descriptor, value, defaultLabel)}
+      />
+    );
+  }
+  return <TextField label={label} value={value ?? ""} onChange={onChange} placeholder={placeholder} mono />;
+}
+
+function AgentDefaultsCard({
+  agent,
+  entry,
+  defaults,
+  onChange,
+}: {
+  agent: AgentInfo;
+  entry: AgentOptionEntry | undefined;
+  defaults: AcpAgentDefaults;
+  onChange: (next: AcpAgentDefaults) => void;
+}) {
+  const modelDesc = optionByCategory(entry?.options, "model");
+  const modeDesc = optionByCategory(entry?.options, "mode");
+  const effortDesc = optionByCategory(entry?.options, "thought_level");
+
+  const set = (patch: Partial<AcpAgentDefaults>) => onChange({ ...defaults, ...patch });
+
+  const setPerModel = (model: string, effort: string) => {
+    const next = { ...(defaults.effort_by_model ?? {}) };
+    if (!model || !effort) {
+      if (model) delete next[model];
+    } else {
+      next[model] = effort;
+    }
+    onChange({ ...defaults, effort_by_model: next });
+  };
+
+  const removePerModel = (model: string) => {
+    const next = { ...(defaults.effort_by_model ?? {}) };
+    delete next[model];
+    onChange({ ...defaults, effort_by_model: next });
+  };
+
+  const perModel = Object.entries(defaults.effort_by_model ?? {});
+  const modelChoices = modelDesc?.options ?? [];
+  const effortChoices = effortDesc?.options ?? [];
+  const addableModels = modelChoices.filter((c) => !(c.value in (defaults.effort_by_model ?? {})));
+
+  return (
+    <div className={`${INSET} p-3 space-y-3`}>
+      <div className="flex items-baseline justify-between">
+        <h5 className="text-[15px] md:text-sm font-semibold text-text-primary">{agent.name}</h5>
+        <span className="flex items-baseline gap-1.5">
+          {agent.lifecycle?.state === "deprecated" && (
+            <span
+              className="font-mono text-[11px] md:text-meta text-status-warning"
+              data-testid={`acp-defaults-deprecated-${agent.name}`}
+            >
+              deprecated
+            </span>
+          )}
+          {!agent.installed && <span className="text-meta text-text-secondary">not installed</span>}
+        </span>
+      </div>
+      <PanelMessage>{freshness(entry)}</PanelMessage>
+
+      <OptionField
+        label="Default model"
+        descriptor={modelDesc}
+        value={defaults.model}
+        onChange={(v) => set({ model: v || undefined })}
+        defaultLabel="Adapter default"
+        placeholder="e.g. openai/gpt-5.5"
+      />
+      <OptionField
+        label="Default mode"
+        descriptor={modeDesc}
+        value={defaults.mode}
+        onChange={(v) => set({ mode: v || undefined })}
+        defaultLabel="Adapter default"
+        placeholder="e.g. plan"
+      />
+      <OptionField
+        label="Default thinking"
+        descriptor={effortDesc}
+        value={defaults.effort}
+        onChange={(v) => set({ effort: v || undefined })}
+        defaultLabel="Adapter default"
+        placeholder="e.g. high"
+      />
+
+      <div className="space-y-2">
+        <div>
+          <div className={FIELD_LABEL}>Per-model thinking</div>
+          <div className={FIELD_DESCRIPTION.replace("mb-2", "mb-0")}>
+            Overrides the default thinking when that model is the resolved model.
+          </div>
+        </div>
+        {perModel.map(([model, effort]) => (
+          <div key={model} className="flex items-center gap-2" data-testid={`per-model-row-${model}`}>
+            <span className="flex-1 truncate font-mono text-[12px] md:text-meta text-text-secondary" title={model}>
+              {model}
+            </span>
+            {effortChoices.length > 0 ? (
+              <select
+                aria-label={`Thinking for ${model}`}
+                value={effort}
+                onChange={(e) => setPerModel(model, e.target.value)}
+                className={ROW_INPUT}
+              >
+                {selectOptions(effortDesc, effort, "Adapter default").map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                aria-label={`Thinking for ${model}`}
+                value={effort}
+                onChange={(e) => setPerModel(model, e.target.value)}
+                className={`${INPUT} !w-24 font-mono`}
+              />
+            )}
+            <button
+              type="button"
+              aria-label={`Remove override for ${model}`}
+              onClick={() => removePerModel(model)}
+              className={BUTTON_GHOST_SM}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        {addableModels.length > 0 && (
+          <select
+            aria-label={`Add per-model thinking override for ${agent.name}`}
+            value=""
+            onChange={(e) => {
+              const model = e.target.value;
+              if (model) setPerModel(model, effortChoices[0]?.value ?? "high");
+            }}
+            className={ROW_INPUT}
+          >
+            <option value="">Add override for model…</option>
+            {addableModels.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.name || c.value}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AcpDefaultsWidget({ value, save, row }: CustomWidgetProps) {
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [catalog, setCatalog] = useState<Record<string, AgentOptionEntry>>({});
+  const [rawOpen, setRawOpen] = useState(false);
+  const [rawText, setRawText] = useState("");
+  const [rawError, setRawError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const [a, c] = await Promise.all([
+        fetchAgents().catch(() => [] as AgentInfo[]),
+        fetchAcpOptionCatalog().catch(() => ({ version: 1, agents: {} })),
+      ]);
+      if (!alive) return;
+      setAgents(a ?? []);
+      setCatalog(c.agents ?? {});
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const map = asMap(value);
+  // Defaults for agents no longer listed stay editable in the raw JSON fold.
+  const acpAgents = agents.filter((a) => a.acp_capable);
+
+  const saveAgent = (agentName: string, next: AcpAgentDefaults) => {
+    const nextMap: DefaultsMap = { ...map };
+    if (isEmptyDefaults(next)) {
+      delete nextMap[agentName];
+    } else {
+      nextMap[agentName] = next;
+    }
+    void save(nextMap);
+  };
+
+  return (
+    <div {...rowGroupProps(row)} className="space-y-3">
+      {acpAgents.length === 0 ? (
+        <PanelMessage>No ACP-capable agents detected.</PanelMessage>
+      ) : (
+        acpAgents.map((agent) => (
+          <AgentDefaultsCard
+            key={agent.name}
+            agent={agent}
+            entry={catalog[agent.name]}
+            defaults={map[agent.name] ?? {}}
+            onChange={(next) => saveAgent(agent.name, next)}
+          />
+        ))
+      )}
+
+      <details
+        open={rawOpen}
+        onToggle={(e) => {
+          const open = (e.target as HTMLDetailsElement).open;
+          setRawOpen(open);
+          if (open) {
+            setRawText(JSON.stringify(map, null, 2));
+            setRawError(null);
+          }
+        }}
+      >
+        <summary className="min-h-7 max-md:min-h-11 flex items-center cursor-pointer text-[13px] md:text-body text-text-secondary hover:text-text-primary">
+          Advanced: edit raw JSON
+        </summary>
+        <div className="mt-2 space-y-1">
+          <TextField
+            label=""
+            value={rawText}
+            onChange={(v) => {
+              setRawText(v);
+              const trimmed = v.trim();
+              if (!trimmed) {
+                setRawError(null);
+                void save({});
+                return;
+              }
+              try {
+                const parsed = JSON.parse(trimmed);
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                  setRawError(null);
+                  void save(parsed);
+                } else {
+                  setRawError("Must be a JSON object (agent -> defaults)");
+                }
+              } catch {
+                setRawError("Invalid JSON");
+              }
+            }}
+            placeholder='{"opencode":{"model":"openai/gpt-5.5","effort":"high"}}'
+            mono
+            multiline
+          />
+          {rawError && <PanelMessage tone="error">{rawError}</PanelMessage>}
+        </div>
+      </details>
+    </div>
+  );
+}

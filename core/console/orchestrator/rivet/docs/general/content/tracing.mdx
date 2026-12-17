@@ -1,0 +1,180 @@
+---
+title: "OpenTelemetry"
+description: "Export traces from Rivet Actors, add application spans, and follow work across actors with ray IDs."
+skill: true
+---
+
+Rivet gives you automatic instrumentation of actor actions, HTTP handlers, actor-to-actor calls, SQLite operations, and scheduled actions.
+
+This helps you investigate anything that looks slow, walk through complex actor-to-actor flows, and get end-to-end context into the life of your actor.
+
+<div style="overflow-x:auto">
+<svg viewBox="0 0 660 200" role="img" aria-label="RivetKit's automatic spans and your application spans, from @opentelemetry/api or @effect/opentelemetry, flow into one OTLP collector configured by OTEL_EXPORTER_OTLP_TRACES_ENDPOINT." style="width:100%;max-width:660px;height:auto;display:block;margin:2.5rem auto;font-family:system-ui,sans-serif">
+  <defs><marker id="otel-arch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="rgb(var(--site-pine, 46 64 52))"/></marker></defs>
+  <rect x="20" y="20" width="250" height="168" rx="10" fill="rgb(var(--site-paper-mid, 250 248 243))" stroke="rgb(var(--site-pine, 46 64 52))" stroke-width="1.4" stroke-dasharray="7 6"/>
+  <text x="40" y="44" font-size="11" font-family="ui-monospace,monospace" font-weight="600" letter-spacing="0.14em" fill="rgb(var(--site-pine, 46 64 52))">YOUR NODE</text>
+  <g stroke="rgb(var(--site-ink, 27 25 22))" stroke-width="1.4">
+    <rect x="40" y="58" width="210" height="50" rx="7" fill="rgb(var(--site-pine, 46 64 52) / 0.12)"/>
+    <rect x="40" y="122" width="210" height="50" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+    <rect x="420" y="80" width="200" height="56" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+  </g>
+  <g text-anchor="middle" fill="rgb(var(--site-ink, 27 25 22))">
+    <text x="145" y="80" font-size="13" font-weight="600">RivetKit</text>
+    <text x="145" y="97" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">automatic actor spans</text>
+    <text x="145" y="144" font-size="13" font-weight="600">Your code</text>
+    <text x="145" y="161" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">application spans</text>
+    <text x="520" y="104" font-size="13" font-weight="600">OTLP collector</text>
+    <text x="520" y="121" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">Jaeger, Tempo, Honeycomb</text>
+    <text x="355" y="100" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">OTLP</text>
+    <text x="520" y="160" font-size="10" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink-soft, 86 82 74))">OTEL_EXPORTER_OTLP_TRACES_ENDPOINT</text>
+  </g>
+  <g stroke="rgb(var(--site-pine, 46 64 52))" stroke-width="1.4" fill="none">
+    <path d="M251 83 H300 V108"/>
+    <path d="M251 147 H300 V108"/>
+    <path d="M300 108 H419" marker-end="url(#otel-arch-arrow)"/>
+  </g>
+</svg>
+</div>
+
+## Quickstart
+
+Set an OTLP exporter within the process that runs your actors, next to `RIVET_ENDPOINT`, and redeploy:
+
+```bash
+OTEL_SERVICE_NAME=my-rad-app
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://collector:4318/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_PROTOCOL=http/protobuf
+```
+
+`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` acts as a feature flag; setting it enables tracing. See [Configure the exporter](#configure-the-exporter) for more options.
+
+You should now see spans named `{actor}/{action}` in your observability platform under `OTEL_SERVICE_NAME`.
+
+## What gets traced
+
+Each span shows how long an operation took and whether it failed. RivetKit records:
+
+- Actions and HTTP handlers, with the operations they perform shown underneath
+- Calls through `c.client()`, including time spent routing, waking the other actor, and retrying
+- SQLite operations, without recording SQL text, bindings, or results
+- Scheduled actions, in a new trace linked to the work that scheduled them
+- Workflow runs and steps. Each run is a new trace linked to the run before it
+
+The full list of span names and attributes lives in [`telemetry.rs`](https://github.com/rivet-dev/rivet/blob/main/rivetkit-rust/packages/rivetkit-core/src/telemetry.rs), and the SQLite operations in [`sqlite/mod.rs`](https://github.com/rivet-dev/rivet/blob/main/rivetkit-rust/packages/rivetkit-core/src/actor/sqlite/mod.rs).
+
+## Add application spans
+
+You can trace your own actor code with `@opentelemetry/api`. Your spans will nest with RivetKit spans in the same trace.
+
+Here's a quick guide on how to set this up:
+
+<Steps>
+<Step title="Install the API and SDK">
+
+```bash
+npm install @opentelemetry/api @opentelemetry/sdk-node
+```
+
+</Step>
+<Step title="Start the SDK">
+
+Start the SDK before your RivetKit registry:
+
+<CodeSnippet file="examples/docs/general-tracing/sdk.ts" />
+
+</Step>
+<Step title="Trace your code">
+
+Wrap the code you want to measure in `startActiveSpan()`:
+
+<CodeSnippet file="examples/docs/general-tracing/application-span.ts" />
+
+</Step>
+</Steps>
+
+Calling `query` produces this trace:
+
+```
+counter/query
+└── counter.query             application span
+    └── rivet.sqlite.execute  traced by RivetKit
+```
+
+<Note>
+Use a fixed span name, such as `generate_response`. Avoid building the name from changing values, like `generate_response_${requestId}`. Put those values in span attributes instead.
+</Note>
+
+## Follow work across actors with ray IDs
+
+A ray ID follows a request across actor calls and scheduled work. Rivet supplies one automatically, or you can provide your own.
+
+Each action box shows an actor running an action. RivetKit records each execution as a **span**, with its duration and outcome.
+
+<div style="overflow-x:auto">
+<svg viewBox="0 0 760 290" role="img" aria-label="A caller sends a request to Rivet, which assigns a ray ID or keeps the one the caller sent. Rivet forwards it to the slackThread actor, which calls summarizer through c.client() and schedules postDigest for later. Every span and log line along the way carries the same ray ID." style="width:100%;max-width:760px;height:auto;display:block;margin:2.5rem auto;font-family:system-ui,sans-serif">
+  <defs><marker id="otel-ray-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="rgb(var(--site-pine, 46 64 52))"/></marker></defs>
+  <rect x="250" y="20" width="490" height="256" rx="10" fill="rgb(var(--site-paper-mid, 250 248 243))" stroke="rgb(var(--site-pine, 46 64 52))" stroke-width="1.4" stroke-dasharray="7 6"/>
+  <text x="270" y="44" font-size="11" font-family="ui-monospace,monospace" font-weight="600" letter-spacing="0.14em" fill="rgb(var(--site-pine, 46 64 52))">ONE RAY ID</text>
+  <g stroke="rgb(var(--site-ink, 27 25 22))" stroke-width="1.4">
+    <rect x="20" y="60" width="110" height="48" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+    <rect x="270" y="60" width="100" height="48" rx="7" fill="rgb(var(--site-pine, 46 64 52) / 0.12)"/>
+    <rect x="400" y="52" width="150" height="64" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+    <rect x="590" y="52" width="130" height="64" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+    <rect x="400" y="190" width="150" height="64" rx="7" fill="rgb(var(--site-surface, 255 255 255))"/>
+  </g>
+  <g text-anchor="middle" fill="rgb(var(--site-ink, 27 25 22))">
+    <text x="75" y="89" font-size="13" font-weight="600">Caller</text>
+    <text x="320" y="89" font-size="13" font-weight="600">Rivet</text>
+    <text x="475" y="80" font-size="13" font-weight="600">appMention</text>
+    <text x="475" y="98" font-size="11" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink-soft, 86 82 74))">slackThread</text>
+    <text x="655" y="80" font-size="13" font-weight="600">summarize</text>
+    <text x="655" y="98" font-size="11" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink-soft, 86 82 74))">summarizer</text>
+    <text x="475" y="218" font-size="13" font-weight="600">postDigest</text>
+    <text x="475" y="236" font-size="11" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink-soft, 86 82 74))">slackThread</text>
+    <text x="190" y="76" font-size="11" font-family="ui-monospace,monospace">x-rivet-ray-id</text>
+    <text x="190" y="100" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">optional</text>
+    <text x="570" y="42" font-size="11" font-family="ui-monospace,monospace">c.client()</text>
+  </g>
+  <text x="488" y="158" font-size="11" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink, 27 25 22))">c.schedule.after(60s)</text>
+  <text x="20" y="214" font-size="11" fill="rgb(var(--site-ink-soft, 86 82 74))">Same ray ID across this work</text>
+  <text x="20" y="232" font-size="11" font-family="ui-monospace,monospace" fill="rgb(var(--site-ink, 27 25 22))">ray ID: my-rivet-ray-id</text>
+  <g stroke="rgb(var(--site-pine, 46 64 52))" stroke-width="1.4" fill="none">
+    <path d="M131 84 H269" marker-end="url(#otel-ray-arrow)"/>
+    <path d="M371 84 H399" marker-end="url(#otel-ray-arrow)"/>
+    <path d="M551 84 H589" marker-end="url(#otel-ray-arrow)"/>
+    <path d="M475 117 V189" stroke-dasharray="6 5" marker-end="url(#otel-ray-arrow)"/>
+  </g>
+</svg>
+</div>
+
+- Search for `rivet.ray.id` in traces or `rayId` in [actor logs](/docs/actors/logging) to find related work.
+- To use your own ID, set `rivet.ray.id` in [OpenTelemetry baggage](https://opentelemetry.io/docs/concepts/signals/baggage/) for client calls, or send `x-rivet-ray-id` on raw HTTP requests.
+
+<Note>
+A ray ID must be 1–30 characters long and may contain only letters, digits, hyphens (`-`), and underscores (`_`). Invalid values are ignored. Use ray IDs to find related traces, not to authenticate requests.
+</Note>
+
+## Configure the exporter
+
+| Variable | Purpose |
+| --- | --- |
+| `OTEL_SERVICE_NAME` | Service name reported with spans |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Trace collector endpoint |
+| `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `http/protobuf`, `http/json`, or `grpc` |
+| `OTEL_EXPORTER_OTLP_HEADERS` | Headers sent with every export, such as auth |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Sampling |
+| `OTEL_SDK_DISABLED=true` | Turn telemetry off |
+
+For more settings, see the [OTLP exporter configuration](https://opentelemetry.io/docs/languages/sdk-configuration/otlp-exporter/) and [SDK configuration](https://opentelemetry.io/docs/languages/sdk-configuration/general/).
+
+RivetKit sends spans in the background. Actor requests continue if the collector is slow or unavailable. Spans can be lost when exports fail or the buffer fills; export failures and dropped spans are reported in warnings.
+
+## Known limitations
+
+- WebSocket handlers, lifecycle hooks, and connection callbacks do not have dedicated spans
+- Actions called over `.connect()` start a new trace instead of joining the caller's trace
+- Effect spans are not traced. Use `@effect/opentelemetry`
+- RivetKit does not add `rivet.ray.id` to your application spans
+- Workflow spans do not carry a `rivet.ray.id`
+- The Wasm runtime is not traced
+- A hard process exit can lose spans still waiting in the export queue

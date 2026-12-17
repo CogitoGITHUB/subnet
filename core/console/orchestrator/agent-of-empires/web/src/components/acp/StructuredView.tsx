@@ -1,0 +1,834 @@
+// Structured view conversation surface. assistant-ui renders the thread shell;
+// state lives in AcpRuntime and is only fed to assistant-ui, never owned by it.
+
+import { useMemo, useState } from "react";
+import { ThreadPrimitive } from "@assistant-ui/react";
+import { ChevronDown } from "lucide-react";
+
+import { useIsCoarsePointer } from "../../hooks/useIsCoarsePointer";
+import { useIsWideViewport } from "../../hooks/useIsWideViewport";
+import { useMobileKeyboard } from "../../hooks/useMobileKeyboard";
+import { useWebSettings } from "../../hooks/useWebSettings";
+import { lastClearIndex } from "../../lib/acpHistoryWindow";
+import { visibleSessionNotices, type ElicitationResolution } from "../../lib/acpTypes";
+import { useAgentDisplayNames } from "../../lib/agentDisplayName";
+import { isNewSessionStarting, notRunningCopy } from "./startupWait";
+import { AgentProfileProvider, useAgentProfile } from "../../lib/agentProfileContext";
+import type { AgentProfile } from "../../lib/agentProfile";
+import { queuedReason } from "./queuedReason";
+import { conversationFontSizeRem } from "../../lib/conversationFontSize";
+import type { FileRef, FileRefSession } from "../../lib/fileRef";
+import { ChromeCollapseHandle, CollapsibleRegion } from "../CollapsibleChrome";
+import { AcpFileRefContext } from "./AcpFileRefContext";
+import { AcpRuntime, type AcpContext } from "./AcpRuntime";
+import type { AccessRequest, McpAccessChoice } from "../../lib/types";
+import type { SessionMutation } from "../../lib/api";
+import { AccessRequestCard } from "./AccessRequestCard";
+import { ApprovalCard } from "./ApprovalCard";
+import { AskUserQuestionCard } from "./AskUserQuestionCard";
+import { UrlElicitationCard } from "./UrlElicitationCard";
+import { AttentionChime } from "./AttentionChime";
+import { BackgroundAgentsContext } from "./backgroundAgentsContext";
+import { CompactionReminderBanner } from "./CompactionReminderBanner";
+import { Composer } from "./Composer";
+import { ContextPrimerBanner } from "./ContextPrimerBanner";
+import { PlanStrip } from "./PlanStrip";
+import { ModeSwitchFailedNotice, QueuedPromptsStrip, RejectedPromptsStrip, SessionNoticesStrip } from "./PromptStrips";
+import { ContainerGoneCard, type NewSessionLike } from "./ContainerGoneCard";
+import { SessionBanners } from "./SessionBanners";
+import { composerBlockedReason, containerGoneRemedy } from "./containerGone";
+import { sessionState, type SessionState } from "./sessionState";
+import { StartFailedLine, StoppedCard } from "./StateCard";
+import { useRespawnSession } from "../../hooks/useRespawnSession";
+import { pickWorkerStoppedVariant } from "./workerStoppedBanner";
+import { useServerDown } from "../../lib/connectionState";
+import type { RecreateContainer } from "../sidebar/sessionActionTargets";
+import { ConfigOptionSwitchFailedNotice } from "./SessionConfigControls";
+import { AdapterCard } from "./AdapterCard";
+import { adapterFix } from "./adapterProtocol";
+import { focusAfterCard } from "./cardFocus";
+import { SystemNotices } from "./SystemNotices";
+import { TRANSCRIPT_COLUMN } from "./transcriptColumn";
+import { AssistantMessage, UserMessage } from "./ThreadMessages";
+import { NeedsYouBar } from "./NeedsYouBar";
+import { UsageLimitSection } from "./UsageLimitBanner";
+import { ToolExpansionProvider } from "./ToolExpansion";
+import { ToolDensityToggle, ToolDisplayModeProvider, useToolDensityPref } from "./ToolDisplayMode";
+import { useTranscriptScroll } from "./useTranscriptScroll";
+import { VoiceMode } from "./VoiceMode";
+import { WorkingSpinner } from "./WorkingSpinner";
+import type { ShellMode } from "../PairedTerminal";
+
+type WorkerState = "absent" | "resuming" | "running" | "stopping";
+
+interface Props {
+  sessionId: string;
+  /** False for a retained view that is hidden or covered: no keyboard reservation. */
+  active?: boolean;
+  /** False for a non-selected retained view: no chime. Stays true while the stack is covered. */
+  selected?: boolean;
+  /** `SessionResponse.acp_worker_state`, polled. */
+  acpWorkerState: WorkerState;
+  /** Whether rate-limit auto-resume is on for this session's profile. */
+  rateLimitAutoResume?: boolean;
+  /** `SessionResponse.rate_limit_failover_to`: the account the daemon is moving this limited session to. */
+  rateLimitFailoverTo?: string;
+  /** `SessionResponse.access_request`: what the session asked its user for. */
+  accessRequest?: AccessRequest;
+  /** Title of the session `accessRequest` links to. */
+  accessPeerTitle?: string;
+  /** The aoe tools reach of the session `accessRequest` links to or adopts. */
+  accessPeerLevel?: McpAccessChoice;
+  /** Applies a session the Daemon returned for an answer given here. */
+  onSessionMutation?: (mutation: SessionMutation) => void;
+  /** The profile's Structured view settings; null where Settings can't be edited. */
+  settingsHref?: string | null;
+  /** The profile's Agent defaults row; null where Settings can't be edited. */
+  agentDefaultsHref?: string | null;
+  /** Opens a Settings link in the app. */
+  onOpenSettings?: (href: string) => void;
+  /** Session `tool` registry key. */
+  tool: string | null | undefined;
+  /** The session's `agent_profile`; the default profile when an older daemon omits it. */
+  agentProfile?: AgentProfile;
+  /** Resolved ACP agent key; the switch-agent modal's fallback before any `AgentSwitched`. */
+  acpAgent: string | null;
+  /** `hasStartedBefore(session)`. */
+  startedBefore?: boolean;
+  acpProvider: string | null;
+  /** Start this Session, for a queued row's "Start and send". */
+  onStartSession?: () => void;
+  archivedAt: string | null;
+  snoozedUntil: string | null;
+  queuedCount?: number;
+  /** Trashed sessions are read-only: no composer or queue strips. */
+  trashedAt: string | null;
+  /** Restore the trashed workspace; resolves false on failure. */
+  onRestore?: () => Promise<boolean> | void;
+  onOpenFileRef?: (ref: FileRef) => void;
+  fileRefSession?: FileRefSession | null;
+  isSandboxed?: boolean;
+  /** Whether the dashboard may recreate the container, and the title the dialog names. */
+  recreateContainer: RecreateContainer;
+  onOpenAgentsPane?: (agentId?: string) => void;
+  /** The server is read-only, so the session cannot be interrupted. */
+  serverReadOnly?: boolean;
+  /** Opens the switch-view confirmation; omitted on a read-only server. */
+  onSwitchToTerminal?: () => void;
+  /** Shows this Session's paired shell; omitted where the terminal can't be used. */
+  onOpenTerminal?: (mode: ShellMode) => void;
+  /** Whether the server lets the dashboard restart the Agent. */
+  canRestartAgent?: boolean;
+  /** Opens the wizard for a Session like this one; omitted on a read-only server. */
+  newSessionLike?: NewSessionLike;
+}
+
+const STARTER_PROMPTS = [
+  "Explain this codebase",
+  "Find recent changes worth reviewing",
+  "What does the build pipeline do?",
+];
+
+export function StructuredView(props: Props) {
+  const {
+    sessionId,
+    acpWorkerState,
+    agentProfile,
+    archivedAt,
+    snoozedUntil,
+    queuedCount,
+    onOpenFileRef,
+    fileRefSession,
+  } = props;
+  const [showClearedTurns, setShowClearedTurns] = useState(false);
+  const [toolDensity, toggleToolDensity] = useToolDensityPref();
+  return (
+    <AcpFileRefContext.Provider value={{ onOpenFileRef, fileRefSession }}>
+      <AgentProfileProvider profile={agentProfile}>
+        <ToolDisplayModeProvider density={toolDensity}>
+          <ToolExpansionProvider>
+            <AcpRuntime
+              sessionId={sessionId}
+              acpWorkerState={acpWorkerState}
+              archivedAt={archivedAt}
+              snoozedUntil={snoozedUntil}
+              queuedCount={queuedCount}
+              showClearedTurns={showClearedTurns}
+            >
+              {(ctx) => (
+                <BackgroundAgentsContext.Provider
+                  value={{
+                    sessionId,
+                    agents: ctx.state.backgroundAgents,
+                    subagents: ctx.state.subagents,
+                    cancelSubagent: ctx.cancelSubagent,
+                    workflowRuns: ctx.state.workflowRuns,
+                    backgroundTasks: ctx.state.backgroundTasks,
+                    openPane: props.onOpenAgentsPane,
+                    readOnly: !!props.serverReadOnly || !!props.trashedAt || !!props.archivedAt,
+                  }}
+                >
+                  <AcpChrome
+                    view={props}
+                    ctx={ctx}
+                    showClearedTurns={showClearedTurns}
+                    onToggleClearedTurns={() => setShowClearedTurns((v) => !v)}
+                    toolDensity={toolDensity}
+                    onToggleToolDensity={toggleToolDensity}
+                  />
+                </BackgroundAgentsContext.Provider>
+              )}
+            </AcpRuntime>
+          </ToolExpansionProvider>
+        </ToolDisplayModeProvider>
+      </AgentProfileProvider>
+    </AcpFileRefContext.Provider>
+  );
+}
+
+/** Bottom padding reserving the soft keyboard where the layout viewport does
+ *  not shrink for it (iOS regular Safari); 0 elsewhere. */
+function structuredViewRootStyle(keyboardHeight: number): React.CSSProperties | undefined {
+  return keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : undefined;
+}
+
+/** Flex root publishing the keyboard reservation and both conversation font
+ *  sizes (as rem); `index.css` picks the active size. */
+export function StructuredViewRoot({ active = true, children }: { active?: boolean; children: React.ReactNode }) {
+  const { keyboardHeight } = useMobileKeyboard();
+  const { settings } = useWebSettings();
+  const coarse = useIsCoarsePointer();
+  return (
+    <div
+      data-testid="structured-view-root"
+      className="group/pane acp-conversation-scope relative flex h-full flex-col bg-surface-900 text-text-primary max-md:[&:has(>[data-phone-banners]:empty)_[data-phone-transcript]]:pt-[calc(var(--phone-overlay-top,0px)+1.5rem)]"
+      style={
+        {
+          ...structuredViewRootStyle(active ? keyboardHeight : 0),
+          "--acp-conversation-font-size-mobile": conversationFontSizeRem(settings.structuredMobileFontSize),
+          "--acp-conversation-font-size-desktop": conversationFontSizeRem(settings.structuredDesktopFontSize),
+        } as React.CSSProperties
+      }
+    >
+      <div
+        aria-hidden="true"
+        data-pane-frame
+        className={`pointer-events-none absolute inset-0 z-10 ring-inset ${coarse ? "" : "ring-1 ring-surface-700/40"}`}
+      />
+      {children}
+    </div>
+  );
+}
+
+type Prefill = { id: string; text: string } | null;
+
+interface ChromeProps {
+  view: Props;
+  ctx: AcpContext;
+  showClearedTurns: boolean;
+  onToggleClearedTurns: () => void;
+  toolDensity: "detailed" | "compact";
+  onToggleToolDensity: () => void;
+}
+
+function AcpChrome({
+  view,
+  ctx,
+  showClearedTurns,
+  onToggleClearedTurns,
+  toolDensity,
+  onToggleToolDensity,
+}: ChromeProps) {
+  const { sessionId, acpWorkerState, acpAgent } = view;
+  const { state, status } = ctx;
+  const agentName = useAgentDisplayNames();
+  const startingAgent = isNewSessionStarting(state, ctx, acpWorkerState, !!view.startedBefore)
+    ? agentName(state.agent ?? acpAgent)
+    : null;
+  const notRunning = notRunningCopy(state, agentName(state.agent ?? acpAgent));
+  // Neither can start until restored or unarchived, so nothing here may send (#4116).
+  const readOnly = !!view.trashedAt || !!view.archivedAt;
+  // Rows before the latest `/clear` divider are the hidden history.
+  const hiddenCount = lastClearIndex(state.activity);
+  const [primerPrefill, setPrimerPrefill] = useState<Prefill>(null);
+  // The usage-limit banner covers a cap park while the limit is still known.
+  const exhaustedWithoutLimit = state.rateLimitRetriesExhausted && !state.rateLimit;
+  // Phone-width only: fold the composer away for reading.
+  const composerCollapsible = !useIsWideViewport();
+  const serverDown = useServerDown();
+  // Idle-dormant and rate-limit-parked Workers wake on a send, so they aren't down.
+  const workerDown =
+    (state.workerStopped || acpWorkerState === "absent") &&
+    !state.workerRestarting &&
+    !state.workerIdleStopped &&
+    !state.rateLimitParked;
+  const workerStarting = state.workerRestarting || acpWorkerState === "resuming";
+  // Held here, not in the Stopped card: Start unmounts that card, and a refusal can come after. A new Agent session
+  // clears it, and so does a startup error arriving or clearing, as its card or banner reports that failure.
+  const start = useRespawnSession(sessionId, `${sessionId}:${state.startupRecoveries}:${state.startupError !== null}`);
+  const session = sessionState({
+    agent: agentName(state.agent ?? acpAgent),
+    incompatible: state.incompatibleAgent ? `${adapterFix(state.incompatibleAgent)} to send.` : null,
+    // A send would start the Session, which rebuilds the container without Recreate's warning.
+    containerGone:
+      state.startupError && state.startupCause?.kind === "container_missing"
+        ? composerBlockedReason(containerGoneRemedy(!!view.canRestartAgent, view.recreateContainer.block))
+        : null,
+    readOnly: !!view.serverReadOnly,
+    serverDown,
+    waitingFor: startingAgent,
+    workerStarting,
+    workerDown,
+    stopped:
+      pickWorkerStoppedVariant({
+        workerStopped: state.workerStopped,
+        startupError: state.startupError,
+        trashedAt: view.trashedAt,
+        archivedAt: view.archivedAt,
+        snoozedUntil: view.snoozedUntil,
+        workerStopping: acpWorkerState === "stopping",
+      }) === "generic",
+  });
+  const [composerCollapsed, setComposerCollapsed] = useState(false);
+  const {
+    viewportRef,
+    belowViewportRef,
+    messagesContentRef,
+    atBottom,
+    isCoarse,
+    scrollToBottom,
+    requestEarlierHistory,
+  } = useTranscriptScroll({
+    sessionId,
+    canLoadEarlierHistory: ctx.canLoadEarlierHistory,
+    loadEarlierHistory: ctx.loadEarlierHistory,
+    loadingEarlierHistory: ctx.loadingEarlierHistory,
+    composerCollapsed,
+    promptSeq: state.promptSeq,
+    hasEverOpened: ctx.hasEverOpened,
+    localInflight: state.inflightPromptIds.length > 0,
+  });
+
+  return (
+    <StructuredViewRoot active={view.active}>
+      {/* A phone's header floats over the transcript; banners stay clear of it, and the transcript scrolls under. */}
+      <div data-phone-banners className="max-md:mt-[var(--phone-overlay-top,0px)] max-md:empty:mt-0">
+        {view.selected !== false && (
+          <AttentionChime
+            sessionId={sessionId}
+            approvals={state.pendingApprovals.length + (view.accessRequest ? 1 : 0)}
+            elicitations={state.pendingElicitations.length}
+          />
+        )}
+        <PlanStrip plan={state.plan} />
+
+        {(status !== "open" || state.lagged || exhaustedWithoutLimit || ctx.reconnecting) && (
+          <SystemNotices
+            status={status}
+            lagged={state.lagged}
+            rateLimitRetriesExhausted={exhaustedWithoutLimit}
+            hasEverOpened={ctx.hasEverOpened}
+            replayedWhileDown={ctx.replayedWhileDown}
+            reconnecting={ctx.reconnecting}
+            retryCount={ctx.retryCount}
+            maxRetries={ctx.maxRetries}
+            manualReconnect={ctx.manualReconnect}
+            newSessionStarting={startingAgent !== null}
+          />
+        )}
+
+        <SessionBanners
+          sessionId={sessionId}
+          tool={view.tool}
+          state={state}
+          acpWorkerState={acpWorkerState}
+          trashedAt={view.trashedAt}
+          archivedAt={view.archivedAt}
+          snoozedUntil={view.snoozedUntil}
+          onRestore={view.onRestore}
+          onSwitchToTerminal={view.onSwitchToTerminal}
+          dismissError={ctx.dismissError}
+          startingAgent={startingAgent}
+          canRestart={!!view.canRestartAgent}
+          onRestarted={ctx.markRestartStarted}
+          onRestartFailed={ctx.markRestartFailed}
+        />
+      </div>
+
+      <ThreadPrimitive.Root className="flex flex-1 flex-col min-h-0">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <ThreadPrimitive.Viewport
+            autoScroll={false}
+            ref={viewportRef}
+            data-testid="acp-viewport"
+            tabIndex={0}
+            className="flex-1 overflow-x-hidden overflow-y-auto [overflow-anchor:none]"
+          >
+            <div ref={messagesContentRef} data-phone-transcript className={`${TRANSCRIPT_COLUMN} px-4 py-6`}>
+              {!readOnly && (
+                <ThreadPrimitive.Empty>
+                  <EmptyState onPick={ctx.sendPrompt} notRunning={notRunning} />
+                </ThreadPrimitive.Empty>
+              )}
+
+              {state.activity.length > 0 && (
+                <div className="mb-2 flex">
+                  <ToolDensityToggle density={toolDensity} onToggle={onToggleToolDensity} />
+                </div>
+              )}
+
+              {hiddenCount > 0 && (
+                <ClearedTurnsBanner
+                  hiddenCount={hiddenCount}
+                  expanded={showClearedTurns}
+                  onToggle={onToggleClearedTurns}
+                />
+              )}
+
+              {ctx.canLoadEarlierHistory && (
+                <div className="mb-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={requestEarlierHistory}
+                    disabled={ctx.loadingEarlierHistory}
+                    data-testid="acp-load-earlier"
+                    className="h-8 rounded-md border border-surface-700 bg-surface-800 px-3 text-xs md:text-meta text-text-secondary hover:bg-surface-700 hover:text-text-primary transition-colors cursor-pointer disabled:cursor-default disabled:opacity-60"
+                  >
+                    {ctx.loadingEarlierHistory ? "Loading…" : "Load earlier messages"}
+                  </button>
+                </div>
+              )}
+
+              <ThreadPrimitive.Messages components={{ UserMessage, AssistantMessage }} />
+
+              <ThreadPrimitive.If running>
+                {/* A turn parked on an approval or question is waiting on the user, not stalled. */}
+                {state.pendingElicitations.length === 0 && state.pendingApprovals.length === 0 ? (
+                  <div className="mt-3 ml-1">
+                    <WorkingSpinner
+                      thinking={state.thinking}
+                      tool={state.inFlightTool?.name ?? null}
+                      cancelling={state.cancelling}
+                      cancelEscalatesAt={state.cancelEscalatesAt}
+                      compacting={state.compacting}
+                      lastActivityRef={ctx.lastActivityRef}
+                      onForceEndTurn={ctx.forceEndTurn}
+                    />
+                  </div>
+                ) : null}
+              </ThreadPrimitive.If>
+
+              {view.accessRequest && (
+                <AccessRequestCard
+                  key={view.accessRequest.id}
+                  sessionId={sessionId}
+                  request={view.accessRequest}
+                  peerTitle={view.accessPeerTitle}
+                  peerLevel={view.accessPeerLevel}
+                  onSessionMutation={view.onSessionMutation}
+                />
+              )}
+
+              {state.pendingApprovals.map((approval) => (
+                <ApprovalCard
+                  key={approval.nonce}
+                  approval={approval}
+                  onResolve={(decision, optionId) => ctx.resolveApproval(approval.nonce, decision, optionId)}
+                />
+              ))}
+
+              {state.pendingElicitations.map((elicitation) => {
+                const onResolve = (resolution: ElicitationResolution) =>
+                  ctx.resolveElicitation(elicitation.nonce, resolution);
+                switch (elicitation.mode) {
+                  case "form":
+                    return (
+                      <AskUserQuestionCard key={elicitation.nonce} elicitation={elicitation} onResolve={onResolve} />
+                    );
+                  case "url":
+                    return (
+                      <UrlElicitationCard
+                        key={elicitation.nonce}
+                        elicitation={elicitation}
+                        stale={!ctx.snapshotSeen}
+                        onResolve={onResolve}
+                      />
+                    );
+                }
+              })}
+
+              {start.state === "failed" && start.error && <StartFailedLine error={start.error} />}
+              {session.card === "adapter" && state.incompatibleAgent && (
+                <AdapterCard
+                  detail={state.incompatibleAgent}
+                  sessionId={sessionId}
+                  isSandboxed={view.isSandboxed}
+                  recreateContainer={view.recreateContainer}
+                  onSwitchToTerminal={view.onSwitchToTerminal}
+                  // The composer stays mounted through recovery, so nothing else takes focus when the card goes.
+                  onLeaveWithFocus={() =>
+                    focusAfterCard(
+                      document.getElementById(`conversation-composer-${sessionId}`),
+                      viewportRef.current,
+                      isCoarse,
+                    )
+                  }
+                />
+              )}
+              {session.card === "container-gone" && state.startupError && (
+                <ContainerGoneCard
+                  sessionId={sessionId}
+                  message={state.startupError}
+                  canRestart={!!view.canRestartAgent}
+                  recreateContainer={view.recreateContainer}
+                  newSession={view.newSessionLike}
+                  onRestore={view.onRestore}
+                  // As a Retry does, so the startup line replaces the card until the Agent starts or fails again.
+                  onRecreated={() => ctx.markRestartStarted(state.restartEpoch, state.startupError ?? "")}
+                />
+              )}
+              {session.card === "stopped" && (
+                <StoppedCard
+                  start={start}
+                  agent={agentName(state.agent ?? acpAgent)}
+                  restartFailure={state.restartFailure}
+                  canRestart={!!view.canRestartAgent}
+                  canSend={!view.serverReadOnly && !serverDown}
+                />
+              )}
+            </div>
+          </ThreadPrimitive.Viewport>
+          {isCoarse && !atBottom && (
+            <button
+              type="button"
+              onClick={scrollToBottom}
+              data-testid="acp-jump-to-bottom"
+              aria-label="Jump to latest"
+              title="Jump to latest"
+              // Centered: the composer collapse handle owns the bottom-right corner.
+              className="absolute bottom-3 left-1/2 z-10 inline-flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-surface-700 bg-surface-800/95 text-text-secondary shadow-lg backdrop-blur transition-colors hover:text-text-primary active:scale-95"
+            >
+              <ChevronDown className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Always mounted: the scroll observers need it even for a read-only session. */}
+        <div ref={belowViewportRef}>
+          {!readOnly && (
+            <ComposerDock
+              view={view}
+              ctx={ctx}
+              primerPrefill={primerPrefill}
+              setPrimerPrefill={setPrimerPrefill}
+              collapsible={composerCollapsible}
+              collapsed={composerCollapsed}
+              onToggleCollapsed={() => setComposerCollapsed((v) => !v)}
+              onExpand={() => setComposerCollapsed(false)}
+              startingAgent={startingAgent}
+              agent={agentName(state.agent ?? acpAgent)}
+              session={session}
+              workerDown={workerDown}
+              workerStarting={workerStarting}
+            />
+          )}
+        </div>
+      </ThreadPrimitive.Root>
+    </StructuredViewRoot>
+  );
+}
+
+/** Queue and failure strips plus the composer. Only the composer collapses:
+ *  the strips carry actionable state. */
+function ComposerDock({
+  view,
+  ctx,
+  primerPrefill,
+  setPrimerPrefill,
+  collapsible,
+  collapsed,
+  onToggleCollapsed,
+  onExpand,
+  startingAgent,
+  agent,
+  session,
+  workerDown,
+  workerStarting,
+}: {
+  view: Props;
+  ctx: AcpContext;
+  primerPrefill: Prefill;
+  setPrimerPrefill: (prefill: Prefill) => void;
+  collapsible: boolean;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  onExpand: () => void;
+  /** Set while a new Session starts, as for the startup line. */
+  startingAgent: string | null;
+  /** The Session's Agent by display name. */
+  agent: string;
+  session: SessionState;
+  workerDown: boolean;
+  workerStarting: boolean;
+}) {
+  const { sessionId, acpWorkerState, acpAgent, acpProvider } = view;
+  const { state, status } = ctx;
+  const connecting =
+    acpWorkerState === "running" && status !== "open" && !state.workerStopped && !state.workerRestarting;
+  const agentName = useAgentDisplayNames();
+  const signInAgent = state.agent ?? acpAgent ?? view.tool;
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const { clear_aliases: clearAliases, compact_aliases: compactAliases } = useAgentProfile();
+  // The Daemon's solo commands: they run as their own turn, never steered into one.
+  const soloAliases = useMemo(() => [...clearAliases, ...compactAliases], [clearAliases, compactAliases]);
+  const { agentDefaultsHref, onOpenSettings } = view;
+  const currentAgent = state.agent ?? acpAgent;
+  // The Daemon resolves which profile and Agent the default saves under, as the spawn does.
+  const modelDefault = useMemo(
+    () =>
+      agentDefaultsHref && onOpenSettings && currentAgent
+        ? { sessionId, agent: currentAgent, open: () => onOpenSettings(agentDefaultsHref) }
+        : null,
+    [sessionId, agentDefaultsHref, onOpenSettings, currentAgent],
+  );
+  const serverDown = useServerDown();
+  const { reason } = session;
+  const blockedReason = reason?.blocking ? reason.text : null;
+  // Keep planning hands the reply to the composer, opening it first when a phone has it folded away. It expands
+  // rather than toggles: a late reply runs this from an older render, after the user may have opened it already.
+  const focusComposer = () => {
+    if (collapsible) onExpand();
+    requestAnimationFrame(() =>
+      document.getElementById(`conversation-composer-${sessionId}`)?.querySelector("textarea")?.focus(),
+    );
+  };
+  return (
+    <>
+      <UsageLimitSection
+        sessionId={sessionId}
+        currentTool={view.tool ?? ""}
+        authStatus={state.authStatus}
+        agent={state.agent ?? acpAgent}
+        rateLimit={state.rateLimit}
+        autoResume={view.rateLimitAutoResume}
+        failoverTo={view.rateLimitFailoverTo}
+        retriesExhausted={state.rateLimitRetriesExhausted}
+        settingsHref={view.settingsHref ?? null}
+        onPrefill={(text) => setPrimerPrefill({ id: `rate-limit-recovery-${Date.now()}`, text })}
+      />
+
+      <QueuedPromptsStrip
+        queued={state.queuedPrompts}
+        onRemove={ctx.removeQueuedPrompt}
+        onEdit={ctx.editQueuedPrompt}
+        onClear={ctx.clearQueue}
+        clearing={ctx.queueClearState !== null}
+        onSendNow={ctx.sendQueuedNow}
+        canSendNow={ctx.canSendQueuedNow}
+        reason={queuedReason({
+          agent,
+          online: status === "open",
+          anyPending: state.queuedPrompts.some((q) => q.pending && !q.waiting),
+          waitingFor: startingAgent,
+          rateLimitParked: state.rateLimitParked,
+          rateLimit: state.rateLimit,
+          rateLimitAutoResume: view.rateLimitAutoResume,
+          workerDown,
+          workerStarting,
+          cancelling: state.cancelling,
+          compacting: state.compacting,
+          turnActive: state.turnActive,
+          steerable: !ctx.sendNowInterruptsTurn,
+          firstText: state.queuedPrompts[0]?.text,
+          soloAliases,
+        })}
+        onStartAndSend={view.onStartSession}
+        onStopTurn={ctx.stopTurn}
+        blockedReason={blockedReason}
+        soloAliases={soloAliases}
+        agent={agent}
+      />
+
+      <RejectedPromptsStrip
+        rejected={state.rejectedPrompts}
+        onRetry={ctx.retryRejectedPrompt}
+        onDismiss={ctx.dismissRejectedPrompt}
+        disabled={
+          state.workerRestarting || state.workerStopped || Boolean(state.startupError) || Boolean(state.integrationLost)
+        }
+      />
+
+      <SessionNoticesStrip notices={visibleSessionNotices(state)} onDismiss={ctx.dismissSessionNotice} />
+
+      <ModeSwitchFailedNotice failure={state.modeSwitchFailed} onDismiss={ctx.dismissModeSwitchFailed} />
+
+      <ConfigOptionSwitchFailedNotice
+        failure={state.configOptionSwitchFailed}
+        configOptions={state.configOptions}
+        onDismiss={ctx.dismissConfigOptionSwitchFailed}
+      />
+
+      <ContextPrimerBanner
+        sessionId={sessionId}
+        available={state.contextPrimerAvailable}
+        onInsertPrimer={(text) =>
+          setPrimerPrefill({ id: `primer-${state.contextPrimerAvailable?.resetSeq ?? 0}-${Date.now()}`, text })
+        }
+        onDismiss={ctx.dismissPrimer}
+      />
+
+      {!blockedReason && (
+        <CompactionReminderBanner
+          state={state}
+          onCompact={() => ctx.sendPrompt("/compact")}
+          onDismiss={ctx.dismissCompactionReminder}
+        />
+      )}
+
+      {voiceOpen && (
+        <VoiceMode
+          sessionId={sessionId}
+          activity={state.activity}
+          turnActive={state.turnActive}
+          active={view.active !== false}
+          sessionError={state.lastError}
+          disabledReason={
+            status !== "open" || state.workerStopped || state.workerRestarting
+              ? "This session is offline. Reconnect before using voice."
+              : view.serverReadOnly
+                ? "This dashboard is read-only, so it cannot send a command."
+                : blockedReason
+          }
+          onSend={(text) => {
+            // The banner on screen belongs to an earlier send, so a refusal of this one
+            // has to read as this turn's failure rather than the one already shown.
+            ctx.dismissError();
+            return ctx.sendPrompt(text);
+          }}
+          onClose={() => setVoiceOpen(false)}
+        />
+      )}
+
+      {collapsible && (
+        <NeedsYouBar
+          ctx={ctx}
+          onKeepPlanning={focusComposer}
+          onEmptied={() =>
+            document.querySelector<HTMLElement>(`[aria-controls="conversation-composer-${sessionId}"]`)?.focus()
+          }
+        />
+      )}
+
+      {collapsible && (
+        <ChromeCollapseHandle
+          collapsed={collapsed}
+          onToggle={onToggleCollapsed}
+          collapseLabel="Collapse message composer"
+          expandLabel="Expand message composer"
+          controlsId={`conversation-composer-${sessionId}`}
+          testId="composer-collapse-toggle"
+        />
+      )}
+
+      <CollapsibleRegion id={`conversation-composer-${sessionId}`} collapsed={collapsible && collapsed}>
+        <Composer
+          active={view.active !== false}
+          sessionId={sessionId}
+          currentAgent={state.agent ?? acpAgent}
+          currentProvider={acpProvider}
+          waitingFor={startingAgent}
+          blockedReason={blockedReason}
+          sendReason={reason && !reason.blocking ? reason.text : null}
+          serverDown={serverDown}
+          connecting={connecting}
+          availableModes={state.availableModes}
+          currentModeId={state.currentModeId}
+          legacyMode={state.mode}
+          configOptions={state.configOptions}
+          pendingConfigOption={state.pendingConfigOption}
+          setConfigOption={ctx.setConfigOption}
+          sessionUsage={state.sessionUsage}
+          authStatus={state.authStatus}
+          signIn={{
+            sessionId,
+            agent: signInAgent,
+            agentName: agentName(signInAgent),
+            sandboxed: !!view.isSandboxed,
+            onOpenTerminal: view.onOpenTerminal,
+            canRestart: !!view.canRestartAgent,
+          }}
+          availableCommands={state.availableCommands}
+          connected={status === "open" && !state.workerStopped && !state.workerRestarting}
+          turnActive={state.turnActive}
+          enqueuePrompt={ctx.sendPrompt}
+          queueClearState={ctx.queueClearState}
+          resumeAfterClear={ctx.resumeAfterClear}
+          promptCapabilities={state.promptCapabilities}
+          pendingAttachments={ctx.pendingAttachments}
+          setPendingAttachments={ctx.setPendingAttachments}
+          primerPrefill={primerPrefill}
+          queuedPrompts={state.queuedPrompts}
+          editQueuedPrompt={ctx.editQueuedPrompt}
+          modelDefault={modelDefault}
+          onOpenVoice={() => setVoiceOpen(true)}
+        />
+      </CollapsibleRegion>
+    </>
+  );
+}
+
+function EmptyState({ onPick, notRunning }: { onPick: (text: string) => Promise<unknown>; notRunning: string | null }) {
+  if (notRunning)
+    return (
+      <div data-testid="acp-empty-not-running" className="mt-12 text-center text-sm text-text-muted">
+        {notRunning}
+      </div>
+    );
+  return (
+    <div className="mt-12 flex flex-col items-center gap-4 text-center">
+      <div className="text-sm text-text-muted">Ask the agent anything about this workspace.</div>
+      <div className="flex flex-wrap justify-center gap-2">
+        {STARTER_PROMPTS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => void onPick(p)}
+            className="rounded-full border border-surface-700 bg-surface-800/60 px-3 py-1 text-xs md:text-meta text-text-secondary hover:border-brand-600/60 hover:bg-surface-800 hover:text-text-primary"
+          >
+            {p}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ClearedTurnsBanner({
+  hiddenCount,
+  expanded,
+  onToggle,
+}: {
+  hiddenCount: number;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="mb-4 w-full flex items-center gap-2 px-3 py-2 rounded-md border border-surface-700 bg-surface-800 text-text-secondary hover:bg-surface-700 hover:text-text-primary cursor-pointer text-sm"
+      aria-expanded={expanded}
+    >
+      <ChevronDown
+        size={14}
+        className={`shrink-0 transition-transform ${expanded ? "" : "-rotate-90"}`}
+        aria-hidden="true"
+      />
+      <span className="flex-1 text-left">
+        {expanded ? "Hide" : "Show"} {hiddenCount} earlier turn
+        {hiddenCount === 1 ? "" : "s"}
+        <span className="text-meta text-text-secondary"> (cleared, not in the model's memory)</span>
+      </span>
+    </button>
+  );
+}

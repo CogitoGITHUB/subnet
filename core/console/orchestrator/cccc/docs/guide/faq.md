@@ -1,0 +1,423 @@
+# FAQ
+
+Frequently asked questions about CCCC.
+
+## Positioning
+
+### How does CCCC compare to native agent teams and other tools?
+
+**vs. native agent teams (Claude Code subagents/agent teams and similar single-vendor features).**
+Native teams give you the smoothest experience inside one vendor and one session — if you only run Claude Code and your work fits in a session, they are a great default. CCCC adds what a single vendor structurally cannot:
+
+- **Cross-vendor groups** — Claude Code, Codex CLI, Grok Build, Kimi Code, ChatGPT Web, and more in one group, so you can route work to whichever model or subscription fits each role.
+- **Durable state** — groups, messages, delivery/read/reply facts, and tasks live in an append-only ledger owned by a daemon. Restarting a terminal (or your machine) does not dissolve the team.
+- **Remote operations** — check, pause, resume, and redirect a running group from Telegram, Slack, Discord, Mattermost, Feishu, DingTalk, WeCom, or Weixin.
+- **An audit trail** — every message and its delivery state is replayable for review and debugging.
+
+**vs. parallel task runners (worktree/task-board tools).**
+These tools excel at fanning out isolated tasks in parallel. CCCC's focus is the coordination layer they intentionally skip: agents that talk to each other, choose whether a message should interrupt or wait in Mail, hand off tracked work, and expose delivery/read/reply state — plus daemon-owned lifecycle and IM-side operations. The two approaches compose well: keep a task runner for fan-out and use CCCC as the durable coordination plane.
+
+**vs. IM assistant gateways (personal-assistant products that live in your chat app).**
+Those products put a general assistant in your messenger. CCCC is built for delivery-grade collaboration on real work: tracked tasks with owners and outcomes, explicit delivery/read/reply semantics, multi-agent groups bound to a repository scope, and a tiered token and capability-allowlist security model.
+
+In short: CCCC does not replace your agents — it is the coordination layer that turns them into a durable, observable team. See also [Positioning](/reference/positioning) for what CCCC deliberately is and is not.
+
+## Installation & Setup
+
+### How do I install CCCC?
+
+```bash
+# Recommended native installer (macOS / Linux)
+curl -fsSL https://chesterra.github.io/cccc/install.sh | sh
+
+# Package-manager-compatible native wheel
+python -m pip install -U "cccc-pair>=0.4.36"
+
+# From source
+git clone https://github.com/ChesterRa/cccc
+cd cccc
+./scripts/build_package.sh
+./target/release/cccc --version
+```
+
+The source package helper requires Rust 1.91+, Node.js 24 with npm, and Python
+3.11+ for archive assembly only; the resulting CCCC executable has no Python
+runtime dependency.
+
+Keep the v0.4.36 lower bound so an unsupported platform fails clearly instead
+of selecting the historical Python product.
+
+Windows CMD or PowerShell uses the native installer:
+
+```bash
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-RestMethod 'https://chesterra.github.io/cccc/install.ps1' | Invoke-Expression"
+```
+
+Both installation channels provide the same Rust executable. The pip wheel has
+no importable CCCC Python package or fallback implementation.
+
+### Why does an older `cccc update` stay on 0.4.35?
+
+CCCC 0.4.35 was the last release with a portable Python wheel and source
+distribution. Starting with 0.4.36, pip distributes only native platform wheels.
+An older Python updater runs an unconstrained `pip install -U cccc-pair`; pip
+can successfully select 0.4.35 again when newer wheels do not match the current
+platform. A successful pip exit alone does not mean the latest CCCC was installed.
+
+Current native packages support Linux x86-64 with glibc 2.28+, Apple Silicon
+macOS 11+, and Windows x86-64. Intel Mac support ended with 0.4.37. Linux ARM64,
+Alpine/musl, older glibc systems, and native Windows ARM64 Python environments
+do not match the current wheels. Updating pip cannot add a missing CCCC platform
+package.
+
+For a pip-owned installation, stop CCCC and use the **same Python environment
+that owns its command**:
+
+```bash
+python -m pip install -U "cccc-pair>=0.4.36"
+```
+
+The lower bound requires a native release and makes unsupported environments
+fail explicitly. To require a particular newer release, use that version as the
+lower bound or an exact pin. The native updater's online `--check` prints an
+exact pip target when a newer release is available. It does not run pip itself.
+
+If the platform is supported but the version still does not advance, check the
+pip index or mirror and its available versions, then verify which `cccc` command
+your shell runs. A different Python environment or an earlier PATH entry can
+leave the old command active. Do not share pip configuration containing private
+index credentials. See the installation diagnostics below.
+
+Newer `cccc update --check` queries the release index and reports current and
+latest versions. Older clients only display local installation information;
+upgrading server-side metadata cannot change that already installed code.
+
+Starting in CCCC 0.4.63, official builds check the public release index about
+once a day while serving the normal Web interface. The Web and terminal
+interface share one check and one dismissible notice per CCCC instance.
+Choose **View update** in the Web or run `/update` in the terminal interface
+to check again and review the available action. In-place updates from these
+screens download the selected release after you confirm. For a pip
+installation, the update page gives the command to run in the owning Python
+environment.
+
+Scheduled checks follow the installed release channel. Pre-release
+installations receive notices for newer release candidates. To check for a
+stable release explicitly, use `cccc update --check --channel stable`.
+
+Turn off **Check for updates automatically** in **Settings → Update**, or
+start CCCC with `CCCC_DISABLE_UPDATE_CHECK=1`. Manual checks remain available.
+Development builds, CI and read-only exhibit mode skip scheduled checks.
+
+### Why does `cccc` still start an older installation after an upgrade?
+
+CCCC does not delete commands owned by another Python environment or installer.
+Run `cccc doctor --json` and inspect the `installation` section. It shows the current
+launcher, the first command selected by PATH, and every duplicate. The standalone
+installer never infers ownership from version output. Rust self-update identifies
+its exact current executable only when the containing directory has the complete
+`.cccc-standalone` ownership marker. Markerless commands and foreign ownership
+markers remain untouched unless `CCCC_ALLOW_REPLACE_EXISTING=1` explicitly
+authorizes migration through the installer. It puts its default directory first for new terminals; an
+existing terminal must be reopened (or its PATH refreshed). Custom install directories and
+`CCCC_NO_MODIFY_PATH=1` require you to move that directory to the front manually.
+When PATH still selects the old command, run the newly installed executable by
+the absolute path printed by the installer to get the current diagnostic report.
+The native pip wheel uses the same marker path with value `pip-v1`, so a pip
+install cannot inherit stale standalone self-update authority. To move that
+command directory to the website installer, uninstall `cccc-pair` with pip
+first; the explicit replacement flag does not override pip ownership.
+
+### How do I uninstall CCCC without losing my groups?
+
+Run `cccc home` first and stop the running product. Pip installations should be
+removed with `python -m pip uninstall cccc-pair`. For a website-script install,
+verify the complete `.cccc-standalone` ownership marker and remove only the
+owned executable and marker; do not delete a shared command directory. CCCC
+intentionally retains `CCCC_HOME`, so groups, ledgers, settings, credentials,
+and browser profiles remain available after reinstall. Exact macOS/Linux and
+Windows standalone steps are in the
+[distribution and migration guide](../rust-migration.md#uninstall-without-removing-user-data).
+
+CCCC does not remove the `cccc` MCP entry it wrote into another runtime's user
+configuration. Claude Code, Codex, Copilot, OpenCode, Kilo, Pi, Hermes and
+DeepSeek members get CCCC's server per launch and leave no such entry; an
+entry an earlier version wrote for Copilot can still be removed below. To clean up
+before removing the executable:
+
+1. If you connected your own Claude Code, Codex, OpenCode or Pi sessions, run
+   `cccc sessions disable --runtime <name>` for each first; see
+   [local sessions](local-sessions.md). For Codex this switches back to an
+   ordinary `cccc` entry, so remove that entry afterwards.
+2. Remove only a `cccc` entry that starts this installation's `cccc mcp`,
+   with the runtime's own command or from its file:
+   - `codex mcp remove cccc`, `copilot mcp remove cccc`,
+     `devin mcp remove -s user cccc`,
+     `kiro-cli mcp remove --name cccc --scope global`,
+     `droid mcp remove cccc`, `amp mcp remove cccc`, `auggie mcp remove cccc`,
+     `agy mcp remove cccc`.
+   - Cursor (earlier versions): the `cccc` server in `~/.cursor/mcp.json`. Kimi Code: the `cccc`
+     server in `~/.kimi-code/mcp.json` (or under `KIMI_CODE_HOME`).
+     Grok: the `[mcp_servers.cccc]` table, with its `env` table, in
+     `~/.grok/config.toml` (or under `GROK_HOME`). Cline: the `cccc` server in its
+     `cline_mcp_settings.json`, by default under `~/.cline/data/settings/`
+     (`CLINE_MCP_SETTINGS_PATH`, `CLINE_DATA_DIR` or `CLINE_DIR` move it).
+
+### How do I upgrade from an older version (0.3.x)?
+
+You must uninstall the old version first:
+
+```bash
+# For pipx users
+pipx uninstall cccc-pair
+
+# For pip users
+pip uninstall cccc-pair
+
+# Remove any leftover binaries
+rm -f ~/.local/bin/cccc ~/.local/bin/ccccd
+```
+
+Then install the new version. Note that 0.4.x has a completely different command structure from 0.3.x.
+
+### What are the system requirements?
+
+- Linux x86-64 with glibc 2.28+, Apple Silicon macOS 11+, or Windows x86-64
+- At least one supported agent runtime CLI
+
+Normal installation requires neither Python nor a Rust toolchain. The MCP
+JavaScript code mode additionally requires Node.js on the CCCC host.
+
+### Can I choose a different product implementation?
+
+You do not. CCCC 0.4.36 has one Rust product implementation. The 0.4.35
+`cccc python` / `cccc rust` selectors and persisted implementation preference
+are retired.
+
+### How do I check if CCCC is working?
+
+```bash
+cccc status
+cccc doctor
+```
+
+These show native product and daemon status, agent runtimes, installation
+ownership, and environment diagnostics.
+
+### Does a leftover `cccc-web.lock` mean CCCC is still running?
+
+No. The operating-system file lock is authoritative; the file may retain the
+last owner's PID after a crash. `cccc` automatically reclaims an unlocked file,
+replaces the PID, and starts its embedded daemon when the Web process starts.
+Manual lock deletion or a separate `cccc daemon start` is not required. If CCCC
+reports that another instance is running, that process still holds the real file
+lock and should be stopped normally.
+
+### Why does an embedded browser open a physical Chrome window on Linux?
+
+Projected browsers require `Xvfb` to stay off the host desktop. Install `xvfb` (and optionally
+`x11vnc` for the VNC viewer), run `cccc doctor`, then try again. Current CCCC
+fails browser startup when Xvfb is missing instead of silently falling back to the host `DISPLAY`.
+
+## Agents
+
+### Which AI agents are supported?
+
+- Claude Code (`claude`)
+- Cline CLI (`cline`)
+- Codex CLI (`codex`)
+- GitHub Copilot CLI (`copilot`)
+- DeepSeek Harness (`deepseek` / `dsh`, developer preview)
+- Devin CLI (`devin`)
+- Kiro CLI (`kiro-cli`)
+- Kilo Code CLI (`kilo`)
+- Antigravity CLI (`agy`)
+- Droid (`droid`)
+- Grok Build (`grok`)
+- Hermes Agent (`hermes`)
+- Kimi Code (`kimi`)
+- OpenCode (`opencode`)
+- Pi (`pi`)
+- Amp (`amp`)
+- Auggie (`auggie`)
+- ChatGPT Web Model (`web_model`)
+- ChatGPT Dots (`chatgpt_dots`)
+- Grok Bot Web Model (`grok_web_model`)
+- Custom (manual fallback; provide your own command and MCP wiring)
+
+See [Supported Runtimes](runtimes.md) for setup details and runtime modes.
+
+### What's the difference between Foreman and Peer?
+
+- **Foreman**: The first agent in the Group's member order, whether or not it is running. Coordinates work, receives system notifications, can manage other agents. To make another member the Foreman, stop the whole Group, open that member's settings and choose **Make Foreman**; the member moves to the front of the order. A message sent only to the Foreman is not automatically delivered to the new Foreman when the previous one already received it, and messages sent only to Peers while the previous Foreman held the role are not automatically delivered to it afterwards.
+- **Peer**: Independent expert. Has their own judgment, can only manage themselves.
+
+### How do I add a custom agent?
+
+```bash
+cccc actor add my-agent --runtime custom --command "my-custom-cli"
+```
+
+### Agent won't start?
+
+1. Open the agent's Runtime inspector in the Web and read the reported error
+2. Ensure the CLI is installed on the CCCC host, in PATH and signed in (`cccc doctor` shows which runtime CLIs it finds)
+3. Try: `cccc actor restart <actor_id>`
+
+## Messaging
+
+### How do I send a message to a specific agent?
+
+```bash
+cccc send "Please do X" --to agent-name
+```
+
+Or in the Web UI, type `@agent-name` in your message.
+
+### A message shows "Delivery failed"?
+
+Open the message's recipients to see why. If the agent would not stay up, CCCC stopped trying
+after a few starts: its terminal tab shows what it printed. After fixing the cause, press
+**Retry** or start the agent, which offers the failed message again. A new message also tries
+again.
+
+### Agent isn't responding to my messages?
+
+1. Check if the agent is running (green indicator in Web UI)
+2. If you sent Mail, [check the Inbox summary](best-practices.md#messages-not-delivered).
+   Running `cccc inbox` marks the returned Mail as read for the agent.
+3. Look at the terminal tab for errors
+4. Try restarting the agent
+
+### How do read receipts work?
+
+Agents call `cccc_inbox_read` to receive and consume the next ordered batch.
+The returned batch boundary is committed cumulatively; bootstrap previews and
+Web polling do not consume messages.
+
+## Remote Access
+
+### How do I access CCCC from my phone?
+
+**Option 1: Cloudflare Tunnel**
+```bash
+cloudflared tunnel --url http://127.0.0.1:8848
+```
+
+**Option 2: IM Bridge**
+```bash
+cccc im set telegram --token-env TELEGRAM_BOT_TOKEN
+cccc im start
+```
+
+**Option 3: Tailscale**
+```bash
+CCCC_WEB_HOST=$(tailscale ip -4) cccc
+```
+
+### Is it safe to expose the Web UI?
+
+Before exposing the Web UI, create an **Admin Access Token** in **Settings > This instance > Web Access** and then sign in with that token.
+
+Use Cloudflare Access or Tailscale for additional security.
+
+## Performance
+
+### How much resources does CCCC use?
+
+- Daemon: Minimal native background service
+- Web UI: Standard React app
+- Agents: Depends on the runtime
+
+### The ledger file is getting large
+
+CCCC supports snapshot/compaction. Large blobs are stored separately in the `blobs/` directory.
+
+### How do I reduce message latency?
+
+1. Ensure agents are already running
+2. Use specific @mentions instead of broadcasts
+3. Keep the daemon running (don't restart frequently)
+
+## Troubleshooting
+
+### What does a daemon restart keep?
+
+Groups, messages and tasks are kept. With a normal `cccc daemon stop`, agents that CCCC started stop
+with the daemon, and CCCC tries to start a running Group's agents again, though a turn that was running
+does not continue. On Linux and Apple Silicon Macs running the native arm64 build, `cccc daemon stop --keep-agents`
+(or **Keep agents running** on restart/update) keeps local managed agents and active turns running across the
+restart. ChatGPT Dots and Grok Bot Web Model agents run in the provider's cloud: CCCC keeps their saved
+connection, but marks unfinished work as unconfirmed during a restart because tool calls back to CCCC can
+fail while the daemon is down. Sessions you started yourself always keep running. See
+[What a daemon restart keeps](operations.md#what-a-daemon-restart-keeps).
+
+### Why do git worktrees remain after an agent stops? {#why-do-git-worktrees-remain-after-an-actor-stops}
+
+CCCC does not manage worktree cleanup. Agents or custom native launch commands can create worktrees, and stopping an agent does not guarantee the runtime's cleanup flow. See [Git worktrees and long-lived agents](runtimes.md#git-worktrees-and-long-lived-actors) for ownership and manual cleanup steps.
+
+### Daemon won't start
+
+```bash
+cccc daemon status  # Check if already running
+cccc daemon stop    # Stop existing instance
+cccc daemon start   # Start fresh
+```
+
+### Port 8848 is unavailable
+
+```bash
+CCCC_WEB_PORT=9000 cccc
+```
+
+On Windows, Hyper-V / WSL / WinNAT / HNS can reserve a TCP port even when no
+process is listening on it. If `8848` still fails to start and you do not see an
+owning PID, check the excluded port ranges:
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+```
+
+If `8848` falls inside one of those ranges, start CCCC on a different port:
+
+```powershell
+cccc web --port 9000
+```
+
+### MCP not working
+
+```bash
+cccc actor restart <actor_id>  # Each start sets up CCCC's MCP connection again
+cccc doctor                    # Check the installation and which runtime CLIs it finds
+```
+
+Restarting sets up MCP again for the built-in CLI runtimes. A `custom` command
+needs the configuration that `cccc setup --runtime custom` prints.
+
+### Web UI not loading
+
+1. Check daemon is running: `cccc daemon status`
+2. Check the port: http://127.0.0.1:8848/
+3. Check browser console for errors
+4. Try a different browser
+
+## Concepts
+
+### What is a Working Group?
+
+A working group is like an IM group chat with execution capabilities. It includes:
+- An append-only ledger (message history)
+- One or more agents
+- Optional scopes (project directories)
+
+### What is the Ledger?
+
+The ledger is an append-only event stream that stores all messages, state changes, and decisions. It's the single source of truth for a working group.
+
+### What is MCP?
+
+MCP (Model Context Protocol) is how agents interact with CCCC. It exposes a rich tool surface for messaging, context management, automation, and system control.
+
+### What is a Scope?
+
+A scope is a project directory attached to a working group. Agents work within scopes, and events are attributed to scopes.

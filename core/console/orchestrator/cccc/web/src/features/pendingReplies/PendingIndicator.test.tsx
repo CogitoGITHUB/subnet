@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vite-plus/test";
+import { GroupSidebarItem } from "../../components/layout/GroupSidebarItem";
+import type { GroupMeta } from "../../types";
+import { useUIStore } from "../../stores/useUIStore";
+import { PendingSummaryContext } from "./context";
+import type { Summary } from "./usePendingSummary";
+
+it("shows the count on the Group's row without adding a separate control", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = vi.fn();
+  try {
+    await act(async () =>
+      root.render(
+        <PendingSummaryContext.Provider
+          value={{ summaries: { g: { state: "fresh", pending: 2 } }, refresh: () => {} }}
+        >
+          <GroupSidebarItem
+            group={{ group_id: "g", title: "Alpha" } as GroupMeta}
+            isActive={false}
+            isCollapsed={false}
+            onSelect={select}
+          />
+        </PendingSummaryContext.Provider>,
+      ),
+    );
+    const badge = host.querySelector<HTMLElement>("[data-pending-state]")!;
+    const groupButton = host.querySelector("[data-sidebar-group-name]")?.closest("button");
+    expect(groupButton).not.toBeNull();
+    expect(badge.textContent).toBe("2");
+    expect(badge.closest("button")).toBe(groupButton);
+    await act(async () => badge.click());
+    expect(select).toHaveBeenCalledOnce();
+    await act(async () =>
+      root.render(
+        <GroupSidebarItem
+          group={{ group_id: "g" } as GroupMeta}
+          isActive={false}
+          isCollapsed={false}
+          onSelect={select}
+        />,
+      ),
+    );
+    expect(host.querySelector("[data-pending-state]")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("tells the user when the running daemon cannot count waiting replies", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const summary = { state: "unknown" as const, pending: null, daemonUnsupported: true };
+  try {
+    await act(async () =>
+      root.render(
+        <PendingSummaryContext.Provider value={{ summaries: { g: summary }, refresh: () => {} }}>
+          <GroupSidebarItem
+            group={{ group_id: "g", title: "Alpha" } as GroupMeta}
+            isActive={false}
+            isCollapsed={false}
+            onSelect={vi.fn()}
+          />
+        </PendingSummaryContext.Provider>,
+      ),
+    );
+    const badge = host.querySelector("[data-pending-state]")!;
+    expect(badge.textContent).toBe("?");
+    expect(badge.getAttribute("aria-label")).toMatch(
+      /(pendingRepliesDaemonUnsupported|not supported by the running CCCC daemon)/,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("hides the Group count in both sidebar layouts when prompts are off", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const select = vi.fn();
+  const summary: Summary = { state: "fresh", pending: 2 };
+  const render = async (collapsed: boolean) =>
+    act(async () =>
+      root.render(
+        <PendingSummaryContext.Provider value={{ summaries: { g: summary }, refresh: () => {} }}>
+          <GroupSidebarItem
+            group={{ group_id: "g", title: "Alpha" } as GroupMeta}
+            isActive={false}
+            isCollapsed={collapsed}
+            onSelect={select}
+          />
+        </PendingSummaryContext.Provider>,
+      ),
+    );
+  try {
+    useUIStore.setState({ showPendingPrompts: true });
+    await render(false);
+    expect(host.querySelector("[data-pending-state]")?.textContent).toBe("2");
+    await act(async () => useUIStore.getState().setShowPendingPrompts(false));
+    expect(host.querySelector("[data-pending-state]")).toBeNull();
+    await render(true);
+    const group = host.querySelector<HTMLButtonElement>('button[aria-label="Alpha"]')!;
+    expect(group).toBeTruthy();
+    expect(group.querySelector("[data-pending-state]")).toBeNull();
+    await act(async () => group.click());
+    expect(select).toHaveBeenCalledOnce();
+    await act(async () => useUIStore.getState().setShowPendingPrompts(true));
+    expect(group.querySelector("[data-pending-state]")?.textContent).toBe("2");
+  } finally {
+    await act(async () => root.unmount());
+    useUIStore.setState({ showPendingPrompts: true });
+    localStorage.removeItem("cccc-pending-prompts");
+    host.remove();
+  }
+});
+
+it("uses subdued badges and truthful labels for Chet-handled and unknown unattended items", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () =>
+      root.render(
+        <PendingSummaryContext.Provider
+          value={{
+            summaries: {
+              gChet: {
+                state: "fresh",
+                pending: 2,
+                unattended: { state: "fresh", needsUser: 0, withChet: 2, unknown: 0 },
+              },
+              gUnknown: {
+                state: "fresh",
+                pending: 1,
+                unattended: { state: "unknown", needsUser: null, withChet: null, unknown: null },
+              },
+            },
+            refresh: () => {},
+          }}
+        >
+          <GroupSidebarItem
+            group={{ group_id: "gChet", title: "Queued" } as GroupMeta}
+            isActive={false}
+            isCollapsed={true}
+            onSelect={vi.fn()}
+          />
+          <GroupSidebarItem
+            group={{ group_id: "gUnknown", title: "Uncertain" } as GroupMeta}
+            isActive={false}
+            isCollapsed={false}
+            onSelect={vi.fn()}
+          />
+        </PendingSummaryContext.Provider>,
+      ),
+    );
+    const chetBadge = host.querySelector('[data-pending-tone="chet"]')!;
+    expect(chetBadge.textContent).toBe("2");
+    expect(chetBadge.className).not.toContain("bg-[var(--color-accent-primary)]");
+    const collapsedRow = host.querySelector<HTMLButtonElement>('button[aria-label^="Queued · "]')!;
+    expect(collapsedRow.getAttribute("aria-label")).toMatch(
+      /(pendingRepliesWithChet|Chet handling: 2)/,
+    );
+    expect(collapsedRow.getAttribute("aria-label")).not.toContain("Waiting for your reply");
+
+    const unknownBadge = host.querySelector('[data-pending-tone="unknown"]')!;
+    expect(unknownBadge.textContent).toBe("?");
+    expect(unknownBadge.className).not.toContain("bg-[var(--color-accent-primary)]");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

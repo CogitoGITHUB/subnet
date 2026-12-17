@@ -1,0 +1,1164 @@
+use crate::test_env_lock::{acquire_env_lock, release_env_lock};
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use tempfile::TempDir;
+
+pub(crate) fn lock_reporting_contention<'a, T>(
+    lock: &'a std::sync::Mutex<T>,
+    contended: impl FnOnce(),
+) -> std::sync::LockResult<MutexGuard<'a, T>> {
+    match lock.try_lock() {
+        Ok(guard) => Ok(guard),
+        Err(std::sync::TryLockError::Poisoned(error)) => Err(error),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            contended();
+            lock.lock()
+        }
+    }
+}
+
+pub(crate) fn write_reporting_contention<'a, T>(
+    lock: &'a std::sync::RwLock<T>,
+    contended: impl FnOnce(),
+) -> std::sync::LockResult<std::sync::RwLockWriteGuard<'a, T>> {
+    match lock.try_write() {
+        Ok(guard) => Ok(guard),
+        Err(std::sync::TryLockError::Poisoned(error)) => Err(error),
+        Err(std::sync::TryLockError::WouldBlock) => {
+            contended();
+            lock.write()
+        }
+    }
+}
+
+// RAII guard: snapshots an arbitrary set of env vars, applies the requested mutation, and restores
+// the prior state on `Drop` (`set_var` when the var was previously set, `remove_var` when it was
+// previously unset).
+#[must_use = "EnvGuard restores env vars on Drop; bind it to `_guard`, not `_`, or the override ends on the same line and the test body runs against the caller's real env"]
+pub(crate) struct EnvGuard {
+    prev: Vec<(&'static str, Option<OsString>)>,
+    _lock: Option<MutexGuard<'static, ()>>,
+}
+
+impl EnvGuard {
+    pub(crate) fn set<V: AsRef<OsStr>>(pairs: &[(&'static str, V)]) -> Self {
+        let mut guard = Self {
+            prev: Vec::with_capacity(pairs.len()),
+            _lock: acquire_env_lock(|| {}),
+        };
+        for (key, value) in pairs {
+            guard.snapshot(key);
+            // SAFETY (staged for Rust 2024 edition migration): same
+            // invariant as [`restore_or_remove`] below.
+            std::env::set_var(key, value.as_ref());
+        }
+        guard
+    }
+
+    pub(crate) fn unset(keys: &[&'static str]) -> Self {
+        let mut guard = Self {
+            prev: Vec::with_capacity(keys.len()),
+            _lock: acquire_env_lock(|| {}),
+        };
+        for key in keys {
+            guard.snapshot(key);
+            // SAFETY (staged for Rust 2024 edition migration): same
+            // invariant as [`restore_or_remove`] below.
+            std::env::remove_var(key);
+        }
+        guard
+    }
+
+    pub(crate) fn and_set<V: AsRef<OsStr>>(mut self, key: &'static str, value: V) -> Self {
+        self.snapshot(key);
+        // SAFETY (staged for Rust 2024 edition migration): same
+        // invariant as [`restore_or_remove`] below.
+        std::env::set_var(key, value.as_ref());
+        self
+    }
+
+    pub(crate) fn read_lock() -> Self {
+        Self {
+            prev: Vec::new(),
+            _lock: acquire_env_lock(|| {}),
+        }
+    }
+
+    fn snapshot(&mut self, key: &'static str) {
+        self.prev.push((key, std::env::var_os(key)));
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        for (key, prev) in self.prev.drain(..).rev() {
+            restore_or_remove(key, prev);
+        }
+        release_env_lock(self._lock.is_some());
+    }
+}
+
+pub(crate) fn path_prepended(dir: &Path) -> EnvGuard {
+    let guard = EnvGuard::read_lock();
+    let inherited = std::env::var_os("PATH").filter(|value| !value.is_empty());
+    let path = std::env::join_paths(
+        std::iter::once(dir.to_path_buf()).chain(inherited.iter().flat_map(std::env::split_paths)),
+    )
+    .expect("join test PATH");
+    guard.and_set("PATH", path)
+}
+
+/// A pin whose runtime is a script that logs its argv to `calls`, prints `stderr` and exits `code`.
+pub(crate) fn fake_sandbox_pin(
+    dir: &Path,
+    container_id: &str,
+    code: i32,
+    stderr: &str,
+) -> (crate::session::SandboxPin, PathBuf) {
+    use std::os::unix::fs::PermissionsExt;
+    let calls = dir.join("runtime-calls");
+    let program = dir.join("fake-runtime");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\necho '{stderr}' >&2\nexit {code}\n",
+            calls.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let pin = crate::session::SandboxPin {
+        runtime: crate::containers::RuntimeExecutionSnapshot {
+            kind: crate::session::ContainerRuntimeName::Docker,
+            program,
+            cwd: dir.to_path_buf(),
+            endpoint: "fake://runtime".into(),
+            local_mounts: true,
+            routing: Vec::new(),
+            global_arguments: Vec::new(),
+        },
+        container_id: container_id.into(),
+    };
+    (pin, calls)
+}
+
+/// A sandbox launch record, as a launch AoE prepared without a native
+/// execution leaves it.
+pub(crate) fn sandbox_launch_record(
+    root: &Path,
+    launch_id: &str,
+) -> super::instance::SandboxLaunch {
+    super::instance::SandboxLaunch {
+        launch_id: launch_id.to_owned(),
+        container: crate::containers::launch_stop::fake_container(root, "docker", ""),
+    }
+}
+
+/// Writes an executable stub named `name` into `dir`, for a structured create to find
+/// on hosts without the real ACP adapter (CI runners). It speaks no ACP.
+pub(crate) fn write_stub_adapter(dir: &Path, name: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let stub = dir.join(name);
+    std::fs::write(&stub, "#!/bin/sh\n").expect("write stub adapter");
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
+        .expect("make stub adapter executable");
+}
+
+/// Puts a stub `claude` CLI on the configured `environment` PATH, ahead of the
+/// inherited one, so a structured `claude` create passes the adapter check on a host
+/// without Claude Code. It stays up, so a terminal launch of it is not an early exit.
+/// Call after isolating the app dir; keep the directory alive.
+pub(crate) fn stub_claude_adapter_on_agent_path() -> tempfile::TempDir {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bin = tempfile::tempdir().expect("stub adapter dir");
+    let stub = bin.path().join("claude");
+    std::fs::write(&stub, "#!/bin/sh\nexec sleep 300\n").expect("write stub claude");
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755))
+        .expect("make stub claude executable");
+    let path = std::env::join_paths(
+        std::iter::once(bin.path().to_path_buf()).chain(
+            std::env::var_os("PATH")
+                .iter()
+                .flat_map(std::env::split_paths),
+        ),
+    )
+    .expect("join PATH");
+    crate::session::config::update_config(|config| {
+        config.environment = vec![format!("PATH={}", path.to_string_lossy())];
+    })
+    .expect("configure the stub adapter's PATH");
+    bin
+}
+
+/// Puts `docker`, `podman` and `container` on PATH that log every call to the
+/// returned file and fail.
+#[cfg(unix)]
+pub(crate) fn failing_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    fake_container_runtime(root, "")
+}
+
+/// As [`failing_container_runtime`], except the installed and daemon-running
+/// probes succeed unlogged, so a sandboxed session can be created.
+#[cfg(unix)]
+pub(crate) fn probing_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    fake_container_runtime(
+        root,
+        "case \"$*\" in --version|info|'system status') exit 0;; esac\n",
+    )
+}
+
+/// As [`probing_container_runtime`], except inspecting a container or reading its logs is
+/// logged and answered as no such container; any other call is logged and fails.
+#[cfg(unix)]
+pub(crate) fn missing_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    let calls = root.join("runtime-calls");
+    fake_container_runtime(
+        root,
+        &format!(
+            "case \"$*\" in --version|info|'system status') exit 0;; 'container inspect '*|'logs '*) printf '%s\\n' \"$*\" >> '{}'; echo \"Error: No such container: $*\" >&2; exit 1;; esac\n",
+            calls.display()
+        ),
+    )
+}
+
+/// As [`probing_container_runtime`], except every session container already exists, built for
+/// `agent_tool` and `running` or stopped; any other call is logged and fails.
+#[cfg(unix)]
+pub(crate) fn existing_container_runtime(
+    root: &Path,
+    agent_tool: &str,
+    running: bool,
+) -> (EnvGuard, PathBuf) {
+    fake_container_runtime(
+        root,
+        &format!(
+            "case \"$*\" in --version|info|'system status') exit 0;; 'container inspect -f {{{{.State.Running}}}} '*) echo {running}; exit 0;; 'container inspect -f '*) echo '{agent_tool}'; exit 0;; 'container inspect '*) exit 0;; esac\n"
+        ),
+    )
+}
+
+/// As [`probing_container_runtime`], except an image pull logs itself and then runs for a
+/// minute, as a slow registry would; the image is never present.
+#[cfg(unix)]
+pub(crate) fn hanging_pull_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    hanging_container_runtime(root, "pull*")
+}
+
+/// As [`hanging_pull_container_runtime`], for the listing of containers (`ps`) that the
+/// stale-helper sweep starts with.
+#[cfg(unix)]
+pub(crate) fn hanging_listing_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    hanging_container_runtime(root, "ps*")
+}
+
+/// As [`hanging_pull_container_runtime`], for inspecting a container.
+#[cfg(unix)]
+pub(crate) fn hanging_inspect_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    hanging_container_runtime(root, "'container inspect '*")
+}
+
+/// As [`missing_container_runtime`], except the first inspection finds the container.
+#[cfg(unix)]
+pub(crate) fn vanishing_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    let seen = root.join("inspected-once");
+    fake_container_runtime(
+        root,
+        &format!(
+            "case \"$*\" in --version|info|'system status') exit 0;; 'container inspect '*) [ -e '{0}' ] || {{ : > '{0}'; exit 0; }}; echo \"Error: No such container: $*\" >&2; exit 1;; esac\n",
+            seen.display()
+        ),
+    )
+}
+
+/// As [`missing_container_runtime`], except an inspection waits about 250ms for a second one, and
+/// leaves a `met.*` file in `root` when it comes.
+#[cfg(unix)]
+pub(crate) fn meeting_inspect_container_runtime(root: &Path) -> (EnvGuard, PathBuf) {
+    fake_container_runtime(
+        root,
+        &format!(
+            "case \"$*\" in --version|info|'system status') exit 0;; 'container inspect '*) : > '{0}'/probe.$$; i=0; while [ $(ls '{0}' | grep -c '^probe\\.') -lt 2 ] && [ $i -lt 12 ]; do i=$((i + 1)); sleep 0.02; done; [ $i -lt 12 ] && : > '{0}'/met.$$; echo \"Error: No such container: $*\" >&2; exit 1;; esac\n",
+            root.display()
+        ),
+    )
+}
+
+/// The calls matching `verb` (a shell pattern over the arguments) are logged and then run
+/// for a minute.
+#[cfg(unix)]
+fn hanging_container_runtime(root: &Path, verb: &str) -> (EnvGuard, PathBuf) {
+    let calls = root.join("runtime-calls");
+    fake_container_runtime(
+        root,
+        &format!(
+            "case \"$*\" in --version|info|'system status') exit 0;; {verb}) printf '%s\\n' \"$*\" >> '{}'; exec sleep 60;; esac\n",
+            calls.display()
+        ),
+    )
+}
+
+#[cfg(unix)]
+fn fake_container_runtime(root: &Path, prelude: &str) -> (EnvGuard, PathBuf) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let bin = root.join("runtime-bin");
+    std::fs::create_dir_all(&bin).expect("create fake runtime directory");
+    let calls = root.join("runtime-calls");
+    let script = format!(
+        "#!/bin/sh\n{prelude}printf '%s\\n' \"$*\" >> '{}'\nexit 1\n",
+        calls.display()
+    );
+    for name in ["docker", "podman", "container"] {
+        let path = bin.join(name);
+        std::fs::write(&path, &script).expect("write fake runtime");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("make fake runtime executable");
+    }
+    (path_prepended(&bin), calls)
+}
+
+pub(crate) fn install_login_shell_path_command(root: &Path, name: &str, script: &str) -> EnvGuard {
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("create test bin directory");
+    let executable = bin.join(name);
+    std::fs::write(&executable, script).expect("write test command");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755))
+            .expect("make test command executable");
+    }
+
+    let bin_text = bin.to_str().expect("temporary test path must be UTF-8");
+    std::fs::write(
+        root.join(".profile"),
+        format!(
+            "export PATH={}:$PATH\n",
+            crate::session::environment::shell_escape(bin_text)
+        ),
+    )
+    .expect("write test login profile");
+    path_prepended(&bin).and_set("SHELL", OsString::from("/bin/sh"))
+}
+
+// Restores the process-global tied-worktree setting even when a test panics.
+#[must_use = "TieWorkdirToNameGuard restores config on Drop"]
+pub(crate) struct TieWorkdirToNameGuard {
+    previous: bool,
+    _lock: Option<MutexGuard<'static, ()>>,
+}
+
+impl TieWorkdirToNameGuard {
+    pub(crate) fn set(enabled: bool) -> Self {
+        let lock = acquire_env_lock(|| {});
+        let previous = super::config::load_config()
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .session
+            .tie_workdir_to_name;
+        let guard = Self {
+            previous,
+            _lock: lock,
+        };
+        super::config::update_config(|config| {
+            config.session.tie_workdir_to_name = enabled;
+        })
+        .unwrap();
+        guard
+    }
+}
+
+impl Drop for TieWorkdirToNameGuard {
+    fn drop(&mut self) {
+        if let Err(error) = super::config::update_config(|config| {
+            config.session.tie_workdir_to_name = self.previous;
+        }) {
+            tracing::warn!(
+                target: "session.test",
+                "failed to restore tie_workdir_to_name after test: {error}"
+            );
+        }
+        release_env_lock(self._lock.is_some());
+    }
+}
+
+// RAII guard: isolates `HOME`, `XDG_CONFIG_HOME`, and `XDG_DATA_HOME` for one test; restores them
+// on `Drop`.
+#[must_use = "AppDirGuard restores env vars on Drop; bind it to `_tmp` or `_guard`, not `_`, or the isolation ends on the same line and the test body runs against the caller's real env"]
+pub(crate) struct AppDirGuard {
+    _env: EnvGuard,
+    path: PathBuf,
+    _temp: Option<TempDir>,
+}
+
+impl AppDirGuard {
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl AsRef<Path> for AppDirGuard {
+    fn as_ref(&self) -> &Path {
+        self.path()
+    }
+}
+
+fn restore_or_remove(key: &str, prev: Option<OsString>) {
+    // SAFETY (staged for Rust 2024 edition migration, at which point
+    // `std::env::set_var` and `std::env::remove_var` become `unsafe fn`):
+    // this function mutates a process-global env slot. It is sound to
+    // call as long as no other thread is concurrently reading or writing
+    // the same env key. The invariant is enforced by:
+    //   1. Every `EnvGuard` (and `AppDirGuard`, which delegates to it)
+    //      holds `crate::test_env_lock::ENV_LOCK`, the single lock for the
+    //      whole process, shared with the server's `RuntimeEnvGuard`, for
+    //      its whole lifetime, so the whole call sequence (snapshot ->
+    //      set_var -> test body -> Drop -> restore_or_remove) is linearized
+    //      against every other guard in
+    //      the process. This is structural, not annotation-dependent: it
+    //      no longer matters whether a call site carries `#[serial]` or a
+    //      matching `serial_test::serial(...)` group, because the mutex
+    //      excludes guards across every group (and across un-annotated
+    //      tests). `EnvGuard` shims a caller-chosen key (today also
+    //      `CODEX_HOME`, `GEMINI_CLI_HOME`, `CLAUDE_CONFIG_DIR`, the sibling
+    //      `*_CONFIG_DIR` overrides, and `AOE_MOUSE_CAPTURE`), so no fixed grep
+    //      list can bound which readers might race. Routing every env mutation
+    //      through the guard is what keeps that open set safe.
+    //   2. The `#[tokio::test]` sites that use this helper all run on
+    //      the default single-threaded runtime; no worker task reads env
+    //      concurrently with the mutation.
+    //   3. Raw `std::env::set_var` calls that bypass the guard entirely
+    //      (a peer thread, a not-yet-migrated test) are outside this
+    //      lock and can still race; the guard only protects code that
+    //      goes through it. Prefer `EnvGuard` / `isolate_home` for any
+    //      new env mutation in tests.
+    match prev {
+        Some(v) => std::env::set_var(key, v),
+        None => std::env::remove_var(key),
+    }
+}
+
+/// Unsets every variable that gives a Claude launch an auth route other than the shared
+/// login, so a test of the login gate does not depend on the developer's shell.
+pub(crate) fn unset_claude_auth_routes() -> EnvGuard {
+    EnvGuard::unset(crate::session::sandbox_login::claude::OTHER_AUTH_ROUTES)
+}
+
+pub(crate) fn isolate_app_dir() -> AppDirGuard {
+    // Private Unix sockets must fit Darwin's sockaddr_un even when TMPDIR is long.
+    let temp_home = TempDir::new_in("/tmp").expect("create tempdir for AppDirGuard");
+    let path = temp_home.path().to_path_buf();
+    install_env_vars(path, Some(temp_home))
+}
+
+/// Isolate the app dir for one test against a caller-owned path.
+///
+/// Same env-var installation as [`isolate_app_dir`], but the caller owns
+/// the tempdir (or any other path they wish to expose as `HOME`). The
+/// guard captures neither ownership nor lifetime of `path`; on `Drop`
+/// only the env vars are restored.
+///
+/// The typical shape is:
+///
+/// ```ignore
+/// struct TestEnv {
+///     view: HomeView,
+///     _guard: crate::session::test_support::AppDirGuard,
+///     _temp: tempfile::TempDir,
+/// }
+/// ```
+///
+/// Fields drop top-to-bottom, so `view` drops first (any reader of
+/// `HOME` runs while the guard is still live), then the guard restores
+/// env vars, then `_temp` deletes the tempdir. Declaring `_temp` before
+/// `_guard` would delete the dir while `HOME` still points at it.
+pub(crate) fn isolate_app_dir_at(path: &Path) -> AppDirGuard {
+    install_env_vars(path.to_path_buf(), None)
+}
+
+fn install_env_vars(path: PathBuf, temp: Option<TempDir>) -> AppDirGuard {
+    // Keep the watched native-state ancestor stable when XDG data is first used.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    std::fs::create_dir_all(path.join(".local/share"))
+        .expect("create isolated XDG data directory before exposing HOME");
+    // Only the vars this target actually mutates are handed to the guard; a var that is never
+    // written needs no restore.
+    #[allow(unused_mut)]
+    let mut pairs: Vec<(&'static str, PathBuf)> = vec![("HOME", path.clone())];
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    {
+        pairs.push(("XDG_CONFIG_HOME", path.join(".config")));
+        pairs.push(("XDG_DATA_HOME", path.join(".local/share")));
+    }
+    AppDirGuard {
+        _env: EnvGuard::set(&pairs),
+        path,
+        _temp: temp,
+    }
+}
+
+pub(crate) type HomeGuard = EnvGuard;
+
+pub(crate) fn isolate_home(temp: &Path) -> HomeGuard {
+    EnvGuard::set(&[
+        ("HOME", temp.to_path_buf()),
+        ("XDG_CONFIG_HOME", temp.join(".config")),
+    ])
+}
+
+/// A project directory of the test's own under `temp`, for a test whose code reads project files (`.env`, the
+/// project config): a fixed path such as `/tmp/x` reads whatever the host left there (#6628).
+pub(crate) fn project_dir(temp: &Path) -> String {
+    let dir = temp.join("project");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.display().to_string()
+}
+
+/// Writes `profile`'s config with these custom agents, each running `<name>-cmd`.
+pub(crate) fn declare_profile_agents(profile: &str, agents: &[&str], default_tool: Option<&str>) {
+    let default_tool = default_tool
+        .map(|tool| format!("default_tool = \"{tool}\"\n"))
+        .unwrap_or_default();
+    let entries: String = agents
+        .iter()
+        .map(|agent| format!("{agent} = \"{agent}-cmd\"\n"))
+        .collect();
+    std::fs::write(
+        crate::session::get_profile_dir(profile)
+            .expect("profile dir")
+            .join("config.toml"),
+        format!("[session]\n{default_tool}\n[session.custom_agents]\n{entries}"),
+    )
+    .expect("profile config");
+}
+
+/// Captures every event emitted on the current thread until dropped.
+///
+/// Scoped on purpose: a process-global capture subscriber serializes every
+/// thread's logging behind one lock, stalling unrelated tests.
+pub(crate) struct LogCapture {
+    buf: std::sync::Arc<Mutex<Vec<u8>>>,
+    _guard: tracing::subscriber::DefaultGuard,
+}
+
+#[derive(Clone)]
+struct LogCaptureWriter(std::sync::Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogCaptureWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl LogCapture {
+    pub(crate) fn start() -> Self {
+        use tracing_subscriber::layer::SubscriberExt;
+        let buf = std::sync::Arc::default();
+        let writer = LogCaptureWriter(std::sync::Arc::clone(&buf));
+        let subscriber = tracing_subscriber::Registry::default().with(
+            tracing_subscriber::fmt::layer()
+                .with_writer(move || writer.clone())
+                .with_ansi(false),
+        );
+        let guard = tracing::subscriber::set_default(subscriber);
+        // Callsites cached as disabled by another subscriber must be re-evaluated.
+        tracing::callsite::rebuild_interest_cache();
+        Self { buf, _guard: guard }
+    }
+
+    pub(crate) fn contents(&self) -> String {
+        String::from_utf8_lossy(&self.buf.lock().unwrap_or_else(PoisonError::into_inner))
+            .into_owned()
+    }
+}
+
+/// A launch-owed terminal handoff: it blocks lifecycle claims without any reservation.
+pub(crate) fn launch_owed_handoff(
+    row: &crate::session::Instance,
+) -> crate::session::TerminalHandoffIntent {
+    crate::session::TerminalHandoffIntent {
+        id: uuid::Uuid::new_v4(),
+        profile: "default".into(),
+        profile_identity: (0, 0),
+        generation: row.lifecycle_generation,
+        target_generation: row.lifecycle_generation,
+        stage: crate::session::TerminalHandoffStage::TerminalLaunchOwed,
+        context: crate::session::TerminalHandoffContext::Discard,
+        source_acp_session_id: None,
+        source_event_seq: 0,
+        final_event_seq: None,
+        source_conversation: row.conversation_state(),
+        runner: crate::session::purge_owners::RunnerCapture::Unresolved {
+            error: "retained original authority".into(),
+        },
+        unborn_fence: None,
+        terminal: None,
+        outcome: crate::session::TerminalHandoffOutcome::Fresh,
+        launch_required: true,
+        launch_started: false,
+        selector_ended: false,
+        launch: None,
+    }
+}
+
+/// Installs an approved API 21 declaration that takes OMP's listing the way a
+/// plugin release supersedes the bundled fallback. Bind an isolated app
+/// directory and `crate::plugin::ReloadRegistryOnDrop` around the caller.
+pub(crate) fn install_omp_takeover(command: &str) {
+    let manifest = format!(
+        r#"
+id = "aoe.omp-cutover"
+name = "OMP cutover"
+version = "1.0.0"
+api_version = 21
+
+[[agent_integrations]]
+tool = "omp"
+command = "{command}"
+
+[agent_integrations.launch.resume]
+kind = "flag"
+flag = "--resume"
+
+[agent_integrations.launch.capture]
+backend = "omp"
+host = "pane_scoped"
+sandbox = "pane_scoped"
+"#
+    );
+    install_agent_plugin("aoe.omp-cutover", &manifest);
+}
+
+/// Installs an approved plugin from `manifest`, granting the capabilities it declares; a
+/// reserved-namespace id installs as a local dev plugin, the only unverified way to load one. Bind an isolated app
+/// directory and `crate::plugin::ReloadRegistryOnDrop` around the caller.
+pub(crate) fn install_agent_plugin(id: &str, manifest: &str) {
+    let dir = crate::plugin::plugins_dir().unwrap().join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("aoe-plugin.toml"), manifest).unwrap();
+    let capabilities: Vec<String> = aoe_plugin_api::PluginManifest::from_toml_str(manifest)
+        .map(|parsed| {
+            parsed
+                .capabilities
+                .iter()
+                .map(|c| c.as_str().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let reserved = aoe_plugin_api::PluginId::new(id.to_owned())
+        .unwrap()
+        .is_reserved_namespace();
+    crate::session::update_config(|config| {
+        config.plugins.insert(
+            id.into(),
+            crate::session::PluginConfig {
+                dev: reserved,
+                source: reserved.then(|| "local".to_owned()),
+                grant: Some(crate::session::CapabilityGrant {
+                    manifest_hash: aoe_plugin_api::PluginManifest::hash_bytes(manifest.as_bytes()),
+                    capabilities,
+                    env_policy: None,
+                    granted_at: crate::time::Timestamp::now(),
+                }),
+                ..crate::session::PluginConfig::default()
+            },
+        );
+    })
+    .unwrap();
+    crate::plugin::reload_registry();
+}
+
+/// Installs agents whose names and commands overlap: held `zzgrok-cli` runs `zzgrok`, held
+/// `zzother` runs `zzgrok-cli`, and active `zzone` and `zztwo` and held `zzdev` all run
+/// `zzshared`. "Held" ones are dev plugins, which need remote exposure to be held. Bind an
+/// isolated app directory and `crate::plugin::ReloadRegistryOnDrop` around the caller.
+pub(crate) fn install_overlapping_agent_plugins() {
+    for (id, tool, command) in [
+        ("agent-of-empires.zzgrok", "zzgrok-cli", "zzgrok"),
+        ("agent-of-empires.zzother", "zzother", "zzgrok-cli"),
+        ("agent-of-empires.zzdev", "zzdev", "zzshared"),
+        ("acme.zzone", "zzone", "zzshared"),
+        ("acme.zztwo", "zztwo", "zzshared"),
+    ] {
+        install_agent_plugin(
+            id,
+            &format!(
+                "id = \"{id}\"\nname = \"Z\"\nversion = \"0.1.0\"\napi_version = 19\n\
+                 [[agent_integrations]]\ntool = \"{tool}\"\ncommand = \"{command}\"\n"
+            ),
+        );
+    }
+}
+
+/// Installs the approved plugin `acme.host-only`, declaring tool `hostplug` host-only. Bind an
+/// isolated app directory and `crate::plugin::ReloadRegistryOnDrop` around the caller.
+pub(crate) fn install_host_only_agent_plugin() {
+    install_agent_plugin(
+        "acme.host-only",
+        r#"id = "acme.host-only"
+name = "Host only"
+version = "1.0.0"
+api_version = 21
+
+[[agent_integrations]]
+tool = "hostplug"
+command = "hostplug"
+
+[agent_integrations.launch]
+host_only = true
+"#,
+    );
+}
+
+/// Installs the approved plugin `aoe.zeta`, providing ACP agent `zeta` for tool `zeta`, with
+/// `extra` TOML appended to its manifest. Bind an isolated app directory and
+/// `crate::plugin::ReloadRegistryOnDrop` around the caller.
+pub(crate) fn install_zeta_acp_plugin(extra: &str) {
+    let dir = crate::plugin::plugins_dir().unwrap().join("aoe.zeta");
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::write(dir.join("bin/proxy"), "").unwrap();
+    install_agent_plugin(
+        "aoe.zeta",
+        &format!(
+            "id = \"aoe.zeta\"\nname = \"Zeta\"\nversion = \"1.0.0\"\napi_version = 37\n\
+             capabilities = [\"acp.agent.provide\"]\n\
+             [[agent_integrations]]\ntool = \"zeta\"\n\
+             [agent_integrations.acp]\nid = \"zeta\"\ndisplay_name = \"Zeta\"\n\
+             failure_policy = \"neutral_boot\"\n\
+             [agent_integrations.acp.proxy]\ncommand = \"bin/proxy\"\n\
+             protocol_version = 1\nprimitive_schema_version = 3\n{extra}"
+        ),
+    );
+}
+
+/// The error a launch of `tool` refused for the sandbox login carries.
+pub(crate) fn login_required(tool: &str) -> crate::session::SandboxLoginRequired {
+    crate::session::SandboxLoginRequired {
+        tool: tool.to_string(),
+        credential: PathBuf::from("/test/sandbox-v2/.credentials.json"),
+        command: None,
+        profile: None,
+    }
+}
+
+/// As [`login_required`], for the shared credential file under `home`.
+pub(crate) fn login_required_under(
+    tool: &str,
+    home: &Path,
+) -> crate::session::SandboxLoginRequired {
+    crate::session::SandboxLoginRequired {
+        tool: tool.to_string(),
+        credential: home.join(".claude/sandbox-v2/.credentials.json"),
+        command: None,
+        profile: Some(crate::session::config::effective_profile("")),
+    }
+}
+
+/// Puts the app under `home` in `separate_login` mode with an empty shared Claude credential and
+/// makes `inst` a sandboxed Claude session, so its launch needs the sandbox login.
+/// Returns the shared credential file.
+pub(crate) fn sandbox_needing_login(home: &Path, inst: &mut crate::session::Instance) -> PathBuf {
+    crate::session::config::update_config(|c| {
+        c.sandbox.shared_credential = crate::session::config::SharedCredentialMode::SeparateLogin;
+    })
+    .expect("set separate_login");
+    let shared = home.join(".claude/sandbox-v2/.credentials.json");
+    std::fs::create_dir_all(shared.parent().expect("credential dir")).expect("create dir");
+    std::fs::write(&shared, "{}").expect("write empty credential");
+    inst.tool = "claude".to_string();
+    inst.sandbox_info = Some(crate::session::SandboxInfo {
+        provider: None,
+        enabled: true,
+        container_id: None,
+        image: "test:latest".to_string(),
+        container_name: format!("aoe-login-{}", inst.id),
+        extra_env: None,
+        custom_instruction: None,
+        before_start_env: Vec::new(),
+        before_start_hook_env: Vec::new(),
+        container_workdir: None,
+        workspace_root_identity: None,
+    });
+    shared
+}
+
+/// Writes a fake Claude credential valid for an hour, as a login would.
+pub(crate) fn write_fake_shared_credential(shared: &Path) {
+    let expires_at = crate::time::Timestamp::now().as_millis() + 3_600_000;
+    std::fs::write(
+        shared,
+        crate::session::sandbox_login::claude::fixtures::usable(expires_at as u64),
+    )
+    .expect("write fake credential");
+}
+
+/// Reduces `value` to a key/type skeleton: sorted keys, primitives named by type, arrays
+/// holding their distinct element skeletons. A null or empty array/object means the sample
+/// does not cover that shape, so it is reported unless `allow_empty` lists its path.
+pub(crate) fn shape_skeleton(
+    value: &serde_json::Value,
+    allow_empty: &[(&str, &str)],
+) -> serde_json::Value {
+    use serde_json::Value;
+
+    fn walk(
+        value: &Value,
+        path: &str,
+        allow: &[(&str, &str)],
+        uncovered: &mut Vec<String>,
+    ) -> Value {
+        let allowed = allow.iter().any(|(allowed, _reason)| *allowed == path);
+        match value {
+            Value::Null => {
+                if !allowed {
+                    uncovered.push(format!("{path}: null"));
+                }
+                Value::String("null".into())
+            }
+            Value::Bool(_) => Value::String("boolean".into()),
+            Value::Number(_) => Value::String("number".into()),
+            Value::String(_) => Value::String("string".into()),
+            Value::Array(items) => {
+                if items.is_empty() && !allowed {
+                    uncovered.push(format!("{path}: empty array"));
+                }
+                let mut distinct: Vec<Value> = Vec::new();
+                for item in items {
+                    let skeleton = walk(item, &format!("{path}[]"), allow, uncovered);
+                    if !distinct.contains(&skeleton) {
+                        distinct.push(skeleton);
+                    }
+                }
+                distinct.sort_by_key(|skeleton| skeleton.to_string());
+                Value::Array(distinct)
+            }
+            Value::Object(map) => {
+                if map.is_empty() && !allowed {
+                    uncovered.push(format!("{path}: empty object"));
+                }
+                let mut keys: Vec<&String> = map.keys().collect();
+                keys.sort();
+                let mut out = serde_json::Map::new();
+                for key in keys {
+                    let child = if path.is_empty() {
+                        key.clone()
+                    } else {
+                        format!("{path}.{key}")
+                    };
+                    out.insert(key.clone(), walk(&map[key], &child, allow, uncovered));
+                }
+                Value::Object(out)
+            }
+        }
+    }
+
+    let mut uncovered = Vec::new();
+    let skeleton = walk(value, "", allow_empty, &mut uncovered);
+    assert!(
+        uncovered.is_empty(),
+        "the sample does not cover these shapes; populate them or allowlist them with a reason:\n{}",
+        uncovered.join("\n")
+    );
+    skeleton
+}
+
+/// Deserializes `sample` into `T` and serializes it back. Fails when a sample key does not
+/// survive the round trip, which is how a renamed or removed persisted field shows up.
+/// Samples keep integers above the range of any narrower type, so narrowing a field fails too.
+pub(crate) fn round_trip_sample<T>(sample: serde_json::Value) -> serde_json::Value
+where
+    T: serde::Serialize + serde::de::DeserializeOwned,
+{
+    use serde_json::Value;
+
+    fn lost(sample: &Value, out: Option<&Value>, path: &str, report: &mut Vec<String>) {
+        match (sample, out) {
+            (Value::Object(sample), Some(Value::Object(out))) => {
+                for (key, value) in sample {
+                    lost(value, out.get(key), &format!("{path}.{key}"), report);
+                }
+            }
+            (Value::Array(sample), Some(Value::Array(out))) => {
+                for (index, value) in sample.iter().enumerate() {
+                    lost(value, out.get(index), &format!("{path}[{index}]"), report);
+                }
+            }
+            (_, None) => report.push(path.to_string()),
+            _ => {}
+        }
+    }
+
+    let typed: T = serde_json::from_value(sample.clone())
+        .unwrap_or_else(|error| panic!("the persisted sample no longer deserializes: {error}"));
+    let out = serde_json::to_value(&typed).unwrap();
+    let mut report = Vec::new();
+    lost(&sample, Some(&out), "", &mut report);
+    assert!(
+        report.is_empty(),
+        "sample fields that no longer serialize (renamed, removed or skipped):\n{}",
+        report.join("\n")
+    );
+    out
+}
+
+/// Compares `actual` with the checked-in snapshot at `path`; `UPDATE_PERSISTED_SNAPSHOTS=1`
+/// rewrites it.
+pub(crate) fn assert_matches_snapshot(path: &Path, actual: &serde_json::Value) {
+    let mut rendered = serde_json::to_string_pretty(actual).unwrap();
+    rendered.push('\n');
+    if std::env::var_os("UPDATE_PERSISTED_SNAPSHOTS").is_some_and(|v| v == "1") {
+        std::fs::write(path, rendered).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+    if expected.as_ref() != Some(actual) {
+        panic!(
+            "{} does not match the persisted shapes.\n\nexpected:\n{}\n\nactual:\n{rendered}\n\
+             A persisted field or the schema version changed. If that is intended, ship a \
+             migration (docs/development/adding-a-migration.md), then run\n  \
+             UPDATE_PERSISTED_SNAPSHOTS=1 cargo nextest run persisted_shapes\n\
+             and commit the updated snapshot.",
+            path.display(),
+            expected
+                .map(|value| serde_json::to_string_pretty(&value).unwrap())
+                .unwrap_or_else(|| "<missing or unparsable>".into()),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serial_test::serial;
+    use std::panic::AssertUnwindSafe;
+
+    struct AmbientEnvRestore {
+        key: &'static str,
+        previous: Option<OsString>,
+        _guard: EnvGuard,
+    }
+
+    impl Drop for AmbientEnvRestore {
+        fn drop(&mut self) {
+            restore_or_remove(self.key, self.previous.take());
+        }
+    }
+
+    impl AmbientEnvRestore {
+        fn capture(key: &'static str) -> Self {
+            let guard = EnvGuard::read_lock();
+            Self {
+                key,
+                previous: std::env::var_os(key),
+                _guard: guard,
+            }
+        }
+    }
+
+    #[test]
+    fn env_lock_orders_readers_and_path_derivation() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        for derive_path in [false, true] {
+            let writer = EnvGuard::read_lock();
+            let ambient = std::env::var_os("PATH");
+            let inherited: Vec<_> = ambient
+                .iter()
+                .filter(|v| !v.is_empty())
+                .flat_map(std::env::split_paths)
+                .collect();
+            let peer = TempDir::new().unwrap();
+            let shim = TempDir::new().unwrap();
+            let scrubbed = std::env::join_paths(
+                std::iter::once(peer.path().to_path_buf()).chain(inherited.iter().cloned()),
+            )
+            .unwrap();
+            let writer = writer.and_set("PATH", scrubbed);
+            let expected = if derive_path {
+                Some(
+                    std::env::join_paths(
+                        std::iter::once(shim.path().to_path_buf()).chain(inherited),
+                    )
+                    .unwrap(),
+                )
+            } else {
+                ambient
+            };
+            let (waiting_tx, waiting_rx) = mpsc::channel();
+            let (observed_tx, observed_rx) = mpsc::channel();
+            let (release_tx, release_rx) = mpsc::channel::<()>();
+            let (contended, observed, exclusive) = std::thread::scope(|scope| {
+                let shim = shim.path();
+                let reader = scope.spawn(move || {
+                    crate::test_env_lock::observe_env_lock_contention(waiting_tx);
+                    let _guard = if derive_path {
+                        path_prepended(shim)
+                    } else {
+                        EnvGuard::read_lock()
+                    };
+                    observed_tx.send(std::env::var_os("PATH")).unwrap();
+                    let _ = release_rx.recv();
+                });
+                let contended = waiting_rx.recv_timeout(Duration::from_secs(30));
+                drop(writer);
+                let observed = observed_rx.recv_timeout(Duration::from_secs(30));
+                let exclusive = crate::test_env_lock::env_lock_is_held_elsewhere();
+                drop(release_tx);
+                reader.join().unwrap();
+                (contended, observed, exclusive)
+            });
+            contended.expect("reader must encounter the held writer lock");
+            assert_eq!(observed.unwrap(), expected, "derive_path={derive_path}");
+            assert!(
+                exclusive,
+                "the reader must retain exclusion until its guard drops"
+            );
+        }
+    }
+
+    // Drop restores each key's exact prior state: a non-UTF-8 value byte-for-byte (#2751), empty
+    // versus unset, a value `unset` removed, and a key set twice to its pre-guard value.
+    #[test]
+    #[serial]
+    fn env_guard_drop_restores_the_exact_prior_state() {
+        // (key, prior, values set in one call or None for `unset`, value while live)
+        let mut cases: Vec<(
+            &'static str,
+            Option<OsString>,
+            Option<&[&str]>,
+            Option<&str>,
+        )> = vec![
+            (
+                "AOE_ENVGUARD_EMPTY",
+                Some(OsString::new()),
+                Some(&["populated"]),
+                Some("populated"),
+            ),
+            (
+                "AOE_ENVGUARD_UNSET",
+                None,
+                Some(&["populated"]),
+                Some("populated"),
+            ),
+            ("AOE_ENVGUARD_UNSET_ME", Some("original".into()), None, None),
+            (
+                "AOE_ENVGUARD_DUP",
+                Some("original".into()),
+                Some(&["first", "second"]),
+                Some("second"),
+            ),
+        ];
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let non_utf8 = OsString::from(OsStr::from_bytes(b"/tmp/aoe-\xFF\xFE-home"));
+            cases.push((
+                "HOME",
+                Some(non_utf8),
+                Some(&["/tmp/aoe-envguard-scoped"]),
+                Some("/tmp/aoe-envguard-scoped"),
+            ));
+        }
+        for (key, prior, values, live) in cases {
+            let _restore = AmbientEnvRestore::capture(key);
+            match &prior {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+            {
+                let _guard = match values {
+                    Some(values) => {
+                        EnvGuard::set(&values.iter().map(|value| (key, *value)).collect::<Vec<_>>())
+                    }
+                    None => EnvGuard::unset(&[key]),
+                };
+                assert_eq!(
+                    std::env::var_os(key),
+                    live.map(OsString::from),
+                    "{key} while live"
+                );
+            }
+            assert_eq!(std::env::var_os(key), prior, "{key} after drop");
+        }
+    }
+
+    // Drop restores HOME and the XDG roots to their pre-construction snapshot (#2717), after a
+    // plain scope, a mid-scope write, and a panicking test body.
+    #[test]
+    #[serial]
+    fn app_dir_guard_drop_restores_env_vars() {
+        const KEYS: [&str; 3] = ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"];
+        type Body = fn(&AppDirGuard);
+        let cases: [(&str, Body, bool); 3] = [
+            ("plain", |_| {}, false),
+            (
+                "mid-scope write",
+                |_| std::env::set_var("HOME", "/tmp/aoe-mid-scope-sentinel"),
+                false,
+            ),
+            ("panic", |_| panic!("simulate a test-body panic"), true),
+        ];
+        for (case, body, panics) in cases {
+            let _restore = KEYS.map(AmbientEnvRestore::capture);
+            let before = KEYS.map(std::env::var_os);
+            let unwound = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                let guard = isolate_app_dir();
+                assert_eq!(
+                    std::env::var_os("HOME"),
+                    Some(guard.path().into()),
+                    "{case}"
+                );
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
+                for (key, sub) in [
+                    ("XDG_CONFIG_HOME", ".config"),
+                    ("XDG_DATA_HOME", ".local/share"),
+                ] {
+                    assert_eq!(
+                        std::env::var_os(key),
+                        Some(guard.path().join(sub).into()),
+                        "{case}"
+                    );
+                }
+                body(&guard);
+            }));
+            assert_eq!(unwound.is_err(), panics, "{case}");
+            assert_eq!(KEYS.map(std::env::var_os), before, "{case}");
+        }
+    }
+
+    // `isolate_app_dir_at` reads a caller-owned path and MUST NOT own or delete it: after the guard
+    // drops, the caller's directory is still on disk (only env vars are restored).
+    #[test]
+    #[serial]
+    fn app_dir_guard_at_preserves_caller_tempdir() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().to_path_buf();
+        assert!(path.exists(), "precondition: caller tempdir exists");
+
+        {
+            let guard = isolate_app_dir_at(&path);
+            assert_eq!(
+                guard.path(),
+                path.as_path(),
+                "guard.path() must reflect the caller-provided path, not a fresh tempdir"
+            );
+        }
+
+        assert!(
+            path.exists(),
+            "isolate_app_dir_at must not own or delete the caller-provided tempdir on Drop"
+        );
+    }
+}

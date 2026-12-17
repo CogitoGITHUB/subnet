@@ -1,0 +1,619 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { SessionResponse } from "../lib/types";
+import {
+  fetchSessions,
+  fetchTrashedSessions,
+  NOT_SENT,
+  reorderGroup,
+  updateSidebarView,
+  updateWorkspaceOrdering,
+  type RuntimeCursor,
+  type SessionMutation,
+  type SessionsEnvelope,
+  type SidebarView,
+  type SidebarViewPatch,
+  type WorkspaceOrderingPatch,
+  type WriteResult,
+} from "../lib/api";
+import type { GroupMove, GroupOrder } from "../lib/groupOrder";
+import { noteDaemonChanged, setServerDown } from "../lib/connectionState";
+import { listen } from "./domEvents";
+import {
+  applyViewPatch,
+  DEFAULT_SIDEBAR_VIEW,
+  holdSettled,
+  holdStarted,
+  newWriteHold,
+  newWriteQueue,
+  pollMayReplace,
+  sameList,
+  sameView,
+} from "../lib/sidebarView";
+
+const POLL_INTERVAL = 3000;
+const POLL_DEADLINE_MS = 15000;
+
+const keepIfSame = (next: string[]) => (prev: string[]) => (sameList(prev, next) ? prev : next);
+const keepIfSameOrder = (next: GroupOrder) => (prev: GroupOrder) => {
+  const names = Object.keys(next);
+  const same =
+    names.length === Object.keys(prev).length &&
+    names.every((name) => Object.hasOwn(prev, name) && sameList(prev[name]!, next[name]!));
+  return same ? prev : next;
+};
+
+/** The shared values a read installed; a value a local write still holds is absent. */
+export interface SharedRead {
+  cursor: RuntimeCursor;
+  order?: string[];
+  repositories?: string[];
+  groups?: GroupOrder;
+  sort?: SidebarView["sort"];
+}
+
+interface SessionState {
+  sessions: SessionResponse[];
+  observedById: Record<string, RuntimeCursor>;
+  epoch: string | null;
+}
+
+function mergeSession(session: SessionResponse, previous: SessionResponse): SessionResponse {
+  return {
+    ...session,
+    rate_limit: session.rate_limit === undefined ? previous.rate_limit : session.rate_limit,
+    rate_limit_auto_resume: session.rate_limit_auto_resume ?? previous.rate_limit_auto_resume,
+    // Omitted when false, and mutation responses never resolve it: keep the polled value.
+    structured_view_off: session.structured_view_off ?? previous.structured_view_off,
+    // Only the list sets it.
+    queue_reason: session.queue_reason ?? previous.queue_reason,
+  };
+}
+
+interface PushedStatus {
+  status: SessionResponse["status"];
+  cursor: RuntimeCursor;
+  /** When the push moved the row into Idle, so Last activity keeps ranking it by that until a list read carries the Daemon's stamp. */
+  idleAt?: string;
+}
+
+/** A pushed status wins over a row observation of the same epoch only while it is newer than that observation. */
+const outranks = (held: PushedStatus, observed: RuntimeCursor) =>
+  held.cursor.epoch === observed.epoch && held.cursor.revision > observed.revision;
+
+function applyHeld(row: SessionResponse, held: PushedStatus): SessionResponse {
+  if (!held.idleAt) return { ...row, status: held.status };
+  const last =
+    row.last_idle_at && Date.parse(row.last_idle_at) >= Date.parse(held.idleAt) ? row.last_idle_at : held.idleAt;
+  return { ...row, status: held.status, last_idle_at: last };
+}
+
+function withPushedStatus(row: SessionResponse, observed: RuntimeCursor, held: PushedStatus | undefined) {
+  return held && outranks(held, observed) ? applyHeld(row, held) : row;
+}
+
+export function useSessions() {
+  const [state, setState] = useState<SessionState>({ sessions: [], observedById: {}, epoch: null });
+  const [workspaceOrdering, setWorkspaceOrdering] = useState<string[]>([]);
+  const [repositoryOrder, setRepositoryOrder] = useState<string[]>([]);
+  const [sidebarView, setSidebarView] = useState<SidebarView>(DEFAULT_SIDEBAR_VIEW);
+  // What the Daemon last served, apart from this browser's own picks shown ahead of it.
+  const [polledSidebarView, setPolledSidebarView] = useState<SidebarView | null>(null);
+  const [groupOrder, setGroupOrder] = useState<GroupOrder>({});
+  // This Client's own writes of each shared value, so a poll that predates one cannot undo it.
+  const orderHold = useRef(newWriteHold());
+  const repositoryHold = useRef(newWriteHold());
+  const viewHold = useRef(newWriteHold());
+  const groupHold = useRef(newWriteHold());
+  const orderingWrites = useRef(newWriteQueue());
+  const viewWrites = useRef(newWriteQueue());
+  const groupWrites = useRef(newWriteQueue());
+  // The newest pick of each view field, so a write that waited cannot overwrite a later pick.
+  const viewPicks = useRef<{ seq: number; latest: Partial<Record<keyof SidebarViewPatch, number>> }>({
+    seq: 0,
+    latest: {},
+  });
+  const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [trashedCount, setTrashedCount] = useState(0);
+  const [trashEpoch, setTrashEpoch] = useState<string | null>(null);
+  // The last trash read failed or timed out; cleared by the next one that lands.
+  const [trashError, setTrashError] = useState(false);
+  // The list omits the trash; once a view asks for it, its rows ride in `state.sessions` and follow every poll.
+  const trashWantedRef = useRef(false);
+  const trashInFlightRef = useRef<Promise<void> | null>(null);
+  const liveIdsRef = useRef(new Set<string>());
+  // Rows a trash read found absent, with that read's cursor: a list read older than it must not bring them back.
+  const absentRef = useRef(new Map<string, RuntimeCursor>());
+  // The newest read or receipt that showed each row, kept after the row leaves the list. A list omission is not a
+  // deletion (the row may be trashed), but it does not make an older trash read newer than what was seen.
+  const seenRef = useRef(new Map<string, RuntimeCursor>());
+  const noteSeen = useCallback((id: string, cursor: RuntimeCursor) => {
+    const held = seenRef.current.get(id);
+    if (!held || held.epoch !== cursor.epoch || held.revision < cursor.revision) seenRef.current.set(id, cursor);
+  }, []);
+
+  // GET admission is global; only installed rows attest individual mutation receipts.
+  const floorGet = useRef<RuntimeCursor | null>(null);
+  const abandonedEpochs = useRef(new Set<string>());
+  // Newest pushed status per row. A push is a partial observation: it is compared with each row's own observation,
+  // never with the global floor, and one from an epoch not yet installed waits for a read of that epoch.
+  const pushedRef = useRef(new Map<string, PushedStatus>());
+
+  // A receipt from a restarted Daemon abandons the installed epoch, so a read of it still in flight cannot
+  // replace what this Client just wrote.
+  const noteWriteEpoch = useCallback((receipt: RuntimeCursor | null) => {
+    const floor = floorGet.current;
+    if (!receipt || !floor || floor.epoch === receipt.epoch || abandonedEpochs.current.has(receipt.epoch)) return;
+    abandonedEpochs.current.add(floor.epoch);
+  }, []);
+  const sharedReadListeners = useRef(new Set<(read: SharedRead) => void>());
+  /** Calls `listener` with each read's shared values, as installed; returns the unsubscribe. */
+  const onSharedRead = useCallback((listener: (read: SharedRead) => void) => {
+    const listeners = sharedReadListeners.current;
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, []);
+
+  const injectSession = useCallback((session: SessionResponse) => {
+    setState((prev) =>
+      prev.sessions.some((s) => s.id === session.id) ? prev : { ...prev, sessions: [session, ...prev.sessions] },
+    );
+  }, []);
+
+  /** Applies an ordering write at once and sends it; resolves with how it ended. */
+  const changeOrdering = useCallback(
+    async (patch: WorkspaceOrderingPatch) => {
+      const holds = [];
+      if (patch.order) {
+        setWorkspaceOrdering(patch.order);
+        holds.push(orderHold.current);
+      }
+      if (patch.repositories) {
+        setRepositoryOrder(patch.repositories);
+        holds.push(repositoryHold.current);
+      }
+      holds.forEach(holdStarted);
+      const result = await orderingWrites.current(() => updateWorkspaceOrdering(patch));
+      noteWriteEpoch(result.receipt);
+      for (const hold of holds) holdSettled(hold, result.receipt);
+      return result;
+    },
+    [noteWriteEpoch],
+  );
+
+  /** Applies a Group move at once and sends it after `after`, dropping it when that fails; the next poll then
+   *  restores what the Daemon holds. The Daemon refuses it once the profile's Group order left `base`. */
+  const moveGroup = useCallback(
+    async (
+      profile: string,
+      path: string,
+      move: GroupMove,
+      after?: Promise<WriteResult>,
+      base?: string[],
+      baseSort?: SidebarView["sort"],
+    ) => {
+      setGroupOrder((prev) => ({ ...prev, [profile]: move.order }));
+      holdStarted(groupHold.current);
+      const result = await groupWrites.current(async () =>
+        !after || (await after).receipt
+          ? reorderGroup({ profile, path }, move.direction, move.siblings, base, baseSort)
+          : NOT_SENT,
+      );
+      noteWriteEpoch(result.receipt);
+      holdSettled(groupHold.current, result.receipt);
+      return result;
+    },
+    [noteWriteEpoch],
+  );
+
+  /** Whether an ordering write is queued or in flight. */
+  const orderingSaving = useCallback(
+    () => orderHold.current.pending + repositoryHold.current.pending + groupHold.current.pending > 0,
+    [],
+  );
+
+  /**
+   * Applies a grouping or sort pick at once. The write is sent after the earlier picks' writes, waits for `after`,
+   * and is dropped when that fails; a field picked again meanwhile is left to the newer pick. Either way the next
+   * poll restores what the Daemon holds. The Daemon refuses a sort write once the sort left `baseSort`. Resolves
+   * with how the write ended.
+   */
+  const changeSidebarView = useCallback(
+    async (patch: SidebarViewPatch, after?: Promise<WriteResult>, baseSort?: SidebarView["sort"]) => {
+      setSidebarView((prev) => applyViewPatch(prev, patch));
+      const picks = viewPicks.current;
+      const pick = ++picks.seq;
+      const fields = Object.keys(patch) as (keyof SidebarViewPatch)[];
+      for (const field of fields) picks.latest[field] = pick;
+      holdStarted(viewHold.current);
+      const result = await viewWrites.current(async () => {
+        const ready = !after || (await after).receipt !== null;
+        const current = fields.filter((field) => picks.latest[field] === pick);
+        const send = {
+          ...Object.fromEntries(current.map((field) => [field, patch[field]])),
+          ...(baseSort && current.includes("sort") && { base_sort: baseSort }),
+        };
+        return ready && current.length > 0 ? updateSidebarView(send) : NOT_SENT;
+      });
+      noteWriteEpoch(result.receipt);
+      holdSettled(viewHold.current, result.receipt);
+      return result;
+    },
+    [noteWriteEpoch],
+  );
+
+  const applyResult = useCallback(
+    (data: SessionsEnvelope | null) => {
+      setLoaded(true);
+      if (data !== null) {
+        setError(false);
+        setServerDown(false);
+        const cursor = data.cursor;
+        const floor = floorGet.current;
+        if (abandonedEpochs.current.has(cursor.epoch)) return;
+        if (floor?.epoch === cursor.epoch && cursor.revision < floor.revision) return;
+        const newEpoch = !!floor && floor.epoch !== cursor.epoch;
+        if (newEpoch) abandonedEpochs.current.add(floor.epoch);
+        floorGet.current = cursor;
+        if (newEpoch) noteDaemonChanged();
+        const pushed = pushedRef.current;
+        const present = new Set(data.sessions.map((s) => s.id));
+        const absent = absentRef.current;
+        const gone = (id: string) => {
+          const seen = absent.get(id);
+          return seen?.epoch === cursor.epoch && seen.revision > cursor.revision;
+        };
+        const sessions = data.sessions
+          .filter((s) => !gone(s.id))
+          .map((s) => withPushedStatus(s, cursor, pushed.get(s.id)));
+        for (const [id, seen] of absent) {
+          if (seen.epoch !== cursor.epoch || seen.revision <= cursor.revision) absent.delete(id);
+        }
+        const rowById = new Map(sessions.map((s) => [s.id, s]));
+        for (const [id, seen] of seenRef.current) if (seen.epoch !== cursor.epoch) seenRef.current.delete(id);
+        for (const id of present) noteSeen(id, cursor);
+        liveIdsRef.current = present;
+        for (const [id, held] of pushed) {
+          // With the trash wanted, an absent row may be a trashed one, which only a trash read can observe.
+          if (trashWantedRef.current && !present.has(id)) continue;
+          const waiting = held.cursor.epoch !== cursor.epoch && !abandonedEpochs.current.has(held.cursor.epoch);
+          if (!present.has(id) || !(outranks(held, cursor) || waiting)) pushed.delete(id);
+        }
+        setTrashedCount(data.trashed_count ?? 0);
+        setState((prev) => {
+          // A row last observed at a newer revision of this epoch than this read (a trash read, for one) is not rolled
+          // back, whether this read carries it or omits it. Rows of another epoch are not kept: the next read of this
+          // epoch brings them back.
+          const sameEpoch = prev.epoch === cursor.epoch;
+          const newer = (id: string) => {
+            const seen = prev.observedById[id];
+            return sameEpoch && seen?.epoch === cursor.epoch && seen.revision > cursor.revision;
+          };
+          const previous = new Map(prev.sessions.map((s) => [s.id, s]));
+          const observedById: Record<string, RuntimeCursor> = {};
+          const rows = [...rowById.values()].map((row) => {
+            const held = previous.get(row.id);
+            if (held && newer(row.id)) {
+              observedById[row.id] = prev.observedById[row.id]!;
+              return held;
+            }
+            observedById[row.id] = cursor;
+            return row;
+          });
+          const carried = sameEpoch
+            ? prev.sessions.filter(
+                (s) => !present.has(s.id) && ((trashWantedRef.current && s.trashed_at != null) || newer(s.id)),
+              )
+            : [];
+          for (const s of carried) {
+            const held = prev.observedById[s.id];
+            if (held) observedById[s.id] = held;
+          }
+          const next = [...rows, ...carried].map((row) => {
+            const held = previous.get(row.id);
+            // A fresh-idle row's look depends on the clock, so it re-renders each poll.
+            const timed = row.status === "Idle" && row.idle_entered_at;
+            return !timed && held && JSON.stringify(held) === JSON.stringify(row) ? held : row;
+          });
+          const unchanged = next.length === prev.sessions.length && next.every((row, i) => row === prev.sessions[i]);
+          return { sessions: unchanged ? prev.sessions : next, observedById, epoch: cursor.epoch };
+        });
+        const read: SharedRead = { cursor };
+        if (pollMayReplace(orderHold.current, cursor)) {
+          read.order = data.workspace_ordering;
+          setWorkspaceOrdering(keepIfSame(read.order));
+        }
+        if (pollMayReplace(repositoryHold.current, cursor)) {
+          read.repositories = data.repository_order ?? [];
+          setRepositoryOrder(keepIfSame(read.repositories));
+        }
+        if (pollMayReplace(groupHold.current, cursor)) {
+          read.groups = data.group_order ?? {};
+          setGroupOrder(keepIfSameOrder(read.groups));
+        }
+        const polledView = data.sidebar_view ?? DEFAULT_SIDEBAR_VIEW;
+        setPolledSidebarView((prev) => (prev && sameView(prev, polledView) ? prev : polledView));
+        if (pollMayReplace(viewHold.current, cursor)) {
+          const view = polledView;
+          read.sort = view.sort;
+          setSidebarView((prev) => (sameView(prev, view) ? prev : view));
+        }
+        for (const listener of sharedReadListeners.current) listener(read);
+      } else {
+        setError(true);
+        setServerDown(true);
+      }
+    },
+    [noteSeen],
+  );
+
+  // One trash read at a time, so a slow link still completes one instead of every poll superseding the last.
+  const syncTrash = useCallback((): Promise<void> => {
+    if (!trashWantedRef.current) return Promise.resolve();
+    if (trashInFlightRef.current) return trashInFlightRef.current;
+    const run = (async () => {
+      try {
+        const data = await fetchTrashedSessions(AbortSignal.timeout(POLL_DEADLINE_MS));
+        if (!data) {
+          setTrashError(true);
+          return;
+        }
+        const { cursor } = data;
+        const floor = floorGet.current;
+        // Only a read of the installed epoch may change rows; the next list poll installs a newer epoch and syncs
+        // again. It is not held to the newest list revision: live revisions keep advancing, and a slow read would
+        // never land. Its rows are fenced one by one below instead.
+        if (!floor || floor.epoch !== cursor.epoch || abandonedEpochs.current.has(cursor.epoch)) return;
+        const pushed = pushedRef.current;
+        setState((prev) => {
+          const live = prev.sessions.filter((s) => s.trashed_at == null);
+          const present = new Set(live.map((s) => s.id));
+          const previous = new Map(prev.sessions.map((s) => [s.id, s]));
+          const observedById = { ...prev.observedById };
+          const dataIds = new Set(data.sessions.map((s) => s.id));
+          const newer = (id: string) => {
+            const seen = prev.observedById[id];
+            return seen?.epoch === cursor.epoch && seen.revision > cursor.revision;
+          };
+          // Held trash rows this read omits: kept when observed at a newer revision, else recorded as absent.
+          const omitted = prev.sessions.filter((s) => s.trashed_at != null && !present.has(s.id) && !dataIds.has(s.id));
+          const kept = omitted.filter((s) => newer(s.id));
+          for (const s of omitted) {
+            if (newer(s.id)) continue;
+            absentRef.current.set(s.id, cursor);
+            delete observedById[s.id];
+          }
+          for (const id of dataIds) {
+            const seen = absentRef.current.get(id);
+            if (seen && seen.revision <= cursor.revision) absentRef.current.delete(id);
+          }
+          // A row this read lists but no held row backs is dropped when something newer was seen of it.
+          const stale = (id: string) => {
+            const seen = seenRef.current.get(id);
+            return !previous.has(id) && seen?.epoch === cursor.epoch && seen.revision > cursor.revision;
+          };
+          const trashed = data.sessions
+            .filter((s) => !present.has(s.id) && !stale(s.id))
+            .map((s) => {
+              // A receipt or read of this row that is no older than the trash read stays.
+              const seen = prev.observedById[s.id];
+              const held = previous.get(s.id);
+              if (held && seen?.epoch === cursor.epoch && seen.revision >= cursor.revision) return held;
+              observedById[s.id] = cursor;
+              noteSeen(s.id, cursor);
+              return withPushedStatus(s, cursor, pushed.get(s.id));
+            });
+          return { ...prev, sessions: [...live, ...trashed, ...kept], observedById };
+        });
+        // The list keeps pushes for rows it does not carry while the trash is wanted; this read now covers them.
+        const covered = new Set(data.sessions.map((s) => s.id));
+        for (const [id, held] of pushed) {
+          const waiting = held.cursor.epoch !== cursor.epoch && !abandonedEpochs.current.has(held.cursor.epoch);
+          if (liveIdsRef.current.has(id)) continue;
+          if (!covered.has(id) || !(outranks(held, cursor) || waiting)) pushed.delete(id);
+        }
+        setTrashEpoch(cursor.epoch);
+        setTrashError(false);
+      } catch {
+        setTrashError(true);
+      }
+    })();
+    trashInFlightRef.current = run;
+    // After the assignment: a failure before the first await settles `run` synchronously.
+    void run.then(() => {
+      trashInFlightRef.current = null;
+    });
+    return run;
+  }, [noteSeen]);
+
+  const loadTrash = useCallback(() => {
+    trashWantedRef.current = true;
+    void syncTrash();
+  }, [syncTrash]);
+
+  const refreshList = useRef<(() => void) | null>(null);
+  const retryList = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let controller: AbortController | undefined;
+    let refreshQueued = false;
+    const scheduleNext = () => {
+      controller = undefined;
+      if (refreshQueued) {
+        refreshQueued = false;
+        void readList(false);
+      } else {
+        timer = setTimeout(() => void readList(true), POLL_INTERVAL);
+      }
+    };
+    const readList = async (poll: boolean) => {
+      const request = new AbortController();
+      controller = request;
+      deadline = setTimeout(() => {
+        request.abort();
+        applyResult(null);
+        scheduleNext();
+      }, POLL_DEADLINE_MS);
+      const data = await fetchSessions(request.signal);
+      if (controller !== request) return;
+      clearTimeout(deadline);
+      applyResult(data);
+      if (poll) void syncTrash();
+      scheduleNext();
+    };
+    refreshList.current = () => {
+      if (controller) {
+        refreshQueued = true;
+      } else {
+        clearTimeout(timer);
+        void readList(false);
+      }
+    };
+    // A read still in flight may be the one hanging, so it is dropped rather than waited on.
+    const retry = () => {
+      refreshQueued = false;
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      const active = controller;
+      controller = undefined;
+      active?.abort();
+      void readList(false);
+    };
+    retryList.current = retry;
+    // A read sent before the network dropped may never answer, so its return retries at once, banner shown or not.
+    const stopOnline = listen(retry, [window, "online"]);
+    void readList(true);
+    return () => {
+      stopOnline();
+      refreshList.current = null;
+      retryList.current = null;
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      const active = controller;
+      controller = undefined;
+      active?.abort();
+    };
+  }, [applyResult, syncTrash]);
+
+  // Refetches the authoritative list after the stream (re)connected or lost events.
+  const refresh = useCallback(() => {
+    refreshList.current?.();
+    void syncTrash();
+  }, [syncTrash]);
+
+  /** Reads the list now, dropping a read still in flight instead of queueing behind it. */
+  const retry = useCallback(() => retryList.current?.(), []);
+
+  // The server sends a move only after publishing a snapshot that includes it, and stamps it with that cursor.
+  const applyPushedStatus = useCallback((id: string, status: SessionResponse["status"], cursor: RuntimeCursor) => {
+    if (abandonedEpochs.current.has(cursor.epoch)) return;
+    const held = pushedRef.current.get(id);
+    if (held && held.cursor.epoch === cursor.epoch && held.cursor.revision >= cursor.revision) return;
+    const pushed: PushedStatus = { status, cursor, idleAt: status === "Idle" ? new Date().toISOString() : undefined };
+    pushedRef.current.set(id, pushed);
+    setState((prev) => {
+      if (prev.epoch !== cursor.epoch) return prev;
+      const observed = prev.observedById[id];
+      if (observed?.epoch === cursor.epoch && observed.revision >= cursor.revision) return prev;
+      return { ...prev, sessions: prev.sessions.map((s) => (s.id === id ? applyHeld(s, pushed) : s)) };
+    });
+  }, []);
+
+  const setSessionStatus = useCallback((id: string, status: SessionResponse["status"]) => {
+    setState((prev) => ({ ...prev, sessions: prev.sessions.map((s) => (s.id === id ? { ...s, status } : s)) }));
+  }, []);
+
+  const clearDeletingStatus = useCallback((selected: SessionResponse[]) => {
+    const originals = new Map(selected.map((session) => [session.id, session]));
+    setState((previous) => {
+      let sessions: SessionResponse[] | undefined;
+      for (const [index, row] of previous.sessions.entries()) {
+        const original = originals.get(row.id);
+        if (
+          row.status === "Deleting" &&
+          original &&
+          row.profile === original.profile &&
+          row.created_at === original.created_at &&
+          row.lifecycle_generation === original.lifecycle_generation &&
+          row.trashed_at === original.trashed_at &&
+          row.trash_lifecycle_id === original.trash_lifecycle_id
+        ) {
+          sessions ??= previous.sessions.slice();
+          sessions[index] = { ...row, status: original.status };
+        }
+      }
+      return sessions ? { ...previous, sessions } : previous;
+    });
+  }, []);
+
+  const applySession = useCallback((session: SessionResponse) => {
+    setState((prev) => {
+      const observedById = { ...prev.observedById };
+      delete observedById[session.id];
+      return {
+        ...prev,
+        sessions: prev.sessions.map((s) => (s.id === session.id ? mergeSession(session, s) : s)),
+        observedById,
+      };
+    });
+  }, []);
+
+  const applySessionMutation = useCallback(
+    ({ session, cursor }: SessionMutation) => {
+      const floor = floorGet.current;
+      if (abandonedEpochs.current.has(cursor.epoch) || (floor && floor.epoch !== cursor.epoch)) return;
+      if (!floor || cursor.revision > floor.revision) floorGet.current = cursor;
+      noteSeen(session.id, cursor);
+      const absentSince = absentRef.current.get(session.id);
+      if (absentSince && cursor.revision >= absentSince.revision) absentRef.current.delete(session.id);
+      setState((prev) => {
+        const observed = prev.observedById[session.id];
+        if (observed?.epoch === cursor.epoch && observed.revision >= cursor.revision) return prev;
+        // A mutation response cannot resurrect an id absent from the canonical list.
+        if (!prev.sessions.some((s) => s.id === session.id)) return prev;
+        return {
+          sessions: prev.sessions.map((s) =>
+            s.id === session.id
+              ? withPushedStatus(mergeSession(session, s), cursor, pushedRef.current.get(session.id))
+              : s,
+          ),
+          observedById: { ...prev.observedById, [session.id]: cursor },
+          epoch: cursor.epoch,
+        };
+      });
+    },
+    [noteSeen],
+  );
+
+  return {
+    sessions: state.sessions,
+    observedById: state.observedById,
+    runtimeEpoch: state.epoch,
+    workspaceOrdering,
+    repositoryOrder,
+    sidebarView,
+    polledSidebarView,
+    groupOrder,
+    moveGroup,
+    changeOrdering,
+    orderingSaving,
+    changeSidebarView,
+    onSharedRead,
+    error,
+    loaded,
+    trashedCount,
+    // A restart installs a new epoch whose trash is unread, so a link to a trashed session must wait for it.
+    trashLoaded: trashEpoch !== null && trashEpoch === state.epoch,
+    trashError,
+    loadTrash,
+    injectSession,
+    setSessionStatus,
+    clearDeletingStatus,
+    applySession,
+    applySessionMutation,
+    refresh,
+    retry,
+    applyPushedStatus,
+  };
+}

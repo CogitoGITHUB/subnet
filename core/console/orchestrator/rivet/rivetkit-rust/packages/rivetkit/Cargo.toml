@@ -1,0 +1,35 @@
+[package]
+name = "rivetkit"
+version.workspace = true
+authors.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+edition.workspace = true
+workspace = "../../../"
+description = "Rust SDK for RivetKit actors, actions, events, queues, and test harnesses"
+
+[features]
+default = ["sqlite"]
+sqlite = ["rivetkit-core/sqlite-remote"]
+sqlite-local = ["rivetkit-core/sqlite-local"]
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+ciborium.workspace = true
+futures.workspace = true
+http.workspace = true
+rivet-error.workspace = true
+rivetkit-core.workspace = true
+rivetkit-client.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+

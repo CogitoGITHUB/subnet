@@ -1,0 +1,91 @@
+---
+title: "Agent Swarms"
+description: "Fan an agent out to many forks at once, such as one per file in a repository, collect a one-line review from each fork, and summarize them."
+---
+
+Fan an agent out to many forks at once, such as one per file in a repository, collect a one-line review from each fork, and summarize them.
+
+<Diagram
+  id="agent-swarms"
+  label="A backend script gives the agent its context with prompt, then forks it once per file, at most 10 at a time. Each fork starts with the agent's conversation, reviews one file with prompt, returns a one-line review, and is discarded. The script then sends every review to the original agent with prompt, so the summary lands in its conversation. The numbers show the order of the calls. There is one fork per file."
+  stackLabel="One per file, 10 at a time"
+  nodes={[
+    { id: "script", x: 20, y: 120, w: 150, title: "Backend script", subtitle: "`swarm.ts`" },
+    { id: "agent", x: 400, y: 30, w: 190, product: "agents", highlight: true, title: "`agent`", subtitle: "the team's context" },
+    { id: "forks", x: 400, y: 210, w: 190, product: "agents", stack: true, title: "Fork", subtitle: "reviews one file" },
+  ]}
+  edges={[
+    { from: "script", to: "agent", fromSide: "top", toSide: "left", fromOffset: -35, toOffset: -14, via: [[60, 46]], label: "`prompt` the context", labelAt: [215, 38], step: 1 },
+    { from: "agent", to: "forks", fromSide: "bottom", toSide: "top", label: "`fork` per file", labelAt: [505, 150], labelAnchor: "start", step: 2 },
+    { from: "script", to: "forks", fromSide: "right", toSide: "left", via: [[285, 150], [285, 240]], label: "`prompt` one file", labelAt: [300, 232], labelAnchor: "start", step: 3 },
+    { from: "forks", to: "script", kind: "reply", fromSide: "bottom", toSide: "bottom", via: [[495, 310], [95, 310]], label: "one-line review", step: 4 },
+    { from: "script", to: "agent", fromSide: "top", toSide: "left", fromOffset: 35, toOffset: 14, via: [[130, 74]], label: "`prompt` the summary", labelAt: [215, 66], step: 5 },
+  ]}
+/>
+
+A swarm runs many copies of one agent in parallel. Each [fork](/docs/actors/fork) starts with the agent's full context, does one small job, and returns a short report. Forks are copy-on-write, so a hundred forks of a long conversation do not copy it a hundred times.
+
+<Steps>
+
+<Step title="Install">
+
+```sh
+npm add @rivet-dev/pi @earendil-works/pi-durable rivetkit
+```
+
+Forks need `rivetkit` 3.1 or later.
+
+</Step>
+
+<Step title="Create the agent">
+
+The agent is a [Pi agent](/docs/actors/durable-agents) with a `discard` action, so the script can destroy each fork when its review is done.
+
+<CodeSnippet product="agents" file="examples/docs/agent-swarms/server.ts" title="server.ts" />
+
+</Step>
+
+<Step title="Run the swarm">
+
+The script gives the agent its review rules, forks it once per file with at most `MAX_FORKS` alive, asks each fork for a one-line review, and sends every review back to the original agent for a summary.
+
+<CodeSnippet product="agents" file="examples/docs/agent-swarms/swarm.ts" title="swarm.ts" />
+
+</Step>
+
+<Step title="Try it">
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...
+npx tsx server.ts
+```
+
+In another terminal, pass the files to review:
+
+```sh
+npx tsx swarm.ts src/*.ts
+```
+
+</Step>
+
+</Steps>
+
+## Gotchas
+
+- **Fork an idle agent.** A turn in progress is copied into every fork. `harness.waitForIdle` waits for the agent to finish first.
+- **Forks start immediately.** Each fork is a running agent on your nodes as soon as it exists. Forking 500 files at once starts 500 agents. `MAX_FORKS` caps how many are alive, which also caps concurrent model calls.
+- **Start with a small cap.** Every fork reads the data it has not changed from the source's storage, so a burst concentrates reads there. Raise the cap while watching for refusals.
+- **Retry refusals after the hinted delay.** Under load, storage can refuse a fork with `depot.overloaded` and `metadata.retry_after_ms`. The client does not retry this error, so `forkWithRetry` waits that long, with jitter.
+- **Key every fork.** A keyed fork can never be created twice. When a retry answers `actor.duplicate_key` or `actor.fork_pending`, the fork exists, and the script uses it.
+- **Discard every fork.** A fork keeps its storage until it is destroyed. The `finally` discards it even when its review fails.
+- **Run the fan-out outside an action.** An action stops after its `actionTimeout`, which a large swarm can outlast. Run it from your backend, as here, or from a [workflow](/docs/actors/workflows).
+- **Fork only agents without a sandbox.** A fork of an agent with a [sandbox](/guides/agent-sandboxes) copies the record of that sandbox, so every fork would run its tools in the same sandbox.
+
+## Fork From Inside the Agent
+
+For a handful of subtasks, the agent can fork itself from an action with `c.client().agent.fork(c.actorId, { input })`. See [Forking from another Actor](/docs/actors/fork#from-another-actor) for the call and [onFork](/docs/actors/fork#onfork) for the hook.
+
+- **Report to the parent from the fork chain.** In `onFork`, `fork.actorId` is the parent. It comes from Rivet, not from the input, so a caller cannot redirect reports by forging input.
+- **Validate fork input.** Any caller allowed to fork can set it.
+- **Keep `onFork` tiny.** It has 5 seconds and runs before Pi is open, so record the task there and submit it later, such as from `onWake` with a fixed `requestId`. Every fork in a burst runs the hook at the same moment, and a hook that runs out of time fails the start and runs again.
+- **Wait for idle first.** Call `c.pi.waitForIdle` before forking, for the same reason as above.

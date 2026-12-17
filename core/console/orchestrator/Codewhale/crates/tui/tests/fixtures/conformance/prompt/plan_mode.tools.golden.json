@@ -1,0 +1,416 @@
+[
+  {
+    "name": "create_goal",
+    "description": "Start the session's persistent goal for an objective needing more than one turn or verified completion, even if the user did not say \"goal\". Not for questions or one-shot edits. Work continues across turns until verified complete, blocked, or stopped. This call records the goal; prose records nothing. Keep the full objective. No confirmation needed (the user sees a receipt and can /goal pause or clear). Only one unfinished goal at a time.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "objective": {
+          "description": "The full objective to pursue. Keep the complete user goal, not a shortened one-turn version.",
+          "type": "string"
+        },
+        "token_budget": {
+          "description": "Only set if the user gave a budget.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "objective"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "edit",
+    "description": "Edit one file. Each edits[].oldText must match one unique, non-overlapping original region. If exact matching fails, normalize NFKC, punctuation, Unicode spaces, line endings and trailing whitespace but indentation is preserved.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "description": "Preview the change as a diff without writing; reports the current content_hash.",
+          "type": "boolean"
+        },
+        "edits": {
+          "description": "One or more disjoint replacements, all matched against the original file.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "newText": {
+                "description": "Replacement text; may be empty to delete the matched span.",
+                "type": "string"
+              },
+              "oldText": {
+                "description": "Text identifying one unique region to replace.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "newText",
+              "oldText"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "expected_hash": {
+          "description": "Use content_hash from read metadata or a dry_run preview to refuse a stale write.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Path to the file to edit (relative or absolute).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "edits",
+        "path"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "file_search",
+    "description": "Find workspace files by name, path, or glob (e.g. src/**/*.rs). Space-separated terms must all match. Literal matches rank above fuzzy matches; results return {files, total_matches, truncated}. Respects ignore files and skips build/dependency directories and hidden dot-directories by default (search inside one by setting path to it or naming it in the query). Use extensions to filter suffixes.",
+    "input_schema": {
+      "properties": {
+        "exclude": {
+          "description": "Extra exclusion globs appended to the defaults (e.g. [\"fixtures/**\"]) unless replace_default_excludes=true.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "extensions": {
+          "description": "Optional list of file extensions to include (e.g. [\"rs\", \"md\"]).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "Maximum number of ranked results to return (default: 20, maximum: 200).",
+          "type": "integer"
+        },
+        "path": {
+          "description": "Optional base path to search (relative to workspace).",
+          "type": "string"
+        },
+        "query": {
+          "description": "File name, path fragment, space-separated terms, or glob (e.g. **/engine*.rs).",
+          "type": "string"
+        },
+        "replace_default_excludes": {
+          "description": "If true, exclude replaces the default build/dependency exclusions instead of appending (default: false).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "grep_files",
+    "description": "Search for a regex pattern in workspace files. The pure-Rust search skips common non-code directories by default (additional exclude globs append unless replace_default_excludes=true). Supports mode=\"matches\" (default, 0 context lines unless context_lines is set), \"files_only\", and \"count\".",
+    "input_schema": {
+      "properties": {
+        "case_insensitive": {
+          "description": "Whether to perform case-insensitive matching (default: false)",
+          "type": "boolean"
+        },
+        "context_lines": {
+          "description": "Context lines before and after each match (default: 0).",
+          "type": "integer"
+        },
+        "exclude": {
+          "description": "Extra exclusion globs appended to defaults (unless replace_default_excludes=true).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "include": {
+          "description": "Glob patterns for files to include (e.g., ['*.rs', '*.ts'])",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "max_results": {
+          "description": "Max matches (or files in files_only/count) to return (default: 100, max: 1000).",
+          "maximum": 1000,
+          "type": "integer"
+        },
+        "mode": {
+          "description": "Output mode: \"matches\" (default, matching lines), \"files_only\" (unique matching file paths), or \"count\" (per-file match counts).",
+          "enum": [
+            "matches",
+            "files_only",
+            "count"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "Directory or file to search (relative to workspace, default: .)",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "Regular expression pattern to search for",
+          "type": "string"
+        },
+        "replace_default_excludes": {
+          "description": "If true, exclude replaces the default non-code directory exclusions instead of appending (default: false).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "list_dir",
+    "description": "List a workspace directory. Over 500 entries, returns an object with `entries`, `listed_entries`, `total_entries` and `truncated`.",
+    "input_schema": {
+      "properties": {
+        "path": {
+          "description": "Path to inspect (relative to workspace, absolute, or ~/ home-relative; default: .)",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "load_skill",
+    "description": "Load a named skill's SKILL.md body and companion file list into this turn. There is no skills index in the prompt: pass query=\"...\" to search names, aliases, and descriptions, or name=\"list\" for project and Codewhale skills. Use include_external=true to list global compatible skills too. Load the matching skill by name before starting that work. Resolves global and plugin skills that `read` cannot reach.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "include_external": {
+          "description": "Include individual global compatible skills in the list instead of only their counts.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Skill id to load. Omit or pass \"list\" for the compact catalogue, or \"list-all\" to include global compatible skills.",
+          "type": "string"
+        },
+        "query": {
+          "description": "Words matched against skill names, aliases, and descriptions, including global compatible skills.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "present",
+    "description": "Declare existing workspace files as final deliverables and return a handoff receipt. Read-only: the files are not modified, moved, copied, or uploaded. For each of 1-32 workspace-relative paths it records the display path, byte length, and SHA-256. Call it after finishing an artifact so the tool call is the presentation point. It does not create a delivery folder or a second artifact store.",
+    "input_schema": {
+      "properties": {
+        "files": {
+          "description": "Workspace-relative paths of existing regular files to present (1-32, no duplicates).",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "note": {
+          "description": "Optional short note about the presented artifacts.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "read",
+    "description": "Read text as 1-based numbered lines (`N: <line>`). The header gives the range, total lines, file bytes and truncation. Continue at the footer's offset, the first omitted line. Lines over 2000 chars or an oversized first line show a marked prefix. PDF text requires pdftotext. PNG/JPEG/GIF/WebP return as images on vision routes and may be downscaled. Use `read_media` for crops or detail.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "description": "Start character (1-based) within each line, for continuing a truncated long line.",
+          "type": "number"
+        },
+        "limit": {
+          "description": "Maximum lines, default 2000.",
+          "type": "number"
+        },
+        "max_bytes": {
+          "description": "Narrow the workshop cap for numbered text (default 51200 bytes). Counts line breaks and markers, excluding header, footer and images.",
+          "maximum": 2097152,
+          "minimum": 64,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "Start line (1-based).",
+          "type": "number"
+        },
+        "pages": {
+          "description": "PDF-only page range, e.g. \"1-5\" or \"10\".",
+          "type": "string"
+        },
+        "path": {
+          "description": "Relative or absolute file path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "todo_write",
+    "description": "Replace the To-do list the user watches. For any task with three or more steps or more than one file, write the list before you start, keep exactly one item in_progress, and mark items done as you finish them. Skip it only for a single quick answer or edit.",
+    "input_schema": {
+      "properties": {
+        "todos": {
+          "description": "The complete list of To-do items. This replaces the existing list.",
+          "items": {
+            "properties": {
+              "content": {
+                "description": "The task description",
+                "type": "string"
+              },
+              "status": {
+                "default": "pending",
+                "description": "Task status. Defaults to pending when omitted.",
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed",
+                  "cancelled"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "todos"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "name": "write",
+    "description": "Write content to a file. Creates the file if it does not exist, overwrites it if it does, and creates parent directories automatically.",
+    "input_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "description": "Content to write to the file.",
+          "type": "string"
+        },
+        "dry_run": {
+          "description": "Preview the change as a diff without writing; reports the current content_hash.",
+          "type": "boolean"
+        },
+        "expected_hash": {
+          "description": "Use content_hash from read metadata or a dry_run preview to refuse a stale write.",
+          "type": "string"
+        },
+        "line_ending": {
+          "description": "Default: preserve existing endings. Explicit lf/crlf converts CRLF and lone CR.",
+          "enum": [
+            "preserve",
+            "lf",
+            "crlf"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "Path to the file to write (relative or absolute).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "content",
+        "path"
+      ],
+      "type": "object"
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false
+  },
+  {
+    "type": "execute_tools_20260918",
+    "name": "execute_tools",
+    "description": "Run a Python program over tools; only its return value comes back. Each call starts fresh. Write Python statements at the top level: no wrapper function, no `const`/`let`, no braced blocks. Top-level `await` and `return` work, e.g. `found = await tools.search(\"prune_context\")` then `return found`. Use it for MCP tools, tools not in your list, and dependent or batched calls. `await tools.list()` lists names and summaries. Use `await tools.search(query)` or `await tools.describe(names)` for Python signatures. `await tools.call(name, args)` or `await tools.<server>.<op>(args)` runs one (use `await gather(..., return_exceptions=True)` for independent parallel batches). Entries marked direct_only cannot run in a program: `await tools.load(names)` adds their schemas to your next step. Every nested call passes the same permission checks as a direct call; an approval pauses the program and a denial raises an exception. Results are {'content', 'metadata', 'truncated'}; when truncated is set, content is partial: page the rest with retrieve_tool_result {'ref': truncated['ref'], 'mode': 'json'}. 4 calls run at once; the return value is capped at 16 KiB.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Python statements run top to bottom (top-level await and return are supported), e.g. found = await tools.search(\"prune_context\")\nreturn found. The return value (or raised exception) becomes the result; use await tools.list/tools.search/tools.describe for discovery and await tools.call(name, args_dict) or await tools.<namespace>.<op>(args_dict) for tool calls."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "allowed_callers": [
+      "direct"
+    ],
+    "defer_loading": false,
+    "cache_control": {
+      "type": "ephemeral"
+    }
+  }
+]

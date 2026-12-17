@@ -1,0 +1,116 @@
+name: "debugger sandbox"
+
+mode: ONCE
+hostname: "debugger"
+log_level: ERROR
+
+disable_rl: true
+
+mount_proc: true
+
+# The debugged script calls the Windmill API and whatever else it is written to reach, and an
+# installer reaches its registry, so the jail keeps the container's network. Nothing a session
+# controls listens on it: the Python server and Bun's inspector both serve a unix socket under
+# the session's own directory.
+clone_newnet: false
+clone_newuser: true
+clone_newcgroup: false
+
+skip_setsid: true
+keep_caps: false
+# The service copies this profile into a per-command config with that command's variables
+# appended as `envar:` lines; nsjail's own environment is fixed by the service, not carried in.
+keep_env: false
+
+# System directories (read-only)
+mount {
+    src: "/bin"
+    dst: "/bin"
+    is_bind: true
+}
+
+mount {
+    src: "/lib"
+    dst: "/lib"
+    is_bind: true
+}
+
+mount {
+    src: "/lib64"
+    dst: "/lib64"
+    is_bind: true
+    mandatory: false
+}
+
+mount {
+    src: "/usr"
+    dst: "/usr"
+    is_bind: true
+}
+
+mount {
+    src: "/etc"
+    dst: "/etc"
+    is_bind: true
+}
+
+mount {
+    src: "/sys/fs"
+    dst: "/sys/fs"
+    is_bind: true
+    mandatory: false
+}
+
+# No /tmp here: the service binds each session's own `tmp/` there on the command line, then
+# the parts of the session directory that jail needs (see jailedCommand), so no other session's
+# directory or cache is reachable. It is on disk rather than a tmpfs on purpose: a tmpfs is
+# charged to the container's memory, and one large temporary file would OOM-kill every service.
+
+# Private scratch, one instance per jail. `windmill prepare-deps` writes the registry
+# credentials here rather than into its install directory, which the session is handed, and
+# they go away with the jail even when it is killed.
+mount {
+    dst: "/var/tmp"
+    fstype: "tmpfs"
+    rw: true
+}
+
+# Debugger scripts directory (for Python debugger server)
+mount {
+    src: "/debugger"
+    dst: "/debugger"
+    is_bind: true
+}
+
+# Device nodes
+mount {
+    src: "/dev/null"
+    dst: "/dev/null"
+    is_bind: true
+    rw: true
+}
+
+mount {
+    src: "/dev/random"
+    dst: "/dev/random"
+    is_bind: true
+}
+
+mount {
+    src: "/dev/urandom"
+    dst: "/dev/urandom"
+    is_bind: true
+}
+
+# Home directory (for bun cache etc)
+mount {
+    dst: "/root"
+    fstype: "tmpfs"
+    rw: true
+}
+
+iface_no_lo: true
+
+envar: "HOME=/root"
+envar: "TMPDIR=/tmp"
+envar: "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

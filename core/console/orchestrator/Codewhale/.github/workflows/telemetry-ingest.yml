@@ -1,0 +1,41 @@
+name: Telemetry Ingest
+
+# Final validation checks the ingest Worker against its published telemetry
+# schema and the client's pinned wire format.
+#
+# There is deliberately NO deploy job. Publishing this Worker is the owner's
+# action, run by hand, and `telemetry_endpoint` stays unset until he has
+# deployed and verified. See telemetry-ingest/README.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Schema weld, IP guard, and types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: telemetry-ingest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: telemetry-ingest/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Run tests
+        run: npm test
+      - name: TypeScript type check
+        run: npm run typecheck
+      - name: Bundle check
+        # `--dry-run` builds the Worker and resolves its bindings without
+        # touching a Cloudflare account. It is the step that would have caught
+        # the entrypoint exporting a non-callable named export.
+        run: npm run check

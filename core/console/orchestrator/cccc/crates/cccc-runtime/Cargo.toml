@@ -1,0 +1,46 @@
+[package]
+name = "cccc-pair-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Process and terminal runtime management for CCCC"
+publish = false
+
+[dependencies]
+cccc-contracts = { package = "cccc-pair-contracts", version = "=0.4.76", path = "../cccc-contracts" }
+dunce.workspace = true
+portable-pty.workspace = true
+retach.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+filedescriptor = "=0.8.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.14.11"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.4", features = ["event", "fs", "process", "pty"] }
+nix.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cccc-windows-process = { path = "../cccc-windows-process" }
+win32job.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "cccc_runtime"

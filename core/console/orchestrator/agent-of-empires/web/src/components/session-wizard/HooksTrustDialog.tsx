@@ -1,0 +1,88 @@
+import { ConfirmCreateDialog } from "./ConfirmCreateDialog";
+
+interface Props {
+  onCreate: string[];
+  onLaunch: string[];
+  onDestroy: string[];
+  needsMcpTrust: boolean;
+  mcpSummaries: string[];
+  onConfirm: () => Promise<void> | void;
+  onCancel: () => void;
+  /** A Start from a suggestion words the review around the Session it starts. */
+  starting?: string;
+}
+
+/** Shown when a create is refused until the repo's hooks are trusted; confirming resubmits with `trust_hooks`. */
+export function HooksTrustDialog({
+  onCreate,
+  onLaunch,
+  onDestroy,
+  needsMcpTrust,
+  mcpSummaries,
+  onConfirm,
+  onCancel,
+  starting,
+}: Props) {
+  // Approval trusts the whole hooks hash, so every covered hook type is listed.
+  const groups = [
+    { name: "on_create", commands: onCreate },
+    { name: "on_launch", commands: onLaunch },
+    { name: "on_destroy", commands: onDestroy },
+    { name: "mcp_servers_redacted", commands: mcpSummaries },
+  ].filter((g) => g.commands.length > 0);
+
+  return (
+    <ConfirmCreateDialog
+      id="hooks-trust"
+      title={
+        starting
+          ? "Review this repo's hooks"
+          : needsMcpTrust
+            ? "Trust repository hooks and MCP servers"
+            : "Trust repository hooks"
+      }
+      confirmLabel={starting ? "Approve and start" : "Trust and create"}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p className="text-[13px] md:text-body text-text-secondary">
+        {starting ? (
+          "These run on your machine when a Session starts in this repo:"
+        ) : (
+          <>
+            This repository defines lifecycle hooks{needsMcpTrust ? " and MCP servers" : ""}. They run on your machine;
+            approving trusts every hook type and redacted MCP server listed below, not only the ones that run now.
+            Review the commands before approving.
+          </>
+        )}
+      </p>
+
+      <div className="space-y-2 max-h-40 overflow-y-auto" data-testid="hooks-trust-list">
+        {groups.map((group) => (
+          <div key={group.name}>
+            <div className="text-[11px] md:text-meta font-mono text-text-secondary">{group.name}:</div>
+            <ul className="space-y-1">
+              {group.commands.map((cmd, i) => (
+                <li key={i} className="text-[13px] md:text-body font-mono text-text-primary break-all pl-3">
+                  {cmd}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      {needsMcpTrust && mcpSummaries.length === 0 && (
+        <p className="text-meta text-text-secondary">
+          The repository's <span className="font-mono text-text-secondary">.mcp.json</span> will also be trusted.
+        </p>
+      )}
+
+      <p className="text-meta text-text-secondary">
+        {starting
+          ? `Approving trusts them${needsMcpTrust ? " and the MCP servers" : ""} for future Sessions too.`
+          : `Approving trusts this repository's hooks${needsMcpTrust ? " and project MCP servers" : ""} so future sessions (including worktrees) run them without prompting.`}
+      </p>
+    </ConfirmCreateDialog>
+  );
+}

@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { switchViewCopy, terminalSwitchPlan, type TerminalSwitchPlan } from "../lib/acpKeepContext";
+import { acpDisable, acpTerminalCheck, type TerminalCheck } from "../lib/api";
+import { CancelButton, ConfirmButton, Dialog } from "./Dialog";
+import { useBusyAction, useConfirmKeys, useDialogFocus } from "./dialogHooks";
+
+type Props = {
+  sessionTitle: string;
+  onCancel: () => void;
+} & (
+  | {
+      toStructured: true;
+      /** Whether the pairing preserves the conversation; drives the copy. */
+      keepsContext: boolean;
+      onConfirm: () => Promise<void>;
+    }
+  | {
+      toStructured: false;
+      sessionId: string;
+      /** The switch succeeded; the caller closes the dialog. */
+      onSwitched: () => void;
+    }
+);
+
+export function SwitchViewDialog(props: Props) {
+  return props.toStructured ? (
+    <ToStructuredDialog {...props} />
+  ) : (
+    <ToTerminalDialog
+      sessionTitle={props.sessionTitle}
+      sessionId={props.sessionId}
+      onSwitched={props.onSwitched}
+      onCancel={props.onCancel}
+    />
+  );
+}
+
+function Frame({
+  title,
+  confirmLabel,
+  switching,
+  confirmDisabled,
+  buttonRef,
+  cancelRef,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  title: string;
+  confirmLabel: string;
+  switching: boolean;
+  confirmDisabled: boolean;
+  buttonRef: React.RefObject<HTMLButtonElement | null>;
+  cancelRef?: React.RefObject<HTMLButtonElement | null>;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      id="switch-view-dialog"
+      title={title}
+      onDismiss={onCancel}
+      footer={
+        <>
+          <CancelButton buttonRef={cancelRef} onClick={onCancel} disabled={switching} />
+          <ConfirmButton
+            buttonRef={buttonRef}
+            onClick={onConfirm}
+            busy={switching}
+            disabled={confirmDisabled}
+            testId="switch-view-confirm"
+          >
+            {switching ? "Switching..." : confirmLabel}
+          </ConfirmButton>
+        </>
+      }
+    >
+      {children}
+    </Dialog>
+  );
+}
+
+function ToStructuredDialog({
+  sessionTitle,
+  keepsContext,
+  onConfirm,
+  onCancel,
+}: {
+  sessionTitle: string;
+  keepsContext: boolean;
+  onConfirm: () => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [switching, handleConfirm] = useBusyAction(onConfirm);
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  const copy = switchViewCopy(keepsContext);
+  useDialogFocus(confirmButtonRef);
+  useConfirmKeys(onCancel, handleConfirm, switching);
+
+  return (
+    <Frame
+      title={copy.title}
+      confirmLabel={copy.confirmLabel}
+      switching={switching}
+      confirmDisabled={false}
+      buttonRef={confirmButtonRef}
+      onConfirm={handleConfirm}
+      onCancel={onCancel}
+    >
+      <p className="text-[13px] md:text-body text-text-secondary">
+        <span className="font-mono text-text-primary">{sessionTitle}</span>: {copy.body}
+      </p>
+    </Frame>
+  );
+}
+
+type Check =
+  | { status: "loading" }
+  | { status: "failed"; message: string }
+  | { status: "ready"; data: TerminalCheck; plan: TerminalSwitchPlan };
+
+function ToTerminalDialog({
+  sessionTitle,
+  sessionId,
+  onSwitched,
+  onCancel,
+}: {
+  sessionTitle: string;
+  sessionId: string;
+  onSwitched: () => void;
+  onCancel: () => void;
+}) {
+  const [check, setCheck] = useState<Check>({ status: "loading" });
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const userMovedFocus = useRef(false);
+  const plan = check.status === "ready" ? check.plan : null;
+  const canConfirm = plan !== null && !plan.confirmDisabled;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void acpTerminalCheck(sessionId, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      const next: Check = result.ok
+        ? { status: "ready", data: result.data, plan: terminalSwitchPlan(result.data) }
+        : { status: "failed", message: result.message ?? "Couldn't check whether the conversation carries over." };
+      // The button stays disabled, and unfocusable, until the check lands.
+      flushSync(() => setCheck(next));
+      if (!userMovedFocus.current && next.status === "ready" && !next.plan.confirmDisabled)
+        confirmButtonRef.current?.focus();
+    });
+    return () => controller.abort();
+  }, [sessionId]);
+
+  const handleConfirm = async () => {
+    if (check.status !== "ready" || !plan || !canConfirm || switching) return;
+    setSwitching(true);
+    setError(null);
+    const { context, reason } = check.data;
+    const result = await acpDisable(sessionId, plan.conversation, { context, reason });
+    if (result.ok) return onSwitched();
+    if (result.code === "plan_changed") {
+      const fresh = await acpTerminalCheck(sessionId);
+      setSwitching(false);
+      if (fresh.ok) {
+        setError(result.message ?? "What this switch does changed since you checked; review it and confirm again");
+        return setCheck({ status: "ready", data: fresh.data, plan: terminalSwitchPlan(fresh.data) });
+      }
+      return setCheck({
+        status: "failed",
+        message: fresh.message ?? "Couldn't check whether the conversation carries over.",
+      });
+    }
+    setSwitching(false);
+    setError(result.message ?? "Failed to switch to terminal");
+  };
+
+  const cancel = () => {
+    if (!switching) onCancel();
+  };
+
+  useDialogFocus(cancelButtonRef);
+  // Registered after the automatic Cancel focus, so any later focus change is the user's.
+  useEffect(() => {
+    const onFocusIn = () => (userMovedFocus.current = true);
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useConfirmKeys(cancel, handleConfirm, switching || !canConfirm);
+
+  const body =
+    plan?.body ?? (check.status === "failed" ? check.message : "Checking whether the conversation carries over...");
+  return (
+    <Frame
+      title="Switch to terminal"
+      confirmLabel={plan?.confirmLabel ?? "Switch to terminal"}
+      switching={switching}
+      confirmDisabled={!canConfirm}
+      buttonRef={confirmButtonRef}
+      cancelRef={cancelButtonRef}
+      onConfirm={handleConfirm}
+      onCancel={cancel}
+    >
+      <p
+        className="text-[13px] md:text-body text-text-secondary"
+        role={check.status === "failed" ? "alert" : undefined}
+      >
+        <span className="font-mono text-text-primary">{sessionTitle}</span>: {body}
+      </p>
+      {error && (
+        <p role="alert" className="mt-2 text-[13px] md:text-body text-status-error">
+          {error}
+        </p>
+      )}
+    </Frame>
+  );
+}

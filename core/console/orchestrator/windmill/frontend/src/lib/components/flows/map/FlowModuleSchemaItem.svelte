@@ -1,0 +1,586 @@
+<script lang="ts">
+	import { preventDefault, stopPropagation } from 'svelte/legacy'
+
+	import Popover from '$lib/components/Popover.svelte'
+	import DropdownV2 from '$lib/components/DropdownV2.svelte'
+	import { classNames, type Item, type StateStore } from '$lib/utils'
+	import {
+		ArrowRight,
+		EllipsisVertical,
+		Pin,
+		X,
+		Play,
+		Loader2,
+		TriangleAlert,
+		Maximize2
+	} from 'lucide-svelte'
+	import type { StepSettingView } from '../flowStepSettings'
+	import { createEventDispatcher, getContext, untrack } from 'svelte'
+	import { fade } from 'svelte/transition'
+	import type { FlowEditorContext } from '../types'
+	import { twMerge } from 'tailwind-merge'
+	import IdEditorInput from '$lib/components/IdEditorInput.svelte'
+	import { dfs } from '../dfs'
+	import { dfs as dfsPreviousResults } from '../previousResults'
+	import { Drawer, Section } from '$lib/components/common'
+	import DrawerContent from '$lib/components/common/drawer/DrawerContent.svelte'
+	import { getDependeeAndDependentComponents } from '../flowExplorer'
+	import { replaceId } from '../flowStore.svelte'
+	import FlowModuleSchemaItemViewer from './FlowModuleSchemaItemViewer.svelte'
+	import StepSettingsBar, { type RetryAttempts } from './StepSettingsBar.svelte'
+	import {
+		emitUiIntent,
+		moduleIntentComponentId
+	} from '$lib/components/copilot/chat/flow/uiIntents'
+	import { findModuleInFlow } from '../flowTree'
+	import type { PropPickerContext } from '$lib/components/prop_picker'
+	import OutputPicker from '$lib/components/flows/propPicker/OutputPicker.svelte'
+	import OutputPickerInner from '$lib/components/flows/propPicker/OutputPickerInner.svelte'
+	import type { FlowState } from '$lib/components/flows/flowState'
+	import { Button } from '$lib/components/common'
+	import ModuleTest from '$lib/components/ModuleTest.svelte'
+	import { getStepHistoryLoaderContext } from '$lib/components/stepHistoryLoader.svelte'
+	import type { Job } from '$lib/gen'
+	import {
+		getNodeColorClasses,
+		aiActionToNodeState,
+		type FlowNodeState
+	} from '$lib/components/graph'
+	import type { ModuleActionInfo } from '$lib/components/flows/flowDiff'
+	import DiffActionBar from './DiffActionBar.svelte'
+	import { getGraphContext } from '$lib/components/graph/graphContext'
+	import MoveHandleButton from '$lib/components/graph/MoveHandleButton.svelte'
+	import { useRoleCapabilities } from '$lib/operatorWriteRights'
+
+	const roleCaps = useRoleCapabilities()
+
+	interface Props {
+		selected?: boolean
+		deletable?: boolean
+		moduleAction: ModuleActionInfo | undefined
+		/** Configured settings to badge, from flowStepSettings. */
+		settings?: StepSettingView[]
+		mock?:
+			| {
+					enabled?: boolean
+					return_value?: unknown
+					preview_only?: boolean
+			  }
+			| undefined
+		bold?: boolean
+		id?: string | undefined
+		label: string
+		path?: string
+		/** Page of the script or flow `path` names, linked from the label's tooltip. */
+		pathHref?: string
+		nodeState?: FlowNodeState
+		retries?: number | undefined
+		/** In a run, while its concurrency limit holds the step back. */
+		held?: { since?: string; nextCheck?: Date | string }
+		/** In a run, the attempts the retry badge picks from. */
+		attempts?: RetryAttempts | undefined
+		warningMessage?: string | undefined
+		editMode?: boolean
+		alwaysShowOutputPicker?: boolean
+		loopStatus?: { type: 'inside' | 'self'; flow: 'forloopflow' | 'whileloopflow' } | undefined
+		icon?: import('svelte').Snippet
+		onTestUpTo?: ((id: string) => void) | undefined
+		inputTransform?: Record<string, any> | undefined
+		onUpdateMock?: (mock: {
+			enabled: boolean
+			return_value?: unknown
+			preview_only?: boolean
+		}) => void
+		onEditInput?: (moduleId: string, key: string) => void
+		flowJob?: Job | undefined
+		isOwner?: boolean
+		enableTestRun?: boolean
+		maximizeSubflow?: () => void
+		menuItems?: Item[]
+	}
+
+	let {
+		selected = false,
+		deletable = false,
+		moduleAction = undefined,
+		settings = [],
+		mock = { enabled: false },
+		bold = false,
+		id = undefined,
+		label,
+		path = '',
+		pathHref = undefined,
+		nodeState,
+		retries = undefined,
+		held = undefined,
+		attempts = undefined,
+		warningMessage = undefined,
+		editMode = false,
+		alwaysShowOutputPicker = false,
+		loopStatus = undefined,
+		icon,
+		onTestUpTo,
+		inputTransform,
+		onUpdateMock,
+		onEditInput,
+		flowJob,
+		enableTestRun = false,
+		maximizeSubflow = undefined,
+		menuItems = undefined
+	}: Props = $props()
+
+	// AI action colors take priority over execution state
+	let effectiveState = $derived(aiActionToNodeState(moduleAction?.action) ?? nodeState)
+	let colorClasses = $derived(getNodeColorClasses(effectiveState, selected))
+
+	const flowEditorContext = getContext<FlowEditorContext | undefined>('FlowEditorContext')
+	const flowInputsStore = flowEditorContext?.flowInputsStore
+	const flowStore = flowEditorContext?.flowStore
+
+	const flowGraphContext = getGraphContext()
+	const diffManager = flowGraphContext?.diffManager
+	const moveManager = flowGraphContext?.moveManager
+
+	// Hide per-node action buttons when multiple nodes are selected (multi-select mode)
+	let isMultiSelected = $derived((flowGraphContext?.selectionManager?.selectedIds?.length ?? 0) > 1)
+
+	let pickableIds: Record<string, any> | undefined = $state(undefined)
+
+	const dispatch = createEventDispatcher()
+
+	const propPickerContext = getContext<PropPickerContext>('PropPickerContext')
+	const flowPropPickerConfig = propPickerContext?.flowPropPickerConfig
+	const pickablePropertiesFiltered = propPickerContext?.pickablePropertiesFiltered
+
+	$effect(() => {
+		pickableIds = $pickablePropertiesFiltered?.priorIds
+	})
+
+	let editId = $state(false)
+
+	let newId: string = $state(untrack(() => id) ?? '')
+
+	let mod = $derived(
+		id && flowStore?.val?.value ? dfsPreviousResults(id, flowStore.val, false)[0] : undefined
+	)
+	// Script and inline steps are tested as a script preview, which the server allows only to a
+	// role with code and run, whatever its flows level.
+	let builderCannotTestStep = $derived(
+		(mod?.value.type === 'script' || mod?.value.type === 'rawscript') &&
+			!($roleCaps.code && $roleCaps.run)
+	)
+	let moduleTest: ModuleTest | undefined = $state(undefined)
+	let testIsLoading = $state(false)
+	let hover = $state(false)
+	let connectingData: any | undefined = $state(undefined)
+	let outputPicker: OutputPicker | undefined = $state(undefined)
+	let testJob: any | undefined = $state(undefined)
+	let outputPickerBarOpen = $state(false)
+	// Holds the In/Out bar open while the settings menu is, so the bar it sits above doesn't
+	// jump back up, menu and all, when the pointer leaves the step for the menu.
+	let settingsMenuOpen = $state(false)
+	let dropdownOpen = $state(false)
+
+	let flowStateStore = $derived(flowEditorContext?.flowStateStore)
+
+	let stepHistoryLoader = getStepHistoryLoaderContext()
+
+	function updateConnectingData(
+		id: string | undefined,
+		pickableIds: Record<string, any> | undefined,
+		flowPropPickerConfig: any | undefined,
+		flowStateStore: StateStore<FlowState> | undefined
+	) {
+		if (!id) return
+		connectingData =
+			flowPropPickerConfig && pickableIds && Object.keys(pickableIds).includes(id)
+				? pickableIds[id]
+				: (flowStateStore?.val?.[id]?.previewResult ?? {})
+	}
+	$effect(() => {
+		updateConnectingData(id, pickableIds, $flowPropPickerConfig, flowStateStore)
+	})
+
+	let isConnectingCandidate = $derived(
+		!!id && !!$flowPropPickerConfig && !!pickableIds && Object.keys(pickableIds).includes(id)
+	)
+
+	let isMoving = $derived(!!moveManager?.dragging || !!moveManager?.movingModuleId)
+
+	const outputPickerVisible = $derived(
+		editMode && (isConnectingCandidate || alwaysShowOutputPicker) && !!id && !isMoving
+	)
+
+	const icon_render = $derived(icon)
+
+	let testRunDropdownOpen = $state(false)
+
+	let outputPickerInner: OutputPickerInner | undefined = $state(undefined)
+	let historyOpen = $derived.by(() => outputPickerInner?.getHistoryOpen?.() ?? false)
+</script>
+
+{#if deletable && id && editId}
+	{@const flowStore = flowEditorContext?.flowStore ?? undefined}
+	{@const getDeps = getDependeeAndDependentComponents(
+		id,
+		flowStore?.val?.value.modules ?? [],
+		flowStore?.val?.value.failure_module
+	)}
+	<Drawer bind:open={editId}>
+		<DrawerContent title="Rename step {id}" on:close={() => (editId = false)}>
+			<div class="flex flex-col gap-8">
+				<IdEditorInput
+					buttonText="Rename"
+					label="New step ID"
+					initialId={id}
+					acceptUnderScores
+					reservedIds={dfs(flowStore?.val?.value.modules ?? [], (x) => x.id)}
+					bind:value={newId}
+					onSave={({ oldId, newId }) => {
+						dispatch('changeId', { id: oldId, newId, deps: getDeps?.dependents ?? {} })
+						editId = false
+					}}
+					onClose={() => {
+						editId = false
+					}}
+				/>
+				<Section
+					label="Expressions to rewrite"
+					description="Every expression that reads this step's result is updated to the new ID: step inputs, skip and stop conditions, and loop and branch settings."
+				>
+					{#if Object.keys(getDeps?.dependents ?? {}).length > 0}
+						<div class="flex flex-col gap-4">
+							{#each Object.entries(getDeps?.dependents ?? {}) as [stepId, exprs] (stepId)}
+								<div class="flex flex-col gap-1">
+									<div class="text-xs font-semibold text-emphasis">
+										Step <span class="font-mono">{stepId}</span>
+									</div>
+									{#each exprs as expr}
+										<div
+											class="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md bg-surface-secondary px-2 py-1.5 text-2xs font-mono"
+										>
+											<span class="text-secondary line-through break-all">{expr}</span>
+											<ArrowRight size={12} class="shrink-0 text-secondary" />
+											<span class="text-emphasis break-all">{replaceId(expr, id, newId)}</span>
+										</div>
+									{/each}
+								</div>
+							{/each}
+						</div>
+					{:else}
+						<div class="text-2xs text-hint">No other step reads this step's result.</div>
+					{/if}
+				</Section>
+			</div>
+		</DrawerContent>
+	</Drawer>
+{/if}
+
+{#if deletable && id && flowStore && outputPickerVisible}
+	{#if mod && flowStateStore?.val?.[id]}
+		<ModuleTest
+			bind:this={moduleTest}
+			{mod}
+			bind:testIsLoading
+			bind:testJob
+			onJobDone={() => {
+				outputPickerInner?.setJobPreview?.()
+			}}
+		/>
+	{/if}
+{/if}
+
+<div class="relative">
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class={classNames(
+			'w-full module flex rounded-md cursor-pointer max-w-full drop-shadow-sm',
+			colorClasses.bg
+		)}
+		style="width: 275px; height: 34px;"
+		onmouseenter={() => (hover = true)}
+		onmouseleave={() => (hover = false)}
+		onpointerdown={stopPropagation(preventDefault((e) => dispatch('pointerdown', e)))}
+	>
+		{#if id}
+			<DiffActionBar moduleId={id} {moduleAction} {diffManager} {flowStore} />
+		{/if}
+		<div
+			class={classNames('absolute z-0 rounded-md outline-offset-0', colorClasses.outline)}
+			style={`width: 275px; height: 34px;`}
+		></div>
+		<div
+			class="absolute text-sm {editMode
+				? 'right-2'
+				: 'right-0'} flex flex-row items-start gap-1 z-10 transition-all duration-100"
+			style={editMode
+				? `bottom: ${outputPickerBarOpen ? '-44px' : '-12px'}`
+				: `top: calc(100% + ${outputPickerBarOpen ? '25px' : '3px'})`}
+		>
+			{#if settings.length > 0}
+				<StepSettingsBar
+					{settings}
+					{retries}
+					{held}
+					{attempts}
+					onOpenChange={(o) => (settingsMenuOpen = o)}
+					onOpenSetting={editMode && id
+						? (key) => {
+								flowGraphContext?.selectionManager?.selectId(id, { openPanel: true })
+								// Kept by the store until the step's panel mounts and reads it.
+								const mod = flowStore?.val ? findModuleInFlow(flowStore.val.value, id) : null
+								emitUiIntent({
+									kind: 'open_module_tab',
+									componentId: moduleIntentComponentId(mod?.value.type, id),
+									tab: key
+								})
+							}
+						: undefined}
+				/>
+			{/if}
+			{#if mock?.enabled}
+				<Popover notClickable>
+					<button
+						transition:fade|local={{ duration: 200 }}
+						class="center-center h-5 px-1 rounded-md border bg-surface text-secondary"
+						onclick={() => {
+							outputPicker?.toggleOpen()
+						}}
+						data-popover
+					>
+						<Pin size={12} />
+					</button>
+					{#snippet text()}
+						{mock.preview_only ? 'Pinned in test runs' : 'Pinned in every run'}
+					{/snippet}
+				</Popover>
+			{/if}
+		</div>
+
+		<div class="flex flex-col w-full">
+			<FlowModuleSchemaItemViewer
+				{label}
+				{path}
+				{pathHref}
+				{id}
+				{bold}
+				bind:editId
+				disableEditId={isMultiSelected}
+				{colorClasses}
+			>
+				{#snippet icon()}
+					{@render icon_render?.()}
+				{/snippet}
+			</FlowModuleSchemaItemViewer>
+
+			{#if outputPickerVisible && !isMultiSelected}
+				<OutputPicker
+					bind:this={outputPicker}
+					{selected}
+					hover={hover || settingsMenuOpen}
+					{isConnectingCandidate}
+					{historyOpen}
+					{inputTransform}
+					id={id ?? ''}
+					bind:bottomBarOpen={outputPickerBarOpen}
+					{loopStatus}
+					{onEditInput}
+				>
+					{#snippet children({ allowCopy, isConnecting, selectConnection })}
+						<OutputPickerInner
+							{allowCopy}
+							prefix={'results'}
+							connectingData={isConnecting ? connectingData : undefined}
+							{mock}
+							{testJob}
+							moduleId={id}
+							onSelect={selectConnection}
+							{onUpdateMock}
+							{path}
+							{loopStatus}
+							logsToggle
+							rightMargin
+							historyOffset={{ mainAxis: 12, crossAxis: -9 }}
+							clazz="p-1"
+							isLoading={testIsLoading ||
+								(id ? stepHistoryLoader?.stepStates[id]?.loadingJobs : false)}
+							initial={id ? stepHistoryLoader?.stepStates[id]?.initial : undefined}
+							bind:this={outputPickerInner}
+						/>
+					{/snippet}
+				</OutputPicker>
+			{/if}
+		</div>
+
+		{#if deletable && !isMoving}
+			{#if maximizeSubflow !== undefined}
+				{@render buttonMaximizeSubflow?.()}
+			{/if}
+			{#if (id && Object.values($flowInputsStore?.[id]?.flowStepWarnings || {}).length > 0) || Boolean(warningMessage)}
+				<Popover
+					style="will-change: transform;"
+					class={twMerge(
+						'absolute -translate-y-[100%] top-1 -left-1',
+						'flex items-center justify-center rounded-b-none rounded-md p-1 shadow-md  duration-0 ',
+						id &&
+							Object.values($flowInputsStore?.[id]?.flowStepWarnings || {})?.some(
+								(x) => x.type === 'error'
+							)
+							? 'border-red-600 text-red-600 bg-red-100 hover:bg-red-300'
+							: ' text-yellow-600 bg-yellow-100 hover:bg-yellow-300'
+					)}
+				>
+					{#snippet text()}
+						<ul class="list-disc px-2">
+							{#if id}
+								{#each Object.values($flowInputsStore?.[id]?.flowStepWarnings || {}) as m}
+									<li>
+										{m.message}
+									</li>
+								{/each}
+							{/if}
+						</ul>
+					{/snippet}
+
+					<TriangleAlert size={12} strokeWidth={2} />
+				</Popover>
+			{/if}
+
+			{#if !isMultiSelected && id !== 'preprocessor' && moveManager && id}
+				<div
+					class="absolute -translate-y-[100%] top-2 right-5 h-7 p-1 min-w-7"
+					style="will-change: transform;"
+				>
+					<MoveHandleButton
+						{moveManager}
+						moduleId={id}
+						singleNode
+						visible={hover || selected || dropdownOpen}
+						onClickMove={() => dispatch('move')}
+						class="trash group-hover:block"
+					/>
+				</div>
+			{/if}
+
+			{#if !isMultiSelected && menuItems && menuItems.length > 0}
+				<div
+					class="absolute -translate-y-[100%] top-2 -right-2 h-7 p-1 min-w-7"
+					style="will-change: transform;"
+				>
+					<DropdownV2
+						items={menuItems}
+						placement="bottom-end"
+						bind:open={dropdownOpen}
+						fixedHeight={false}
+						usePointerDownOutside
+					>
+						{#snippet buttonReplacement()}
+							<button
+								class={twMerge(
+									'trash center-center p-1 text-secondary shadow-sm bg-surface duration-0 hover:bg-surface-tertiary',
+									hover || selected || dropdownOpen ? 'block' : '!hidden',
+									'shadow-md rounded-md',
+									'group-hover:block'
+								)}
+								onpointerdown={stopPropagation(preventDefault(() => {}))}
+								title="Actions"
+							>
+								<EllipsisVertical size={12} />
+							</button>
+						{/snippet}
+					</DropdownV2>
+				</div>
+			{/if}
+		{:else if maximizeSubflow !== undefined}
+			{@render buttonMaximizeSubflow?.()}
+		{/if}
+	</div>
+
+	{#if editMode && enableTestRun && flowJob?.type !== 'QueuedJob' && !isMoving}
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="absolute top-1/2 -translate-y-1/2 -translate-x-[100%] -left-[0] flex items-center w-fit px-1 h-9 min-w-9"
+			onmouseenter={() => (hover = true)}
+			onmouseleave={() => (hover = false)}
+		>
+			{#if !isMultiSelected && (hover || selected || testRunDropdownOpen) && outputPickerVisible && !builderCannotTestStep}
+				<div class="bg-surface rounded-md" transition:fade={{ duration: 100 }} data-run-button={id}>
+					{#if !testIsLoading}
+						<Button
+							size="xs"
+							title="Run"
+							variant="default"
+							btnClasses="px-1 py-1.5 bg-surface"
+							on:click={() => {
+								outputPicker?.toggleOpen(true)
+								moduleTest?.runTestWithStepArgs()
+							}}
+							dropdownItems={[
+								{
+									label: 'Test up to here',
+									onClick: () => {
+										if (id) {
+											onTestUpTo?.(id)
+										}
+									}
+								}
+							]}
+							dropdownBtnClasses="!w-3 px-0.5"
+							bind:dropdownOpen={testRunDropdownOpen}
+						>
+							{#if testIsLoading}
+								<Loader2 size={12} class="animate-spin" />
+							{:else}
+								<Play size={12} />
+							{/if}
+						</Button>
+					{:else}
+						<Button
+							size="xs"
+							color="red"
+							variant="contained"
+							btnClasses="!h-[25.5px] !w-[36px] !p-1.5 gap-0.5"
+							on:click={async () => {
+								moduleTest?.cancelJob()
+							}}
+						>
+							<Loader2 size={10} class="animate-spin mr-0.5" />
+							<X size={14} />
+						</Button>
+					{/if}
+				</div>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+{#snippet buttonMaximizeSubflow()}
+	<div class="absolute -translate-y-[100%] top-2 right-12 h-7 p-1">
+		<button
+			title="Expand subflow"
+			class={twMerge(
+				'center-center text-secondary shadow-sm bg-surface duration-0 hover:bg-surface-tertiary p-1',
+				'shadow-md rounded-md',
+				!isMultiSelected && (hover || selected) ? 'opacity-100' : 'opacity-50'
+			)}
+			onclick={(e) => {
+				e.stopPropagation()
+				e.preventDefault()
+				maximizeSubflow?.()
+			}}
+			onpointerdown={(e) => {
+				e.stopPropagation()
+				e.preventDefault()
+			}}
+		>
+			<Maximize2 size={12} />
+		</button>
+	</div>
+{/snippet}
+
+<style>
+	.module:hover .trash {
+		display: flex !important;
+	}
+</style>

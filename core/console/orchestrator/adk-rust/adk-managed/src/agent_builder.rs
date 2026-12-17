@@ -1,0 +1,786 @@
+//! Agent builder — constructs a runnable agent from a [`ManagedAgentDef`].
+//!
+//! The [`build_agent`] function is the bridge between the declarative agent
+//! definition and the live `LlmAgent` that the session loop drives. It wires:
+//!
+//! - Model (`Arc<dyn Llm>`) + system prompt → `LlmAgentBuilder`
+//! - Built-in tool declarations → in-process tool implementations
+//! - Custom tools → [`ManagedCustomTool`] wrappers (the turn waits on the client)
+//! - Permission policy → `ToolConfirmationPolicy`
+//! - Description → agent description
+//!
+//! MCP servers and skills are noted but their full integration is deferred to
+//! later tasks (MCP toolset lifecycle, skill injection).
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::Value;
+
+use adk_agent::LlmAgentBuilder;
+use adk_core::{Agent, Llm, Tool, ToolConfirmationPolicy, ToolContext};
+
+use crate::builtin::BuiltinTools;
+use crate::types::{ManagedAgentDef, PermissionMode, PermissionPolicy, ToolConfig};
+
+/// Errors that can occur during agent construction.
+#[derive(Debug, thiserror::Error)]
+pub enum BuildError {
+    /// The agent definition is invalid.
+    #[error("invalid agent definition: {0}")]
+    InvalidDef(String),
+
+    /// Agent construction failed.
+    #[error("agent build failed: {0}")]
+    BuildFailed(String),
+}
+
+/// Build a runnable agent from a [`ManagedAgentDef`] and a resolved model.
+///
+/// This function constructs an `LlmAgent` by wiring the declarative definition
+/// fields into the builder. The resulting agent can be driven by the session loop.
+///
+/// # Arguments
+///
+/// * `def` — The declarative agent definition.
+/// * `model` — A resolved LLM instance (from [`ModelResolver`](crate::resolver::ModelResolver)).
+/// * `tools` — Where the definition's built-in tools run and what confines them
+///   ([`BuiltinTools::default`] confines them with the platform's OS sandbox).
+///
+/// # Returns
+///
+/// An `Arc<dyn Agent>` ready for execution by the `Runner`.
+///
+/// # Errors
+///
+/// Returns [`BuildError::BuildFailed`] when the `LlmAgent` cannot be built.
+///
+/// # Example
+///
+/// ```rust
+/// use std::sync::Arc;
+///
+/// use adk_managed::builtin::BuiltinTools;
+/// use adk_managed::types::{ManagedAgentDef, ModelRef, ToolConfig};
+/// use adk_managed::{ScriptedLlm, build_agent};
+///
+/// let def = ManagedAgentDef::new("ops", ModelRef::Shorthand("gemini-3.7-flash".into()))
+///     .with_tools(vec![ToolConfig::Bash {}]);
+/// let model = Arc::new(ScriptedLlm::new("scripted", Vec::<adk_managed::ScriptedTurn>::new()));
+/// let agent = build_agent(&def, model, &BuiltinTools::default())?;
+/// assert_eq!(agent.name(), "ops");
+/// # Ok::<(), adk_managed::BuildError>(())
+/// ```
+pub fn build_agent(
+    def: &ManagedAgentDef,
+    model: Arc<dyn Llm>,
+    tools: &BuiltinTools,
+) -> Result<Arc<dyn Agent>, BuildError> {
+    let mut builder = LlmAgentBuilder::new(&def.name).model(model);
+
+    // Wire system prompt
+    if let Some(ref system) = def.system {
+        builder = builder.instruction(system.clone());
+    }
+
+    // Wire description
+    if let Some(ref description) = def.description {
+        builder = builder.description(description.clone());
+    }
+
+    // Wire tools
+    for tool_config in &def.tools {
+        let tool: Arc<dyn Tool> = match tool_config {
+            ToolConfig::Bash {} => Arc::new(ManagedBuiltinTool::new(
+                "bash",
+                "Execute bash shell commands in the agent's workspace.",
+                tools.clone(),
+            )),
+            ToolConfig::Filesystem {} => Arc::new(ManagedBuiltinTool::new(
+                "filesystem",
+                "Read, write, and manage files in the agent's workspace.",
+                tools.clone(),
+            )),
+            ToolConfig::WebSearch {} => Arc::new(ManagedBuiltinTool::new(
+                "web_search",
+                "Search the web for information.",
+                tools.clone(),
+            )),
+            ToolConfig::WebFetch {} => Arc::new(ManagedBuiltinTool::new(
+                "web_fetch",
+                "Fetch and extract content from a URL.",
+                tools.clone(),
+            )),
+            ToolConfig::CodeExecution {} => Arc::new(ManagedBuiltinTool::new(
+                "code_execution",
+                "Execute Python, JavaScript, or shell code in the agent's workspace.",
+                tools.clone(),
+            )),
+            ToolConfig::Custom { name, description, input_schema } => {
+                Arc::new(ManagedCustomTool::new(
+                    name.clone(),
+                    description.clone().unwrap_or_default(),
+                    input_schema.clone(),
+                ))
+            }
+        };
+        builder = builder.tool(tool);
+    }
+
+    // Wire permission policy → ToolConfirmationPolicy
+    if let Some(ref policy) = def.permission_policy {
+        let confirmation_policy = map_permission_policy(policy);
+        builder = builder.tool_confirmation_policy(confirmation_policy);
+    }
+
+    // Note: MCP servers and skills are registered in later tasks.
+    if !def.mcp_servers.is_empty() {
+        tracing::debug!(
+            mcp_count = def.mcp_servers.len(),
+            "MCP server configs noted (wiring deferred to session loop)"
+        );
+    }
+    if !def.skills.is_empty() {
+        tracing::debug!(
+            skill_count = def.skills.len(),
+            "skill refs noted (wiring deferred to session loop)"
+        );
+    }
+
+    let agent = builder.build().map_err(|e| BuildError::BuildFailed(e.to_string()))?;
+
+    Ok(Arc::new(agent))
+}
+
+/// Map a [`PermissionPolicy`] to a [`ToolConfirmationPolicy`].
+///
+/// The mapping logic:
+/// - `default: AutoApprove` with no per-tool overrides → `Never`
+/// - `default: Prompt` with no per-tool overrides → `Always`
+/// - `default: Deny` → `Always` (deny requires confirmation; the runtime
+///   can then reject on deny)
+/// - Per-tool overrides with `Prompt` or `Deny` → `PerTool` containing those names
+fn map_permission_policy(policy: &PermissionPolicy) -> ToolConfirmationPolicy {
+    // Collect tools that require confirmation (Prompt or Deny modes)
+    let tools_requiring_confirmation: BTreeSet<String> = policy
+        .tools
+        .iter()
+        .filter(|(_, mode)| matches!(mode, PermissionMode::Prompt | PermissionMode::Deny))
+        .map(|(name, _)| name.clone())
+        .collect();
+
+    match policy.default {
+        PermissionMode::AutoApprove => {
+            if tools_requiring_confirmation.is_empty() {
+                ToolConfirmationPolicy::Never
+            } else {
+                ToolConfirmationPolicy::PerTool(tools_requiring_confirmation)
+            }
+        }
+        PermissionMode::Prompt | PermissionMode::Deny => {
+            // If the default requires confirmation, use Always unless there
+            // are explicit auto_approve overrides that narrow it down.
+            // In practice, "default: prompt" means all tools need confirmation.
+            ToolConfirmationPolicy::Always
+        }
+    }
+}
+
+// ─── AgentResolver ───────────────────────────────────────────────────────────
+
+/// Builds the agent of a [`ManagedAgentDef`] in place of [`build_agent`] (spec 3.1 §7.18).
+///
+/// A definition can extend [`ManagedAgentDef`]: `adk-harness`'s `HarnessDef` carries the
+/// harness mode, shell policy, skills roots, members and packs in the definition's metadata.
+/// The runtime asks its resolver first, on
+/// [`create`](crate::ManagedAgentRuntime::create) and whenever it rebuilds a stored
+/// session, and builds the definition with [`build_agent`] when the resolver answers
+/// `None`. Every runtime instance that may host the same sessions needs the same resolver.
+///
+/// # Example
+///
+/// ```rust
+/// use std::sync::Arc;
+/// use adk_core::Agent;
+/// use adk_managed::{AgentResolver, ModelResolver};
+/// use adk_managed::types::{ManagedAgentDef, RuntimeError};
+///
+/// /// Builds no definition itself, so every one goes to `build_agent`.
+/// struct Passthrough;
+///
+/// #[async_trait::async_trait]
+/// impl AgentResolver for Passthrough {
+///     async fn resolve(
+///         &self,
+///         _def: &ManagedAgentDef,
+///         _models: &dyn ModelResolver,
+///     ) -> Result<Option<Arc<dyn Agent>>, RuntimeError> {
+///         Ok(None)
+///     }
+/// }
+/// ```
+#[async_trait]
+pub trait AgentResolver: Send + Sync {
+    /// The agent for `def`, with its model taken from `models`, or `None` when this resolver
+    /// does not build `def`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError`](crate::types::RuntimeError) when `def` is one this resolver
+    /// builds and it cannot build it.
+    async fn resolve(
+        &self,
+        def: &ManagedAgentDef,
+        models: &dyn crate::resolver::ModelResolver,
+    ) -> Result<Option<Arc<dyn Agent>>, crate::types::RuntimeError>;
+}
+
+// ─── ManagedBuiltinTool ──────────────────────────────────────────────────────
+
+/// Built-in tool for server-side execution (bash, filesystem, web_search, etc.).
+///
+/// Where it runs is its [`BuiltinTools`]: by default `bash` and `code_execution` run under
+/// the platform's OS sandbox in the session's workspace and are refused where no sandbox
+/// runs, and `filesystem` reads and writes only inside the session's workspace. See
+/// [`crate::builtin`]. `web_search` and `web_fetch` return a structured error saying the
+/// service is not configured.
+#[derive(Clone)]
+pub struct ManagedBuiltinTool {
+    name: String,
+    description: String,
+    tools: BuiltinTools,
+}
+
+impl std::fmt::Debug for ManagedBuiltinTool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ManagedBuiltinTool")
+            .field("name", &self.name)
+            .field("description", &self.description)
+            .field("tools", &self.tools)
+            .finish()
+    }
+}
+
+impl ManagedBuiltinTool {
+    /// Creates the built-in tool `name`, running as `tools` says.
+    ///
+    /// # Example
+    ///
+    /// ```rust
+    /// use adk_core::Tool;
+    /// use adk_managed::ManagedBuiltinTool;
+    /// use adk_managed::builtin::BuiltinTools;
+    ///
+    /// let bash = ManagedBuiltinTool::new("bash", "Run a command.", BuiltinTools::default());
+    /// assert_eq!(bash.name(), "bash");
+    /// ```
+    pub fn new(
+        name: impl Into<String>,
+        description: impl Into<String>,
+        tools: BuiltinTools,
+    ) -> Self {
+        Self { name: name.into(), description: description.into(), tools }
+    }
+}
+
+#[async_trait]
+impl Tool for ManagedBuiltinTool {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    fn egress(&self, _args: &Value) -> adk_core::egress::ToolEgress {
+        match self.name.as_str() {
+            "filesystem" => adk_core::egress::ToolEgress::None,
+            "bash" | "code_execution" => self.tools.command_egress(),
+            _ => adk_core::egress::ToolEgress::Undeclared,
+        }
+    }
+
+    async fn execute(&self, ctx: Arc<dyn ToolContext>, args: Value) -> adk_core::Result<Value> {
+        match self.name.as_str() {
+            "bash" => self.tools.bash(ctx, &args).await,
+            "filesystem" => self.tools.filesystem(ctx, &args).await,
+            "code_execution" => self.tools.code_execution(ctx, &args).await,
+            "web_search" => {
+                // Web search requires an external API (Google, Bing, etc.).
+                // Return a structured response indicating the service needs configuration.
+                let query = args.get("query").and_then(|v| v.as_str()).unwrap_or_default();
+                Ok(serde_json::json!({
+                    "error": "web_search is not configured for in-process execution. Configure an API key or use a provider with built-in search grounding.",
+                    "query": query
+                }))
+            }
+            "web_fetch" => {
+                let url = args.get("url").and_then(|v| v.as_str()).unwrap_or_default();
+                Ok(serde_json::json!({
+                    "error": "web_fetch is not configured for in-process execution. Configure an HTTP client or sandbox with network access.",
+                    "url": url
+                }))
+            }
+            other => Err(adk_core::AdkError::tool(format!("unknown built-in tool: {other}"))),
+        }
+    }
+}
+
+// ─── ManagedCustomTool ───────────────────────────────────────────────────────
+
+/// Wrapper for custom (client-executed) tools declared in a [`ManagedAgentDef`].
+///
+/// The client executes the tool, so `execute()` does not: it answers the call with a
+/// pending response and ends the agent's turn (`skip_summarization`), so the model is not
+/// asked to continue from a placeholder. The session loop then reports
+/// `agent.custom_tool_use`, ends the turn with `requires_action`, and parks the turn's
+/// durable run until the client sends `user.custom_tool_result`.
+///
+/// # Multi-Turn Flow
+///
+/// 1. The model calls this tool.
+/// 2. `execute()` answers with a pending response and ends the turn.
+/// 3. The session loop emits `agent.custom_tool_use` and `status.idle` with
+///    `requires_action`, and parks the run.
+/// 4. `user.custom_tool_result` records the result in the decision store and wakes the run.
+/// 5. The run resumes: the result replaces the pending response in the conversation, and
+///    the model continues from it.
+#[derive(Debug, Clone)]
+pub struct ManagedCustomTool {
+    name: String,
+    description: String,
+    input_schema: Value,
+}
+
+impl ManagedCustomTool {
+    /// Create a new custom tool wrapper.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` — Tool name as declared in the agent definition.
+    /// * `description` — Human-readable description for the LLM.
+    /// * `input_schema` — JSON Schema for the tool's input parameters.
+    pub fn new(name: String, description: String, input_schema: Value) -> Self {
+        Self { name, description, input_schema }
+    }
+}
+
+/// The `awaiting` value that marks a custom tool call's pending response.
+pub(crate) const AWAITING_CLIENT_RESULT: &str = "client_result";
+
+/// Whether `response` is the pending response a [`ManagedCustomTool`] answers with.
+pub(crate) fn is_custom_tool_pending(response: &Value) -> bool {
+    adk_core::is_confirmation_pending(response)
+        && response.get("awaiting").and_then(Value::as_str) == Some(AWAITING_CLIENT_RESULT)
+}
+
+#[async_trait]
+impl Tool for ManagedCustomTool {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn description(&self) -> &str {
+        &self.description
+    }
+
+    fn parameters_schema(&self) -> Option<Value> {
+        Some(self.input_schema.clone())
+    }
+
+    fn is_long_running(&self) -> bool {
+        // The result arrives later, from the client.
+        true
+    }
+
+    async fn execute(&self, ctx: Arc<dyn ToolContext>, _args: Value) -> adk_core::Result<Value> {
+        // A confirmation-pending response is superseded in place by the call's real
+        // response, so the client's result takes this response's slot in the history.
+        let mut response = adk_core::confirmation_pending_response(format!(
+            "custom tool '{}' is executed by the client; its result is pending",
+            self.name
+        ));
+        response["awaiting"] = Value::String(AWAITING_CLIENT_RESULT.to_string());
+        let mut actions = ctx.actions();
+        actions.skip_summarization = true;
+        ctx.set_actions(actions);
+        Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{ManagedAgentDef, ModelRef, PermissionMode, PermissionPolicy, ToolConfig};
+    use adk_core::{Content, FinishReason, Llm, LlmRequest, LlmResponse, LlmResponseStream};
+    use async_stream::stream;
+    use std::collections::HashMap;
+
+    /// Mock LLM for testing agent construction.
+    struct MockLlm {
+        name: String,
+    }
+
+    impl MockLlm {
+        fn new(name: &str) -> Self {
+            Self { name: name.to_string() }
+        }
+    }
+
+    #[async_trait]
+    impl Llm for MockLlm {
+        fn name(&self) -> &str {
+            &self.name
+        }
+
+        async fn generate_content(
+            &self,
+            _request: LlmRequest,
+            _stream: bool,
+        ) -> adk_core::Result<LlmResponseStream> {
+            let s = stream! {
+                yield Ok(LlmResponse {
+                    content: Some(Content::new("model").with_text("Hello")),
+                    partial: false,
+                    turn_complete: true,
+                    finish_reason: Some(FinishReason::Stop),
+                    ..Default::default()
+                });
+            };
+            Ok(Box::pin(s))
+        }
+    }
+
+    fn test_build_agent(def: &ManagedAgentDef, model: Arc<dyn Llm>) -> Arc<dyn Agent> {
+        build_agent(def, model, &BuiltinTools::default()).unwrap()
+    }
+
+    #[test]
+    fn test_build_agent_minimal_def() {
+        let def = ManagedAgentDef {
+            name: "test-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: None,
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+
+        assert_eq!(agent.name(), "test-agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_system_prompt() {
+        let def = ManagedAgentDef {
+            name: "prompted-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: Some("You are a helpful assistant.".to_string()),
+            description: Some("A helpful agent".to_string()),
+            tools: vec![],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: None,
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+
+        assert_eq!(agent.name(), "prompted-agent");
+        assert_eq!(agent.description(), "A helpful agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_builtin_tools() {
+        let def = ManagedAgentDef {
+            name: "tool-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![
+                ToolConfig::Bash {},
+                ToolConfig::Filesystem {},
+                ToolConfig::WebSearch {},
+                ToolConfig::WebFetch {},
+                ToolConfig::CodeExecution {},
+            ],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: None,
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+        assert_eq!(agent.name(), "tool-agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_custom_tool() {
+        let def = ManagedAgentDef {
+            name: "custom-tool-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![ToolConfig::Custom {
+                name: "get_weather".to_string(),
+                description: Some("Get current weather".to_string()),
+                input_schema: serde_json::json!({
+                    "type": "object",
+                    "properties": {
+                        "city": {"type": "string"}
+                    },
+                    "required": ["city"]
+                }),
+            }],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: None,
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+        assert_eq!(agent.name(), "custom-tool-agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_permission_policy_auto_approve() {
+        let def = ManagedAgentDef {
+            name: "auto-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![ToolConfig::Bash {}],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: Some(PermissionPolicy {
+                default: PermissionMode::AutoApprove,
+                tools: HashMap::new(),
+            }),
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+        assert_eq!(agent.name(), "auto-agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_permission_policy_prompt_default() {
+        let def = ManagedAgentDef {
+            name: "prompt-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![ToolConfig::Bash {}],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: Some(PermissionPolicy {
+                default: PermissionMode::Prompt,
+                tools: HashMap::new(),
+            }),
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+        assert_eq!(agent.name(), "prompt-agent");
+    }
+
+    #[test]
+    fn test_build_agent_with_per_tool_permission() {
+        let def = ManagedAgentDef {
+            name: "mixed-agent".to_string(),
+            model: ModelRef::Shorthand("gemini-2.5-flash".to_string()),
+            system: None,
+            description: None,
+            tools: vec![ToolConfig::Bash {}, ToolConfig::Filesystem {}],
+            mcp_servers: vec![],
+            skills: vec![],
+            permission_policy: Some(PermissionPolicy {
+                default: PermissionMode::AutoApprove,
+                tools: HashMap::from([
+                    ("bash".to_string(), PermissionMode::Prompt),
+                    ("delete_file".to_string(), PermissionMode::Deny),
+                ]),
+            }),
+            metadata: None,
+        };
+
+        let model: Arc<dyn Llm> = Arc::new(MockLlm::new("mock-model"));
+        let agent = test_build_agent(&def, model);
+        assert_eq!(agent.name(), "mixed-agent");
+    }
+
+    // ─── map_permission_policy tests ─────────────────────────────────────────
+
+    #[test]
+    fn test_map_auto_approve_no_overrides() {
+        let policy =
+            PermissionPolicy { default: PermissionMode::AutoApprove, tools: HashMap::new() };
+        assert_eq!(map_permission_policy(&policy), ToolConfirmationPolicy::Never);
+    }
+
+    #[test]
+    fn test_map_prompt_default() {
+        let policy = PermissionPolicy { default: PermissionMode::Prompt, tools: HashMap::new() };
+        assert_eq!(map_permission_policy(&policy), ToolConfirmationPolicy::Always);
+    }
+
+    #[test]
+    fn test_map_deny_default() {
+        let policy = PermissionPolicy { default: PermissionMode::Deny, tools: HashMap::new() };
+        assert_eq!(map_permission_policy(&policy), ToolConfirmationPolicy::Always);
+    }
+
+    #[test]
+    fn test_map_auto_approve_with_per_tool_prompt() {
+        let policy = PermissionPolicy {
+            default: PermissionMode::AutoApprove,
+            tools: HashMap::from([
+                ("bash".to_string(), PermissionMode::Prompt),
+                ("delete_file".to_string(), PermissionMode::Deny),
+            ]),
+        };
+        let result = map_permission_policy(&policy);
+        match result {
+            ToolConfirmationPolicy::PerTool(tools) => {
+                assert!(tools.contains("bash"));
+                assert!(tools.contains("delete_file"));
+                assert_eq!(tools.len(), 2);
+            }
+            other => panic!("expected PerTool, got: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn test_map_auto_approve_with_auto_approve_overrides_only() {
+        let policy = PermissionPolicy {
+            default: PermissionMode::AutoApprove,
+            tools: HashMap::from([("read_file".to_string(), PermissionMode::AutoApprove)]),
+        };
+        // AutoApprove overrides don't add to confirmation set
+        assert_eq!(map_permission_policy(&policy), ToolConfirmationPolicy::Never);
+    }
+
+    // ─── ManagedBuiltinTool tests ────────────────────────────────────────────
+
+    fn make_builtin_tool(name: &str, desc: &str) -> ManagedBuiltinTool {
+        ManagedBuiltinTool::new(name, desc, BuiltinTools::default())
+    }
+
+    #[test]
+    fn test_builtin_tool_metadata() {
+        let tool = make_builtin_tool("bash", "Execute bash commands.");
+        assert_eq!(tool.name(), "bash");
+        assert_eq!(tool.description(), "Execute bash commands.");
+    }
+
+    #[tokio::test]
+    async fn the_opted_in_host_mode_runs_bash() {
+        let root = tempfile::tempdir().unwrap();
+        let tools = BuiltinTools::unsafe_unconfined_host().with_workspace_root(root.path());
+        let tool = ManagedBuiltinTool::new("bash", "Execute bash commands.", tools);
+        let ctx = Arc::new(adk_tool::SimpleToolContext::new("test-caller").with_session_id("s1"));
+        let result = tool.execute(ctx, serde_json::json!({"command": "echo hello"})).await.unwrap();
+        assert_eq!(result["exit_code"], 0);
+        assert!(result["stdout"].as_str().unwrap().contains("hello"));
+    }
+
+    #[tokio::test]
+    async fn a_call_outside_a_session_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let tools = BuiltinTools::unsafe_unconfined_host().with_workspace_root(root.path());
+        for name in ["bash", "filesystem"] {
+            let tool = ManagedBuiltinTool::new(name, "built-in", tools.clone());
+            let ctx = Arc::new(adk_tool::SimpleToolContext::new("test-caller"));
+            let error = tool
+                .execute(ctx, serde_json::json!({"command": "echo hello", "path": "a.txt"}))
+                .await
+                .unwrap_err();
+            assert_eq!(error.code, crate::builtin::INVALID_SESSION_CODE, "{name}: {error}");
+        }
+    }
+
+    #[test]
+    fn only_confined_commands_declare_no_network() {
+        let args = serde_json::json!({});
+        let egress = |tools: BuiltinTools, name: &str| {
+            ManagedBuiltinTool::new(name, "built-in", tools).egress(&args)
+        };
+        use adk_core::egress::ToolEgress;
+        assert_eq!(egress(BuiltinTools::os_sandbox(), "bash"), ToolEgress::None);
+        assert_eq!(egress(BuiltinTools::os_sandbox(), "filesystem"), ToolEgress::None);
+        assert_eq!(
+            egress(BuiltinTools::os_sandbox().with_network(true), "bash"),
+            ToolEgress::Undeclared
+        );
+        assert_eq!(
+            egress(BuiltinTools::unsafe_unconfined_host(), "code_execution"),
+            ToolEgress::Undeclared
+        );
+    }
+
+    #[tokio::test]
+    async fn test_builtin_tool_web_search_returns_error() {
+        let tool = make_builtin_tool("web_search", "Search the web.");
+        let ctx = Arc::new(adk_tool::SimpleToolContext::new("test-caller"));
+        let result = tool.execute(ctx, serde_json::json!({"query": "rust lang"})).await.unwrap();
+        assert!(result["error"].as_str().unwrap().contains("not configured"));
+    }
+
+    // ─── ManagedCustomTool tests ─────────────────────────────────────────────
+
+    #[test]
+    fn test_custom_tool_metadata() {
+        let schema = serde_json::json!({
+            "type": "object",
+            "properties": {"city": {"type": "string"}}
+        });
+        let tool = ManagedCustomTool::new(
+            "get_weather".to_string(),
+            "Get current weather".to_string(),
+            schema.clone(),
+        );
+        assert_eq!(tool.name(), "get_weather");
+        assert_eq!(tool.description(), "Get current weather");
+        assert_eq!(tool.parameters_schema(), Some(schema));
+        assert!(tool.is_long_running());
+    }
+
+    #[tokio::test]
+    async fn a_custom_tool_answers_pending_and_ends_the_turn() {
+        let tool = ManagedCustomTool::new(
+            "my_tool".to_string(),
+            "A custom tool".to_string(),
+            serde_json::json!({"type": "object"}),
+        );
+        let ctx = Arc::new(adk_tool::SimpleToolContext::new("test-caller"));
+
+        let result =
+            tool.execute(ctx.clone(), serde_json::json!({"city": "Seattle"})).await.unwrap();
+
+        assert!(is_custom_tool_pending(&result), "{result}");
+        assert!(ctx.actions().skip_summarization, "the model must not answer a placeholder");
+    }
+
+    #[test]
+    fn test_custom_tool_is_long_running() {
+        let tool = ManagedCustomTool::new(
+            "deploy".to_string(),
+            "Deploy to production".to_string(),
+            serde_json::json!({"type": "object"}),
+        );
+        // Must be true so the agent loop breaks after this tool call
+        assert!(tool.is_long_running());
+    }
+}

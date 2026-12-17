@@ -1,0 +1,41 @@
+{
+  "name": "@1kbirds/chidori",
+  "version": "3.8.1",
+  "description": "TypeScript SDK for the Chidori agent framework — HTTP client plus agent authoring types.",
+  "keywords": ["ai", "agents", "typescript", "llm", "replay"],
+  "publishConfig": { "access": "public" },
+  "homepage": "https://github.com/ThousandBirdsInc/chidori",
+  "repository": { "type": "git", "url": "https://github.com/ThousandBirdsInc/chidori.git" },
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./agent": {
+      "import": "./dist/agent.js",
+      "types": "./dist/agent.d.ts"
+    },
+    "./agent-env": {
+      "import": "./dist/agent-env.js",
+      "types": "./dist/agent-env.d.ts"
+    }
+  },
+  "files": ["dist", "src", "README.md"],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "pretest": "tsc",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

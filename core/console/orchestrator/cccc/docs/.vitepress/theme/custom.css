@@ -1,0 +1,123 @@
+:root {
+  --vp-c-brand-1: #111111;
+  --vp-c-brand-2: #2f2f2f;
+  --vp-c-brand-3: #4a4a4a;
+  --vp-c-brand-soft: rgba(17, 17, 17, 0.08);
+
+  --vp-button-brand-border: #111111;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-bg: #111111;
+  --vp-button-brand-hover-border: #2f2f2f;
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-hover-bg: #2f2f2f;
+  --vp-button-brand-active-border: #000000;
+  --vp-button-brand-active-bg: #000000;
+
+  --vp-home-hero-name-color: #111111;
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-background-image: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.18),
+    rgba(17, 17, 17, 0.08)
+  );
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+.dark {
+  --vp-c-brand-1: #f5f5f4;
+  --vp-c-brand-2: #d6d3d1;
+  --vp-c-brand-3: #a8a29e;
+  --vp-c-brand-soft: rgba(245, 245, 244, 0.12);
+
+  --vp-button-brand-border: #f5f5f4;
+  --vp-button-brand-text: #111111;
+  --vp-button-brand-bg: #f5f5f4;
+  --vp-button-brand-hover-border: #ffffff;
+  --vp-button-brand-hover-text: #111111;
+  --vp-button-brand-hover-bg: #ffffff;
+  --vp-button-brand-active-border: #d6d3d1;
+  --vp-button-brand-active-bg: #d6d3d1;
+
+  --vp-home-hero-name-color: #f5f5f4;
+  --vp-home-hero-image-background-image: linear-gradient(
+    135deg,
+    rgba(245, 158, 11, 0.16),
+    rgba(245, 245, 244, 0.1)
+  );
+}
+
+.VPHomeHero .name {
+  letter-spacing: 0;
+}
+
+.VPHomeHero .VPButton.brand {
+  box-shadow: 0 10px 28px rgba(17, 17, 17, 0.16);
+}
+
+.VPHomeHero .VPButton.alt {
+  border-color: rgba(17, 17, 17, 0.08);
+}
+
+.dark .VPHomeHero .VPButton.brand {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+
+.dark .VPHomeHero .VPButton.alt {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.home-screens {
+  margin: 48px 0 0;
+}
+
+.home-screens-images {
+  display: flex;
+  align-items: flex-start;
+  gap: 2%;
+}
+
+.home-screens-desktop {
+  flex: 0 0 78%;
+}
+
+.home-screens-phone {
+  flex: 0 0 20%;
+}
+
+.home-screens img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+.home-screens figcaption {
+  margin-top: 12px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  .home-screens-images {
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .home-screens-desktop {
+    flex: none;
+    width: 100%;
+  }
+
+  .home-screens-phone {
+    flex: none;
+    width: 64%;
+  }
+}
+
+.dark .VPNavBarTitle .logo,
+.dark .VPHomeHero .image-src {
+  filter: invert(1);
+}

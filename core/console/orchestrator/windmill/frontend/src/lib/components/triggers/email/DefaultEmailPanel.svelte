@@ -1,0 +1,96 @@
+<script lang="ts">
+	import { enterpriseLicense, userStore } from '$lib/stores'
+	import TokensDrawer from '$lib/components/account/TokensDrawer.svelte'
+	import { generateRandomString } from '$lib/utils'
+	import HighlightTheme from '../../HighlightTheme.svelte'
+	import Alert from '../../common/alert/Alert.svelte'
+	import Skeleton from '../../common/skeleton/Skeleton.svelte'
+	import TriggerTokens from '../TriggerTokens.svelte'
+	import Description from '../../Description.svelte'
+	import Section from '../../Section.svelte'
+	import DefaultEmailConfigSection from './DefaultEmailConfigSection.svelte'
+	import EmailDomainMissingAlert from './EmailDomainMissingAlert.svelte'
+	import { getEmailDomain } from './utils'
+	import { useOperatingWorkspace } from '$lib/components/operatingWorkspace.svelte'
+
+	const operatingWorkspace = useOperatingWorkspace()
+
+	let userSettings: TokensDrawer | undefined = $state(undefined)
+	interface Props {
+		token: string
+		scopes?: string[]
+		isFlow?: boolean
+		runnableVersion?: string | undefined
+		path: string
+		onEmailDomain: (domain: string | null) => void
+	}
+
+	let {
+		token = $bindable(),
+		scopes = [],
+		isFlow = false,
+		runnableVersion = undefined,
+		path,
+		onEmailDomain
+	}: Props = $props()
+
+	let emailDomain: string | null | undefined = $state(undefined)
+	let triggerTokens: TriggerTokens | undefined = $state(undefined)
+
+	let loading = $state(true)
+
+	getEmailDomain().then((domain) => {
+		emailDomain = domain
+		loading = false
+	})
+
+	$effect(() => {
+		if (emailDomain !== undefined) {
+			onEmailDomain(emailDomain)
+		}
+	})
+</script>
+
+<HighlightTheme />
+
+<TokensDrawer
+	bind:this={userSettings}
+	onTokenCreated={(newToken) => {
+		token = newToken
+		triggerTokens?.listTokens()
+	}}
+	newTokenWorkspace={$operatingWorkspace}
+	newTokenLabel={`email-${$userStore?.username ?? 'superadmin'}-${generateRandomString(4)}`}
+	{scopes}
+/>
+
+<Section label="Built-in email trigger" class="flex flex-col gap-6">
+	<Description link="https://www.windmill.dev/docs/advanced/email_triggers">
+		Every script and flow has a built-in email address that triggers it. The email address is
+		composed of the encoded workspace and script or flow path as well as the token.
+	</Description>
+	{#if loading}
+		<Skeleton layout={[[18]]} />
+	{:else}
+		{#if emailDomain}
+			<DefaultEmailConfigSection
+				{runnableVersion}
+				{token}
+				{path}
+				{isFlow}
+				{userSettings}
+				{emailDomain}
+			/>
+		{:else}
+			<EmailDomainMissingAlert />
+		{/if}
+
+		{#if !$enterpriseLicense}
+			<Alert title="Community Edition limitations" type="warning" size="xs">
+				Email triggers on Windmill Community Edition are limited to 100 emails per day.
+			</Alert>
+		{/if}
+
+		<TriggerTokens bind:this={triggerTokens} {isFlow} {path} labelPrefix="email" />
+	{/if}
+</Section>

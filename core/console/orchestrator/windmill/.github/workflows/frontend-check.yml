@@ -1,0 +1,34 @@
+name: check frontend build
+on:
+  workflow_run:
+    workflows: ["Change versions"]
+    types:
+      - completed
+
+  merge_group:
+  push:
+    paths:
+      - "frontend/**"
+      # The flow chat compiles the chat SDK's source in (svelte.config.js alias).
+      - "chat-sdk/src/**"
+      # Also compiled in through an alias.
+      - "cli/windmill-utils-internal/src/**"
+      - ".github/workflows/frontend-check.yml"
+
+jobs:
+  npm_check:
+    runs-on: ubicloud-standard-8
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+      - name: "npm check"
+        timeout-minutes: 5
+        env:
+          # svelte-check peaks past node's ~4GB default ceiling on this runner and aborts.
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: cd frontend && npm ci && npm run lint && npm run generate-backend-client &&
+          npm run check

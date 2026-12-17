@@ -1,0 +1,697 @@
+import * as Lark from "@larksuiteoapi/node-sdk";
+
+import {
+  activeTurnBlock,
+  commandAction,
+  envFirst,
+  helpText,
+  incomingIdentity,
+  isAllowed,
+  latestRunningTurn,
+  pairingRefusalText,
+  parseBool,
+  parseCommand,
+  parseList,
+  parseApprovalDecisionArgs,
+  parseTextContent,
+  patchTurnCursor,
+  preservedChatStateFields,
+  splitMessage,
+  FEISHU_MAX_TEXT_CHARS,
+  stripGroupPrefix
+} from "./lib.mjs";
+import {
+  ApprovalOwnershipError,
+  createdByBridge,
+  createRuntimeClient,
+  decideApproval as decideRuntimeApproval,
+  listOwnedThreads,
+  settleLegacyOwners,
+  THREAD_NOT_OWNED_MESSAGE,
+  ThreadOwnershipError,
+  ThreadStore as CoreThreadStore,
+  splitAtCodePoint,
+  observeTurn,
+  turnOutcomeText
+} from "../../bridge-core/src/lib.mjs";
+
+class ThreadStore extends CoreThreadStore {
+  constructor(filePath) {
+    super(filePath, { messageLimit: 200 });
+  }
+}
+
+const config = {
+  appId: requiredEnv("FEISHU_APP_ID"),
+  appSecret: requiredEnv("FEISHU_APP_SECRET"),
+  domain: process.env.FEISHU_DOMAIN || "feishu",
+  runtimeUrl: (envFirst(process.env, "CODEWHALE_RUNTIME_URL", "DEEPSEEK_RUNTIME_URL") || "http://127.0.0.1:7878").replace(/\/+$/, ""),
+  runtimeToken: envFirst(process.env, "CODEWHALE_RUNTIME_TOKEN", "DEEPSEEK_RUNTIME_TOKEN") || requiredEnv("CODEWHALE_RUNTIME_TOKEN"),
+  workspace: envFirst(process.env, "CODEWHALE_WORKSPACE", "DEEPSEEK_WORKSPACE") || process.cwd(),
+  model: envFirst(process.env, "CODEWHALE_MODEL", "DEEPSEEK_MODEL") || "auto",
+  mode: envFirst(process.env, "CODEWHALE_MODE", "DEEPSEEK_MODE") || "agent",
+  allowShell: parseBool(envFirst(process.env, "CODEWHALE_ALLOW_SHELL", "DEEPSEEK_ALLOW_SHELL"), true),
+  trustMode: parseBool(envFirst(process.env, "CODEWHALE_TRUST_MODE", "DEEPSEEK_TRUST_MODE"), false),
+  autoApprove: parseBool(envFirst(process.env, "CODEWHALE_AUTO_APPROVE", "DEEPSEEK_AUTO_APPROVE"), false),
+  allowlist: parseList(envFirst(process.env, "CODEWHALE_CHAT_ALLOWLIST", "DEEPSEEK_CHAT_ALLOWLIST")),
+  allowUnlisted: parseBool(envFirst(process.env, "CODEWHALE_ALLOW_UNLISTED", "DEEPSEEK_ALLOW_UNLISTED"), false),
+  threadMapPath:
+    process.env.FEISHU_THREAD_MAP_PATH ||
+    "/var/lib/codewhale-feishu-bridge/thread-map.json",
+  allowGroups: parseBool(process.env.FEISHU_ALLOW_GROUPS, false),
+  requirePrefixInGroup: parseBool(process.env.FEISHU_REQUIRE_PREFIX_IN_GROUP, true),
+  groupPrefix: process.env.FEISHU_GROUP_PREFIX || "/ds",
+  maxReplyChars: clampReplyChars(process.env.FEISHU_MAX_REPLY_CHARS, 3500, FEISHU_MAX_TEXT_CHARS),
+  turnTimeoutMs: Number(envFirst(process.env, "CODEWHALE_TURN_TIMEOUT_MS", "DEEPSEEK_TURN_TIMEOUT_MS") || 900000)
+};
+
+const { runtimeJson, authHeaders } = createRuntimeClient(config);
+
+const sdkConfig = {
+  appId: config.appId,
+  appSecret: config.appSecret,
+  domain: resolveLarkDomain(config.domain)
+};
+
+const client = new Lark.Client(sdkConfig);
+const wsClient = new Lark.WSClient({
+  ...sdkConfig,
+  loggerLevel: Lark.LoggerLevel?.info
+});
+
+const FEISHU_SYSTEM_PROMPT =
+  "You are being controlled from a Feishu/Lark phone chat. Keep status updates concise. Ask for tool approvals when needed; do not assume mobile messages imply blanket approval.";
+
+const threadStore = await ThreadStore.open(config.threadMapPath);
+const activeTurnTasks = new Map();
+await settleLegacyOwners(
+  threadStore,
+  runtimeJson,
+  (thread) => createdByBridge(thread, { systemPrompt: FEISHU_SYSTEM_PROMPT, workspace: config.workspace }),
+  { onSettled: (settledThreadIds) => reattachActiveTurns(settledThreadIds) }
+);
+
+const dispatcher = new Lark.EventDispatcher({}).register({
+  "im.message.receive_v1": async (data) => {
+    void handleIncomingMessage(data).catch((error) => {
+      console.error("failed to handle incoming Feishu message", error);
+    });
+  }
+});
+
+console.log("Starting Codewhale Feishu bridge");
+console.log(`Runtime: ${config.runtimeUrl}`);
+console.log(`Workspace: ${config.workspace}`);
+if (!config.allowlist.length && !config.allowUnlisted) {
+  console.log("No allowlist configured. Incoming chats will receive their IDs and be refused.");
+}
+
+wsClient.start({ eventDispatcher: dispatcher });
+void reattachActiveTurns().catch((error) => {
+  console.error("failed to reattach active Feishu bridge turns", error);
+});
+
+async function handleIncomingMessage(event) {
+  const identity = incomingIdentity(event);
+  if (!identity.chatId || !identity.messageId) return;
+
+  if (identity.messageType && identity.messageType !== "text") {
+    await sendText(identity.chatId, "Only text messages are supported in this first bridge.");
+    return;
+  }
+
+  const rawText = parseTextContent(event.message?.content || "");
+  const scoped = stripGroupPrefix(rawText, {
+    chatType: identity.chatType,
+    requirePrefix: config.requirePrefixInGroup,
+    prefix: config.groupPrefix
+  });
+  if (!scoped.accepted) return;
+
+  await threadStore.handleMessageOnce(identity.messageId, async () => {
+    if (identity.chatType !== "p2p" && !config.allowGroups) {
+      await sendText(
+        identity.chatId,
+        "Group chat control is disabled for this bridge. DM the bot, or set FEISHU_ALLOW_GROUPS=true and allowlist this chat."
+      );
+      return;
+    }
+
+    if (!isAllowed(identity, config.allowlist, config.allowUnlisted)) {
+      await sendText(identity.chatId, pairingRefusalText(identity));
+      return;
+    }
+
+    // Only an admitted sender may change delivery/recovery provenance.
+    const { chatId, chatType, openId, unionId, userId } = identity;
+    await threadStore.patchChat(chatId, {
+      authorizedIdentity: { chatId, chatType, openId, unionId, userId },
+      replyToMessageId: identity.messageId,
+      updatedAt: new Date().toISOString()
+    });
+
+    const command = parseCommand(scoped.text);
+    try {
+      await handleCommand(identity.chatId, command, identity);
+    } catch (error) {
+      if (!(error instanceof ThreadOwnershipError)) throw error;
+      await sendText(identity.chatId, THREAD_NOT_OWNED_MESSAGE);
+    }
+  }, () => sendText(identity.chatId, "The bridge was interrupted while handling this message. Check /status before sending it again."));
+}
+
+async function handleCommand(chatId, command, identity) {
+  const action = commandAction(command);
+  switch (action.kind) {
+    case "help":
+      await sendText(chatId, helpText());
+      return;
+    case "status":
+      await sendStatus(chatId);
+      return;
+    case "threads":
+      await sendThreads(chatId);
+      return;
+    case "new_thread": {
+      const state = await ensureThread(chatId, { forceNew: true });
+      await sendText(chatId, `Created thread ${state.threadId}`);
+      return;
+    }
+    case "resume":
+      await resumeThread(chatId, action.threadId);
+      return;
+    case "interrupt":
+      await interruptActiveTurn(chatId);
+      return;
+    case "compact":
+      await compactThread(chatId);
+      return;
+    case "approval":
+      await decideApproval(chatId, action, identity);
+      return;
+    case "set_model":
+      await setChatModel(chatId, action.modelName);
+      return;
+    case "prompt":
+      await runPrompt(chatId, action.prompt, identity);
+      return;
+    default:
+      await sendText(chatId, helpText());
+  }
+}
+
+async function ensureThread(chatId, { forceNew = false } = {}) {
+  const existing = await threadStore.getChat(chatId);
+  if (existing?.threadId && !forceNew) {
+    threadStore.requireOwnedThread(chatId, existing.threadId);
+    return existing;
+  }
+
+  // Use per-chat model if set, fall back to bridge-level default.
+  // / 优先使用 per-chat 模型（/model 命令设置），否则用桥接级别的默认模型。
+  const effectiveModel = existing?.model || config.model;
+
+  const thread = await runtimeJson("/v1/threads", {
+    method: "POST",
+    body: {
+      model: effectiveModel,
+      workspace: config.workspace,
+      mode: config.mode,
+      allow_shell: config.allowShell,
+      trust_mode: config.trustMode,
+      auto_approve: config.autoApprove,
+      archived: false,
+      system_prompt: FEISHU_SYSTEM_PROMPT
+    }
+  });
+
+  const state = {
+    ...preservedChatStateFields(existing),
+    threadId: thread.id,
+    lastSeq: 0,
+    activeTurnId: null,
+    activeReplyToMessageId: null,
+    responseText: "",
+    updatedAt: new Date().toISOString()
+  };
+  await threadStore.recordThreadOwner(chatId, thread.id);
+  await threadStore.setChat(chatId, state);
+  return state;
+}
+
+function turnActor(identity) {
+  for (const kind of ["openId", "userId", "unionId"]) {
+    if (identity?.[kind]) return `feishu-${kind}:${identity[kind]}`;
+  }
+  return "";
+}
+
+async function runPrompt(chatId, prompt, identity) {
+  const replyTarget = identity?.messageId || null;
+  if (!prompt.trim()) {
+    await sendText(chatId, helpText(), replyTarget ? { replyToMessageId: replyTarget } : undefined);
+    return;
+  }
+  const actorId = turnActor(identity);
+  if (!actorId) throw new ApprovalOwnershipError("turn needs its initiating human");
+  const hasTasks = typeof activeTurnTasks !== "undefined";
+  if (hasTasks && activeTurnTasks.has(chatId)) {
+    await sendText(
+      chatId,
+      "This chat already has an active turn or pending reply delivery. Wait for it to finish or send /interrupt.",
+      replyTarget ? { replyToMessageId: replyTarget } : undefined
+    );
+    return;
+  }
+  const task = { chatId };
+  if (hasTasks) activeTurnTasks.set(chatId, task);
+  try {
+    const state = await ensureThread(chatId);
+    const turnReplyToMessageId = replyTarget || state?.replyToMessageId || null;
+    const deliveryOptions = { replyToMessageId: turnReplyToMessageId };
+    if (state?.activeTurnId) {
+      await sendText(
+        chatId,
+        `Thread already has active turn ${state.activeTurnId} pending delivery. Wait for it to finish or send /interrupt.`,
+        deliveryOptions
+      );
+      return;
+    }
+    // Use per-chat model for this turn (may differ from the thread's
+    // creation model if the user ran /model after the thread was created).
+    // / 使用 per-chat 模型执行本轮对话（如果用户在创建线程后切换过模型）。
+    const effectiveModel = state?.model || config.model;
+    const detail = await runtimeJson(`/v1/threads/${encodeURIComponent(state.threadId)}`);
+    const activeBlock = activeTurnBlock(detail, state);
+    if (activeBlock) {
+      await sendText(chatId, activeBlock.message, deliveryOptions);
+      return;
+    }
+    const sinceSeq = Number(detail.latest_seq || state.lastSeq || 0);
+
+    const turnResponse = await runtimeJson(
+      `/v1/threads/${encodeURIComponent(state.threadId)}/turns`,
+      {
+        method: "POST",
+        body: {
+          prompt,
+          input_summary: prompt.slice(0, 200),
+          model: effectiveModel,
+          mode: config.mode,
+          allow_shell: config.allowShell,
+          trust_mode: config.trustMode,
+          auto_approve: config.autoApprove
+        }
+      }
+    );
+
+    const turnId = turnResponse.turn?.id;
+    // A turn the Runtime accepted keeps streaming even when its origin cannot be
+    // recorded; its approvals then fail closed and are decided from the TUI.
+    if (turnId && actorId) {
+      await threadStore.recordTurnOrigin(chatId, state.threadId, turnId, actorId);
+    }
+    await threadStore.patchChat(chatId, {
+      activeTurnId: turnId || null,
+      activeReplyToMessageId: turnReplyToMessageId,
+      lastSeq: sinceSeq,
+      responseText: "",
+      updatedAt: new Date().toISOString()
+    });
+    await sendText(chatId, `Started turn ${turnId || "(unknown)"}`, deliveryOptions);
+
+    if (await streamTurnEvents(chatId, state.threadId, turnId, sinceSeq, deliveryOptions)) {
+      await threadStore.finishObservedTurn(chatId, state.threadId, turnId);
+    }
+  } finally {
+    if (hasTasks && activeTurnTasks.get(chatId) === task) activeTurnTasks.delete(chatId);
+  }
+}
+
+async function reattachActiveTurns(onlyThreadIds = null) {
+  const tasks = typeof activeTurnTasks === "undefined" ? null : activeTurnTasks;
+  for (const [chatId, state] of threadStore.listChats()) {
+    if (!state?.threadId || !state.activeTurnId) continue;
+    if (onlyThreadIds && !onlyThreadIds.has(state.threadId)) continue;
+    const identity = state.authorizedIdentity;
+    if (!identity || identity.chatId !== chatId ||
+        !["p2p", "group"].includes(identity.chatType) ||
+        (identity.chatType !== "p2p" && !config.allowGroups) ||
+        !isAllowed(identity, config.allowlist, config.allowUnlisted)) continue;
+    if (threadStore.ownershipPending(chatId, state.threadId)) continue;
+    if (!threadStore.ownsThread(chatId, state.threadId)) {
+      await patchTurnCursor(threadStore, chatId, state.threadId, state.activeTurnId, {
+        activeTurnId: null,
+        activeReplyToMessageId: null
+      });
+      continue;
+    }
+    if (tasks?.has(chatId)) continue;
+
+    const threadId = state.threadId;
+    const turnId = state.activeTurnId;
+    const sinceSeq = Number(state.lastSeq || 0);
+    const replyToMessageId = state.activeReplyToMessageId ?? state.replyToMessageId ?? null;
+    const deliveryOptions = { replyToMessageId };
+    const task = { threadId, turnId };
+    tasks?.set(chatId, task);
+    try {
+      const detail = await runtimeJson(`/v1/threads/${encodeURIComponent(threadId)}`);
+      const turns = Array.isArray(detail?.turns) ? detail.turns : null;
+      const savedTurn = turns ? turns.find((turn) => turn?.id === turnId) || null : null;
+      if (turns && !savedTurn) {
+        await sendText(
+          chatId,
+          `Bridge restarted. Recorded turn ${turnId} was not found on ${threadId}.`,
+          deliveryOptions
+        );
+        await patchTurnCursor(threadStore, chatId, threadId, turnId, {
+          activeTurnId: null,
+          activeReplyToMessageId: null,
+          lastSeq: Number(detail.latest_seq || sinceSeq || 0),
+          responseText: ""
+        });
+        continue;
+      }
+
+      const isRunning = !savedTurn || ["queued", "in_progress"].includes(savedTurn.status);
+      if (isRunning) {
+        await sendText(
+          chatId,
+          `Bridge restarted. Reattaching to active turn ${turnId} from seq ${sinceSeq}.`,
+          deliveryOptions
+        );
+      }
+
+      const latestSeq = detail?.latest_seq != null ? Number(detail.latest_seq) : null;
+      const hasReplayEvents = isRunning || latestSeq === null || latestSeq > sinceSeq;
+      let completed = false;
+      if (hasReplayEvents) {
+        completed = await streamTurnEvents(chatId, threadId, turnId, sinceSeq, deliveryOptions);
+      }
+      if (!completed && savedTurn && !isRunning) {
+        const current = await threadStore.getChat(chatId);
+        if (current?.threadId === threadId && current?.activeTurnId === turnId) {
+          const fallbackText = turnOutcomeText({
+            status: savedTurn.status,
+            text: current.responseText || "",
+            error: savedTurn.error || ""
+          });
+          await sendText(chatId, fallbackText, deliveryOptions);
+          completed = true;
+        }
+      }
+      if (completed) {
+        await patchTurnCursor(threadStore, chatId, threadId, turnId, {
+          activeTurnId: null,
+          activeReplyToMessageId: null,
+          responseText: ""
+        });
+      }
+    } catch (error) {
+      console.error(`failed to reattach Feishu turn ${turnId} for ${chatId}`, error);
+    } finally {
+      if (tasks?.get(chatId) === task) tasks.delete(chatId);
+    }
+  }
+}
+
+async function streamTurnEvents(chatId, threadId, turnId, sinceSeq, options = {}) {
+  let sentProgressAt = Date.now();
+  let terminalDelivered = false;
+  const current = await threadStore.getChat(chatId);
+  const replyToMessageId = Object.prototype.hasOwnProperty.call(options || {}, "replyToMessageId")
+    ? (options.replyToMessageId || null)
+    : (current?.activeReplyToMessageId ?? current?.replyToMessageId ?? null);
+  const deliveryOptions = { replyToMessageId };
+  const initialResponseText =
+    current?.threadId === threadId && current?.activeTurnId === turnId
+      ? (current.responseText || "")
+      : "";
+  return observeTurn({
+    fetchEvents: (seq, signal) => fetch(
+      `${config.runtimeUrl}/v1/threads/${encodeURIComponent(threadId)}/events?since_seq=${seq}`,
+      { headers: authHeaders(), signal }
+    ),
+    threadId,
+    turnId,
+    sinceSeq,
+    responseText: initialResponseText,
+    timeoutMs: config.turnTimeoutMs,
+    saveCursor: (cursor) => patchTurnCursor(
+      threadStore,
+      chatId,
+      threadId,
+      turnId,
+      terminalDelivered
+        ? { ...cursor, activeTurnId: null, activeReplyToMessageId: null }
+        : cursor
+    ),
+    onDelta: async (text) => {
+      const now = Date.now();
+      if (text.length <= config.maxReplyChars || now - sentProgressAt <= 15000) return text;
+      const [head, rest] = splitAtCodePoint(text, config.maxReplyChars);
+      await sendText(chatId, head, deliveryOptions);
+      sentProgressAt = now;
+      return rest;
+    },
+    onApproval: (approval) => sendText(
+      chatId,
+      [
+        "Approval required",
+        `tool=${approval.tool_name || "unknown"}`,
+        `approval_id=${approval.approval_id || approval.id}`,
+        approval.description || "",
+        "",
+        `Reply /allow ${approval.approval_id || approval.id}`,
+        `Reply /deny ${approval.approval_id || approval.id}`
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      deliveryOptions
+    ),
+    onTerminal: async (outcome) => {
+      await sendText(chatId, turnOutcomeText(outcome), deliveryOptions);
+      terminalDelivered = true;
+    },
+    onTimeout: () => sendText(
+      chatId,
+      `Turn observation timed out after ${Math.round(config.turnTimeoutMs / 1000)}s.`,
+      deliveryOptions
+    )
+  });
+}
+
+async function sendStatus(chatId) {
+  const [health, runtimeInfo, workspace] = await Promise.all([
+    runtimeJson("/health", { auth: false }),
+    runtimeJson("/v1/runtime/info"),
+    runtimeJson("/v1/workspace/status")
+  ]);
+  await sendText(
+    chatId,
+    [
+      `runtime=${health.status || "unknown"}`,
+      `version=${runtimeInfo.version || "unknown"}`,
+      `bind=${runtimeInfo.bind_host}:${runtimeInfo.port}`,
+      `auth_required=${runtimeInfo.auth_required}`,
+      `workspace=${workspace.workspace}`,
+      `git_repo=${workspace.git_repo}`,
+      workspace.branch ? `branch=${workspace.branch}` : "",
+      `staged=${workspace.staged} unstaged=${workspace.unstaged} untracked=${workspace.untracked}`
+    ]
+      .filter(Boolean)
+      .join("\n")
+  );
+}
+
+async function sendThreads(chatId) {
+  const threads = await listOwnedThreads(threadStore, runtimeJson, chatId);
+  if (!threads.length) {
+    await sendText(chatId, "No threads started by this chat yet.");
+    return;
+  }
+  await sendText(
+    chatId,
+    threads
+      .map((thread) => {
+        const status = thread.latest_turn_status || "none";
+        return `${thread.id} [${status}] ${thread.title || thread.preview || ""}`;
+      })
+      .join("\n")
+  );
+}
+
+async function resumeThread(chatId, args) {
+  const threadId = args.trim();
+  if (!threadId) {
+    await sendText(chatId, "Usage: /resume <thread_id>");
+    return;
+  }
+  if (!threadStore.ownsThread(chatId, threadId)) {
+    await sendText(chatId, THREAD_NOT_OWNED_MESSAGE);
+    return;
+  }
+  const detail = await runtimeJson(`/v1/threads/${encodeURIComponent(threadId)}`);
+  const existing = await threadStore.getChat(chatId);
+  await threadStore.setChat(chatId, {
+    ...preservedChatStateFields(existing),
+    threadId,
+    lastSeq: Number(detail.latest_seq || 0),
+    activeTurnId: null,
+    activeReplyToMessageId: null,
+    responseText: "",
+    updatedAt: new Date().toISOString()
+  });
+  await sendText(chatId, `Resumed thread ${threadId}`);
+}
+
+async function interruptActiveTurn(chatId) {
+  const state = await threadStore.getChat(chatId);
+  if (!state?.threadId) {
+    await sendText(chatId, "No runtime thread recorded for this chat.");
+    return;
+  }
+  threadStore.requireOwnedThread(chatId, state.threadId);
+  const detail = await runtimeJson(`/v1/threads/${encodeURIComponent(state.threadId)}`);
+  const runningTurn = latestRunningTurn(detail);
+  const turnId = state.activeTurnId || runningTurn?.id;
+  if (!turnId) {
+    await sendText(chatId, "No active turn recorded for this chat.");
+    return;
+  }
+  await runtimeJson(
+    `/v1/threads/${encodeURIComponent(state.threadId)}/turns/${encodeURIComponent(
+      turnId
+    )}/interrupt`,
+    { method: "POST" }
+  );
+  await threadStore.patchChat(chatId, {
+    activeTurnId: turnId,
+    updatedAt: new Date().toISOString()
+  });
+  await sendText(chatId, `Interrupt requested for ${turnId}`);
+}
+
+async function compactThread(chatId) {
+  const state = await ensureThread(chatId);
+  const result = await runtimeJson(`/v1/threads/${encodeURIComponent(state.threadId)}/compact`, {
+    method: "POST",
+    body: { reason: "phone bridge request" }
+  });
+  await sendText(chatId, `Compaction started: ${result.turn?.id || "unknown turn"}`);
+}
+
+async function decideApproval(chatId, action, identity) {
+  const decision = action.decision;
+  const { approvalId, remember } =
+    action.approvalId != null ? action : parseApprovalDecisionArgs(action.args);
+  if (!approvalId) {
+    await sendText(chatId, `Usage: /${decision} <approval_id>${decision === "allow" ? " [remember]" : ""}`);
+    return;
+  }
+  try {
+    await decideRuntimeApproval(runtimeJson, { store: threadStore, chatId, actorId: turnActor(identity), approvalId, decision, remember, ownsThread: (threadId) => threadStore.ownsThread(chatId, threadId) });
+  } catch (error) {
+    if (error instanceof ThreadOwnershipError) {
+      await sendText(chatId, THREAD_NOT_OWNED_MESSAGE);
+      return;
+    }
+    if (!(error instanceof ApprovalOwnershipError)) throw error;
+    await sendText(chatId, `Approval ${approvalId} is not waiting in this chat.`);
+    return;
+  }
+  await sendText(chatId, `Approval ${approvalId}: ${decision}${remember ? " and remember" : ""}`);
+}
+
+async function setChatModel(chatId, modelName) {
+  // /model <name> — set per-chat model; "default" or empty resets to bridge default.
+  // / /model "default" 或空参数 — 恢复桥接级别的默认模型。
+  if (!modelName || modelName === "default") {
+    await threadStore.patchChat(chatId, {
+      model: null,
+      updatedAt: new Date().toISOString()
+    });
+    await sendText(chatId, `Reset per-chat model. Using bridge default: ${config.model}`);
+    return;
+  }
+  await threadStore.patchChat(chatId, {
+    model: modelName,
+    updatedAt: new Date().toISOString()
+  });
+  await sendText(chatId, `Per-chat model set to: ${modelName}`);
+}
+
+async function sendText(chatId, text, options = {}) {
+  // Try reply API first — keeps bot responses inside the same Feishu
+  // thread/topic instead of spawning new standalone topics.
+  // / 优先使用 reply API，确保 bot 回复留在话题群的同一条话题内。
+  const hasExplicitReplyTarget = Object.prototype.hasOwnProperty.call(options || {}, "replyToMessageId");
+  const state = hasExplicitReplyTarget ? null : await threadStore.getChat(chatId);
+  const replyToMessageId = hasExplicitReplyTarget
+    ? (options.replyToMessageId || null)
+    : (state?.replyToMessageId || null);
+
+  const replyMessage =
+    replyToMessageId
+      ? client.im?.v1?.message?.reply?.bind(client.im.v1.message) ||
+        client.im?.message?.reply?.bind(client.im.message)
+      : null;
+  const createMessage =
+    client.im?.v1?.message?.create?.bind(client.im.v1.message) ||
+    client.im?.message?.create?.bind(client.im.message);
+  if (!createMessage) {
+    throw new Error("Lark SDK client does not expose im message create API");
+  }
+
+  let canReply = Boolean(replyMessage);
+  for (const chunk of splitMessage(text, config.maxReplyChars)) {
+    const body = {
+      msg_type: "text",
+      content: JSON.stringify({ text: chunk })
+    };
+    if (canReply) {
+      try {
+        const result = await replyMessage({
+          path: { message_id: replyToMessageId },
+          data: body
+        });
+        if (result?.code) {
+          throw new Error(`Feishu message reply failed (${result.code})`);
+        }
+        continue;
+      } catch (error) {
+        canReply = false;
+        console.warn("Feishu reply API failed; falling back to message create", error);
+      }
+    }
+    const result = await createMessage({
+      params: { receive_id_type: "chat_id" },
+      data: { ...body, receive_id: chatId }
+    });
+    if (result?.code) {
+      throw new Error(`Feishu message create failed (${result.code})`);
+    }
+  }
+}
+
+function clampReplyChars(raw, fallback, max) {
+  const parsed = Number(raw || fallback);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.min(Math.floor(parsed), max);
+}
+
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (!value || !value.trim()) {
+    throw new Error(`${name} is required`);
+  }
+  return value.trim();
+}
+
+function resolveLarkDomain(domain) {
+  const normalized = String(domain || "feishu").toLowerCase();
+  if (normalized === "lark") return Lark.Domain?.Lark || "https://open.larksuite.com";
+  if (normalized === "feishu") return Lark.Domain?.Feishu || "https://open.feishu.cn";
+  return domain;
+}

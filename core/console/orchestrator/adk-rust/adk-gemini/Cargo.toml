@@ -1,0 +1,360 @@
+[package]
+edition = "2024"
+name = "adk-gemini"
+version.workspace = true
+rust-version.workspace = true
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Rust client for Google Gemini API"
+documentation = "https://docs.rs/adk-gemini"
+readme = "README.md"
+exclude = ["tests/", "examples/", "test_data/", "AGENTS.md", ".gitignore"]
+keywords = [
+    "gemini",
+    "embed",
+    "google",
+    "ai",
+    "client",
+]
+categories = ["api-bindings"]
+license = "MIT AND Apache-2.0"
+repository = "https://github.com/zavora-ai/adk-rust"
+homepage.workspace = true
+authors.workspace = true
+
+[package.metadata.docs.rs]
+features = ["vertex", "interactions"]
+
+[features]
+default = []
+interactions = []
+vertex = ["dep:google-cloud-aiplatform-v1", "dep:google-cloud-auth", "dep:google-cloud-gax"]
+backtrace = ["snafu/backtraces-impl-backtrace-crate"]
+
+[lib]
+name = "adk_gemini"
+path = "src/lib.rs"
+
+[[example]]
+name = "advanced"
+path = "examples/advanced.rs"
+
+[[example]]
+name = "basic_generation"
+path = "examples/basic_generation.rs"
+
+[[example]]
+name = "basic_streaming"
+path = "examples/basic_streaming.rs"
+
+[[example]]
+name = "batch_cancel"
+path = "examples/batch_cancel.rs"
+
+[[example]]
+name = "batch_delete"
+path = "examples/batch_delete.rs"
+
+[[example]]
+name = "batch_embedding"
+path = "examples/batch_embedding.rs"
+
+[[example]]
+name = "batch_generate"
+path = "examples/batch_generate.rs"
+
+[[example]]
+name = "batch_list"
+path = "examples/batch_list.rs"
+
+[[example]]
+name = "blob"
+path = "examples/blob.rs"
+
+[[example]]
+name = "cache_basic"
+path = "examples/cache_basic.rs"
+
+[[example]]
+name = "complex_function"
+path = "examples/complex_function.rs"
+
+[[example]]
+name = "curl_equivalent"
+path = "examples/curl_equivalent.rs"
+
+[[example]]
+name = "curl_google_search"
+path = "examples/curl_google_search.rs"
+
+[[example]]
+name = "custom_base_url"
+path = "examples/custom_base_url.rs"
+
+[[example]]
+name = "custom_models"
+path = "examples/custom_models.rs"
+
+[[example]]
+name = "embedding"
+path = "examples/embedding.rs"
+
+[[example]]
+name = "error_handling"
+path = "examples/error_handling.rs"
+
+[[example]]
+name = "files_delete_all"
+path = "examples/files_delete_all.rs"
+
+[[example]]
+name = "files_lifecycle"
+path = "examples/files_lifecycle.rs"
+
+[[example]]
+name = "gemini3_function_calling"
+path = "examples/gemini3_function_calling.rs"
+
+[[example]]
+name = "gemini_pro_example"
+path = "examples/gemini_pro_example.rs"
+
+[[example]]
+name = "generation_config"
+path = "examples/generation_config.rs"
+
+[[example]]
+name = "interactions_basic"
+path = "examples/interactions_basic.rs"
+required-features = ["interactions"]
+
+[[example]]
+name = "google_search"
+path = "examples/google_search.rs"
+
+[[example]]
+name = "google_search_with_functions"
+path = "examples/google_search_with_functions.rs"
+
+[[example]]
+name = "http_client_builder"
+path = "examples/http_client_builder.rs"
+
+[[example]]
+name = "image_editing"
+path = "examples/image_editing.rs"
+
+[[example]]
+name = "image_generation"
+path = "examples/image_generation.rs"
+
+[[example]]
+name = "mp4_describe"
+path = "examples/mp4_describe.rs"
+
+[[example]]
+name = "multi_speaker_tts"
+path = "examples/multi_speaker_tts.rs"
+
+[[example]]
+name = "simple"
+path = "examples/simple.rs"
+
+[[example]]
+name = "simple_image_generation"
+path = "examples/simple_image_generation.rs"
+
+[[example]]
+name = "simple_speech_generation"
+path = "examples/simple_speech_generation.rs"
+
+[[example]]
+name = "simple_thought_signature"
+path = "examples/simple_thought_signature.rs"
+
+[[example]]
+name = "streaming"
+path = "examples/streaming.rs"
+
+[[example]]
+name = "structured_response"
+path = "examples/structured_response.rs"
+
+[[example]]
+name = "test_api"
+path = "examples/test_api.rs"
+
+[[example]]
+name = "text_thought_signature_example"
+path = "examples/text_thought_signature_example.rs"
+
+[[example]]
+name = "thinking_advanced"
+path = "examples/thinking_advanced.rs"
+
+[[example]]
+name = "thinking_basic"
+path = "examples/thinking_basic.rs"
+
+[[example]]
+name = "thinking_curl_equivalent"
+path = "examples/thinking_curl_equivalent.rs"
+
+[[example]]
+name = "thought_signature_example"
+path = "examples/thought_signature_example.rs"
+
+[[example]]
+name = "tools"
+path = "examples/tools.rs"
+
+[[example]]
+name = "tracing_telemetry"
+path = "examples/tracing_telemetry.rs"
+
+[[example]]
+name = "url_context"
+path = "examples/url_context.rs"
+
+[dependencies.adk-core]
+workspace = true
+
+[dependencies.async-stream]
+version = "0.3"
+
+[dependencies.async-trait]
+version = "^0.1"
+
+[dependencies.eventsource-stream]
+version = "0.2"
+
+[dependencies.futures]
+version = "^0.3.1"
+
+[dependencies.google-cloud-aiplatform-v1]
+version = "1.9.0"
+features = ["prediction-service", "default-rustls-provider"]
+default-features = false
+optional = true
+
+[dependencies.google-cloud-auth]
+version = "1.8.0"
+default-features = false
+features = ["default-rustls-provider"]
+optional = true
+
+[dependencies.google-cloud-gax]
+version = "1.9.0"
+default-features = false
+optional = true
+
+[dependencies.mime]
+version = "0.3"
+
+[dependencies.reqwest]
+workspace = true
+features = [
+    "charset",
+    "http2",
+    "json",
+    "stream",
+]
+
+[dependencies.schemars]
+version = "1.0"
+
+[dependencies.serde]
+version = "^1.0"
+features = ["derive"]
+
+[dependencies.serde_json]
+version = "^1.0"
+
+[dependencies.snafu]
+version = "0.8"
+default-features = false
+features = ["std", "rust_1_65"]
+
+[dependencies.strum_macros]
+version = "0.28"
+
+[dependencies.time]
+version = "0.3"
+features = [
+    "serde",
+    "parsing",
+    "formatting",
+]
+
+[dependencies.tokio]
+version = "1"
+features = ["io-util", "rt-multi-thread", "sync"]
+
+[dependencies.tracing]
+version = "0.1.41"
+
+[dependencies.url]
+version = "^2.4"
+features = ["serde"]
+
+[[test]]
+name = "serialization_property_tests"
+path = "tests/serialization_property_tests.rs"
+
+[[test]]
+name = "thinking_config_property_tests"
+path = "tests/thinking_config_property_tests.rs"
+
+[[test]]
+name = "config_validation_tests"
+path = "tests/config_validation_tests.rs"
+
+[[test]]
+name = "gemini_e2e_schema_tests"
+path = "tests/gemini_e2e_schema_tests.rs"
+
+[[test]]
+name = "multimodal_fn_response_tests"
+path = "tests/multimodal_fn_response_tests.rs"
+
+[[test]]
+name = "schema_property_tests"
+path = "tests/schema_property_tests.rs"
+
+[[test]]
+name = "interactions_tests"
+path = "tests/interactions_tests.rs"
+
+[[test]]
+name = "vertex_cache_live_tests"
+path = "tests/vertex_cache_live_tests.rs"
+
+[dev-dependencies.base64]
+version = "0.22"
+
+[dev-dependencies.futures-util]
+version = "^0.3"
+
+[dev-dependencies.display-error-chain]
+version = "0.2"
+
+[dev-dependencies.futures]
+version = "^0.3.1"
+
+[dev-dependencies.proptest]
+version = "1"
+
+[dev-dependencies.tokio]
+version = "^1.47"
+features = ["full"]
+
+[dev-dependencies.tracing-subscriber]
+version = "0.3.20"
+features = ["env-filter"]
+
+[dev-dependencies.wiremock]
+version = "0.6"

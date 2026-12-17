@@ -1,0 +1,118 @@
+use gix_utils::AsBStr;
+
+use crate::{
+    Remote, Result,
+    bstr::BStr,
+    remote::{self, Direction, url::Location},
+};
+
+/// Builder methods
+impl Remote<'_> {
+    /// Override the `url` to be used when fetching data from a remote.
+    ///
+    /// Note that this URL is typically set during instantiation with [`crate::Repository::remote_at()`].
+    pub fn with_url(self, url: impl AsBStr) -> Result<Self> {
+        self.url_inner(url.as_bstr(), true)
+    }
+
+    /// Set the `url` to be used when fetching data from a remote, without applying rewrite rules in case these could be faulty,
+    /// eliminating one failure mode.
+    ///
+    /// Note that this URL is typically set during instantiation with [`crate::Repository::remote_at_without_url_rewrite()`].
+    pub fn with_url_without_url_rewrite(self, url: impl AsBStr) -> Result<Self> {
+        self.url_inner(url.as_bstr(), false)
+    }
+
+    /// Set the `url` to be used when pushing data to a remote.
+    #[deprecated = "Use `with_push_url()` instead"]
+    pub fn push_url(self, url: impl AsBStr) -> Result<Self> {
+        self.with_push_url(url)
+    }
+
+    /// Set the explicit `url` to be used when pushing data to a remote.
+    ///
+    /// Explicit push URLs are rewritten with `url.<base>.insteadOf`; `pushInsteadOf` only applies when a fetch URL is used
+    /// as the push fallback because no explicit push URL is configured.
+    pub fn with_push_url(self, url: impl AsBStr) -> Result<Self> {
+        self.push_url_inner(url.as_bstr(), true)
+    }
+
+    /// Set the `url` to be used when pushing data to a remote, without applying rewrite rules in case these could be faulty,
+    /// eliminating one failure mode.
+    #[deprecated = "Use `with_push_url_without_rewrite()` instead"]
+    pub fn push_url_without_url_rewrite(self, url: impl AsBStr) -> Result<Self> {
+        self.with_push_url_without_url_rewrite(url)
+    }
+
+    /// Set the `url` to be used when pushing data to a remote, without applying rewrite rules in case these could be faulty,
+    /// eliminating one failure mode.
+    pub fn with_push_url_without_url_rewrite(self, url: impl AsBStr) -> Result<Self> {
+        self.push_url_inner(url.as_bstr(), false)
+    }
+
+    /// Configure how tags should be handled when fetching from the remote.
+    pub fn with_fetch_tags(mut self, tags: remote::fetch::Tags) -> Self {
+        self.fetch_tags = tags;
+        self
+    }
+
+    fn push_url_inner(mut self, push_url: &BStr, should_rewrite_urls: bool) -> Result<Self> {
+        let mut location = Location::parse(push_url)?;
+        if should_rewrite_urls {
+            location.rewrite(self.repo.config.url_rewrite(), Direction::Push)?;
+        }
+        self.push_urls = vec![location];
+        self.url_push_aliases.clear();
+        Ok(self)
+    }
+
+    fn url_inner(mut self, url: &BStr, should_rewrite_urls: bool) -> Result<Self> {
+        let mut location = Location::parse(url)?;
+        if should_rewrite_urls {
+            location.rewrite(self.repo.config.url_rewrite(), Direction::Fetch)?;
+        }
+        self.urls = vec![location];
+        self.fetch_url_from_subsection = false;
+        if should_rewrite_urls {
+            self.update_push_fallbacks().ok();
+        } else {
+            self.url_push_aliases.clear();
+        }
+        Ok(self)
+    }
+
+    /// Add `specs` as refspecs for `direction` to our list if they are unique, or ignore them otherwise.
+    pub fn with_refspecs<Spec>(
+        mut self,
+        specs: impl IntoIterator<Item = Spec>,
+        direction: remote::Direction,
+    ) -> Result<Self>
+    where
+        Spec: AsRef<BStr>,
+    {
+        use remote::Direction::*;
+        let new_specs = specs
+            .into_iter()
+            .map(|spec| {
+                gix_refspec::parse(
+                    spec.as_ref(),
+                    match direction {
+                        Push => gix_refspec::parse::Operation::Push,
+                        Fetch => gix_refspec::parse::Operation::Fetch,
+                    },
+                )
+                .map(|s| s.to_owned())
+            })
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let specs = match direction {
+            Push => &mut self.push_specs,
+            Fetch => &mut self.fetch_specs,
+        };
+        for spec in new_specs {
+            if !specs.contains(&spec) {
+                specs.push(spec);
+            }
+        }
+        Ok(self)
+    }
+}

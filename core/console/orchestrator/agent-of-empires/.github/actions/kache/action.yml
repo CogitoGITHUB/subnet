@@ -1,0 +1,54 @@
+name: Kache build cache
+description: >
+  Wraps rustc with kache backed by the shared S3 bucket. main pushes write
+  `artifacts/`; same-repo PRs read it and write `artifacts-pr/`. Only
+  self-hosted runners (RunsOn, EC2 us-east-1 today) use the remote:
+  GitHub-hosted runners read from outside AWS and pay S3 egress, so they
+  build without one, as do fork PRs, events other than a main push,
+  pull_request and merge_group (no role is assumed for them), and every job while the
+  RUNS_ON_DISABLED killswitch is on. A calling self-hosted job needs
+  `id-token: write`.
+
+inputs:
+  manifest-key:
+    description: Scopes prefetch manifests per job so unrelated builds do not evict each other.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Pick kache role
+      id: role
+      shell: bash
+      env:
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      run: |
+        set -euo pipefail
+        if [ "${RUNS_ON_DISABLED:-}" = true ] || [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+          echo "role=" >> "$GITHUB_OUTPUT"
+        elif [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+          echo "role=" >> "$GITHUB_OUTPUT"
+        elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+          echo "role=aoe-kache-ci-main" >> "$GITHUB_OUTPUT"
+        elif [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+          echo "role=aoe-kache-ci-pr" >> "$GITHUB_OUTPUT"
+        else
+          echo "role=" >> "$GITHUB_OUTPUT"
+        fi
+        echo "KACHE_PULL_REQUEST_PREFIX=artifacts-pr" >> "$GITHUB_ENV"
+    - if: steps.role.outputs.role != ''
+      uses: aws-actions/configure-aws-credentials@v6.3.1
+      with:
+        role-to-assume: arn:aws:iam::745600963472:role/${{ steps.role.outputs.role }}
+        aws-region: us-east-1
+        # Covers the longest job (90 min); the daemon keeps these credentials.
+        role-duration-seconds: 7200
+    - uses: kunobi-ninja/kache-action@v1
+      with:
+        version: v2.0.0
+        s3-bucket: ${{ steps.role.outputs.role != '' && 'aoe-rust-kache' || '' }}
+        s3-region: us-east-1
+        save-cache: ${{ steps.role.outputs.role != '' }}
+        github-cache: "false"
+        manifest-key: ${{ inputs.manifest-key }}
+        pr-comment: "false"

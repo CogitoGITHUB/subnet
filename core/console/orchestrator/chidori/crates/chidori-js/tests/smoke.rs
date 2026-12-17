@@ -1,0 +1,446 @@
+use chidori_js::Engine;
+
+fn run(src: &str) -> String {
+    let mut e = Engine::new();
+    match e.eval(src) {
+        Ok(v) => e.vm.to_string_lossy(&v),
+        Err(err) => format!("ERR: {err}"),
+    }
+}
+fn console(src: &str) -> String {
+    let mut e = Engine::new();
+    if let Err(err) = e.eval(src) {
+        return format!("ERR: {err}");
+    }
+    e.console().join("\n")
+}
+
+#[test]
+fn arithmetic() {
+    assert_eq!(run("1 + 2 * 3"), "7");
+    assert_eq!(run("(1 + 2) * 3"), "9");
+    assert_eq!(run("10 % 3"), "1");
+    assert_eq!(run("2 ** 10"), "1024");
+    assert_eq!(run("'a' + 'b' + 'c'"), "abc");
+    assert_eq!(run("1 + '2'"), "12");
+    assert_eq!(run("'5' * 2"), "10");
+}
+
+#[test]
+fn realistic_large_allocations_succeed() {
+    // Sizes that real (agent-generated) JS produces must not trip the
+    // engine's DoS caps: production engines handle all of these.
+    assert_eq!(run("const a = []; a[2_000_000] = 'x'; a.length"), "2000001");
+    assert_eq!(run("new Array(2_000_000).length"), "2000000");
+    assert_eq!(
+        run("new Array(2_000_000).fill(1).reduce((s, x) => s + x, 0)"),
+        "2000000"
+    );
+    assert_eq!(run("'x'.repeat(20_000_000).length"), "20000000");
+    // A `length` beyond the dense-storage cap is a SPARSE array: honoured
+    // (the spec allows up to 2^32-1) and backed by no allocation at all.
+    assert_eq!(run("new Array(2**31).length"), "2147483648");
+    assert_eq!(run("const b = []; b[2**31] = 'x'; b.length"), "2147483649");
+    // The caps still exist for hostile sizes — and throw catchably: past the
+    // spec's own 2^32-1 bound, and for anything that would MATERIALIZE more
+    // than the cap allows.
+    let out = run("try { new Array(2**32) } catch (e) { e instanceof RangeError }");
+    assert_eq!(out, "true");
+    let out = run("try { Array.from({length: 2**31}) } catch (e) { e instanceof RangeError }");
+    assert_eq!(out, "true");
+}
+
+#[test]
+fn string_growth_is_bounded() {
+    // A doubling loop must hit the string-length cap and throw RangeError rather
+    // than allocating without bound (sandbox heap-DoS guard). Both the `+`
+    // operator and template-literal joining are capped.
+    let out = run("let s='x'; for (let i=0;i<40;i++) s += s; s.length");
+    assert!(
+        out.contains("RangeError"),
+        "expected RangeError, got: {out}"
+    );
+    let out = run("let t='y'; for (let i=0;i<40;i++) t = `${t}${t}`; t.length");
+    assert!(
+        out.contains("RangeError"),
+        "expected RangeError, got: {out}"
+    );
+    // A legitimately large-but-bounded string is still fine.
+    assert_eq!(run("'ab'.repeat(1000).length"), "2000");
+}
+
+#[test]
+fn variables_and_scope() {
+    assert_eq!(run("let x = 5; x = x + 1; x"), "6");
+    assert_eq!(run("const a = 1, b = 2; a + b"), "3");
+    assert_eq!(run("let x = 1; { let x = 2; } x"), "1");
+    assert_eq!(run("var x = 1; { var x = 2; } x"), "2");
+}
+
+#[test]
+fn functions_and_closures() {
+    assert_eq!(run("function add(a, b) { return a + b; } add(3, 4)"), "7");
+    assert_eq!(run("const f = (x) => x * 2; f(21)"), "42");
+    assert_eq!(run("function counter() { let n = 0; return () => ++n; } const c = counter(); c(); c(); c()"), "3");
+    assert_eq!(
+        run("const fib = n => n < 2 ? n : fib(n-1) + fib(n-2); fib(10)"),
+        "55"
+    );
+}
+
+#[test]
+fn closures_in_loops() {
+    assert_eq!(run("let fns = []; for (let i = 0; i < 3; i++) { fns.push(() => i); } fns[0]() + ',' + fns[1]() + ',' + fns[2]()"), "0,1,2");
+}
+
+#[test]
+fn control_flow() {
+    assert_eq!(
+        run("let s = 0; for (let i = 1; i <= 10; i++) s += i; s"),
+        "55"
+    );
+    assert_eq!(
+        run("let s = 0; let i = 0; while (i < 5) { s += i; i++; } s"),
+        "10"
+    );
+    assert_eq!(
+        run("let x = 3; let r; if (x > 2) r = 'big'; else r = 'small'; r"),
+        "big"
+    );
+    assert_eq!(run("let s = 0; for (const x of [1,2,3,4]) s += x; s"), "10");
+}
+
+#[test]
+fn objects_and_arrays() {
+    assert_eq!(run("const o = { a: 1, b: 2 }; o.a + o.b"), "3");
+    assert_eq!(
+        run("const a = [1,2,3]; a.map(x => x * 2).join(',')"),
+        "2,4,6"
+    );
+    assert_eq!(
+        run("[1,2,3,4,5].filter(x => x % 2 === 0).reduce((a,b) => a+b, 0)"),
+        "6"
+    );
+    assert_eq!(run("const { x, y } = { x: 10, y: 20 }; x + y"), "30");
+    assert_eq!(
+        run("const [a, ...rest] = [1,2,3,4]; rest.join('-')"),
+        "2-3-4"
+    );
+    assert_eq!(
+        run("JSON.stringify({a: 1, b: [2, 3]})"),
+        r#"{"a":1,"b":[2,3]}"#
+    );
+    assert_eq!(run("JSON.parse('{\"x\": 42}').x"), "42");
+}
+
+#[test]
+fn subclassing_native_collections() {
+    // `class X extends Set/Map {}` — super() initializes the exotic internal slot.
+    assert_eq!(
+        run("class S extends Set {} const s=new S([1,2,2,3]); s instanceof Set && s instanceof S ? s.size : -1"),
+        "3"
+    );
+    assert_eq!(
+        run("class M extends Map {} const m=new M([['a',1]]); m instanceof Map && m.get('a')"),
+        "1"
+    );
+}
+
+#[test]
+fn regexp_d_flag_indices() {
+    // The `d` flag adds `.indices` (start/end pairs) to the match result.
+    assert_eq!(run("/b(c)/d.exec('abcd').indices[0].join(',')"), "1,3");
+    assert_eq!(run("/b(c)/d.exec('abcd').indices[1].join(',')"), "2,3");
+    assert_eq!(run("/x/.exec('x').indices"), "undefined"); // no `d` flag
+                                                           // Named groups land in `.indices.groups`.
+    assert_eq!(
+        run("/(?<g>c)/d.exec('abc').indices.groups.g.join(',')"),
+        "2,3"
+    );
+}
+
+#[test]
+fn regexp_escape_static() {
+    assert_eq!(run("RegExp.escape('a.b')"), "\\x61\\.b"); // leading 'a' → \x61, '.' → \.
+    assert_eq!(run("RegExp.escape('.b')"), "\\.b");
+    assert_eq!(run("RegExp.escape('(x)')"), "\\(x\\)");
+    assert_eq!(run("RegExp.escape('a b').includes('\\\\x20')"), "true"); // space hex-escaped
+    assert_eq!(run("typeof RegExp.escape"), "function");
+    assert_eq!(
+        run("try { RegExp.escape(42); 'no-throw' } catch(e){ e.constructor.name }"),
+        "TypeError"
+    );
+}
+
+#[test]
+fn private_method_call_brand_checks() {
+    // Calling a private method on an instance works.
+    assert_eq!(
+        run("class C { #m(){ return 42; } go(){ return this.#m(); } } new C().go()"),
+        "42"
+    );
+    // Calling it on a foreign object throws a TypeError (brand check).
+    assert_eq!(
+        run("class C { #m(){ return 1; } probe(o){ try { o.#m(); return 'no-throw'; } catch(e){ return e.constructor.name; } } } new C().probe({})"),
+        "TypeError"
+    );
+}
+
+#[test]
+fn classes() {
+    assert_eq!(run("class Point { constructor(x, y) { this.x = x; this.y = y; } sum() { return this.x + this.y; } } new Point(3, 4).sum()"), "7");
+    assert_eq!(
+        run("class A { greet() { return 'hi'; } } class B extends A { } new B().greet()"),
+        "hi"
+    );
+    assert_eq!(run("class Animal { constructor(n) { this.name = n; } } class Dog extends Animal { constructor(n) { super(n); this.kind = 'dog'; } } const d = new Dog('Rex'); d.name + ':' + d.kind"), "Rex:dog");
+}
+
+#[test]
+fn strings_and_templates() {
+    assert_eq!(
+        run("const n = 42; `the answer is ${n}`"),
+        "the answer is 42"
+    );
+    assert_eq!(
+        run("'hello world'.split(' ').map(s => s.toUpperCase()).join('_')"),
+        "HELLO_WORLD"
+    );
+    assert_eq!(run("'abc'.repeat(3)"), "abcabcabc");
+}
+
+#[test]
+fn exceptions() {
+    assert_eq!(
+        run("try { throw new Error('boom'); } catch (e) { e.message }"),
+        "boom"
+    );
+    assert_eq!(
+        run("let r = ''; try { throw 1; } catch (e) { r = 'caught'; } finally { r += '+fin'; } r"),
+        "caught+fin"
+    );
+    assert_eq!(
+        run("function f() { try { return 'try'; } finally { } } f()"),
+        "try"
+    );
+}
+
+#[test]
+fn finally_runs_on_nonlocal_completion() {
+    // `return` through finally runs the finalizer.
+    assert_eq!(
+        run("let r=''; function f(){ try { return 'v'; } finally { r+='F'; } } let v=f(); r+v"),
+        "Fv"
+    );
+    // A `return` in finally overrides the try's return.
+    assert_eq!(
+        run("function g(){ try { return 1; } finally { return 2; } } g()"),
+        "2"
+    );
+    // Nested finallys all run, innermost first, on return.
+    assert_eq!(
+        run("let o=''; function h(){ try { try { return 'z'; } finally { o+='IN '; } } finally { o+='OUT'; } } let z=h(); o+'|'+z"),
+        "IN OUT|z"
+    );
+    // `break` through finally runs it.
+    assert_eq!(
+        run("let r=''; for (let i=0;i<3;i++){ try { if(i===1) break; r+='b'+i; } finally { r+='F'+i; } } r"),
+        "b0F0F1"
+    );
+    // `continue` through finally runs it but keeps looping.
+    assert_eq!(
+        run("let r=''; for (let i=0;i<3;i++){ try { if(i===1) continue; r+='x'+i; } finally { r+='C'+i; } } r"),
+        "x0C0C1x2C2"
+    );
+    // Exception through finally still propagates to an outer catch.
+    assert_eq!(
+        run("let r=''; try { try { throw 'e'; } finally { r+='F'; } } catch(e){ r+='C'+e; } r"),
+        "FCe"
+    );
+}
+
+#[test]
+fn array_destructuring_closes_iterator() {
+    // Pattern with fewer targets than the iterable yields → IteratorClose runs.
+    assert_eq!(
+        run("let log=''; const it={ [Symbol.iterator](){ let n=0; return { next(){ return {value:n++,done:false}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             const [a,b]=it; log+':'+a+b"),
+        "R:01"
+    );
+    // A throw during a default expression closes the iterator (the iterator
+    // yields `undefined` so the default actually evaluates).
+    assert_eq!(
+        run("let log=''; const it={ [Symbol.iterator](){ return { next(){ return {value:undefined,done:false}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             try { const [x, y = (()=>{throw 'e'})()] = it; } catch(e){ log+='C'+e; } log"),
+        "RCe"
+    );
+    // A rest element consumes to done → no close.
+    assert_eq!(
+        run("let log=''; const it={ [Symbol.iterator](){ let n=0; return { next(){ return n<2?{value:n++,done:false}:{value:undefined,done:true}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             const [first, ...rest]=it; log+':'+first+':'+rest.join(',')"),
+        ":0:1"
+    );
+    // Assignment-form destructuring (and `for ([a] of …)`) also closes.
+    assert_eq!(
+        run("let log=''; let a,b; const it={ [Symbol.iterator](){ let n=0; return { next(){ return {value:n++,done:false}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             [a,b]=it; log+':'+a+b"),
+        "R:01"
+    );
+}
+
+#[test]
+fn generator_return_runs_finally() {
+    // `.return()` on a generator suspended inside try/finally runs the finalizer.
+    assert_eq!(
+        run(
+            "let log=''; function* g(){ try { yield 1; yield 2; } finally { log+='F'; } } \
+             const it=g(); it.next(); const r=it.return(99); log+':'+r.value+':'+r.done"
+        ),
+        "F:99:true"
+    );
+    // A `yield` in the finally traps the return (re-suspends), then completes.
+    assert_eq!(
+        run("function* g(){ try { yield 1; } finally { yield 2; } } \
+             const it=g(); it.next(); const a=it.return(7); const b=it.next(); \
+             a.value+','+a.done+'|'+b.value+','+b.done"),
+        "2,false|7,true"
+    );
+    // `.return()` before the body starts just completes (no finally to run).
+    assert_eq!(
+        run(
+            "let log=''; function* g(){ try { yield 1; } finally { log+='F'; } } \
+             const it=g(); const r=it.return(5); log+':'+r.value+':'+r.done"
+        ),
+        ":5:true"
+    );
+}
+
+#[test]
+fn for_of_closes_iterator_on_abrupt_exit() {
+    // `break` out of for-of calls the iterator's return().
+    assert_eq!(
+        run(
+            "let log=''; const it={ [Symbol.iterator](){ let n=0; return { next(){ return {value:n++,done:false}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             for (const x of it){ log+=x; if(x===1) break; } log"
+        ),
+        "01R"
+    );
+    // Normal exhaustion does NOT call return() (iterator closed itself).
+    assert_eq!(
+        run(
+            "let log=''; const it={ [Symbol.iterator](){ let n=0; return { next(){ return n<2?{value:n++,done:false}:{value:undefined,done:true}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             for (const x of it){ log+=x; } log"
+        ),
+        "01"
+    );
+    // `return` out of for-of closes the iterator.
+    assert_eq!(
+        run(
+            "let log=''; const it={ [Symbol.iterator](){ let n=0; return { next(){ return {value:n++,done:false}; }, return(){ log+='R'; return {done:true}; } }; } }; \
+             function f(){ for (const x of it){ log+=x; if(x===0) return; } } f(); log"
+        ),
+        "0R"
+    );
+}
+
+#[test]
+fn higher_order_and_spread() {
+    assert_eq!(run("Math.max(...[3, 1, 4, 1, 5, 9, 2, 6])"), "9");
+    assert_eq!(
+        run("const o = {...{a:1}, ...{b:2}}; JSON.stringify(o)"),
+        r#"{"a":1,"b":2}"#
+    );
+    assert_eq!(run("[...[1,2], ...[3,4]].join(',')"), "1,2,3,4");
+}
+
+#[test]
+fn console_output() {
+    assert_eq!(console("console.log('hello', 42, true)"), "hello 42 true");
+    assert_eq!(console("console.log([1, 2, 3])"), "[ 1, 2, 3 ]");
+    assert_eq!(
+        console("console.log({a: 1, b: 'two'})"),
+        "{ a: 1, b: 'two' }"
+    );
+}
+
+#[test]
+fn default_sort_precomputed_keys() {
+    // The all-primitive default sort takes the precomputed-ToString-keys
+    // fast path (`sort_default_primitive`); these pin that its results are
+    // exactly the spec's per-comparison SortCompare order.
+    // Numbers sort as STRINGS under the default comparator.
+    assert_eq!(run("[10, 9, 100, 1].sort().join(',')"), "1,10,100,9");
+    // Mixed primitives: numeric strings interleave with numbers; booleans
+    // and null stringify for the SORT (null lands between "false" and
+    // "true") — join() then renders the null element as "" per spec.
+    assert_eq!(
+        run(r#"[10, "9", 2, true, null, "abc", false].sort().join('|')"#),
+        "10|2|9|abc|false||true"
+    );
+    // -0 stringifies as "0" and holds its slot; NaN sorts as "NaN".
+    assert_eq!(
+        run("const a=[-0, NaN, 0, 1]; a.sort(); (Object.is(a[0],-0)) + ',' + a.join(',')"),
+        "true,0,0,1,NaN"
+    );
+    // Stability: equal keys keep original order (indices via epsilon tags).
+    assert_eq!(
+        run(
+            r#"const a=[{k:"b",i:0},{k:"a",i:1},{k:"b",i:2}].map(o=>o); const s=["b","a","b"]; const t=[0,1,2]; const z=t.map((i)=>({toString(){return s[i];}, i})); z.sort(); z.map(o=>o.i).join(',')"#
+        ),
+        "1,0,2"
+    );
+    // An OBJECT element keeps the per-comparison path (its toString runs
+    // user code) — order still correct.
+    assert_eq!(
+        run(r#"const o={toString(){return "5";}}; [7,o,3,"4"].sort().map(String).join(',')"#),
+        "3,4,5,7"
+    );
+    // A Symbol element throws TypeError (never silently stringified).
+    assert!(run("[Symbol(), 1].sort()").contains("TypeError"));
+    // Undefineds sort to the end without entering the key path.
+    assert_eq!(
+        run("[undefined, 2, 10, undefined, 1].sort().map(String).join(',')"),
+        "1,10,2,undefined,undefined"
+    );
+    // Non-ASCII keys: UTF-16 code-unit order (astral pairs before U+E000+).
+    assert_eq!(run(r#"["￿", "a", "𐀀"].sort().join(',')"#), "a,𐀀,￿");
+    // toSorted shares the same path.
+    assert_eq!(run("[3,20,1].toSorted().join(',')"), "1,20,3");
+}
+
+#[test]
+fn optional_call_on_member_short_circuits() {
+    // `o.m?.()` with a missing/nullish method short-circuits to undefined —
+    // it must NOT try to call undefined (zod v4's issue formatter relies on
+    // this: `iss.inst?._zod.def?.error?.(iss)`).
+    assert_eq!(run("const o = {}; String(o.m?.())"), "undefined");
+    assert_eq!(run("const o = { m: null }; String(o.m?.())"), "undefined");
+    assert_eq!(run("const o = { m: () => 7 }; String(o.m?.())"), "7");
+    assert_eq!(
+        run("const o = { k: {} }; String(o.k.m?.(1, 2))"),
+        "undefined"
+    );
+    // Computed member callee.
+    assert_eq!(run("const o = {}; String(o['m']?.())"), "undefined");
+    assert_eq!(
+        run("const o = { m: (x) => x + 1 }; String(o['m']?.(1))"),
+        "2"
+    );
+    // Bare callee (was already correct).
+    assert_eq!(run("const f = undefined; String(f?.())"), "undefined");
+    // Arguments are NOT evaluated when the call short-circuits.
+    assert_eq!(
+        run("let hit = 0; const o = {}; o.m?.(hit = 1); String(hit)"),
+        "0"
+    );
+    // The chain result feeds ?? and further chaining like the spec says.
+    assert_eq!(
+        run("const iss = { inst: { d: {} } }; String(iss.inst?.d?.error?.(iss) ?? 'fallback')"),
+        "fallback"
+    );
+    // Longer chain after the optional call keeps short-circuiting.
+    assert_eq!(
+        run("const o = {}; String(o.m?.().deeper.prop)"),
+        "undefined"
+    );
+}

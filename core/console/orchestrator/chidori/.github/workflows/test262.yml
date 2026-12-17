@@ -1,0 +1,77 @@
+name: Test262 conformance
+
+# Guards the pure-Rust JS engine (now the sole engine) against conformance
+# regressions. The gate fails only when a test the committed baseline records
+# as passing starts failing — newly fixed tests never break the build, they
+# just print a hint to refresh the baseline.
+on:
+  pull_request:
+    paths:
+      - "crates/chidori-js/**"
+      - "crates/test262-runner/**"
+      - "scripts/test262.sh"
+      - ".github/workflows/test262.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/chidori-js/**"
+      - "crates/test262-runner/**"
+      - "scripts/test262.sh"
+      - ".github/workflows/test262.yml"
+  # Keep the headline number honest even when the engine is untouched.
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: test262-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    # Shard the gate across runners. Each shard runs ~1/N of the second-level
+    # dirs (assigned round-robin by scripts/test262.sh) and gates that slice
+    # against the full committed baseline; within a shard the runner still fans
+    # out across the runner's cores. So the suite runs N-shards × cores-per-runner
+    # wide, and a regression anywhere fails its owning shard. fail-fast is off so
+    # one shard's failure doesn't cancel the others — we want every regression.
+    name: Test262 baseline gate (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      TEST262_SHARD_TOTAL: 4
+      TEST262_SHARD_INDEX: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Cache the build so the parallel shards don't each pay a cold compile.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test262-runner
+
+      - name: Run Test262 against the committed baseline (shard ${{ matrix.shard }}/4)
+        run: scripts/test262.sh --gate
+
+  # The determinism claim behind the conformance number: every remaining
+  # deviation must be STABLE (same outcome on every execution). Re-runs each
+  # baseline-failing test 3x and fails on any variation — a couple hundred
+  # tests, so one small job beside the sharded gate.
+  stability:
+    name: Deviation stability (baseline failures x3)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test262-runner
+
+      - name: Every baseline-failing test, three runs, no variation
+        run: scripts/test262.sh --stability

@@ -1,0 +1,47 @@
+import { useVisiblePendingSummary } from "./useVisiblePendingSummary";
+import { useTranslation } from "react-i18next";
+import {
+  pendingIndicator,
+  pendingIndicatorStatusLabel,
+  pendingIndicatorTone,
+  type PendingIndicator as Indicator,
+} from "./indicator";
+
+export function PendingIndicatorText({ indicator }: { indicator: Indicator }) {
+  const { t } = useTranslation("layout");
+  const tone = pendingIndicatorTone(indicator);
+  const label = pendingIndicatorStatusLabel(t, indicator);
+  const badgeClass =
+    tone === "attention"
+      ? "inline-flex min-w-[20px] justify-center rounded-full bg-[var(--color-accent-primary)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--color-bg-primary)]"
+      : "inline-flex min-w-[20px] justify-center rounded-full border border-[var(--glass-border-subtle)] bg-[var(--glass-panel-bg)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--color-text-secondary)]";
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className={badgeClass}
+      data-pending-state={indicator.state}
+      data-pending-tone={tone}
+    >
+      {indicator.text}
+    </span>
+  );
+}
+
+export function GroupPendingIndicator({
+  groupId,
+  collapsed = false,
+}: {
+  groupId: string;
+  collapsed?: boolean;
+}) {
+  const context = useVisiblePendingSummary();
+  if (!context) return null;
+  const indicator = pendingIndicator(context.summaries[groupId]);
+  if (!indicator) return null;
+  return (
+    <span className={collapsed ? "absolute -right-1 -top-1" : undefined}>
+      <PendingIndicatorText indicator={indicator} />
+    </span>
+  );
+}

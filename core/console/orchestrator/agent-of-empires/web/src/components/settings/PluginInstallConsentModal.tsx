@@ -1,0 +1,97 @@
+import type { PluginInstallConsent } from "../../lib/api";
+import { agentIntegrationDetails, displayAgentText } from "./agentIntegrationDetails";
+import { BuildSteps, ModalActions, ModalSection, PluginModal } from "./PluginModal";
+import { uniqueSlots } from "./uniqueSlots";
+
+interface Props {
+  consent: PluginInstallConsent;
+  busy: boolean;
+  error: string | null;
+  onApprove: () => void;
+  onClose: () => void;
+}
+
+/** Capability consent for a web install, matching the CLI prompt's disclosure. */
+export function PluginInstallConsentModal({ consent, busy, error, onApprove, onClose }: Props) {
+  return (
+    <PluginModal
+      testId="plugin-install-consent-modal"
+      ariaLabel={`Install ${consent.id}`}
+      closeTestId="plugin-install-consent-close"
+      busy={busy}
+      onClose={onClose}
+      actions={
+        <ModalActions
+          busy={busy}
+          cancelLabel="Cancel"
+          cancelTestId="plugin-install-cancel"
+          onCancel={onClose}
+          confirmLabel={busy ? "Starting…" : "Approve and install"}
+          confirmTestId="plugin-install-approve"
+          onConfirm={onApprove}
+        />
+      }
+      header={
+        <div>
+          <h2 className="text-[16px] md:text-[15px] font-semibold text-text-primary">Install {consent.id}?</h2>
+          <p className="text-meta text-text-secondary">
+            v{consent.version} ·{" "}
+            <span className={consent.validation === "featured" ? "font-medium text-accent-500" : undefined}>
+              {consent.validation}
+            </span>{" "}
+            · {consent.source}
+          </p>
+        </div>
+      }
+    >
+      <p className="mb-3 text-meta text-text-secondary">{consent.notice}</p>
+
+      {consent.unverified && (
+        <p className="mb-3 text-xs md:text-meta text-status-warning" data-testid="plugin-install-unverified">
+          This is unverified, un-audited code: it does not come from a vetted release and is not covered by the featured
+          index. Install it only if you trust the source.
+        </p>
+      )}
+
+      {consent.capabilities.length > 0 && (
+        <ModalSection label="Capabilities" warn testId="plugin-install-caps">
+          {consent.capabilities.join(", ")}
+        </ModalSection>
+      )}
+      {consent.agent_integrations.length > 0 && (
+        <ModalSection label="Agent declarations" warn testId="plugin-install-agent-integrations">
+          <ul className="space-y-0.5">
+            {consent.agent_integrations.map((agent) => (
+              <li key={agent.tool} className="font-mono text-[11px] md:text-meta text-text-secondary">
+                <div className="whitespace-pre-wrap break-words">
+                  {displayAgentText(agent.tool)}: {displayAgentText(agent.command ?? "No launch command declared")}
+                </div>
+                {agentIntegrationDetails(agent, consent.sandbox_report_dir).map((detail, index) => (
+                  <div key={index} className="pl-4 whitespace-pre-wrap break-words">
+                    {detail}
+                  </div>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </ModalSection>
+      )}
+
+      <BuildSteps steps={consent.build_steps} testId="plugin-install-build-steps" />
+
+      {consent.ui.length > 0 && <ModalSection label="Dashboard UI slots">{uniqueSlots(consent.ui)}</ModalSection>}
+
+      <p className="mb-3 text-meta text-text-secondary">
+        Installing trusts this plugin. In particular, its declared agent commands run as your user when launched.
+        Workers and build steps run without OS-level sandboxing, so a malicious plugin is not contained. Only install
+        plugins you trust.
+      </p>
+
+      {error && (
+        <p className="mb-3 text-xs md:text-meta text-status-error" data-testid="plugin-install-consent-error">
+          {error}
+        </p>
+      )}
+    </PluginModal>
+  );
+}

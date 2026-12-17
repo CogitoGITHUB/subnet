@@ -1,0 +1,480 @@
+[package]
+name = "adk-rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Rust Agent Development Kit (ADK-Rust): build AI agents in Rust, including autonomous agents governed by policies, approvals and budgets, with durable runs, tools, memory, and more"
+homepage = "https://github.com/zavora-ai/adk-rust"
+repository.workspace = true
+documentation = "https://docs.rs/adk-rust"
+keywords = ["ai", "agent", "llm", "adk", "autonomous"]
+categories = ["api-bindings", "asynchronous", "web-programming"]
+readme = "README.md"
+exclude = ["tests/", "examples/"]
+
+[features]
+default = ["minimal"]
+
+# Minimal (default) — fastest starter tier for a single Gemini-powered LLM agent.
+# Excludes: tools, memory, telemetry, OpenAI, Anthropic, MCP, server, CLI, auth,
+# guardrail, skills, graph, eval, plugin, and artifacts.
+minimal = [
+    "agents",
+    "models",
+    "gemini",
+    "runner",
+    "sessions",
+]
+
+# Standard — production deployment with server, auth, graph workflows, and evaluation.
+standard = [
+    "minimal",
+    "openai",
+    "anthropic",
+    "anthropic-client",
+    "skills",
+    "graph",
+    "auth",
+    "server",
+    "eval",
+    "guardrail",
+    "plugin",
+    "artifacts",
+    "tools",
+    "memory",
+    "telemetry",
+    "computer-use",
+]
+
+# Enterprise — standard + all production specialist crates and the autonomy runtime.
+enterprise = [
+    "standard",
+    "realtime",
+    "browser",
+    "rag",
+    "payments",
+    "awp",
+    "autonomy",
+]
+
+# Full — everything: enterprise + all domain add-ons.
+full = [
+    "enterprise",
+    "autonomy",
+    "audio",
+    "code",
+    "sandbox",
+    "code-tools",
+    "graph-functional",
+    "graph-node-cache",
+    "graph-delta",
+    "graph-time-travel",
+    "graph-yaml",
+    "harness",
+    "harness-kernel",
+    # The kernel's daily baselines and observations (spec 3.2 §7.10, §13 Q4).
+    "adk-kernel?/proc-baselines",
+    # The AWP 2.0 website product (spec 3.5 §7.1, D-14).
+    "website",
+    # Local-first perception, pure Rust (spec 3.7 §8.3, Q11).
+    "vision",
+]
+
+# Gemini Enterprise Agent Platform — every Vertex/EAP integration except
+# realtime transports. The right default for ReasoningEngine BYOC deployments
+# (request/response + SSE agents). Composable with any tier:
+#   features = ["minimal", "gemini-agent-platform"]
+# Excluded: deploy-time tooling (host-side, not part of the agent container)
+# and `vertex-live` (build weight — see `gemini-agent-platform-full`).
+# Growth rule: every PR that introduces a Vertex/EAP feature flag appends it
+# here (or to `gemini-agent-platform-full` if it pulls in a realtime transport).
+gemini-agent-platform = [
+    "gemini-vertex",  # Vertex model backend (adk-model → adk-gemini/vertex)
+    "vertex-session", # managed Sessions (adk-session)
+    "gcp-secrets",    # GCP Secret Manager (adk-auth)
+    "gcs-artifacts",  # GCS artifact backend (adk-artifact)
+    "gcp-telemetry",  # Cloud Trace/Logging transport (adk-telemetry)
+    "agent-engine",   # class-method runtime contract + turnkey entrypoint (adk-server)
+    "vertex-memory",  # Memory Bank (adk-memory)
+    "example-store",  # Example Store few-shot retrieval (adk-tool)
+    "vertex-sandbox", # managed code-execution sandbox (adk-code)
+    "vertex-eval",    # Gen AI Evaluation bridge (adk-eval)
+    "vertex-rag",     # RAG Engine retrieval (adk-rag)
+    "agent-retrieval", # Agent Retrieval store (adk-rag)
+    "vertex-agent-registry", # Agent Registry discovery (adk-tool)
+    "vertex-skill-registry", # Skill Registry consumption (adk-skill)
+    "vertex-remote-engine", # remote ReasoningEngine sub-agents (adk-server)
+    "gcp-model-armor", # Model Armor guardrails (adk-guardrail)
+]
+
+# gemini-agent-platform + realtime: adds the Vertex AI Live API (bidirectional
+# audio/video), which pulls in the adk-realtime WebSocket/audio stack.
+gemini-agent-platform-full = [
+    "gemini-agent-platform",
+    "vertex-live", # Vertex AI Live API (adk-realtime)
+]
+
+# CLI launcher support. DeepSeek and Groq share the reqwest stack the CLI already links, so
+# `cli` compiles them; the providers below link a client crate of their own.
+cli = ["dep:adk-cli", "runner", "server", "sessions", "telemetry", "adk-cli/deepseek", "adk-cli/groq"]
+cli-openai = ["cli", "adk-cli/openai"]
+cli-anthropic = ["cli", "adk-cli/anthropic"]
+cli-ollama = ["cli", "adk-cli/ollama"]
+# mistral.rs in process behind `adk-rust --provider mistralrs` (spec 3.1 §8.1); a heavy build
+cli-mistralrs = ["cli", "adk-cli/mistralrs"]
+cli-all-providers = ["cli", "adk-cli/all-providers"]
+cli-telemetry-otlp = ["cli", "adk-cli/telemetry-otlp"]
+
+# Component features
+agents = ["dep:adk-agent"]
+record-payloads = ["agents", "adk-agent/record-payloads"]
+models = ["dep:adk-model"]
+tools = ["dep:adk-tool", "adk-agent?/team-tools"]
+skills = ["dep:adk-skill", "adk-agent?/skills", "adk-runner?/skills"]
+# Google ADK-style progressive skill discovery and activation tools.
+skills-progressive-disclosure = ["skills", "adk-skill/progressive-disclosure", "adk-agent?/skills-progressive-disclosure"]
+sessions = ["dep:adk-session"]
+artifacts = ["dep:adk-artifact"]
+# GCS artifact backend, blob-name compatible with adk-python (forwarded to adk-artifact)
+gcs-artifacts = ["artifacts", "adk-artifact/gcs"]
+memory = ["dep:adk-memory"]
+runner = ["dep:adk-runner"]
+# A2A v1 and the agent registry REST API (`adk_rust::registry`) need nothing beyond adk-server.
+server = ["dep:adk-server", "adk-server/a2a-v1", "adk-server/agent-registry"]
+telemetry = ["dep:adk-telemetry"]
+telemetry-otlp = ["telemetry", "adk-telemetry/otlp"]
+telemetry-sqlite = ["telemetry", "adk-telemetry/sqlite"]
+gcp-telemetry = ["telemetry", "adk-telemetry/gcp"]
+graph = ["dep:adk-graph"]
+code = ["dep:adk-code"]
+sandbox = ["dep:adk-sandbox"]
+realtime = ["dep:adk-realtime"]
+browser = ["dep:adk-browser"]
+# Persona-driven user simulation (`adk_rust::personas`) needs nothing beyond adk-eval.
+eval = ["dep:adk-eval", "adk-eval/personas"]
+guardrail = ["dep:adk-guardrail", "adk-agent?/guardrails"]
+auth = ["dep:adk-auth"]
+plugin = ["dep:adk-plugin", "adk-agent?/enhanced-plugins"]
+rag = ["dep:adk-rag"]
+payments = ["dep:adk-payments"]
+awp = ["dep:adk-awp"]
+acp = ["dep:adk-acp"]
+computer-use = ["dep:adk-computer-use", "graph", "auth", "mcp"]
+# The governed, durable harness agent (spec 3.1 §8.4). With `cli`, `adk_rust::harness`
+# also re-exports the CLI's `HarnessLauncher` and `ConsolePrompter`.
+harness = ["dep:adk-harness", "agents", "tools", "skills", "sandbox", "runner", "sessions", "graph", "adk-cli?/harness"]
+# Harness packs (forwarded to adk-harness): tools or a surface under the harness policy. With
+# `surface`, `harness-computer-use` also shows a parked screen plan as one decision card.
+harness-browser = ["harness", "adk-harness/browser"]
+harness-computer-use = ["harness", "adk-harness/computer-use", "adk-surface?/computer-use"]
+harness-payments = ["harness", "adk-harness/payments"]
+harness-voice = ["harness", "adk-harness/voice"]
+harness-managed = ["harness", "adk-harness/managed"]
+# Governed web access and MCP interaction (spec 3.1 §7.20, §7.21).
+harness-web = ["harness", "adk-harness/web"]
+harness-mcp = ["harness", "adk-harness/mcp"]
+# Hooks on tool events from `.adk/harness.toml`, the user config and the builder (spec 3.1 §7.22).
+harness-hooks = ["harness", "adk-harness/hooks"]
+# The encrypted store of spec 3.1 §7.12 and the local ONNX embedder of §7.15.2.
+harness-encrypted = ["harness", "adk-harness/encrypted"]
+harness-memory-local = ["harness", "adk-harness/memory-embeddings-local"]
+# The agent kernel, the harness's always-on form (spec 3.2 §8.2): `adk_rust::kernel`, and
+# with `cli` the `adk-rust up` composition through `HarnessLauncher::with_kernel`.
+harness-kernel = ["harness", "dep:adk-kernel", "adk-harness/kernel"]
+# Everything an agent needs to run unattended (docs/official_docs/autonomy/index.md): the
+# harness and its kernel, durable and background runs with cron wake-ups (`adk-server`
+# `background`, `adk-core` `cron`), signed webhook wake-ups (`webhook-ingress`), the approvals
+# service with notifications (`approvals`), SQLite sessions and durable stores for runs,
+# approvals, the action ledger, spend, standing rules, modes and goals (`adk-session` and
+# `adk-harness` `sqlite`), and the signed audit log (`adk-auth` `signed-audit`). In
+# `enterprise` and `full`; add `cli` for `HarnessLauncher`.
+autonomy = [
+    "harness-kernel",
+    "server",
+    "sessions",
+    "auth",
+    "adk-core/cron",
+    "adk-server/background",
+    "adk-server/webhook-ingress",
+    "adk-server/approvals",
+    "adk-session/sqlite",
+    "adk-harness/sqlite",
+    "adk-auth/signed-audit",
+]
+# Agent surfaces (spec 3.3 §6.1): `adk_rust::surface`, the engine every surface runs on and
+# the web home, its page and HTTP API; with `cli` and `harness`, the harness launcher
+# (`adk-rust serve`, `up`) mounts the home. Opt-in, in no tier.
+surface = ["dep:adk-surface", "adk-surface/web", "adk-cli?/surface"]
+# The AWP 2.0 website (spec 3.5 §7.1, D-14): `adk_rust::website` (adk-website: kinds, team,
+# onboarding, jobs, review) and `adk_rust::site` (adk-site: content, generator, launch gate,
+# releases, hosts), the AWP edge on the server and AWP signing; with `cli`, `adk-rust site`
+# and `adk-rust awp`. In `full`.
+website = ["dep:adk-website", "dep:adk-site", "harness-kernel", "awp", "adk-awp/signing", "server", "adk-server/awp", "adk-cli?/website"]
+
+# Local-first perception (spec 3.7 §8.3, Q11): `adk_rust::vision` (adk-vision) with the model
+# fetcher, the cloud describers (Gemini, Claude, Muse, NVIDIA NIM), Meta `sam-3.1`'s client and
+# the image privacy guardrail; streams (spec 3.7 §7.13): the pipeline, watches and the frame
+# sources — RTSP cameras (`retina`), files and H.264 through a user-installed ffmpeg
+# (`ffmpeg-sidecar` spawns it, nothing is linked or downloaded), screens, browsers and the web
+# home's camera — ByteTrack tracking (`trackforge`) and Gemini native video. With `harness`,
+# the vision pack (`pack_vision`, `vision_watch`); with `harness-kernel`, `VisionWakeSource` as
+# a watch sink; with `cli`, `adk-rust vision`. Every one is pure Rust with no native runtime:
+# in `full`. The test fixtures (`stream-fixtures`) and adk-vision's `computer-use` (target
+# evidence and computer-use observations as a frame source, which link `adk-computer-use`)
+# stay on adk-vision.
+vision = ["dep:adk-vision", "adk-vision/fetch", "adk-vision/cloud", "adk-vision/nim", "adk-vision/sam", "adk-vision/guardrail", "adk-vision/stream", "adk-vision/track", "adk-vision/gemini-video", "adk-vision/rtsp", "adk-vision/ffmpeg", "adk-vision/screen", "adk-vision/browser", "adk-vision/surface-camera", "adk-harness?/vision", "adk-kernel?/vision", "adk-cli?/vision"]
+# The on-device backends (spec 3.7 §7.6, Q11): RF-DETR, EfficientSAM, SAM 2.1 and SigLIP 2 on
+# ONNX Runtime (downloaded at build time), PP-OCRv6, and PaddleOCR-VL-1.6 on Candle. Native
+# runtimes and a heavy build: in no tier.
+vision-local = ["vision", "adk-vision/onnx", "adk-vision/ocr", "adk-vision/ocr-vl", "adk-cli?/vision-local"]
+
+# Managed agent runtime (feature-gated, experimental). The provider features below also
+# let its `DefaultModelResolver` construct that provider's models.
+managed-runtime = ["dep:adk-managed"]
+
+# Enterprise client SDK (feature-gated, experimental)
+enterprise-client = ["dep:adk-enterprise"]
+
+# Model provider features (forwarded to adk-model)
+gemini = ["models", "adk-model/gemini", "adk-managed?/gemini"]
+gemini-vertex = ["gemini", "adk-model/gemini-vertex"]
+gemini-interactions = ["gemini", "adk-model/gemini-interactions"]
+openai = ["models", "adk-model/openai", "adk-managed?/openai"]
+openrouter = ["models", "adk-model/openrouter"]
+opencode = ["models", "adk-model/opencode"]
+anthropic = ["models", "adk-model/anthropic", "adk-managed?/anthropic"]
+deepseek = ["models", "adk-model/deepseek"]
+groq = ["models", "adk-model/groq"]
+muse = ["models", "adk-model/muse"]
+ollama = ["models", "adk-model/ollama", "adk-managed?/ollama"]
+# Local inference in process through mistral.rs 0.8 (spec 3.1 §8.1, §8.4), with tool calling
+# and GGUF loading; GPU through adk-mistralrs's own `cuda` and `metal` features, and MCP
+# servers as governed toolsets through its `mcp` feature. A heavy build: not in any tier.
+mistralrs = ["models", "dep:adk-mistralrs"]
+bedrock = ["models", "adk-model/bedrock"]
+azure-ai = ["models", "adk-model/azure-ai"]
+
+# Production backend features (forwarded to adk-session and adk-memory; `auth-bridge`
+# forwards to adk-auth and adk-server). Most require external
+# infrastructure (PostgreSQL, Redis, MongoDB, Firestore, Neo4j, Vertex AI); none is in `full`.
+# adk-auth's `postgres-audit` sink has no umbrella feature: enable it on adk-auth directly.
+# With `harness-kernel`, the MongoDB, Firestore and Neo4j features also put the kernel's stores
+# on that backend (spec 3.2 §13 Q8).
+postgres-session = ["sessions", "adk-session/postgres"]
+redis-session = ["sessions", "adk-session/redis"]
+mongodb-session = ["sessions", "adk-session/mongodb", "adk-kernel?/mongodb"]
+firestore-session = ["sessions", "adk-session/firestore", "adk-kernel?/firestore"]
+neo4j-session = ["sessions", "adk-session/neo4j", "adk-kernel?/neo4j"]
+vertex-session = ["sessions", "adk-session/vertex-session"]
+database-memory = ["memory", "adk-memory/database-memory"]
+sqlite-memory = ["memory", "adk-memory/sqlite-memory"]
+# Vertex AI Agent Engine Memory Bank backend (forwarded to adk-memory)
+vertex-memory = ["memory", "adk-memory/vertex-memory"]
+redis-memory = ["memory", "adk-memory/redis-memory"]
+mongodb-memory = ["memory", "adk-memory/mongodb-memory"]
+neo4j-memory = ["memory", "adk-memory/neo4j-memory"]
+auth-bridge = ["auth", "server", "adk-auth/auth-bridge"]
+
+# Sandbox workspace features (forwarded to adk-sandbox and adk-runner)
+sandbox-workspace = ["sandbox", "runner", "adk-sandbox/workspace", "adk-runner/sandbox-runner"]
+sandbox-docker = ["sandbox-workspace", "adk-sandbox/workspace-docker"]
+
+# Realtime transport features (forwarded to adk-realtime). `realtime` alone links the crate
+# without a transport; each of these adds one.
+openai-realtime = ["realtime", "adk-realtime/openai"]
+gemini-live = ["realtime", "adk-realtime/gemini"]
+vertex-live = ["realtime", "adk-realtime/vertex-live"]
+livekit = ["realtime", "adk-realtime/livekit"]
+openai-webrtc = ["realtime", "adk-realtime/openai-webrtc"]
+
+# v0.7.0 competitive parity features (opt-in only, NOT included in standard or full)
+# YAML agent config and hot reload (forwarded to adk-server)
+yaml-agent = ["server", "adk-server/yaml-agent"]
+# Gemini Enterprise Agent Platform runtime contract: class-method dispatch
+# endpoints and the turnkey serve_agent_engine entrypoint (forwarded to adk-server)
+agent-engine = ["server", "adk-server/agent-engine"]
+# Vertex AI Example Store client and few-shot retrieval provider (forwarded to adk-tool)
+example-store = ["tools", "adk-tool/example-store"]
+# Vertex AI Agent Engine managed code-execution sandbox (forwarded to adk-code):
+# sandboxEnvironments lifecycle, :execute chunk protocol, SandboxCodeExecutor,
+# VertexSandboxTool
+vertex-sandbox = ["code", "adk-code/vertex-sandbox"]
+# Gen AI Evaluation Service bridge (forwarded to adk-eval)
+vertex-eval = ["eval", "adk-eval/vertex-eval"]
+# Vertex AI RAG Engine retrieval client + tool (forwarded to adk-rag)
+vertex-rag = ["rag", "adk-rag/vertex-rag"]
+# Agent Retrieval (Vector Search 2.0) VectorStore backend (forwarded to adk-rag)
+agent-retrieval = ["rag", "adk-rag/agent-retrieval"]
+# Agent Registry client + discovery tool (forwarded to adk-tool); unrelated to
+# `adk_rust::registry`, the agent registry REST API of `server`
+vertex-agent-registry = ["tools", "adk-tool/vertex-agent-registry"]
+# Skill Registry read-only client + safe extraction (forwarded to adk-skill)
+vertex-skill-registry = ["skills", "adk-skill/vertex-skill-registry"]
+# Remote ReasoningEngine invocation — call other deployed Agent Engine agents
+# as sub-agents (forwarded to adk-server)
+vertex-remote-engine = ["server", "adk-server/vertex-remote-engine"]
+# Agent Engine (ReasoningEngine) deployment client — host-side tooling, so
+# deliberately NOT part of gemini-agent-platform (the agent container never
+# deploys itself)
+gcp-deploy = ["dep:adk-deploy", "adk-deploy/gcp"]
+# MCP sampling callback support (forwarded to adk-tool)
+mcp = ["tools", "adk-tool/mcp"]
+mcp-http = ["mcp", "adk-tool/http-transport"]
+mcp-sampling = ["mcp", "adk-tool/mcp-sampling"]
+# Code execution tools over the adk-code substrate (forwarded to adk-tool):
+# CodeTool, PythonCodeTool, JavaScriptCodeTool, FrontendCodeTool,
+# MontyPythonCodeTool. `sandbox` is included because constructing the
+# recommended CodeTool takes an adk-sandbox backend. Included in `full`.
+code-tools = ["tools", "code", "sandbox", "adk-tool/code"]
+# Embedded JavaScript execution via boa_engine — the JavaScriptCodeTool live
+# path (forwarded to adk-tool and adk-code)
+code-embedded-js = ["code-tools", "adk-tool/code-embedded-js", "adk-code/embedded-js"]
+# Embedded Python execution via the Monty interpreter — the MontyPythonCodeTool
+# live path (forwarded to adk-tool and adk-code)
+code-embedded-python = ["code-tools", "adk-tool/code-embedded-python", "adk-code/embedded-python"]
+# Docker SDK-based persistent container execution (forwarded to adk-tool and adk-code)
+code-docker = ["code-tools", "adk-tool/code-docker", "adk-code/docker"]
+# CodeAct agents: the model acts by writing code (forwarded to adk-agent)
+codeact = ["agents", "adk-agent/codeact"]
+# Python CodeRuntime for the CodeActAgent, backed by the Monty interpreter
+codeact-monty = ["codeact", "dep:adk-codeact-monty"]
+# Native Slack toolset (forwarded to adk-tool)
+slack = ["tools", "adk-tool/slack"]
+# Native BigQuery toolset (forwarded to adk-tool)
+bigquery = ["tools", "adk-tool/bigquery"]
+# Native Spanner toolset (forwarded to adk-tool)
+spanner = ["tools", "adk-tool/spanner"]
+# Memory tools (LoadMemoryTool, PreloadMemoryTool) (forwarded to adk-tool)
+memory-tools = ["tools", "memory", "adk-tool/memory-tools"]
+# Prompt optimization CLI command (forwarded to adk-cli)
+optimize = ["cli", "adk-cli/optimize"]
+# Cloud secret manager providers (forwarded to adk-auth)
+aws-secrets = ["auth", "adk-auth/aws-secrets"]
+azure-keyvault = ["auth", "adk-auth/azure-keyvault"]
+gcp-secrets = ["auth", "adk-auth/gcp-secrets"]
+# Model Armor guardrails for input, output and tool results (forwarded to adk-guardrail)
+gcp-model-armor = ["guardrail", "adk-guardrail/model-armor"]
+# Video avatar support for realtime sessions (forwarded to adk-realtime)
+video-avatar = ["realtime", "adk-realtime/video-avatar"]
+
+# Audio features (forwarded to adk-audio)
+audio = ["dep:adk-audio"]
+audio-tts = ["audio", "adk-audio/tts"]
+audio-stt = ["audio", "adk-audio/stt"]
+audio-fx = ["audio", "adk-audio/fx"]
+audio-mlx = ["audio", "adk-audio/mlx"]
+# Every ONNX speech model on one `ort` runtime: Whisper, Distil-Whisper and Moonshine STT,
+# Chatterbox TTS; the model is a checkpoint path chosen at run time.
+audio-onnx = ["audio", "adk-audio/onnx", "adk-audio/whisper-onnx", "adk-audio/distil-whisper", "adk-audio/moonshine", "adk-audio/chatterbox"]
+audio-all = ["audio", "adk-audio/all"]
+
+# Anthropic client crate (direct access to adk-anthropic types)
+anthropic-client = ["dep:adk-anthropic"]
+
+# Graph capability features (forwarded to adk-graph).
+#
+# `graph` alone enables adk-graph with default features, which are empty, so none
+# of the capabilities below were reachable through this crate at all.
+graph-functional = ["graph", "adk-graph/functional"]
+graph-node-cache = ["graph", "adk-graph/node-cache"]
+graph-delta = ["graph", "adk-graph/delta-checkpoint"]
+graph-time-travel = ["graph", "adk-graph/time-travel"]
+# Graph workflows from YAML or JSON files: `adk_rust::graph::definition`
+graph-yaml = ["graph", "adk-graph/yaml"]
+# These two need external infrastructure, so they stay out of `full` alongside
+# the other production backends.
+graph-sqlite = ["graph", "adk-graph/sqlite"]
+graph-redis-cache = ["graph", "adk-graph/redis-cache"]
+# Checkpointers for shared databases; production backends, so not in `full`.
+graph-postgres = ["graph", "adk-graph/postgres"]
+graph-redis = ["graph", "adk-graph/redis"]
+graph-mongodb = ["graph", "adk-graph/mongodb"]
+graph-neo4j = ["graph", "adk-graph/neo4j"]
+graph-firestore = ["graph", "adk-graph/firestore"]
+
+# Action node features (forwarded to adk-graph). `action` includes the database and email
+# nodes, which link nothing more, and `action-http` the RSS node, which reads a feed over HTTP.
+action = ["graph", "dep:adk-action", "adk-graph/action", "adk-graph/action-db", "adk-graph/action-email"]
+action-http = ["action", "adk-graph/action-http", "adk-graph/action-rss"]
+action-trigger = ["action", "adk-graph/action-trigger"]
+action-full = ["action", "adk-graph/action-full"]
+
+# Audio models that link more than `audio-onnx` (forwarded to adk-audio)
+qwen3-tts = ["audio", "adk-audio/qwen3-tts"]
+all-onnx = ["audio", "adk-audio/all-onnx"]
+kokoro = ["audio", "adk-audio/kokoro"]
+
+[dependencies]
+# Core is always included
+adk-core.workspace = true
+
+# Optional components
+adk-agent = { workspace = true, optional = true }
+adk-model = { workspace = true, optional = true }
+adk-tool = { workspace = true, optional = true }
+adk-skill = { workspace = true, optional = true }
+adk-session = { workspace = true, optional = true }
+adk-artifact = { workspace = true, optional = true }
+adk-memory = { workspace = true, optional = true }
+adk-runner = { workspace = true, optional = true }
+adk-server = { workspace = true, optional = true }
+adk-telemetry = { workspace = true, optional = true }
+adk-deploy = { workspace = true, optional = true }
+adk-cli = { workspace = true, optional = true }
+adk-graph = { workspace = true, optional = true }
+adk-code = { workspace = true, optional = true }
+adk-codeact-monty = { workspace = true, optional = true }
+adk-sandbox = { workspace = true, optional = true }
+adk-realtime = { workspace = true, optional = true }
+adk-browser = { workspace = true, optional = true }
+adk-computer-use = { workspace = true, optional = true }
+adk-eval = { workspace = true, optional = true }
+adk-guardrail = { workspace = true, optional = true }
+adk-auth = { workspace = true, optional = true }
+adk-plugin = { workspace = true, optional = true }
+adk-rag = { workspace = true, optional = true }
+adk-payments = { workspace = true, optional = true }
+adk-audio = { workspace = true, optional = true }
+adk-action = { workspace = true, optional = true }
+adk-anthropic = { workspace = true, optional = true }
+adk-awp = { workspace = true, optional = true }
+adk-acp = { workspace = true, optional = true }
+adk-managed = { workspace = true, optional = true }
+adk-enterprise = { workspace = true, optional = true }
+adk-harness = { workspace = true, optional = true }
+adk-kernel = { workspace = true, optional = true }
+adk-surface = { workspace = true, optional = true }
+adk-site = { workspace = true, optional = true }
+adk-website = { workspace = true, optional = true }
+adk-vision = { workspace = true, optional = true }
+adk-mistralrs = { workspace = true, optional = true }
+
+# Re-export common dependencies
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "signal", "fs", "process", "io-util"] }
+async-trait = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "signal", "fs", "process", "io-util", "test-util"] }
+# The harness module example builds a `Workspace`.
+adk-devtools = { path = "../adk-devtools" }
+
+[[example]]
+name = "test_unified"
+required-features = ["minimal", "tools"]
+
+[[example]]
+name = "performance_0_8_llm_agents"
+required-features = ["minimal"]
+
+[package.metadata.docs.rs]
+# Use "full" to show the complete API surface on docs.rs, plus the opt-ins in no tier
+# whose modules belong in the docs: Monty and agent surfaces.
+features = ["full", "code-embedded-python", "codeact-monty", "surface"]
+rustdoc-args = ["--cfg", "docsrs"]

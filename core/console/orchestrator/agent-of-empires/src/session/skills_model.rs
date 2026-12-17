@@ -1,0 +1,1970 @@
+//! Always-compiled model of skills discovered by AoE.
+
+use std::collections::HashSet;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tracing::warn;
+use uuid::Uuid;
+
+/// Reject a `SKILL.md` larger than this before parsing, so a pathological file
+/// cannot make the host read an unbounded amount into memory.
+pub const MAX_SKILL_MD_BYTES: u64 = 1024 * 1024;
+
+const MAX_SKILL_PACKAGE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_SKILL_PACKAGE_FILE_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_SKILL_PACKAGE_FILES: usize = 1024;
+const MAX_SKILL_PACKAGE_DEPTH: usize = 16;
+
+/// A physical host directory from which AoE discovers skills.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillRoot {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub relative_path: &'static str,
+    pub consumers: &'static [&'static str],
+    pub primary_agent: &'static str,
+    pub legacy: bool,
+}
+
+const SKILL_ROOTS: &[SkillRoot] = &[
+    SkillRoot {
+        id: "claude-user",
+        label: "Claude",
+        relative_path: ".claude/skills",
+        consumers: &["claude", "opencode"],
+        primary_agent: "claude",
+        legacy: false,
+    },
+    SkillRoot {
+        id: "agents-standard",
+        label: "Agent Skills",
+        relative_path: ".agents/skills",
+        // Prime Agent also loads this standard root (upstream
+        // `packages/coding-agent/docs/skills.md` lists `~/.agents/skills/` alongside
+        // `~/.prime/agent/skills/`), so it is a consumer even though its own root below is where
+        // AoE writes managed skills.
+        consumers: &["codex", "opencode", "prime-agent"],
+        primary_agent: "codex",
+        legacy: false,
+    },
+    SkillRoot {
+        id: "gemini-user",
+        label: "Gemini",
+        relative_path: ".gemini/skills",
+        consumers: &["gemini"],
+        primary_agent: "gemini",
+        legacy: false,
+    },
+    SkillRoot {
+        id: "opencode-user",
+        label: "OpenCode",
+        relative_path: ".config/opencode/skills",
+        consumers: &["opencode"],
+        primary_agent: "opencode",
+        legacy: false,
+    },
+    SkillRoot {
+        id: "kimi-legacy",
+        label: "Kimi (legacy)",
+        relative_path: ".kimi-code/skills",
+        consumers: &["kimi"],
+        primary_agent: "kimi",
+        legacy: true,
+    },
+    SkillRoot {
+        id: "prime-agent-user",
+        label: "Prime Agent",
+        relative_path: ".prime/agent/skills",
+        consumers: &["prime-agent"],
+        primary_agent: "prime-agent",
+        legacy: false,
+    },
+];
+
+pub fn skill_roots() -> &'static [SkillRoot] {
+    SKILL_ROOTS
+}
+
+pub fn skill_root(id: &str) -> Option<&'static SkillRoot> {
+    SKILL_ROOTS.iter().find(|root| root.id == id)
+}
+
+/// The root an agent's managed skills are written to. `None` for an agent with
+/// no known skills location, which is most of the registry.
+pub fn primary_root_for_agent(agent: &str) -> Option<&'static SkillRoot> {
+    SKILL_ROOTS.iter().find(|root| root.primary_agent == agent)
+}
+
+/// Where a skill was discovered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum SkillProvenance {
+    External { root: String },
+    AoeManaged,
+}
+
+impl SkillProvenance {
+    /// The provenance string shown in logs, e.g. `external:claude-user`,
+    /// `aoe-managed`.
+    pub fn label(&self) -> String {
+        match self {
+            SkillProvenance::External { root } => format!("external:{root}"),
+            SkillProvenance::AoeManaged => "aoe-managed".to_string(),
+        }
+    }
+
+    /// Only the AoE-managed layer accepts writes; host-discovered skills are
+    /// read-only and must be adopted before editing.
+    pub fn is_writable(&self) -> bool {
+        matches!(self, SkillProvenance::AoeManaged)
+    }
+
+    /// The short source name shown to a user, e.g. `AoE`, `Claude`, `Gemini`.
+    pub fn source_label(&self) -> &'static str {
+        match self {
+            SkillProvenance::AoeManaged => "AoE",
+            SkillProvenance::External { root } => skill_root(root)
+                .map(|entry| entry.label)
+                // An unknown root cannot be labelled, but it is still a real
+                // directory on disk, so say so rather than showing nothing.
+                .unwrap_or("Unknown"),
+        }
+    }
+}
+
+/// One discovered skill's list-safe metadata: its identity (`directory`), its frontmatter
+/// `name`/`description`, and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoveredSkill {
+    pub provenance: SkillProvenance,
+    pub directory: String,
+    pub name: String,
+    pub description: String,
+}
+
+/// A skill read in full: its metadata plus the raw `SKILL.md` content.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadSkill {
+    pub provenance: SkillProvenance,
+    pub directory: String,
+    pub name: String,
+    pub description: String,
+    pub content: String,
+}
+
+/// A skills store operation that failed for a caller-attributable reason.
+#[derive(Debug)]
+pub enum SkillError {
+    /// Bad directory/agent name, unparseable content, or a name/directory
+    /// mismatch: the caller's input is wrong.
+    InvalidInput(String),
+    /// No skill with that identity exists.
+    NotFound(String),
+    /// The managed destination already exists; the operation never overwrites.
+    Collision(String),
+    /// The target is a host-discovered (read-only) skill; adopt it first.
+    ReadOnly(String),
+    /// A filesystem failure the caller cannot fix.
+    Io(anyhow::Error),
+}
+
+impl From<std::io::Error> for SkillError {
+    fn from(e: std::io::Error) -> Self {
+        SkillError::Io(e.into())
+    }
+}
+
+/// Frontmatter fields AoE reads. Unknown keys (`version`, `author`, `metadata`,
+/// vendor blocks) are ignored on read and dropped on scaffold.
+#[derive(Debug, Serialize, Deserialize)]
+struct Frontmatter {
+    name: String,
+    description: String,
+}
+
+/// A parsed `SKILL.md`: the two required frontmatter fields plus the verbatim
+/// markdown body.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ParsedSkill {
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+/// Parse a `SKILL.md`: an opening `---` fence on the first line, a closing `---` line, YAML
+/// frontmatter with non-empty `name` and `description`, then the verbatim body.
+pub fn parse_skill_md(content: &str) -> Result<ParsedSkill> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let after_open = content
+        .strip_prefix("---\n")
+        .or_else(|| content.strip_prefix("---\r\n"))
+        .context("SKILL.md must begin with a \"---\" frontmatter fence")?;
+    let (frontmatter, body) = split_closing_fence(after_open)
+        .context("SKILL.md frontmatter is not closed by a \"---\" line")?;
+    let fm: Frontmatter = serde_saphyr::from_str_with_options(frontmatter, crate::yaml::options())
+        .context("failed to parse SKILL.md frontmatter as YAML")?;
+    if fm.name.trim().is_empty() {
+        bail!("SKILL.md frontmatter \"name\" is empty");
+    }
+    if fm.description.trim().is_empty() {
+        bail!("SKILL.md frontmatter \"description\" is empty");
+    }
+    Ok(ParsedSkill {
+        name: fm.name,
+        description: fm.description,
+        body: body.to_string(),
+    })
+}
+
+/// Split the post-opening-fence text at the first line that is exactly `---` (CRLF tolerated),
+/// returning `(frontmatter, body)`.
+fn split_closing_fence(after_open: &str) -> Option<(&str, &str)> {
+    let mut idx = 0;
+    for line in after_open.split_inclusive('\n') {
+        if line.trim_end_matches(['\r', '\n']) == "---" {
+            return Some((&after_open[..idx], &after_open[idx + line.len()..]));
+        }
+        idx += line.len();
+    }
+    None
+}
+
+/// The AoE-managed skills store directory, `<app_dir>/skills`. This is the only
+/// writable layer and one of the two roots the `fs.*` RPCs may touch.
+pub fn managed_skills_dir() -> Result<PathBuf> {
+    Ok(super::get_app_dir()?.join("skills"))
+}
+
+fn home_dir() -> Result<PathBuf> {
+    dirs::home_dir().context("could not resolve home dir for skills discovery")
+}
+
+/// Discover every skill across all host-discovered roots and the managed store, source-qualified
+/// and sorted deterministically (by provenance label, then directory).
+pub fn discover(home: &Path, app_dir: &Path) -> Vec<DiscoveredSkill> {
+    let mut out = Vec::new();
+    for root in SKILL_ROOTS {
+        collect_from_dir(
+            &home.join(root.relative_path),
+            &SkillProvenance::External {
+                root: root.id.to_string(),
+            },
+            &mut out,
+        );
+    }
+    collect_from_dir(
+        &app_dir.join("skills"),
+        &SkillProvenance::AoeManaged,
+        &mut out,
+    );
+    out.sort_by(|a, b| {
+        a.provenance
+            .label()
+            .cmp(&b.provenance.label())
+            .then_with(|| a.directory.cmp(&b.directory))
+    });
+    out
+}
+
+/// Convenience wrapper resolving the real `$HOME` and app dir.
+pub fn discover_all() -> Result<Vec<DiscoveredSkill>> {
+    Ok(discover(&home_dir()?, &super::get_app_dir()?))
+}
+
+/// Enumerate immediate child dirs of `root` that hold a `SKILL.md`, parse each, and push the
+/// metadata.
+fn collect_from_dir(root: &Path, provenance: &SkillProvenance, out: &mut Vec<DiscoveredSkill>) {
+    let entries = match std::fs::read_dir(root) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => {
+            warn!(target: "session.skills", root = %root.display(), error = %e, "failed to read skills dir");
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(ft) if ft.is_dir() => {}
+            _ => continue,
+        }
+        if let SkillProvenance::External { root: root_id } = provenance {
+            if marker_at(&entry.path(), root_id, &name).is_some() {
+                continue;
+            }
+        }
+        let skill_md = entry.path().join("SKILL.md");
+        match std::fs::symlink_metadata(&skill_md) {
+            Ok(m) if m.file_type().is_file() => {}
+            _ => continue,
+        }
+        let content = match read_file_capped(&skill_md, MAX_SKILL_MD_BYTES) {
+            Ok(c) => c,
+            Err(e) => {
+                warn!(target: "session.skills", path = %skill_md.display(), error = %e, "failed to read SKILL.md");
+                continue;
+            }
+        };
+        match parse_skill_md(&content) {
+            Ok(parsed) => out.push(DiscoveredSkill {
+                provenance: provenance.clone(),
+                directory: name,
+                name: parsed.name,
+                description: parsed.description,
+            }),
+            Err(e) => {
+                warn!(target: "session.skills", path = %skill_md.display(), error = %e, "skipping malformed SKILL.md");
+            }
+        }
+    }
+}
+
+/// Read one source-qualified skill in full.
+pub fn read_skill(
+    home: &Path,
+    app_dir: &Path,
+    provenance: &SkillProvenance,
+    directory: &str,
+) -> Result<ReadSkill, SkillError> {
+    validate_dir_name(directory)?;
+    let root = skill_root_for(home, app_dir, provenance)?;
+    let dir = resolve_skill_dir(&root, directory)?;
+    let skill_md = dir.join("SKILL.md");
+    match std::fs::symlink_metadata(&skill_md) {
+        Ok(m) if m.file_type().is_file() => {}
+        Ok(_) => return Err(SkillError::NotFound(directory.to_string())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(SkillError::NotFound(directory.to_string()))
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let content = read_file_capped(&skill_md, MAX_SKILL_MD_BYTES)
+        .map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    let parsed = parse_skill_md(&content).map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    Ok(ReadSkill {
+        provenance: provenance.clone(),
+        directory: directory.to_string(),
+        name: parsed.name,
+        description: parsed.description,
+        content,
+    })
+}
+
+/// Create a new managed skill with a scaffolded `SKILL.md` (frontmatter `name` equal to the
+/// directory).
+pub fn create_skill(
+    app_dir: &Path,
+    directory: &str,
+    description: Option<&str>,
+) -> Result<(), SkillError> {
+    validate_dir_name(directory)?;
+    let managed = app_dir.join("skills");
+    let final_path = managed.join(directory);
+    if final_path.exists() {
+        return Err(SkillError::Collision(directory.to_string()));
+    }
+    let description = description
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .unwrap_or("Describe when this skill should be used.");
+    let content = scaffold(directory, description).map_err(SkillError::Io)?;
+    if content.len() as u64 > MAX_SKILL_MD_BYTES {
+        return Err(SkillError::InvalidInput(
+            "scaffolded SKILL.md exceeds the size limit".to_string(),
+        ));
+    }
+    parse_skill_md(&content).map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    std::fs::create_dir_all(&managed)?;
+    let staging = new_staging_dir(&managed)?;
+    let result = (|| {
+        std::fs::write(staging.join("SKILL.md"), &content)?;
+        rename_staging(&staging, &final_path, directory)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    result
+}
+
+/// Overwrite a managed skill's `SKILL.md` with validated content.
+pub fn edit_skill(
+    home: &Path,
+    app_dir: &Path,
+    directory: &str,
+    content: &str,
+) -> Result<(), SkillError> {
+    validate_dir_name(directory)?;
+    let managed_root = app_dir.join("skills");
+    if !managed_root.join(directory).exists() {
+        return Err(absent_write_target(home, directory));
+    }
+    // The managed dir exists: confirm it is a real, in-store directory (not a
+    // symlink pointing at a host path) before writing SKILL.md into it.
+    let managed_dir = resolve_skill_dir(&managed_root, directory)?;
+    let managed_md = managed_dir.join("SKILL.md");
+    if !managed_md.is_file() {
+        return Err(absent_write_target(home, directory));
+    }
+    if content.len() as u64 > MAX_SKILL_MD_BYTES {
+        return Err(SkillError::InvalidInput(
+            "SKILL.md is too large".to_string(),
+        ));
+    }
+    parse_skill_md(content).map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    write_atomic(&managed_md, content)?;
+    Ok(())
+}
+
+/// Delete a managed skill directory.
+pub fn delete_skill(home: &Path, app_dir: &Path, directory: &str) -> Result<(), SkillError> {
+    validate_dir_name(directory)?;
+    let managed_root = app_dir.join("skills");
+    let managed_path = match resolve_skill_dir(&managed_root, directory) {
+        Ok(path) => path,
+        Err(SkillError::NotFound(_)) => return Err(absent_write_target(home, directory)),
+        Err(error) => return Err(error),
+    };
+    validate_skill_md_at(&managed_path, directory)?;
+    std::fs::remove_dir_all(&managed_path)?;
+    Ok(())
+}
+
+/// Copy a host-discovered skill into the managed store, leaving the original untouched.
+pub fn adopt_skill(
+    home: &Path,
+    app_dir: &Path,
+    source: &SkillProvenance,
+    directory: &str,
+    dest: Option<&str>,
+) -> Result<String, SkillError> {
+    validate_dir_name(directory)?;
+    let root = match source {
+        SkillProvenance::External { root } => root,
+        SkillProvenance::AoeManaged => {
+            return Err(SkillError::InvalidInput(
+                "cannot adopt an already AoE-managed skill".to_string(),
+            ))
+        }
+    };
+    let src_dir = resolve_skill_dir(&external_skill_dir(home, root)?, directory)?;
+    validate_skill_md_at(&src_dir, directory)?;
+    let dest_name = dest.unwrap_or(directory);
+    validate_dir_name(dest_name)?;
+    let managed = app_dir.join("skills");
+    let final_path = managed.join(dest_name);
+    if final_path.exists() {
+        return Err(SkillError::Collision(dest_name.to_string()));
+    }
+    std::fs::create_dir_all(&managed)?;
+    let staging = new_staging_dir(&managed)?;
+    let result = copy_tree_no_symlinks(&src_dir, &staging)
+        .map_err(SkillError::Io)
+        .and_then(|()| {
+            // Adopting a copy AoE propagated produces an ordinary managed skill, not one carrying a
+            // deployment marker.
+            std::fs::remove_file(staging.join(PROPAGATION_MARKER)).or_else(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => Ok(()),
+                _ => Err(e),
+            })?;
+            rename_staging(&staging, &final_path, dest_name)
+        });
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    result?;
+    Ok(dest_name.to_string())
+}
+
+/// Marker AoE writes inside every propagated copy, naming the root and skill it was deployed as and
+/// the digest of the package at deploy time.
+pub const PROPAGATION_MARKER: &str = ".aoe-managed.json";
+
+const MARKER_VERSION: u32 = 1;
+
+/// Domain-separation header for [`package_digest`]. Bump when the hashed fields
+/// change so an old digest cannot silently compare equal under new rules.
+const PACKAGE_DIGEST_PREFIX: &[u8] = b"aoe-skill-package-v1\0";
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PropagationMarker {
+    version: u32,
+    root: String,
+    directory: String,
+    digest: String,
+}
+
+/// What a sync did, or refused to do, to one skill under one root. A sync never
+/// aborts on the first conflict, so a caller gets one of these per skill.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncOutcome {
+    pub root: String,
+    pub directory: String,
+    pub status: SyncStatus,
+    /// Why, for the statuses that need a reason. `None` otherwise.
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SyncStatus {
+    Created,
+    Updated,
+    Unchanged,
+    Removed,
+    /// The destination exists and is not ours to touch. Never an error: the
+    /// user's file is intact, which is the point.
+    Conflict,
+    Error,
+}
+
+/// How a destination directory relates to AoE.
+#[derive(Debug, PartialEq, Eq)]
+enum Ownership {
+    Absent,
+    /// Ours, and byte-identical to what AoE deployed. Safe to replace or remove.
+    Clean {
+        digest: String,
+    },
+    /// Ours by marker, but the package changed since AoE wrote it. The user
+    /// edited a propagated copy; preserve it.
+    Drifted,
+    /// Not ours: no marker, an unreadable or unsupported one, or one bound to a
+    /// different root or directory. Never touch it.
+    Foreign,
+}
+
+/// Deterministic `sha256:<hex>` over a skill package, excluding the propagation marker so a
+/// deployed copy hashes equal to the source it came from.
+fn package_digest(dir: &Path) -> Result<String, SkillError> {
+    let mut entries = Vec::new();
+    collect_digest_entries(dir, dir, 0, &mut entries)?;
+    entries.sort();
+
+    let mut hasher = Sha256::new();
+    hasher.update(PACKAGE_DIGEST_PREFIX);
+    let mut budget = CopyBudget::default();
+    for (rel, path) in &entries {
+        budget.files += 1;
+        if budget.files > COPY_LIMITS.files {
+            return Err(SkillError::InvalidInput(
+                "skill package exceeds the maximum file count".to_string(),
+            ));
+        }
+        let remaining = COPY_LIMITS.total_bytes.saturating_sub(budget.bytes);
+        let allowed = remaining.min(COPY_LIMITS.file_bytes);
+        hasher.update(b"file\0");
+        hasher.update(rel.as_bytes());
+        hasher.update(b"\0");
+
+        let file = std::fs::File::open(path)?;
+        let mut reader = file.take(allowed + 1);
+        let mut buf = [0u8; 64 * 1024];
+        let mut len: u64 = 0;
+        loop {
+            let read = reader.read(&mut buf)?;
+            if read == 0 {
+                break;
+            }
+            len += read as u64;
+            if len > allowed {
+                return Err(SkillError::InvalidInput(
+                    "skill package exceeds a file or total byte limit".to_string(),
+                ));
+            }
+            hasher.update(&buf[..read]);
+        }
+        hasher.update(len.to_le_bytes());
+        budget.bytes += len;
+    }
+
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(7 + digest.len() * 2);
+    out.push_str("sha256:");
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(out, "{byte:02x}");
+    }
+    Ok(out)
+}
+
+/// Gather `(forward-slash relative path, absolute path)` for every file under `dir`, skipping the
+/// marker at the package root.
+fn collect_digest_entries(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), SkillError> {
+    if depth > COPY_LIMITS.depth {
+        return Err(SkillError::InvalidInput(
+            "skill package exceeds the maximum directory depth".to_string(),
+        ));
+    }
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if dir == root && entry.file_name() == PROPAGATION_MARKER {
+            continue;
+        }
+        let file_type = entry.file_type()?;
+        let path = entry.path();
+        if file_type.is_symlink() {
+            return Err(SkillError::InvalidInput(format!(
+                "skill package contains a symlink ({})",
+                path.display()
+            )));
+        }
+        if file_type.is_dir() {
+            collect_digest_entries(root, &path, depth + 1, out)?;
+        } else if file_type.is_file() {
+            let rel = path
+                .strip_prefix(root)
+                .expect("entry path is under root")
+                .to_str()
+                .ok_or_else(|| {
+                    SkillError::InvalidInput(format!(
+                        "skill package has a non-UTF-8 path ({})",
+                        path.display()
+                    ))
+                })?
+                .replace('\\', "/");
+            out.push((rel, path));
+        } else {
+            return Err(SkillError::InvalidInput(format!(
+                "skill package contains a special file ({})",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Read `dest`'s marker and confirm it binds to exactly this root and directory.
+fn marker_at(dest: &Path, root_id: &str, directory: &str) -> Option<PropagationMarker> {
+    let path = dest.join(PROPAGATION_MARKER);
+    match std::fs::symlink_metadata(&path) {
+        Ok(m) if m.file_type().is_file() => {}
+        _ => return None,
+    }
+    let raw = read_file_capped(&path, MAX_SKILL_MD_BYTES).ok()?;
+    let marker: PropagationMarker = serde_json::from_str(&raw).ok()?;
+    if marker.version != MARKER_VERSION || marker.root != root_id || marker.directory != directory {
+        return None;
+    }
+    Some(marker)
+}
+
+/// Classify a propagation destination.
+fn ownership(dest: &Path, root_id: &str, directory: &str) -> Ownership {
+    match std::fs::symlink_metadata(dest) {
+        Ok(m) if m.file_type().is_symlink() || !m.is_dir() => return Ownership::Foreign,
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ownership::Absent,
+        Err(_) => return Ownership::Foreign,
+    }
+    let Some(marker) = marker_at(dest, root_id, directory) else {
+        return Ownership::Foreign;
+    };
+    match package_digest(dest) {
+        Ok(digest) if digest == marker.digest => Ownership::Clean { digest },
+        // Unreadable or over-limit reads as drift: refuse to destroy what we
+        // cannot verify.
+        Ok(_) | Err(_) => Ownership::Drifted,
+    }
+}
+
+/// Reconcile every AoE-managed skill into `target_dir`, attributing ownership to `root_id`.
+pub fn sync_skills_into(
+    target_dir: &Path,
+    app_dir: &Path,
+    root_id: &str,
+    options: &SyncOptions,
+) -> Vec<SyncOutcome> {
+    let managed_root = app_dir.join("skills");
+    recover_abandoned(target_dir, ABANDONED_AFTER);
+    let scoped = !options.only.is_empty();
+    let mut out = Vec::new();
+    let mut managed = Vec::new();
+    for skill in list_managed(&managed_root) {
+        managed.push(skill.clone());
+        if scoped && !options.only.contains(&skill) {
+            continue;
+        }
+        out.push(sync_one(
+            &managed_root,
+            target_dir,
+            root_id,
+            &skill,
+            options.replace.contains(&skill),
+        ));
+    }
+    // A scoped sync must not withdraw another skill's copies: the user asked
+    // about one skill, so the rest of the root is none of its business.
+    if !scoped {
+        out.extend(remove_orphans(target_dir, root_id, &managed));
+    }
+    out.sort_by(|a, b| a.directory.cmp(&b.directory));
+    out
+}
+
+/// What a sync is allowed to do beyond the default of "add what is missing and keep what AoE
+/// already owns current".
+#[derive(Debug, Default, Clone)]
+pub struct SyncOptions {
+    /// Skills the user has explicitly asked AoE to take over, so a destination AoE does not own is
+    /// overwritten instead of reported.
+    pub replace: HashSet<String>,
+    /// When non-empty, reconcile only these skills and leave every other one alone, including its
+    /// orphans.
+    pub only: HashSet<String>,
+}
+
+impl SyncOptions {
+    /// Reconcile one skill and nothing else.
+    pub fn only(directory: &str) -> Self {
+        Self {
+            only: HashSet::from([directory.to_string()]),
+            ..Self::default()
+        }
+    }
+}
+
+/// Managed skill directory names that would actually be discovered: a real
+/// directory holding a parseable `SKILL.md`.
+fn list_managed(managed_root: &Path) -> Vec<String> {
+    let mut discovered = Vec::new();
+    collect_from_dir(managed_root, &SkillProvenance::AoeManaged, &mut discovered);
+    discovered.into_iter().map(|s| s.directory).collect()
+}
+
+fn sync_one(
+    managed_root: &Path,
+    target_dir: &Path,
+    root_id: &str,
+    directory: &str,
+    replace: bool,
+) -> SyncOutcome {
+    let outcome = |status, message: Option<String>| SyncOutcome {
+        root: root_id.to_string(),
+        directory: directory.to_string(),
+        status,
+        message,
+    };
+    let src = match resolve_skill_dir(managed_root, directory) {
+        Ok(path) => path,
+        Err(e) => return outcome(SyncStatus::Error, Some(describe(e))),
+    };
+    let src_digest = match package_digest(&src) {
+        Ok(d) => d,
+        Err(e) => return outcome(SyncStatus::Error, Some(describe(e))),
+    };
+    let dest = target_dir.join(directory);
+    let owned = ownership(&dest, root_id, directory);
+    // The user asked for this one by name, so take it over.
+    if replace && matches!(owned, Ownership::Foreign | Ownership::Drifted) {
+        return match install(&src, &dest, target_dir, root_id, directory, &src_digest) {
+            Ok(()) => outcome(SyncStatus::Updated, Some("replaced on request".to_string())),
+            Err(e) => outcome(SyncStatus::Error, Some(describe(e))),
+        };
+    }
+    match owned {
+        Ownership::Foreign => outcome(
+            SyncStatus::Conflict,
+            Some("a skill AoE does not manage already exists here".to_string()),
+        ),
+        Ownership::Drifted => outcome(
+            SyncStatus::Conflict,
+            Some("the propagated copy was edited in place; preserving it".to_string()),
+        ),
+        Ownership::Clean { digest } if digest == src_digest => outcome(SyncStatus::Unchanged, None),
+        Ownership::Clean { .. } => {
+            match install(&src, &dest, target_dir, root_id, directory, &src_digest) {
+                Ok(()) => outcome(SyncStatus::Updated, None),
+                Err(e) => outcome(SyncStatus::Error, Some(describe(e))),
+            }
+        }
+        Ownership::Absent => {
+            match install(&src, &dest, target_dir, root_id, directory, &src_digest) {
+                Ok(()) => outcome(SyncStatus::Created, None),
+                Err(e) => outcome(SyncStatus::Error, Some(describe(e))),
+            }
+        }
+    }
+}
+
+/// Stage a copy of `src` beside `dest`, stamp the marker, then swap it in.
+fn install(
+    src: &Path,
+    dest: &Path,
+    target_dir: &Path,
+    root_id: &str,
+    directory: &str,
+    digest: &str,
+) -> Result<(), SkillError> {
+    validate_skill_md_at(src, directory)?;
+    std::fs::create_dir_all(target_dir)?;
+    let staging = new_staging_dir(target_dir)?;
+    let build = (|| -> Result<(), SkillError> {
+        copy_tree_no_symlinks(src, &staging).map_err(SkillError::Io)?;
+        let marker = PropagationMarker {
+            version: MARKER_VERSION,
+            root: root_id.to_string(),
+            directory: directory.to_string(),
+            digest: digest.to_string(),
+        };
+        let encoded = serde_json::to_string_pretty(&marker)
+            .map_err(|e| SkillError::Io(anyhow::Error::new(e)))?;
+        std::fs::write(staging.join(PROPAGATION_MARKER), encoded)?;
+        Ok(())
+    })();
+    if let Err(e) = build {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(e);
+    }
+
+    let backup = dest
+        .exists()
+        .then(|| target_dir.join(format!("{BACKUP_PREFIX}{}.{directory}", Uuid::new_v4())));
+    if let Some(backup) = &backup {
+        if let Err(e) = std::fs::rename(dest, backup) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(e.into());
+        }
+    }
+    match std::fs::rename(&staging, dest) {
+        Ok(()) => {
+            if let Some(backup) = &backup {
+                let _ = std::fs::remove_dir_all(backup);
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&staging);
+            if let Some(backup) = &backup {
+                // Put the user's directory back before surfacing the failure.
+                if let Err(error) = std::fs::rename(backup, dest) {
+                    tracing::error!(target: "session.skills", dest = %dest.display(), backup = %backup.display(), %error,
+                        "failed to restore user skill dir from backup"
+                    );
+                }
+            }
+            Err(e.into())
+        }
+    }
+}
+
+/// Drop copies AoE deployed whose managed source is gone. A drifted copy is kept
+/// and reported: the user edited it, so deleting it would destroy their work.
+fn remove_orphans(target_dir: &Path, root_id: &str, managed: &[String]) -> Vec<SyncOutcome> {
+    let mut out = Vec::new();
+    let entries = match std::fs::read_dir(target_dir) {
+        Ok(e) => e,
+        Err(_) => return out,
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || managed.contains(&name) {
+            continue;
+        }
+        let outcome = |status, message: Option<String>| SyncOutcome {
+            root: root_id.to_string(),
+            directory: name.clone(),
+            status,
+            message,
+        };
+        match ownership(&entry.path(), root_id, &name) {
+            Ownership::Clean { .. } => match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => out.push(outcome(SyncStatus::Removed, None)),
+                Err(e) => out.push(outcome(SyncStatus::Error, Some(e.to_string()))),
+            },
+            Ownership::Drifted => out.push(outcome(
+                SyncStatus::Conflict,
+                Some(
+                    "its managed source is gone but the copy was edited; preserving it".to_string(),
+                ),
+            )),
+            // Not ours, so not an orphan. Silent: every hand-written skill in
+            // the root would otherwise be reported on every sync.
+            Ownership::Foreign | Ownership::Absent => {}
+        }
+    }
+    out
+}
+
+fn describe(error: SkillError) -> String {
+    match error {
+        SkillError::InvalidInput(m)
+        | SkillError::NotFound(m)
+        | SkillError::Collision(m)
+        | SkillError::ReadOnly(m) => m,
+        SkillError::Io(e) => e.to_string(),
+    }
+}
+
+/// Log what a background reconcile did.
+pub fn log_sync_outcomes(context: &str, outcomes: &[SyncOutcome]) {
+    for outcome in outcomes {
+        match outcome.status {
+            SyncStatus::Conflict | SyncStatus::Error => {
+                warn!(
+                    target: "session.skills",
+                    context,
+                    root = %outcome.root,
+                    directory = %outcome.directory,
+                    status = ?outcome.status,
+                    message = outcome.message.as_deref().unwrap_or(""),
+                    "skill not propagated"
+                );
+            }
+            SyncStatus::Unchanged => {}
+            _ => {
+                tracing::debug!(
+                    target: "session.skills",
+                    context,
+                    root = %outcome.root,
+                    directory = %outcome.directory,
+                    status = ?outcome.status,
+                    "propagated skill"
+                );
+            }
+        }
+    }
+}
+
+/// Reconcile the managed store into one host root.
+pub fn sync_root(
+    home: &Path,
+    app_dir: &Path,
+    root_id: &str,
+    options: &SyncOptions,
+) -> Result<Vec<SyncOutcome>, SkillError> {
+    let target = external_skill_dir(home, root_id)?;
+    Ok(sync_skills_into(&target, app_dir, root_id, options))
+}
+
+/// Reconcile the managed store into every host root, so a skill authored once
+/// is present for every agent AoE knows a skills location for.
+pub fn sync_all_roots(home: &Path, app_dir: &Path, options: &SyncOptions) -> Vec<SyncOutcome> {
+    SKILL_ROOTS
+        .iter()
+        .flat_map(|root| {
+            sync_skills_into(&home.join(root.relative_path), app_dir, root.id, options)
+        })
+        .collect()
+}
+
+/// Reconcile the managed store into the one root `agent` is the primary consumer of.
+pub fn sync_for_agent(home: &Path, app_dir: &Path, agent: &str) -> Option<Vec<SyncOutcome>> {
+    let root = primary_root_for_agent(agent)?;
+    // Never replaces: a session launching must not overwrite a skill the user
+    // wrote by hand, no matter what the managed store contains.
+    Some(sync_skills_into(
+        &home.join(root.relative_path),
+        app_dir,
+        root.id,
+        &SyncOptions::default(),
+    ))
+}
+
+fn external_skill_dir(home: &Path, root: &str) -> Result<PathBuf, SkillError> {
+    skill_root(root)
+        .map(|entry| home.join(entry.relative_path))
+        .ok_or_else(|| SkillError::InvalidInput(format!("unsupported skills root {root:?}")))
+}
+
+/// The designated root that a source-qualified skill's directory must live
+/// under (the external host root, or the managed store).
+fn skill_root_for(
+    home: &Path,
+    app_dir: &Path,
+    provenance: &SkillProvenance,
+) -> Result<PathBuf, SkillError> {
+    match provenance {
+        SkillProvenance::External { root } => external_skill_dir(home, root),
+        SkillProvenance::AoeManaged => Ok(app_dir.join("skills")),
+    }
+}
+
+/// Read a file as UTF-8, refusing more than `max` bytes.
+pub fn read_file_capped(path: &Path, max: u64) -> Result<String> {
+    let file = std::fs::File::open(path)?;
+    let mut buf = Vec::new();
+    file.take(max + 1).read_to_end(&mut buf)?;
+    if buf.len() as u64 > max {
+        bail!("file exceeds the {max}-byte limit");
+    }
+    String::from_utf8(buf).context("file is not valid UTF-8")
+}
+
+/// Resolve `root/directory` to a real, non-symlink directory that canonicalizes beneath `root`.
+fn resolve_skill_dir(root: &Path, directory: &str) -> Result<PathBuf, SkillError> {
+    // Reject a symlinked or non-directory root FIRST.
+    match std::fs::symlink_metadata(root) {
+        Ok(m) if m.file_type().is_symlink() || !m.is_dir() => {
+            return Err(SkillError::InvalidInput(
+                "skills store root is not a real directory".to_string(),
+            ))
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(SkillError::NotFound(directory.to_string()))
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let dir = root.join(directory);
+    let meta = match std::fs::symlink_metadata(&dir) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(SkillError::NotFound(directory.to_string()))
+        }
+        Err(e) => return Err(e.into()),
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(SkillError::InvalidInput(format!(
+            "skill {directory:?} is not a real directory"
+        )));
+    }
+    let canon_root = std::fs::canonicalize(root)?;
+    let canon_dir = std::fs::canonicalize(&dir)?;
+    if !canon_dir.starts_with(&canon_root) {
+        return Err(SkillError::InvalidInput(format!(
+            "skill {directory:?} resolves outside its store"
+        )));
+    }
+    Ok(dir)
+}
+
+/// Confirm `dir/SKILL.md` is a regular (non-symlink) file that stays within the byte cap and
+/// parses, before an adopt/propagate finalizes.
+fn validate_skill_md_at(dir: &Path, directory: &str) -> Result<(), SkillError> {
+    let md = dir.join("SKILL.md");
+    match std::fs::symlink_metadata(&md) {
+        Ok(m) if m.file_type().is_file() => {}
+        Ok(_) => return Err(SkillError::NotFound(directory.to_string())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(SkillError::NotFound(directory.to_string()))
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let content = read_file_capped(&md, MAX_SKILL_MD_BYTES)
+        .map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    parse_skill_md(&content).map_err(|e| SkillError::InvalidInput(e.to_string()))?;
+    Ok(())
+}
+
+/// Classify a write whose managed target does not exist: a host-discovered skill of the same
+/// directory is read-only (adopt first), otherwise it is simply absent.
+fn absent_write_target(home: &Path, directory: &str) -> SkillError {
+    for root in SKILL_ROOTS {
+        if home
+            .join(root.relative_path)
+            .join(directory)
+            .join("SKILL.md")
+            .is_file()
+        {
+            return SkillError::ReadOnly(format!(
+                "skill {directory:?} is host-discovered and read-only; adopt it first"
+            ));
+        }
+    }
+    SkillError::NotFound(directory.to_string())
+}
+
+/// A fresh, uniquely named staging dir under `parent`, created empty.
+fn new_staging_dir(parent: &Path) -> Result<PathBuf, SkillError> {
+    let path = parent.join(format!("{STAGING_PREFIX}{}", Uuid::new_v4()));
+    std::fs::create_dir(&path)?;
+    Ok(path)
+}
+
+/// Staging holds a copy of the source, so it is always reproducible and safe to delete.
+const STAGING_PREFIX: &str = ".tmp-stage-";
+const BACKUP_PREFIX: &str = ".tmp-backup-";
+
+/// How old a leftover has to be before it is treated as abandoned rather than
+/// as another process's work in progress. A live swap lasts milliseconds.
+const ABANDONED_AFTER: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Clean up after a process that died mid-swap.
+fn recover_abandoned(target_dir: &Path, abandoned_after: std::time::Duration) {
+    let Ok(entries) = std::fs::read_dir(target_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let is_stage = name.starts_with(STAGING_PREFIX);
+        let is_backup = name.starts_with(BACKUP_PREFIX);
+        if !is_stage && !is_backup {
+            continue;
+        }
+        let recent = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .and_then(|t| t.elapsed().map_err(std::io::Error::other))
+            .map(|age| age < abandoned_after)
+            .unwrap_or(true);
+        if recent {
+            continue;
+        }
+        if is_stage {
+            let _ = std::fs::remove_dir_all(entry.path());
+            continue;
+        }
+        // `.tmp-backup-<uuid>.<directory>`: recover the name it was moved from.
+        let Some(directory) = name
+            .strip_prefix(BACKUP_PREFIX)
+            .and_then(|rest| rest.split_once('.'))
+            .map(|(_uuid, directory)| directory)
+        else {
+            continue;
+        };
+        let dest = target_dir.join(directory);
+        if dest.exists() {
+            // The swap landed and only the cleanup was lost.
+            let _ = std::fs::remove_dir_all(entry.path());
+        } else if std::fs::rename(entry.path(), &dest).is_ok() {
+            warn!(
+                target: "session.skills",
+                directory,
+                root = %target_dir.display(),
+                "restored a skill left behind by an interrupted sync"
+            );
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CopyLimits {
+    total_bytes: u64,
+    file_bytes: u64,
+    files: usize,
+    depth: usize,
+}
+
+const COPY_LIMITS: CopyLimits = CopyLimits {
+    total_bytes: MAX_SKILL_PACKAGE_BYTES,
+    file_bytes: MAX_SKILL_PACKAGE_FILE_BYTES,
+    files: MAX_SKILL_PACKAGE_FILES,
+    depth: MAX_SKILL_PACKAGE_DEPTH,
+};
+
+#[derive(Default)]
+struct CopyBudget {
+    bytes: u64,
+    files: usize,
+}
+
+/// Recursively copy `src` into `dst`, refusing links, special files, and
+/// packages large enough to exhaust disk or memory through an adoption request.
+fn copy_tree_no_symlinks(src: &Path, dst: &Path) -> Result<(), anyhow::Error> {
+    copy_tree_bounded(src, dst, 0, &mut CopyBudget::default(), COPY_LIMITS)
+}
+
+fn copy_tree_bounded(
+    src: &Path,
+    dst: &Path,
+    depth: usize,
+    budget: &mut CopyBudget,
+    limits: CopyLimits,
+) -> Result<(), anyhow::Error> {
+    if depth > limits.depth {
+        bail!("skill package exceeds the maximum directory depth");
+    }
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ft = entry.file_type()?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if ft.is_symlink() {
+            bail!("refusing to copy symlink {}", from.display());
+        } else if ft.is_dir() {
+            copy_tree_bounded(&from, &to, depth + 1, budget, limits)?;
+        } else if ft.is_file() {
+            budget.files += 1;
+            if budget.files > limits.files {
+                bail!("skill package exceeds the maximum file count");
+            }
+            let remaining = limits.total_bytes.saturating_sub(budget.bytes);
+            let allowed = remaining.min(limits.file_bytes);
+            let input = std::fs::File::open(&from)?;
+            let mut output = std::fs::File::create(&to)?;
+            let copied = std::io::copy(&mut input.take(allowed + 1), &mut output)?;
+            if copied > allowed {
+                bail!("skill package exceeds a file or total byte limit");
+            }
+            output.flush()?;
+            std::fs::set_permissions(&to, entry.metadata()?.permissions())?;
+            budget.bytes += copied;
+        } else {
+            bail!("refusing to copy special file {}", from.display());
+        }
+    }
+    Ok(())
+}
+
+fn rename_staging(staging: &Path, destination: &Path, collision: &str) -> Result<(), SkillError> {
+    match std::fs::rename(staging, destination) {
+        Ok(()) => Ok(()),
+        Err(_) if std::fs::symlink_metadata(destination).is_ok() => {
+            Err(SkillError::Collision(collision.to_string()))
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Atomically replace `path`'s contents by writing a sibling temp file and
+/// renaming over it.
+fn write_atomic(path: &Path, content: &str) -> Result<(), SkillError> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| SkillError::Io(anyhow::anyhow!("SKILL.md path has no parent")))?;
+    let tmp = parent.join(format!(".tmp-{}", Uuid::new_v4()));
+    std::fs::write(&tmp, content)?;
+    match std::fs::rename(&tmp, path) {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e.into())
+        }
+    }
+}
+
+/// Build a scaffolded `SKILL.md` with the frontmatter emitted by `crate::yaml`
+/// (so a `description` with YAML-significant characters is quoted correctly).
+fn scaffold(directory: &str, description: &str) -> Result<String> {
+    let fm = crate::yaml::to_string(&Frontmatter {
+        name: directory.to_string(),
+        description: description.to_string(),
+    })?;
+    Ok(format!("---\n{fm}---\n\n# {directory}\n\n{description}\n"))
+}
+
+/// A skill directory name is the on-disk identity and is joined onto host paths, so it is confined
+/// to a conservative portable grammar: 1..=64 chars of ASCII alphanumerics plus `-` and `_`.
+fn validate_dir_name(name: &str) -> Result<(), SkillError> {
+    if name.is_empty() || name.len() > 64 {
+        return Err(SkillError::InvalidInput(format!(
+            "skill name {name:?} must be 1..=64 characters"
+        )));
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(SkillError::InvalidInput(format!(
+            "skill name {name:?} may contain only ASCII letters, digits, '-', and '_'"
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_skill(dir: &Path, directory: &str, name: &str, description: &str) {
+        let d = dir.join(directory);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n\nbody\n"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn parse_skill_md_cases() {
+        let p =
+            parse_skill_md("---\nname: foo\ndescription: does foo\n---\n\n# Foo\n\nbody text\n")
+                .unwrap();
+        assert_eq!(p.name, "foo");
+        assert_eq!(p.description, "does foo");
+        assert_eq!(p.body, "\n# Foo\n\nbody text\n");
+
+        let p = parse_skill_md("\u{feff}---\r\nname: foo\r\ndescription: d\r\n---\r\nbody\r\n")
+            .unwrap();
+        assert_eq!(p.name, "foo");
+        assert_eq!(p.body, "body\r\n");
+
+        for bad in [
+            "no frontmatter here",
+            "---\nname: foo\ndescription: d\n",
+            "---\nname: \"\"\ndescription: d\n---\n",
+            "---\nname: foo\n---\n",
+        ] {
+            assert!(parse_skill_md(bad).is_err(), "{bad:?}");
+        }
+
+        for description in [
+            "colon: value",
+            "hash # value",
+            "quotes \"double\" and 'single'",
+            "Résumé 漢字",
+            "first line\nsecond line",
+        ] {
+            let content = scaffold("yaml-boundary", description).unwrap();
+            let parsed = parse_skill_md(&content).unwrap();
+            assert_eq!(parsed.name, "yaml-boundary");
+            assert_eq!(parsed.description, description);
+            assert_eq!(parsed.body, format!("\n# yaml-boundary\n\n{description}\n"));
+        }
+        let aliased = parse_skill_md("---\nname: &name yaml-boundary\ndescription: *name\nvendor: {ignored: [true, on, 001]}\n---\nbody\n").unwrap();
+        assert_eq!(aliased.description, "yaml-boundary");
+        assert_eq!(aliased.body, "body\n");
+        let block = parse_skill_md(
+            "---\nname: yaml-boundary\ndescription: |\n  first: line\n  second # line\n---\nbody",
+        )
+        .unwrap();
+        assert_eq!(block.description, "first: line\nsecond # line\n");
+        for invalid in [
+            "---\nname: foo\nname: duplicate\ndescription: d\n---\n",
+            "---\nname: foo\ndescription: d\ndescription: duplicate\n---\n",
+            "---\nname: [\ndescription: d\n---\n",
+        ] {
+            assert!(parse_skill_md(invalid).is_err(), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn discover_is_source_qualified_sorted_and_skips_malformed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        write_skill(&home.join(".claude/skills"), "review", "review", "d");
+        write_skill(&home.join(".agents/skills"), "standard", "standard", "d");
+        write_skill(&home.join(".gemini/skills"), "gem", "gem", "d");
+        write_skill(&home.join(".config/opencode/skills"), "open", "open", "d");
+        write_skill(&home.join(".kimi-code/skills"), "review", "review", "d");
+        write_skill(&app.join("skills"), "mine", "mine", "d");
+        let bad = app.join("skills").join("bad");
+        std::fs::create_dir_all(&bad).unwrap();
+        std::fs::write(bad.join("SKILL.md"), "not frontmatter").unwrap();
+
+        // The malformed sibling is skipped without failing discovery.
+        let found = discover(&home, &app);
+        let ids: Vec<(String, String)> = found
+            .iter()
+            .map(|s| (s.provenance.label(), s.directory.clone()))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                ("aoe-managed".to_string(), "mine".to_string()),
+                (
+                    "external:agents-standard".to_string(),
+                    "standard".to_string()
+                ),
+                ("external:claude-user".to_string(), "review".to_string()),
+                ("external:gemini-user".to_string(), "gem".to_string()),
+                ("external:kimi-legacy".to_string(), "review".to_string()),
+                ("external:opencode-user".to_string(), "open".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn create_validates_names_and_round_trips_as_managed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().to_path_buf();
+        create_skill(&app, "my-skill", Some("use for testing")).unwrap();
+
+        let read = read_skill(tmp.path(), &app, &SkillProvenance::AoeManaged, "my-skill").unwrap();
+        assert_eq!(read.name, "my-skill");
+        assert_eq!(read.description, "use for testing");
+        assert!(read.content.contains("name: my-skill"));
+
+        assert!(matches!(
+            create_skill(&app, "my-skill", None),
+            Err(SkillError::Collision(_))
+        ));
+
+        create_skill(&app, "s", None).unwrap();
+        let diverging = "---\nname: other\ndescription: d\n---\n\nbody\n";
+        edit_skill(tmp.path(), &app, "s", diverging).unwrap();
+        assert_eq!(
+            read_skill(tmp.path(), &app, &SkillProvenance::AoeManaged, "s")
+                .unwrap()
+                .name,
+            "other"
+        );
+        assert!(matches!(
+            edit_skill(tmp.path(), &app, "s", "not frontmatter"),
+            Err(SkillError::InvalidInput(_))
+        ));
+
+        for bad in ["..", ".", "a/b", "has space", "", &"x".repeat(65)] {
+            assert!(
+                matches!(
+                    create_skill(tmp.path(), bad, None),
+                    Err(SkillError::InvalidInput(_))
+                ),
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn adopt_copies_and_leaves_original_then_edit_host_is_read_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        write_skill(&home.join(".claude/skills"), "review", "review", "d");
+
+        let src = home.join(".claude/skills/review/SKILL.md");
+        let before = std::fs::read_to_string(&src).unwrap();
+
+        let dest = adopt_skill(
+            &home,
+            &app,
+            &SkillProvenance::External {
+                root: "claude-user".to_string(),
+            },
+            "review",
+            None,
+        )
+        .unwrap();
+        assert_eq!(dest, "review");
+        assert!(app.join("skills/review/SKILL.md").is_file());
+        assert_eq!(std::fs::read_to_string(&src).unwrap(), before);
+
+        edit_skill(
+            &home,
+            &app,
+            "review",
+            "---\nname: review\ndescription: d2\n---\n\nb\n",
+        )
+        .unwrap();
+        std::fs::remove_dir_all(app.join("skills/review")).unwrap();
+        assert!(matches!(
+            edit_skill(
+                &home,
+                &app,
+                "review",
+                "---\nname: review\ndescription: d\n---\n\nb\n"
+            ),
+            Err(SkillError::ReadOnly(_))
+        ));
+
+        // A managed source is not adoptable, and adoption never overwrites a managed skill.
+        create_skill(&app, "review", None).unwrap();
+        assert!(matches!(
+            adopt_skill(&home, &app, &SkillProvenance::AoeManaged, "review", None),
+            Err(SkillError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            adopt_skill(
+                &home,
+                &app,
+                &SkillProvenance::External {
+                    root: "claude-user".to_string()
+                },
+                "review",
+                None
+            ),
+            Err(SkillError::Collision(_))
+        ));
+    }
+
+    fn status_of(outcomes: &[SyncOutcome], directory: &str) -> SyncStatus {
+        outcomes
+            .iter()
+            .find(|o| o.directory == directory)
+            .unwrap_or_else(|| panic!("no outcome for {directory:?} in {outcomes:?}"))
+            .status
+    }
+
+    #[test]
+    fn sync_creates_updates_and_leaves_unchanged() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        create_skill(&app, "shared", Some("d")).unwrap();
+        let target = home.join(".kimi-code/skills");
+
+        let first = sync_skills_into(&target, &app, "kimi-legacy", &SyncOptions::default());
+        assert_eq!(status_of(&first, "shared"), SyncStatus::Created);
+        assert!(target.join("shared/SKILL.md").is_file());
+        assert!(target.join("shared").join(PROPAGATION_MARKER).is_file());
+
+        let second = sync_skills_into(&target, &app, "kimi-legacy", &SyncOptions::default());
+        assert_eq!(status_of(&second, "shared"), SyncStatus::Unchanged);
+
+        edit_skill(
+            &home,
+            &app,
+            "shared",
+            "---\nname: shared\ndescription: d2\n---\n\nnew body\n",
+        )
+        .unwrap();
+        let third = sync_skills_into(&target, &app, "kimi-legacy", &SyncOptions::default());
+        assert_eq!(status_of(&third, "shared"), SyncStatus::Updated);
+        assert!(std::fs::read_to_string(target.join("shared/SKILL.md"))
+            .unwrap()
+            .contains("new body"));
+    }
+
+    #[test]
+    fn sync_never_touches_what_aoe_did_not_deploy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        let target = home.join(".claude/skills");
+        create_skill(&app, "review", Some("d")).unwrap();
+
+        write_skill(&target, "review", "review", "the user's own");
+        let out = sync_skills_into(&target, &app, "claude-user", &SyncOptions::default());
+        assert_eq!(status_of(&out, "review"), SyncStatus::Conflict);
+        assert!(std::fs::read_to_string(target.join("review/SKILL.md"))
+            .unwrap()
+            .contains("the user's own"));
+
+        std::fs::write(
+            target.join("review").join(PROPAGATION_MARKER),
+            r#"{"version":1,"root":"gemini-user","directory":"review","digest":"sha256:x"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            status_of(
+                &sync_skills_into(&target, &app, "claude-user", &SyncOptions::default()),
+                "review"
+            ),
+            SyncStatus::Conflict
+        );
+
+        std::fs::write(target.join("review").join(PROPAGATION_MARKER), "not json").unwrap();
+        assert_eq!(
+            status_of(
+                &sync_skills_into(&target, &app, "claude-user", &SyncOptions::default()),
+                "review"
+            ),
+            SyncStatus::Conflict
+        );
+
+        // A copy aoe deployed but the user then edited survives upstream edits and deletion.
+        create_skill(&app, "edited", Some("d")).unwrap();
+        sync_skills_into(&target, &app, "claude-user", &SyncOptions::default());
+        std::fs::write(
+            target.join("edited/SKILL.md"),
+            "---\nname: edited\ndescription: d\n---\n\nmy edits\n",
+        )
+        .unwrap();
+        edit_skill(
+            &home,
+            &app,
+            "edited",
+            "---\nname: edited\ndescription: d3\n---\n\nupstream\n",
+        )
+        .unwrap();
+        let sync_edited = || {
+            status_of(
+                &sync_skills_into(&target, &app, "claude-user", &SyncOptions::default()),
+                "edited",
+            )
+        };
+        assert_eq!(sync_edited(), SyncStatus::Conflict);
+        assert!(std::fs::read_to_string(target.join("edited/SKILL.md"))
+            .unwrap()
+            .contains("my edits"));
+        delete_skill(&home, &app, "edited").unwrap();
+        assert_eq!(sync_edited(), SyncStatus::Conflict);
+        assert!(target.join("edited/SKILL.md").is_file());
+    }
+
+    #[test]
+    fn sync_replaces_a_symlinked_skill_only_on_request_and_never_writes_through_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        let target = home.join(".claude/skills");
+        create_skill(&app, "shared", Some("d")).unwrap();
+
+        let other_store = tmp.path().join("other/shared");
+        write_skill(
+            &tmp.path().join("other"),
+            "shared",
+            "shared",
+            "someone else's",
+        );
+        std::fs::create_dir_all(&target).unwrap();
+        std::os::unix::fs::symlink(&other_store, target.join("shared")).unwrap();
+        let is_symlink = || {
+            std::fs::symlink_metadata(target.join("shared"))
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        };
+        let untouched = || {
+            std::fs::read_to_string(other_store.join("SKILL.md"))
+                .unwrap()
+                .contains("someone else's")
+        };
+
+        let out = sync_skills_into(&target, &app, "claude-user", &SyncOptions::default());
+        assert_eq!(status_of(&out, "shared"), SyncStatus::Conflict);
+        assert!(is_symlink() && untouched());
+
+        let replace = SyncOptions {
+            replace: HashSet::from(["shared".to_string()]),
+            ..Default::default()
+        };
+        let out = sync_skills_into(&target, &app, "claude-user", &replace);
+        assert_eq!(status_of(&out, "shared"), SyncStatus::Updated);
+        assert!(!is_symlink() && untouched());
+    }
+
+    #[test]
+    fn replace_takes_over_only_what_the_user_named() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        let target = home.join(".claude/skills");
+        for dir in ["taken", "spared"] {
+            create_skill(&app, dir, Some("managed")).unwrap();
+            write_skill(&target, dir, dir, "the user's own");
+        }
+        let replace = SyncOptions {
+            replace: HashSet::from(["taken".to_string()]),
+            ..Default::default()
+        };
+
+        let out = sync_skills_into(&target, &app, "claude-user", &replace);
+        assert_eq!(status_of(&out, "taken"), SyncStatus::Updated);
+        assert!(target.join("taken").join(PROPAGATION_MARKER).is_file());
+        assert_eq!(
+            status_of(
+                &sync_skills_into(&target, &app, "claude-user", &SyncOptions::default()),
+                "taken"
+            ),
+            SyncStatus::Unchanged
+        );
+
+        assert_eq!(status_of(&out, "spared"), SyncStatus::Conflict);
+        assert!(std::fs::read_to_string(target.join("spared/SKILL.md"))
+            .unwrap()
+            .contains("the user's own"));
+
+        sync_for_agent(&home, &app, "claude").unwrap();
+        assert!(std::fs::read_to_string(target.join("spared/SKILL.md"))
+            .unwrap()
+            .contains("the user's own"));
+    }
+
+    // A process killed mid-swap leaves either a staging copy (litter) or a backup holding the only
+    // copy of what used to be in the destination.
+    #[test]
+    fn abandoned_leftovers_are_swept_or_restored() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("skills");
+        std::fs::create_dir_all(&target).unwrap();
+        let stage = format!("{STAGING_PREFIX}{}", Uuid::new_v4());
+        let backup = format!("{BACKUP_PREFIX}{}.review", Uuid::new_v4());
+        write_skill(&target, &stage, "x", "d");
+        write_skill(&target, &backup, "review", "the user's own");
+
+        recover_abandoned(&target, std::time::Duration::from_secs(60 * 60));
+        assert!(
+            target.join(&stage).exists(),
+            "a recent leftover belongs to a live sync"
+        );
+        assert!(target.join(&backup).exists());
+
+        recover_abandoned(&target, std::time::Duration::ZERO);
+        assert!(
+            !target.join(&stage).exists(),
+            "an abandoned staging copy is reproducible litter"
+        );
+        assert!(
+            !target.join(&backup).exists(),
+            "the backup is moved, not left behind"
+        );
+        assert!(
+            std::fs::read_to_string(target.join("review/SKILL.md"))
+                .unwrap()
+                .contains("the user's own"),
+            "the backup held the only copy, so it is restored under its own name"
+        );
+    }
+
+    #[test]
+    fn sync_removes_clean_orphans_only_within_its_scope() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        let target = home.join(".gemini/skills");
+        create_skill(&app, "wanted", Some("d")).unwrap();
+        create_skill(&app, "doomed", Some("d")).unwrap();
+        write_skill(&target, "mine", "mine", "hand written");
+        sync_skills_into(&target, &app, "gemini-user", &SyncOptions::default());
+        assert!(target.join("doomed/SKILL.md").is_file());
+        delete_skill(&home, &app, "doomed").unwrap();
+
+        let out = sync_skills_into(&target, &app, "gemini-user", &SyncOptions::only("wanted"));
+        assert_eq!(
+            out.iter().map(|o| o.directory.as_str()).collect::<Vec<_>>(),
+            vec!["wanted"],
+            "a scoped sync reports only its own skill"
+        );
+        assert!(
+            target.join("doomed").exists(),
+            "another skill's orphan is not this skill's business"
+        );
+
+        let out = sync_skills_into(&target, &app, "gemini-user", &SyncOptions::default());
+        assert_eq!(status_of(&out, "doomed"), SyncStatus::Removed);
+        assert!(!target.join("doomed").exists());
+        assert!(target.join("mine/SKILL.md").is_file());
+        assert!(!out.iter().any(|o| o.directory == "mine"));
+    }
+
+    #[test]
+    fn propagated_copies_count_once_and_adopt_without_their_marker() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        create_skill(&app, "shared", Some("d")).unwrap();
+        sync_skills_into(
+            &home.join(".claude/skills"),
+            &app,
+            "claude-user",
+            &SyncOptions::default(),
+        );
+
+        let found = discover(&home, &app);
+        let shared: Vec<_> = found.iter().filter(|s| s.directory == "shared").collect();
+        assert_eq!(shared.len(), 1, "expected one entry, got {shared:?}");
+        assert_eq!(shared[0].provenance, SkillProvenance::AoeManaged);
+
+        adopt_skill(
+            &home,
+            &app,
+            &SkillProvenance::External {
+                root: "claude-user".to_string(),
+            },
+            "shared",
+            Some("forked"),
+        )
+        .unwrap();
+        assert!(app.join("skills/forked/SKILL.md").is_file());
+        assert!(
+            !app.join("skills/forked").join(PROPAGATION_MARKER).exists(),
+            "a managed skill must never carry a deployment marker"
+        );
+    }
+
+    #[test]
+    fn package_digest_ignores_the_marker_and_tracks_content() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("pkg");
+        write_skill(tmp.path(), "pkg", "pkg", "d");
+        let bare = package_digest(&dir).unwrap();
+
+        std::fs::write(dir.join(PROPAGATION_MARKER), "{}").unwrap();
+        assert_eq!(package_digest(&dir).unwrap(), bare, "marker is excluded");
+
+        std::fs::write(dir.join("extra.md"), "x").unwrap();
+        assert_ne!(package_digest(&dir).unwrap(), bare, "other files count");
+    }
+
+    #[test]
+    fn agent_scoped_sync_targets_one_root_per_agent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        create_skill(&app, "shared", Some("d")).unwrap();
+
+        sync_for_agent(&home, &app, "opencode").unwrap();
+        assert!(home
+            .join(".config/opencode/skills/shared/SKILL.md")
+            .is_file());
+        assert!(!home.join(".claude/skills/shared").exists());
+        assert!(!home.join(".agents/skills/shared").exists());
+
+        assert!(sync_for_agent(&home, &app, "cursor").is_none());
+
+        sync_all_roots(&home, &app, &SyncOptions::default());
+        for root in skill_roots() {
+            assert!(
+                home.join(root.relative_path).join("shared").exists(),
+                "{} missing",
+                root.id
+            );
+        }
+    }
+
+    #[test]
+    fn delete_managed_and_refuses_host_and_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        create_skill(&app, "gone", None).unwrap();
+        delete_skill(&home, &app, "gone").unwrap();
+        assert!(!app.join("skills/gone").exists());
+
+        write_skill(&home.join(".claude/skills"), "hostonly", "hostonly", "d");
+        assert!(matches!(
+            delete_skill(&home, &app, "hostonly"),
+            Err(SkillError::ReadOnly(_))
+        ));
+        assert!(matches!(
+            delete_skill(&home, &app, "nope"),
+            Err(SkillError::NotFound(_))
+        ));
+
+        let malformed = app.join("skills/not-a-skill");
+        std::fs::create_dir_all(&malformed).unwrap();
+        assert!(matches!(
+            delete_skill(&home, &app, "not-a-skill"),
+            Err(SkillError::NotFound(_))
+        ));
+        assert!(malformed.exists());
+    }
+
+    #[test]
+    fn create_and_adopt_reject_oversized_skill_md() {
+        let tmp = tempfile::tempdir().unwrap();
+        let huge = "x".repeat((MAX_SKILL_MD_BYTES + 10) as usize);
+        assert!(matches!(
+            create_skill(tmp.path(), "big", Some(&huge)),
+            Err(SkillError::InvalidInput(_))
+        ));
+        assert!(!tmp.path().join("skills/big").exists());
+
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+        let d = home.join(".claude/skills/big");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("SKILL.md"),
+            format!(
+                "---\nname: big\ndescription: {}\n---\n",
+                "x".repeat((MAX_SKILL_MD_BYTES + 10) as usize)
+            ),
+        )
+        .unwrap();
+        assert!(matches!(
+            adopt_skill(
+                &home,
+                &app,
+                &SkillProvenance::External {
+                    root: "claude-user".to_string()
+                },
+                "big",
+                None
+            ),
+            Err(SkillError::InvalidInput(_))
+        ));
+        assert!(!app.join("skills/big").exists());
+    }
+
+    #[test]
+    fn package_copy_enforces_file_count_byte_and_depth_limits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let limits = CopyLimits {
+            total_bytes: 8,
+            file_bytes: 8,
+            files: 1,
+            depth: 1,
+        };
+
+        let files_src = tmp.path().join("files-src");
+        std::fs::create_dir_all(&files_src).unwrap();
+        std::fs::write(files_src.join("one"), "1").unwrap();
+        std::fs::write(files_src.join("two"), "2").unwrap();
+        assert!(copy_tree_bounded(
+            &files_src,
+            &tmp.path().join("files-dst"),
+            0,
+            &mut CopyBudget::default(),
+            limits,
+        )
+        .is_err());
+
+        let bytes_src = tmp.path().join("bytes-src");
+        std::fs::create_dir_all(&bytes_src).unwrap();
+        std::fs::write(bytes_src.join("large"), "123456789").unwrap();
+        assert!(copy_tree_bounded(
+            &bytes_src,
+            &tmp.path().join("bytes-dst"),
+            0,
+            &mut CopyBudget::default(),
+            limits,
+        )
+        .is_err());
+
+        let depth_src = tmp.path().join("depth-src");
+        std::fs::create_dir_all(depth_src.join("one/two")).unwrap();
+        assert!(copy_tree_bounded(
+            &depth_src,
+            &tmp.path().join("depth-dst"),
+            0,
+            &mut CopyBudget::default(),
+            limits,
+        )
+        .is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn store_ops_reject_symlinked_skill_directories_and_store_roots() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("home");
+        let app = tmp.path().join("app");
+
+        let outside = tmp.path().join("outside");
+        write_skill(&outside, "target", "target", "d");
+
+        let managed = app.join("skills");
+        std::fs::create_dir_all(&managed).unwrap();
+        symlink(outside.join("target"), managed.join("evil")).unwrap();
+
+        assert!(matches!(
+            edit_skill(
+                &home,
+                &app,
+                "evil",
+                "---\nname: evil\ndescription: d\n---\n"
+            ),
+            Err(SkillError::InvalidInput(_))
+        ));
+        assert_eq!(
+            std::fs::read_to_string(outside.join("target/SKILL.md")).unwrap(),
+            "---\nname: target\ndescription: d\n---\n\n# target\n\nbody\n"
+        );
+
+        let host_skills = home.join(".claude/skills");
+        std::fs::create_dir_all(&host_skills).unwrap();
+        symlink(outside.join("target"), host_skills.join("evil")).unwrap();
+        assert!(matches!(
+            adopt_skill(
+                &home,
+                &app,
+                &SkillProvenance::External {
+                    root: "claude-user".to_string()
+                },
+                "evil",
+                None
+            ),
+            Err(SkillError::InvalidInput(_))
+        ));
+
+        let rooted = tmp.path().join("rooted-app");
+        std::fs::create_dir_all(&rooted).unwrap();
+        symlink(&outside, rooted.join("skills")).unwrap();
+        assert!(matches!(
+            read_skill(&home, &rooted, &SkillProvenance::AoeManaged, "target"),
+            Err(SkillError::InvalidInput(_))
+        ));
+    }
+}

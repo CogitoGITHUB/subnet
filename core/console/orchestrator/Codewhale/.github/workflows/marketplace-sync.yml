@@ -1,0 +1,57 @@
+name: Marketplace connection
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: core
+          persist-credentials: false
+      - name: Select catalog revision
+        id: source
+        working-directory: core
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          snapshot = json.load(open('crates/plugins/assets/first-party-marketplace.json'))
+          revision = snapshot['revision']
+          assert re.fullmatch(r'[0-9a-f]{40}', revision), 'Invalid marketplace revision'
+          if os.environ['EVENT_NAME'] in ('schedule', 'workflow_dispatch'):
+              revision = 'main'
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'revision={revision}\n')
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: codewhale-hq/codewhale-plugin-marketplace
+          ref: ${{ steps.source.outputs.revision }}
+          path: marketplace
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check catalog and real bundle manifests
+        run: node marketplace/scripts/check-marketplace.mjs
+      - name: Check snapshot pin rules
+        run: python3 core/scripts/test-sync-marketplace.py
+      - name: Check bundled catalog snapshot
+        run: python3 core/scripts/sync-marketplace.py --marketplace marketplace --check
+      - name: Check current skill mirrors
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          node marketplace/scripts/check-marketplace.mjs --core core
+      - name: Explain a drift failure
+        if: failure()
+        run: |
+          echo 'Review upstream changes using docs/PLUGIN_MARKETPLACE.md. Sync source-owned mirrors, rerun checks, regenerate the catalog, and rebuild. This workflow never installs, trusts, enables, or publishes plugins.' >> "$GITHUB_STEP_SUMMARY"

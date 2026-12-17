@@ -1,0 +1,2359 @@
+#![allow(clippy::result_large_err)]
+//! Web Push notifications for the dashboard PWA.
+//!
+//! Sends VAPID-signed pushes to subscribed browsers when session status
+//! transitions require user attention (v1: Running -> Waiting only).
+//! Consumed via a broadcast channel on `AppState.status_tx`, so the
+//! transition-detection logic is decoupled from tmux polling and can be
+//! unit-tested by feeding events directly.
+//!
+//! Wire format for subscriptions and the security model (per-token hash
+//! ownership, rotate-invalidation) are documented in
+//! `docs/plans/web-push-notifications.md`.
+
+use crate::session::Status;
+use crate::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use tokio::sync::RwLock;
+
+use super::push_send::PUSH_TTL_SECS;
+pub use crate::session::status_change::StatusChange;
+
+/// Publish once after the authoritative status commit; unchanged rows emit nothing.
+pub fn publish_status_change(
+    status_tx: &tokio::sync::broadcast::Sender<StatusChange>,
+    inst: &crate::session::Instance,
+    old: Status,
+) {
+    publish_committed(status_tx, inst, old, false, false);
+}
+
+/// [`publish_status_change`] for a deferred boot seed ([`StatusChange::boot_seed`]).
+pub fn publish_boot_seed(
+    status_tx: &tokio::sync::broadcast::Sender<StatusChange>,
+    inst: &crate::session::Instance,
+    old: Status,
+) {
+    publish_committed(status_tx, inst, old, false, true);
+}
+
+/// [`publish_status_change`] for a failed Retry's rollback to the status it replaced.
+pub fn publish_retry_rollback(
+    status_tx: &tokio::sync::broadcast::Sender<StatusChange>,
+    inst: &crate::session::Instance,
+    old: Status,
+) {
+    publish_committed(status_tx, inst, old, true, false);
+}
+
+fn publish_committed(
+    status_tx: &tokio::sync::broadcast::Sender<StatusChange>,
+    inst: &crate::session::Instance,
+    old: Status,
+    restores_prior: bool,
+    boot_seed: bool,
+) {
+    if inst.status == old {
+        return;
+    }
+    publish(
+        status_tx,
+        StatusChange {
+            instance_id: inst.id.clone(),
+            instance_title: inst.title.clone(),
+            effective_profile: inst.effective_profile(),
+            old,
+            new: inst.status,
+            at: Timestamp::now(),
+            restores_prior,
+            boot_seed,
+        },
+    );
+}
+
+/// Re-arms push's error dwell for a row already in Error: a failed Retry's rollback put that
+/// status back before the new worker's own startup error arrived, so the failure is new. Every
+/// other consumer, the status WebSocket's sound dwell included, skips it
+/// ([`StatusChange::rearms_error`]).
+pub fn publish_new_failure(
+    status_tx: &tokio::sync::broadcast::Sender<StatusChange>,
+    inst: &crate::session::Instance,
+) {
+    publish(
+        status_tx,
+        StatusChange {
+            instance_id: inst.id.clone(),
+            instance_title: inst.title.clone(),
+            effective_profile: inst.effective_profile(),
+            old: Status::Error,
+            new: Status::Error,
+            at: Timestamp::now(),
+            restores_prior: false,
+            boot_seed: false,
+        },
+    );
+}
+
+/// Logs then broadcasts; the log must not depend on a subscriber existing.
+pub fn publish(status_tx: &tokio::sync::broadcast::Sender<StatusChange>, change: StatusChange) {
+    tracing::info!(
+        target: "session.status_change",
+        session = %change.instance_id,
+        title = %change.instance_title,
+        from = change.old.wire_str(),
+        to = change.new.wire_str(),
+        "session status changed"
+    );
+    let _ = status_tx.send(change);
+}
+
+/// Capacity of the broadcast channel. Every handler, the reload and the ACP events publish
+/// here, so a bulk start or delete can emit hundreds of moves before a slow subscriber lags.
+pub const STATUS_CHANNEL_CAPACITY: usize = 256;
+
+/// Dwell requirement for Waiting: Claude sometimes pauses briefly in
+/// Waiting before resolving, and tmux scrape results flicker. Require
+/// 5s of continuous Waiting before firing.
+pub const DWELL_WAITING_MS: u64 = 5_000;
+
+/// Dwell for Idle and Error is shorter because these are terminal
+/// states and far less flicker-prone. Still non-zero to absorb the
+/// 2s poll-loop update boundary.
+pub const DWELL_TERMINAL_MS: u64 = 2_000;
+
+/// Post-send cooldown per session. After a push fires for a session,
+/// suppress further pushes until the session leaves the firing state
+/// OR this long has passed, whichever comes second.
+pub const COOLDOWN_MS: u64 = 60_000;
+
+/// Delay between hitting "Send test notification" and the server actually
+/// firing the push. Gives the user time to lock their phone so the
+/// notification lands on the Lock Screen instead of in the foreground
+/// app, which is what they actually want to verify.
+const TEST_DELAY_MS: u64 = 3_000;
+
+// ── VAPID keypair ───────────────────────────────────────────────────────────
+
+/// Persisted form of the VAPID keypair. PKCS#8 PEM for the private key,
+/// base64url for the uncompressed public key (which is what the browser's
+/// `applicationServerKey` expects after base64url decoding).
+#[derive(Serialize, Deserialize)]
+pub struct VapidKeypairFile {
+    pub private_pem: String,
+    pub public_b64url: String,
+    pub created_at: Timestamp,
+}
+
+pub struct VapidKeypair {
+    pub signing_key: p256::ecdsa::SigningKey,
+    pub public_b64url: String,
+    pub private_pem: String,
+}
+
+impl VapidKeypair {
+    /// Load from disk, or generate and persist a new keypair. Uses an
+    /// exclusive file lock on `<path>.lock` to prevent two concurrent
+    /// `aoe serve` invocations from racing and producing two keypairs.
+    pub fn load_or_generate(path: &Path) -> anyhow::Result<Self> {
+        use fs2::FileExt;
+        use std::fs::OpenOptions;
+
+        // Short-circuit: file already present, load directly.
+        if path.exists() {
+            return Self::load(path);
+        }
+
+        // Acquire the generate-lock (creating the lock file if absent).
+        let lock_path = path.with_extension("json.lock");
+        let lock_file = OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)?;
+        lock_file.lock_exclusive()?;
+
+        // Re-check.
+        if path.exists() {
+            if let Err(e) = FileExt::unlock(&lock_file) {
+                tracing::debug!(target: "push", "Failed to release lock file: {e}");
+            }
+            return Self::load(path);
+        }
+
+        let kp = Self::generate()?;
+        kp.persist(path)?;
+        if let Err(e) = FileExt::unlock(&lock_file) {
+            tracing::debug!(target: "push", "Failed to release lock file: {e}");
+        }
+        Ok(kp)
+    }
+
+    fn generate() -> anyhow::Result<Self> {
+        use p256::ecdsa::SigningKey;
+        use p256::pkcs8::EncodePrivateKey;
+
+        // Pull 32 bytes of OS entropy and reduce via SigningKey::from_slice;
+        // avoids the rand/rand_core OsRng shuffle across major versions.
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).map_err(|e| anyhow::anyhow!("getrandom failed: {}", e))?;
+        let signing_key = SigningKey::from_slice(&seed)
+            .map_err(|e| anyhow::anyhow!("derive signing key: {}", e))?;
+        let verifying_key = signing_key.verifying_key();
+
+        // Private key as PKCS#8 PEM.
+        let private_pem = signing_key
+            .to_pkcs8_pem(p256::pkcs8::LineEnding::LF)?
+            .to_string();
+
+        // Public key in uncompressed SEC1 form, base64url encoded.
+        let public_bytes = verifying_key.to_sec1_point(false);
+        let public_b64url = base64_url_encode(public_bytes.as_bytes());
+
+        Ok(Self {
+            signing_key,
+            public_b64url,
+            private_pem,
+        })
+    }
+
+    fn load(path: &Path) -> anyhow::Result<Self> {
+        use p256::ecdsa::SigningKey;
+        use p256::pkcs8::DecodePrivateKey;
+
+        let raw = std::fs::read_to_string(path)?;
+        let file: VapidKeypairFile = serde_json::from_str(&raw)?;
+        let signing_key = SigningKey::from_pkcs8_pem(&file.private_pem)?;
+        Ok(Self {
+            signing_key,
+            public_b64url: file.public_b64url,
+            private_pem: file.private_pem,
+        })
+    }
+
+    fn persist(&self, path: &Path) -> anyhow::Result<()> {
+        let file = VapidKeypairFile {
+            private_pem: self.private_pem.clone(),
+            public_b64url: self.public_b64url.clone(),
+            created_at: Timestamp::now(),
+        };
+        let body = serde_json::to_string_pretty(&file)?;
+
+        // Atomic: write to tmp, fsync, rename.
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, &body)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+        }
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    }
+}
+
+// ── Subscription store ──────────────────────────────────────────────────────
+
+/// A browser push subscription. Fields mirror the browser-side
+/// `PushSubscription.toJSON()` with added ownership and bookkeeping.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Subscription {
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+    /// SHA-256 of the bearer token at the time of subscribe. Pushes and
+    /// mutations only fire for subscriptions whose hash matches the
+    /// current (or grace-period) token.
+    pub owner_token_hash: [u8; 32],
+    pub user_agent: String,
+    pub created_at: Timestamp,
+    /// Monotonic counter for optimistic-lock GC: the send path snapshots
+    /// the generation before sending; the GC path removes only if the
+    /// counter still matches. Prevents wiping a freshly re-subscribed
+    /// entry when a concurrent send returns 410.
+    pub generation: u64,
+    /// Origin (scheme + host + optional port) the subscriber registered
+    /// from, e.g. `http://localhost:42041` or `https://aoe.example.com`.
+    /// Used to build absolute URLs in push payloads so the SW's
+    /// `clients.openWindow` resolves to the right deployment regardless
+    /// of its registration scope. Empty on legacy entries that predate
+    /// #1188; the send path skips those with a one-time info log.
+    #[serde(default)]
+    pub origin: String,
+}
+
+pub struct SubscriptionStore {
+    path: PathBuf,
+    subs: RwLock<HashMap<String, Subscription>>,
+    /// Latest send result per endpoint. In memory only: it is diagnostic, and a restart
+    /// resets it to "unknown" rather than writing the store file on every push.
+    delivery: std::sync::Mutex<HashMap<String, DeliveryRecord>>,
+}
+
+/// Most recent delivery results for one endpoint, reported by `/api/push/status`.
+#[derive(Clone, Default, Serialize, Debug, PartialEq)]
+pub struct DeliveryRecord {
+    pub last_success_at: Option<Timestamp>,
+    pub last_failure_at: Option<Timestamp>,
+    pub last_failure: Option<&'static str>,
+}
+
+impl SubscriptionStore {
+    pub fn load_or_empty(path: PathBuf) -> Self {
+        let subs = match std::fs::read_to_string(&path) {
+            Ok(raw) => serde_json::from_str::<Vec<Subscription>>(&raw)
+                .map(|v| v.into_iter().map(|s| (s.endpoint.clone(), s)).collect())
+                .unwrap_or_default(),
+            Err(_) => HashMap::new(),
+        };
+        Self {
+            path,
+            subs: RwLock::new(subs),
+            delivery: Default::default(),
+        }
+    }
+
+    pub async fn get(&self, endpoint: &str) -> Option<Subscription> {
+        self.subs.read().await.get(endpoint).cloned()
+    }
+
+    pub fn record_delivery(&self, endpoint: &str, outcome: super::push_send::SendOutcome) {
+        let mut map = self.delivery.lock().unwrap_or_else(|e| e.into_inner());
+        let rec = map.entry(endpoint.to_string()).or_default();
+        let now = Timestamp::now();
+        if outcome == super::push_send::SendOutcome::Delivered {
+            rec.last_success_at = Some(now);
+        } else {
+            rec.last_failure_at = Some(now);
+            rec.last_failure = Some(outcome.as_str());
+        }
+    }
+
+    pub fn delivery(&self, endpoint: &str) -> Option<DeliveryRecord> {
+        let map = self.delivery.lock().unwrap_or_else(|e| e.into_inner());
+        map.get(endpoint).cloned()
+    }
+
+    /// Drops the records of subscriptions removed on purpose. A dead subscription's
+    /// record outlives its GC: it is how the device learns why pushes stopped.
+    fn forget_deliveries<'a>(&self, endpoints: impl IntoIterator<Item = &'a String>) {
+        let mut map = self.delivery.lock().unwrap_or_else(|e| e.into_inner());
+        for endpoint in endpoints {
+            map.remove(endpoint);
+        }
+    }
+
+    pub async fn snapshot(&self) -> Vec<Subscription> {
+        self.subs.read().await.values().cloned().collect()
+    }
+
+    pub async fn for_owner(&self, owner: &[u8; 32]) -> Vec<Subscription> {
+        self.subs
+            .read()
+            .await
+            .values()
+            .filter(|s| &s.owner_token_hash == owner)
+            .cloned()
+            .collect()
+    }
+
+    pub async fn upsert(&self, mut sub: Subscription) -> anyhow::Result<()> {
+        {
+            let mut guard = self.subs.write().await;
+            if let Some(existing) = guard.get(&sub.endpoint) {
+                sub.generation = existing.generation.saturating_add(1);
+                sub.created_at = existing.created_at;
+            }
+            guard.insert(sub.endpoint.clone(), sub);
+        }
+        self.persist().await
+    }
+
+    pub async fn remove_if_owner(&self, endpoint: &str, owner: &[u8; 32]) -> anyhow::Result<bool> {
+        let removed = {
+            let mut guard = self.subs.write().await;
+            match guard.get(endpoint) {
+                Some(s) if &s.owner_token_hash == owner => {
+                    guard.remove(endpoint);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if removed {
+            self.forget_deliveries([&endpoint.to_string()]);
+            self.persist().await?;
+        }
+        Ok(removed)
+    }
+
+    /// GC a subscription following a push-endpoint 410/404, gated on the
+    /// generation counter so we don't wipe an entry that was re-subscribed
+    /// while the send was in flight.
+    pub async fn gc_stale(&self, endpoint: &str, observed_generation: u64) -> anyhow::Result<bool> {
+        let removed = {
+            let mut guard = self.subs.write().await;
+            match guard.get(endpoint) {
+                Some(s) if s.generation == observed_generation => {
+                    guard.remove(endpoint);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if removed {
+            self.persist().await?;
+        }
+        Ok(removed)
+    }
+
+    /// Drop any subscriptions whose owner hash is not in `valid`.
+    /// Called on token rotation once we know which hashes are
+    /// current-or-grace-period.
+    pub async fn retain_owners(&self, valid: &[[u8; 32]]) -> anyhow::Result<usize> {
+        let removed = {
+            let mut guard = self.subs.write().await;
+            let dropped: Vec<String> = guard
+                .values()
+                .filter(|s| !valid.iter().any(|v| v == &s.owner_token_hash))
+                .map(|s| s.endpoint.clone())
+                .collect();
+            for endpoint in &dropped {
+                guard.remove(endpoint);
+            }
+            self.forget_deliveries(&dropped);
+            dropped.len()
+        };
+        if removed > 0 {
+            self.persist().await?;
+        }
+        Ok(removed)
+    }
+
+    /// Hold the store's lock, stalling every store operation until the guard
+    /// drops.
+    #[cfg(test)]
+    pub(crate) async fn hold_for_test(
+        &self,
+    ) -> tokio::sync::RwLockWriteGuard<'_, HashMap<String, Subscription>> {
+        self.subs.write().await
+    }
+
+    async fn persist(&self) -> anyhow::Result<()> {
+        let all: Vec<Subscription> = self.subs.read().await.values().cloned().collect();
+        let body = serde_json::to_string_pretty(&all)?;
+        let tmp = self.path.with_extension("json.tmp");
+        tokio::fs::write(&tmp, &body).await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).await?;
+        }
+        tokio::fs::rename(&tmp, &self.path).await?;
+        Ok(())
+    }
+}
+
+// ── Module-level state ──────────────────────────────────────────────────────
+
+/// The push feature's mutable state, owned by `AppState.push`.
+pub struct PushState {
+    pub vapid: VapidKeypair,
+    pub store: SubscriptionStore,
+    /// VAPID `sub:` claim identifying the sending application. Must be
+    /// either `mailto:` or an `https://` URL per the spec. Not strongly
+    /// validated by push endpoints in practice.
+    pub subject: String,
+    /// Shared `SEND_CONCURRENCY` budget across the consumer-driven
+    /// (`fire_due_pushes`) and wake-fire (`fire_wake_fired_push`) fan-out
+    /// paths, so a session with many subscribers cannot fan out beyond
+    /// the gateway concurrency the consumer pipeline expects. The admin
+    /// test-push handler (`send_one` in the `/api/push/test` route) is
+    /// intentionally ungated since it is a one-shot user-triggered send.
+    pub send_semaphore: std::sync::Arc<tokio::sync::Semaphore>,
+}
+
+/// VAPID `sub` claim (RFC 8292). Spec requires a `mailto:` or `https://`
+/// URL but does not require deliverability; major push services do not
+/// validate this for reachability in practice. We use the project's
+/// public URL so providers that do care have somewhere real to reach.
+pub const VAPID_SUBJECT: &str = "https://github.com/agent-of-empires/agent-of-empires";
+
+impl PushState {
+    pub fn init(app_dir: &Path) -> anyhow::Result<Self> {
+        let vapid = VapidKeypair::load_or_generate(&app_dir.join("push.vapid.json"))?;
+        let store = SubscriptionStore::load_or_empty(app_dir.join("push.subscriptions.json"));
+        Ok(Self {
+            vapid,
+            store,
+            subject: VAPID_SUBJECT.to_string(),
+            send_semaphore: std::sync::Arc::new(tokio::sync::Semaphore::new(SEND_CONCURRENCY)),
+        })
+    }
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+pub fn base64_url_encode(bytes: &[u8]) -> String {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+pub fn base64_url_decode(s: &str) -> Result<Vec<u8>, base64::DecodeError> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    URL_SAFE_NO_PAD.decode(s)
+}
+
+// ── Consumer task ───────────────────────────────────────────────────────────
+
+/// Push-notification event types that the consumer can fire. Each
+/// has its own server-wide default (in WebConfig) and a per-session
+/// override (in Instance). The dwell requirement also varies by kind:
+/// Waiting uses a longer dwell since Claude often pauses briefly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NotificationEvent {
+    Waiting,
+    Idle,
+    Error,
+}
+
+impl NotificationEvent {
+    pub(crate) fn for_status(status: Status) -> Option<Self> {
+        match status {
+            Status::Waiting => Some(Self::Waiting),
+            Status::Idle => Some(Self::Idle),
+            Status::Error => Some(Self::Error),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Waiting => "waiting",
+            Self::Idle => "idle",
+            Self::Error => "error",
+        }
+    }
+
+    pub(crate) fn dwell_ms(self) -> u64 {
+        match self {
+            Self::Waiting => DWELL_WAITING_MS,
+            _ => DWELL_TERMINAL_MS,
+        }
+    }
+}
+
+/// Per-session timing state the consumer maintains to apply the dwell
+/// requirement and the post-send cooldown per event type.
+#[derive(Default)]
+struct DwellState {
+    /// When the session most recently entered Waiting. None if not
+    /// currently waiting.
+    waiting_since: Option<std::time::Instant>,
+    /// When the session most recently entered Idle.
+    idle_since: Option<std::time::Instant>,
+    /// When the session most recently entered Error.
+    error_since: Option<std::time::Instant>,
+    /// Set while a Retry's `Starting` follows an `Error`: that error's `error_since`, `None`
+    /// once it notified. A return to Error resumes it rather than arming a new one.
+    error_before_start: Option<Option<std::time::Instant>>,
+    /// The `since` of the candidate last put back, so a stale one is put back only once: a lagged
+    /// receiver may never see the change that would settle it.
+    put_back_since: Option<std::time::Instant>,
+    /// Last time a push fired for this session (any event type). Used
+    /// for a shared per-session cooldown: rapid-fire events like
+    /// Error → brief Running → Error don't double-buzz.
+    last_notified: Option<std::time::Instant>,
+    /// Cached title for the payload body.
+    title: String,
+}
+
+/// Max concurrent push sends. Caps the number of parallel outbound
+/// HTTP requests the consumer will hold open; above this, sends queue
+/// behind the semaphore and are processed in FIFO order.
+pub const SEND_CONCURRENCY: usize = 8;
+
+/// Apply status dwell and cooldown before dispatching push notifications.
+pub async fn spawn_consumer(state: std::sync::Arc<super::AppState>) {
+    if state.push.is_none() {
+        return; // feature disabled, nothing to spawn
+    }
+
+    let work = state.runtime.work.clone();
+    work.spawn("server.push_consumer", async move {
+        let client = match super::push_send::build_client() {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::error!(target: "push", error = %e, "push: consumer failed to build reqwest client");
+                return;
+            }
+        };
+        let semaphore = state
+            .push
+            .as_ref()
+            .map(|p| p.send_semaphore.clone())
+            .expect("spawn_consumer requires push enabled; checked above");
+        let mut rx = state.status_tx.subscribe();
+        let mut dwell: HashMap<String, DwellState> = HashMap::new();
+        // Tracks the last suppression reason so we only log on transitions
+        // (active → suppressed, suppressed → active, or reason flip),
+        // instead of every 500ms tick while the dashboard is open.
+        let mut last_suppress_reason: Option<&'static str> = None;
+
+        // Interleave receiving status changes with polling the dwell map for sessions whose
+        // dwell window has elapsed.
+        let mut tick = tokio::time::interval(std::time::Duration::from_millis(500));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+        loop {
+            tokio::select! {
+                biased;
+                _ = state.shutdown.cancelled() => return,
+                recv = rx.recv() => {
+                    match recv {
+                        Ok(change) => handle_status_change(&mut dwell, change),
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                            tracing::warn!(target: "push", lagged = n, "push: consumer lagged, skipped events");
+                            continue;
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                            tracing::info!(target: "push", "push: status channel closed, consumer exiting");
+                            return;
+                        }
+                    }
+                }
+                _ = tick.tick() => {
+                    fire_due_pushes(state.clone(), &client, &semaphore, &mut dwell, &mut last_suppress_reason).await;
+                }
+            }
+        }
+    });
+}
+
+/// The pushes `changes` send when every dwell and cooldown passes before the next change.
+#[cfg(test)]
+pub(crate) fn pushes_for_test(changes: Vec<StatusChange>) -> usize {
+    let mut dwell: HashMap<String, DwellState> = HashMap::new();
+    let later = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+    let mut pushes = 0;
+    for change in changes {
+        handle_status_change(&mut dwell, change);
+        pushes += due_events(&mut dwell, &crate::server::state::WebWatch::Nothing, later).len();
+        dwell
+            .values_mut()
+            .for_each(|state| state.last_notified = None);
+    }
+    pushes
+}
+
+fn handle_status_change(dwell: &mut HashMap<String, DwellState>, change: StatusChange) {
+    if change.boot_seed {
+        return;
+    }
+    let resumes_a_stop = change.resumes_a_stop();
+    let entry = dwell.entry(change.instance_id.clone()).or_default();
+    entry.title = change.instance_title;
+    entry.put_back_since = None;
+    let now = std::time::Instant::now();
+    // Exactly one `*_since` is set at a time.
+    let resumed_error = match (change.old, change.new) {
+        (Status::Error, Status::Starting) => {
+            entry.error_before_start = Some(entry.error_since);
+            None
+        }
+        // Only a rollback resumes the earlier error's dwell; any other launch failure is new.
+        (Status::Starting, Status::Error) => entry
+            .error_before_start
+            .take()
+            .filter(|_| change.restores_prior),
+        _ => {
+            entry.error_before_start = None;
+            None
+        }
+    };
+    entry.waiting_since = None;
+    entry.idle_since = None;
+    entry.error_since = None;
+    match change.new {
+        Status::Waiting => entry.waiting_since = Some(now),
+        Status::Idle if !resumes_a_stop => entry.idle_since = Some(now),
+        Status::Error => entry.error_since = resumed_error.unwrap_or(Some(now)),
+        _ => {}
+    }
+    // Drop entries for transitions into Stopped/Deleting so the map doesn't grow forever in
+    // long-running servers that create and destroy many sessions.
+    if matches!(change.new, Status::Stopped | Status::Deleting) {
+        dwell.remove(&change.instance_id);
+    }
+}
+
+/// Title and body prefix of a status push; `agent` is the session's agent display name.
+fn status_push_text(event: NotificationEvent, agent: Option<&str>) -> (String, &'static str) {
+    match event {
+        NotificationEvent::Waiting => (
+            format!("{} is waiting", agent.unwrap_or("Agent")),
+            "Waiting for input",
+        ),
+        NotificationEvent::Idle => ("Session finished".to_string(), "Agent is idle"),
+        NotificationEvent::Error => ("Session error".to_string(), "Agent errored"),
+    }
+}
+
+/// Resolve whether a given event type should fire for a given instance,
+/// combining server-wide defaults with per-session overrides.
+fn should_fire(
+    event: NotificationEvent,
+    web: &crate::session::config::WebConfig,
+    instance: Option<&crate::session::Instance>,
+) -> bool {
+    let (global, override_val) = match event {
+        NotificationEvent::Waiting => (
+            web.notify_on_waiting,
+            instance.and_then(|i| i.notify_on_waiting),
+        ),
+        NotificationEvent::Idle => (web.notify_on_idle, instance.and_then(|i| i.notify_on_idle)),
+        NotificationEvent::Error => (
+            web.notify_on_error,
+            instance.and_then(|i| i.notify_on_error),
+        ),
+    };
+    override_val.unwrap_or(global)
+}
+
+/// A status event can sit in the dwell map while a concurrent user action
+/// trashes its session. The status poller also sees a deliberately torn-down
+/// tmux pane briefly. Check the current row before delivery so neither race
+/// can turn a trashed session into a false "errored" notification.
+fn notification_matches_live_instance(
+    event: NotificationEvent,
+    instance: &crate::session::Instance,
+) -> bool {
+    if instance.is_trashed() {
+        return false;
+    }
+    matches!(
+        (event, instance.status),
+        (NotificationEvent::Waiting, Status::Waiting)
+            | (NotificationEvent::Idle, Status::Idle)
+            | (NotificationEvent::Error, Status::Error)
+    )
+}
+
+/// A notification whose dwell elapsed, with what selecting it consumed.
+struct Due {
+    id: String,
+    title: String,
+    event: NotificationEvent,
+    since: std::time::Instant,
+    last_notified: Option<std::time::Instant>,
+}
+
+/// Puts back what `due` consumed: the cooldown it started, as nothing was sent, and its dwell
+/// once, as if never selected.
+fn put_back(dwell: &mut HashMap<String, DwellState>, due: Due) {
+    let Some(state) = dwell.get_mut(&due.id) else {
+        return;
+    };
+    state.last_notified = due.last_notified;
+    if state.put_back_since.replace(due.since) == Some(due.since) {
+        return;
+    }
+    match due.event {
+        NotificationEvent::Waiting => state.waiting_since = Some(due.since),
+        NotificationEvent::Idle => state.idle_since = Some(due.since),
+        NotificationEvent::Error => state.error_since = Some(due.since),
+    }
+}
+
+/// The notifications whose dwell has elapsed at `now`, with those sessions disarmed. A session
+/// a foreground window already shows (`web_watch`) is skipped with its dwell still armed, so it
+/// fires once no window covers it.
+fn due_events(
+    dwell: &mut HashMap<String, DwellState>,
+    web_watch: &super::state::WebWatch,
+    now: std::time::Instant,
+) -> Vec<Due> {
+    let mut to_fire = Vec::new();
+    for (id, state) in dwell.iter_mut() {
+        if web_watch.covers(id) {
+            continue;
+        }
+        // Cooldown gates ALL event types for this session.
+        if let Some(last) = state.last_notified {
+            if now.duration_since(last).as_millis() < COOLDOWN_MS as u128 {
+                continue;
+            }
+        }
+
+        // Evaluate each event in priority order.
+        let checks = [
+            (NotificationEvent::Waiting, state.waiting_since),
+            (NotificationEvent::Error, state.error_since),
+            (NotificationEvent::Idle, state.idle_since),
+        ];
+        for (event, since_opt) in checks {
+            let Some(since) = since_opt else { continue };
+            if now.duration_since(since).as_millis() < event.dwell_ms() as u128 {
+                continue;
+            }
+            to_fire.push(Due {
+                id: id.clone(),
+                title: state.title.clone(),
+                event,
+                since,
+                last_notified: state.last_notified.replace(now),
+            });
+            state.waiting_since = None;
+            state.idle_since = None;
+            state.error_since = None;
+            break;
+        }
+    }
+    to_fire
+}
+
+async fn fire_due_pushes(
+    app_state: std::sync::Arc<super::AppState>,
+    client: &reqwest::Client,
+    semaphore: &std::sync::Arc<tokio::sync::Semaphore>,
+    dwell: &mut HashMap<String, DwellState>,
+    last_suppress_reason: &mut Option<&'static str>,
+) {
+    let Some(push) = app_state.push.as_ref() else {
+        return; // feature disabled, nothing to do
+    };
+    let push = push.clone();
+
+    // Suppress pushes when the user is actively using aoe (TUI or web dashboard).
+    // Focus-mode windows only cover their own session; the others still fire.
+    let web_watch = app_state.web_watch_within(std::time::Duration::from_secs(30));
+    let suppress_reason = if crate::session::is_tui_active(std::time::Duration::from_secs(30)) {
+        Some("TUI is active")
+    } else if web_watch == super::state::WebWatch::Everything {
+        Some("web dashboard is active")
+    } else {
+        None
+    };
+    // Only log on transitions.
+    if suppress_reason != *last_suppress_reason {
+        match (*last_suppress_reason, suppress_reason) {
+            (None, Some(reason)) => {
+                tracing::debug!(target: "push", "push: suppressed, {}", reason)
+            }
+            (Some(_), Some(reason)) => {
+                tracing::debug!(target: "push", "push: suppression reason changed to {}", reason)
+            }
+            (Some(prev), None) => {
+                tracing::debug!(target: "push", "push: resumed (was suppressed: {})", prev)
+            }
+            (None, None) => {}
+        }
+        *last_suppress_reason = suppress_reason;
+    }
+    if suppress_reason.is_some() {
+        return;
+    }
+
+    let to_fire = due_events(dwell, &web_watch, std::time::Instant::now());
+    if to_fire.is_empty() {
+        return;
+    }
+
+    // Snapshot instances once; fire_due_pushes holds no locks across
+    // the tokio::spawn boundary below.
+    let instances = app_state.instances.read().await.clone();
+    let web_config = app_state.web_config.clone();
+
+    for due in to_fire {
+        let (instance_id, instance_title, event) = (due.id.clone(), due.title.clone(), due.event);
+        // If the instance vanished (externally deleted, tmux killed, storage file
+        // hand-edited) between the dwell timer starting and firing, skip rather than
+        // sending a notification that deep-links to a 404.
+        let Some(instance) = instances.iter().find(|i| i.id == instance_id) else {
+            dwell.remove(&instance_id);
+            continue;
+        };
+        if !notification_matches_live_instance(event, instance) {
+            // The row moved on before its change reached this consumer, such as a Retry's
+            // Starting over an Error: the candidate stays pending so that change decides it.
+            if !instance.is_trashed() {
+                put_back(dwell, due);
+            }
+            continue;
+        }
+        if !should_fire(event, &web_config, Some(instance)) {
+            continue;
+        }
+
+        // Acp approval and question pushes are dispatched from
+        // `acp_event_listener` with their own tags after the configured response
+        // window, and bypass the TUI/web active-session suppression.
+        if event == NotificationEvent::Waiting
+            && (!app_state
+                .acp_event_store
+                .unresolved_approval_nonces(&instance_id)
+                .is_empty()
+                || !app_state
+                    .acp_event_store
+                    .unresolved_elicitation_nonces(&instance_id)
+                    .is_empty())
+        {
+            continue;
+        }
+
+        let subs = push.store.snapshot().await;
+        if subs.is_empty() {
+            continue;
+        }
+        tracing::info!(
+            target: "push",
+            session = %instance_id,
+            event = ?event,
+            subs = subs.len(),
+            "status push fired"
+        );
+
+        let (title, body_prefix) = status_push_text(event, agent_display_name(instance).as_deref());
+        let body = if instance_title.is_empty() {
+            body_prefix.to_string()
+        } else {
+            format!("{}: {}", body_prefix, instance_title)
+        };
+        let path = format!("/session/{}", instance_id);
+        let tag = format!("session-{}", instance_id);
+
+        for sub in subs {
+            let Some(url) = build_push_url(&sub, &path) else {
+                continue;
+            };
+            let permit_sem = semaphore.clone();
+            let client = client.clone();
+            let push = push.clone();
+            let payload_clone = super::push_send::PushPayload {
+                title: title.to_string(),
+                body: body.clone(),
+                url,
+                tag: tag.clone(),
+                session_id: instance_id.clone(),
+            };
+            app_state
+                .runtime
+                .work
+                .spawn("server.push_send", async move {
+                    let Ok(_permit) = permit_sem.acquire_owned().await else {
+                        return;
+                    };
+                    deliver(&push, &client, &sub, &payload_clone, PUSH_TTL_SECS).await;
+                });
+        }
+    }
+}
+
+/// Fire a one-shot push notification when a structured view session's pending
+/// `ScheduleWakeup` actually triggers. Called from the structured view event
+/// listener when a `UserPromptSent` arrives while a `WakeupScheduled`
+/// is the most recent un-fired wakeup for the session. Bypasses the
+/// dwell/cooldown machinery the status-change consumer uses because
+/// the wake fire is already a discrete event, not a sticky state.
+///
+/// Respects the same active-use suppression as `fire_due_pushes` (TUI
+/// open within the last 30s OR a web window showing this session active
+/// within 30s),
+/// and the server-wide `web.notify_on_wake_fire` opt-out. See #1091.
+pub async fn fire_wake_fired_push(
+    state: std::sync::Arc<super::AppState>,
+    session_id: &str,
+    session_title: &str,
+    reason: Option<&str>,
+) {
+    let Some(push) = state.push.as_ref().cloned() else {
+        return;
+    };
+    let web_config = state.web_config.clone();
+    if !web_config.notifications_enabled || !web_config.notify_on_wake_fire {
+        return;
+    }
+    if crate::session::is_tui_active(std::time::Duration::from_secs(30)) {
+        tracing::debug!(
+            target: "push.wake_fired",
+            session = %session_id,
+            "suppressed: TUI is active"
+        );
+        return;
+    }
+    if state
+        .web_watch_within(std::time::Duration::from_secs(30))
+        .covers(session_id)
+    {
+        tracing::debug!(
+            target: "push.wake_fired",
+            session = %session_id,
+            "suppressed: web dashboard is active"
+        );
+        return;
+    }
+
+    let subs = push.store.snapshot().await;
+    if subs.is_empty() {
+        return;
+    }
+    let client = match super::push_send::build_client() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(
+                target: "push.wake_fired",
+                "failed to build reqwest client: {e}"
+            );
+            return;
+        }
+    };
+
+    let body_suffix = if session_title.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", session_title)
+    };
+    let body = match reason {
+        Some(r) if !r.is_empty() => format!("Agent resumed{}: {}", body_suffix, r),
+        _ => format!("Agent resumed{}", body_suffix),
+    };
+    let path = format!("/session/{}", session_id);
+    let tag = format!("session-{}", session_id);
+
+    for sub in subs {
+        let Some(url) = build_push_url(&sub, &path) else {
+            continue;
+        };
+        let client = client.clone();
+        let push = push.clone();
+        let permit_sem = push.send_semaphore.clone();
+        let payload_clone = super::push_send::PushPayload {
+            title: "Scheduled wakeup fired".to_string(),
+            body: body.clone(),
+            url,
+            tag: tag.clone(),
+            session_id: session_id.to_string(),
+        };
+        state.runtime.work.spawn("server.wake_push", async move {
+            let Ok(_permit) = permit_sem.acquire_owned().await else {
+                return;
+            };
+            deliver(&push, &client, &sub, &payload_clone, PUSH_TTL_SECS).await;
+        });
+    }
+}
+
+/// Pushes each "sandbox login required" notice (at most one per episode). `notices` is
+/// subscribed before the startup producers run, so no hold's notice is missed.
+pub(crate) async fn spawn_login_required_consumer(
+    state: std::sync::Arc<super::AppState>,
+    notices: tokio::sync::mpsc::UnboundedReceiver<super::sandbox_login::LoginRequiredNotice>,
+) {
+    if state.push.is_none() {
+        return;
+    }
+    let work = state.runtime.work.clone();
+    work.spawn("server.sandbox_login_push_consumer", async move {
+        let shutdown = state.shutdown.clone();
+        super::sandbox_login::forward_notices(notices, &shutdown, |notice| {
+            let state = state.clone();
+            async move { fire_sandbox_login_push(state, &notice.session_id, &notice.tool).await }
+        })
+        .await;
+    });
+}
+
+/// What the "sandbox login required" push shows and where it leads.
+#[derive(Debug, PartialEq, Eq)]
+struct SandboxLoginPush {
+    title: &'static str,
+    body: String,
+    path: String,
+    tag: &'static str,
+}
+
+impl SandboxLoginPush {
+    /// Names the agent and the session; the session by its id when it has no title (or is gone).
+    fn new(session_id: &str, tool: &str, session_title: Option<&str>) -> Self {
+        let name = session_title
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .unwrap_or(session_id);
+        Self {
+            title: "Sandbox login required",
+            body: format!("Log in {tool} to continue: {name}"),
+            path: format!("/session/{session_id}"),
+            tag: "sandbox-login",
+        }
+    }
+}
+
+/// Fire the one push of a login-needed episode for the unattended session `session_id`.
+pub async fn fire_sandbox_login_push(
+    state: std::sync::Arc<super::AppState>,
+    session_id: &str,
+    tool: &str,
+) {
+    let Some(push) = state.push.as_ref().cloned() else {
+        return;
+    };
+    if !state.web_config.notifications_enabled {
+        return;
+    }
+    if crate::session::is_tui_active(std::time::Duration::from_secs(30)) {
+        tracing::debug!(target: "push.sandbox_login", session = %session_id, "suppressed: TUI is active");
+        return;
+    }
+    if state
+        .web_watch_within(std::time::Duration::from_secs(30))
+        .covers(session_id)
+    {
+        tracing::debug!(target: "push.sandbox_login", session = %session_id, "suppressed: web dashboard is active");
+        return;
+    }
+    let subs = push.store.snapshot().await;
+    if subs.is_empty() {
+        return;
+    }
+    let client = match super::push_send::build_client() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(target: "push.sandbox_login", "failed to build reqwest client: {e}");
+            return;
+        }
+    };
+    let title = state
+        .instances
+        .read()
+        .await
+        .iter()
+        .find(|i| i.id == session_id)
+        .map(|i| i.title.clone());
+    let content = SandboxLoginPush::new(session_id, tool, title.as_deref());
+
+    for sub in subs {
+        let Some(url) = build_push_url(&sub, &content.path) else {
+            continue;
+        };
+        let client = client.clone();
+        let push = push.clone();
+        let permit_sem = push.send_semaphore.clone();
+        let payload = super::push_send::PushPayload {
+            title: content.title.to_string(),
+            body: content.body.clone(),
+            url,
+            tag: content.tag.to_string(),
+            session_id: session_id.to_string(),
+        };
+        state
+            .runtime
+            .work
+            .spawn("server.sandbox_login_push", async move {
+                let Ok(_permit) = permit_sem.acquire_owned().await else {
+                    return;
+                };
+                deliver(&push, &client, &sub, &payload, PUSH_TTL_SECS).await;
+            });
+    }
+}
+
+/// Build an absolute URL for a push payload by joining the
+/// subscription's recorded origin with a leading-slash path. Returns
+/// `None` for legacy subscriptions with no origin recorded (predate
+/// #1188): the caller should skip those entries and rely on the
+/// re-subscribe affordance in the UI to refresh the entry.
+///
+/// One info log per call site fires once we hit an empty-origin
+/// subscription so the operator can see why pushes are being dropped.
+pub fn build_push_url(sub: &Subscription, path: &str) -> Option<String> {
+    if sub.origin.is_empty() {
+        tracing::info!(
+            target: "push",
+            "skipping push: subscription has no origin, ask user to re-subscribe (#1188)"
+        );
+        return None;
+    }
+    let origin = sub.origin.trim_end_matches('/');
+    let path = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("/{}", path)
+    };
+    Some(format!("{origin}{path}"))
+}
+
+/// Apple's push service (Safari and iOS home screen apps). WebKit revokes a subscription
+/// after a few pushes that show no notification, so silent retract pushes must skip it.
+pub fn is_apple_endpoint(endpoint: &str) -> bool {
+    reqwest::Url::parse(endpoint)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h == "push.apple.com" || h.ends_with(".push.apple.com"))
+        })
+        .unwrap_or(false)
+}
+
+/// Whether a push that the service worker handles without showing anything may go to
+/// this subscription.
+pub fn accepts_silent_push(sub: &Subscription) -> bool {
+    !is_apple_endpoint(&sub.endpoint)
+}
+
+/// Send one push, record its outcome, and drop the subscription when the push service
+/// says it can never be delivered.
+pub async fn deliver<T: Serialize>(
+    push: &PushState,
+    client: &reqwest::Client,
+    sub: &Subscription,
+    payload: &T,
+    ttl_secs: u32,
+) -> super::push_send::SendOutcome {
+    let outcome = super::push_send::send_one(client, push, sub, payload, ttl_secs).await;
+    tracing::debug!(target: "push", status = outcome.as_str(), "push delivered");
+    push.store.record_delivery(&sub.endpoint, outcome);
+    if outcome.is_dead() {
+        match push.store.gc_stale(&sub.endpoint, sub.generation).await {
+            Ok(true) => tracing::info!(target: "push", "dead push subscription removed"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::warn!(target: "push", "Failed to GC stale push subscription: {e}")
+            }
+        }
+    }
+    outcome
+}
+
+pub fn sha256_token(token: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(token.as_bytes());
+    let out = h.finalize();
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(&out);
+    arr
+}
+
+// ── HTTP handlers ───────────────────────────────────────────────────────────
+
+use axum::extract::{Extension, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::Json;
+use std::sync::Arc;
+
+use super::auth::AuthenticatedTokenHash;
+use super::AppState;
+
+/// Body accepted by POST /api/push/subscribe. Mirrors the browser's
+/// `PushSubscription.toJSON()` output.
+#[derive(Deserialize)]
+pub struct SubscribeBody {
+    pub endpoint: String,
+    pub keys: SubscribeKeys,
+}
+
+#[derive(Deserialize)]
+pub struct SubscribeKeys {
+    pub p256dh: String,
+    pub auth: String,
+}
+
+#[derive(Deserialize)]
+pub struct EndpointBody {
+    pub endpoint: String,
+}
+
+#[derive(Serialize)]
+pub struct TestResult {
+    pub delivered: u32,
+    pub failed: u32,
+    pub gone: u32,
+    /// The failure outcome, e.g. `key-mismatch`, when nothing was delivered.
+    pub reason: Option<&'static str>,
+}
+
+#[derive(Deserialize)]
+pub struct StatusQuery {
+    pub endpoint: Option<String>,
+}
+
+/// GET /api/push/status Tells the client whether the feature is enabled server-wide, the
+/// VAPID public key, and, given `?endpoint=`, what the server knows about that subscription.
+pub async fn get_status(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<AuthenticatedTokenHash>>,
+    axum::extract::Query(query): axum::extract::Query<StatusQuery>,
+) -> Json<serde_json::Value> {
+    let Some(push) = state.push.as_ref() else {
+        return Json(serde_json::json!({ "enabled": state.push_enabled }));
+    };
+    let mut body = serde_json::json!({
+        "enabled": state.push_enabled,
+        "public_key": push.vapid.public_b64url,
+    });
+    if let Some(endpoint) = query.endpoint.filter(|e| !e.is_empty()) {
+        body["subscription"] = subscription_status(push, &endpoint, auth.map(|a| a.0 .0)).await;
+    }
+    Json(body)
+}
+
+async fn subscription_status(
+    push: &PushState,
+    endpoint: &str,
+    owner: Option<[u8; 32]>,
+) -> serde_json::Value {
+    let sub = push.store.get(endpoint).await;
+    let delivery = push.store.delivery(endpoint).unwrap_or_default();
+    serde_json::json!({
+        "registered": sub.is_some(),
+        "owned": sub.is_some_and(|s| Some(s.owner_token_hash) == owner),
+        "last_success_at": delivery.last_success_at,
+        "last_failure_at": delivery.last_failure_at,
+        "last_failure": delivery.last_failure,
+    })
+}
+
+/// GET /api/push/vapid-public-key
+/// Returns the base64url-encoded raw public key for the browser's
+/// `pushManager.subscribe({ applicationServerKey })` call.
+pub async fn get_vapid_public_key(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let push = state.push.as_ref().ok_or(StatusCode::NOT_FOUND)?;
+    Ok(Json(
+        serde_json::json!({ "public_key": push.vapid.public_b64url }),
+    ))
+}
+
+/// POST /api/push/subscribe
+/// Stores a browser subscription, binding it to the requesting token's
+/// hash. Idempotent: re-subscribing the same endpoint updates the stored
+/// keys/user-agent and bumps the generation counter (the GC path uses
+/// that counter to avoid wiping freshly-re-subscribed entries when a
+/// concurrent 410 arrives for the old generation).
+pub async fn subscribe(
+    State(state): State<Arc<AppState>>,
+    peer: super::peer::ConnectionPeer,
+    auth: Option<Extension<AuthenticatedTokenHash>>,
+    headers: HeaderMap,
+    body: Result<Json<SubscribeBody>, axum::extract::rejection::JsonRejection>,
+) -> Result<StatusCode, axum::response::Response> {
+    use axum::response::IntoResponse;
+    let (Some(Extension(auth)), super::peer::ConnectionPeer::Tcp(peer)) = (auth, peer) else {
+        return Err((
+            StatusCode::CONFLICT,
+            "Push subscriptions require browser ownership",
+        )
+            .into_response());
+    };
+    if state.read_only {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    }
+    let Json(body) = body.map_err(|rej| rej.into_response())?;
+    let push = state
+        .push
+        .as_ref()
+        .ok_or_else(|| StatusCode::NOT_FOUND.into_response())?;
+
+    // Minimal shape validation so we don't store garbage.
+    if body.endpoint.is_empty() || body.keys.p256dh.is_empty() || body.keys.auth.is_empty() {
+        return Err(StatusCode::BAD_REQUEST.into_response());
+    }
+
+    // The daemon POSTs to whatever is stored here, so an unvalidated endpoint
+    // turns this route into a request forwarder into anything the daemon can
+    // reach. A push service is always https, and never a literal loopback,
+    // private or link-local address: same address rules as callbacks, which
+    // `callback::validate_callback_url` already encodes.
+    let endpoint_url =
+        reqwest::Url::parse(&body.endpoint).map_err(|_| StatusCode::BAD_REQUEST.into_response())?;
+    if endpoint_url.scheme() != "https" {
+        return Err(StatusCode::BAD_REQUEST.into_response());
+    }
+    if let Some(host) = endpoint_url.host_str() {
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+            if crate::server::callback::is_forbidden_target(ip) {
+                return Err(StatusCode::BAD_REQUEST.into_response());
+            }
+        }
+    }
+
+    let user_agent = headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+
+    let externally_secure = state.ingress(peer, &headers).externally_secure;
+    let origin = extract_request_origin(&headers, externally_secure).unwrap_or_default();
+    // The endpoint path is a capability; only its host may be logged.
+    let endpoint_host = endpoint_url.host_str().unwrap_or_default().to_string();
+
+    let sub = Subscription {
+        endpoint: body.endpoint,
+        p256dh: body.keys.p256dh,
+        auth: body.keys.auth,
+        owner_token_hash: auth.0,
+        user_agent,
+        created_at: Timestamp::now(),
+        generation: 0,
+        origin,
+    };
+    push.store
+        .upsert(sub)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+    tracing::info!(target: "push", origin = %endpoint_host, "push subscription added");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Extract the client's origin (scheme + host + optional port) from the request headers.
+/// Without an `Origin` header the scheme is `https` only when a trusted proxy asserted it.
+pub fn extract_request_origin(headers: &HeaderMap, externally_secure: bool) -> Option<String> {
+    let origin_header = headers
+        .get(axum::http::header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty() && *s != "null");
+    if let Some(s) = origin_header {
+        return Some(s.trim_end_matches('/').to_string());
+    }
+    let host = headers
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty())?;
+    let scheme = if externally_secure { "https" } else { "http" };
+    Some(format!("{scheme}://{host}"))
+}
+
+/// POST /api/push/unsubscribe
+/// Removes a subscription by endpoint. Requires owner match: cross-token
+/// attempts return 403 (intentionally visible: helps debug "why isn't
+/// my disable working" without leaking whether the endpoint exists).
+pub async fn unsubscribe(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<AuthenticatedTokenHash>>,
+    body: Result<Json<EndpointBody>, axum::extract::rejection::JsonRejection>,
+) -> Result<StatusCode, axum::response::Response> {
+    use axum::response::IntoResponse;
+    let Some(Extension(auth)) = auth else {
+        return Err((
+            StatusCode::CONFLICT,
+            "Push subscriptions require browser ownership",
+        )
+            .into_response());
+    };
+    if state.read_only {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    }
+    let Json(body) = body.map_err(|rej| rej.into_response())?;
+    let push = state
+        .push
+        .as_ref()
+        .ok_or_else(|| StatusCode::NOT_FOUND.into_response())?;
+    if body.endpoint.is_empty() {
+        return Err(StatusCode::BAD_REQUEST.into_response());
+    }
+    let removed = push
+        .store
+        .remove_if_owner(&body.endpoint, &auth.0)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+    tracing::info!(target: "push", removed, "push subscription removed");
+    if removed {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        // Either the endpoint doesn't exist or belongs to another owner.
+        // Return 403 rather than 204 so clients know the call did nothing.
+        Err(StatusCode::FORBIDDEN.into_response())
+    }
+}
+
+/// POST /api/push/test
+/// Fires a single notification to the given endpoint (which MUST belong
+/// to the caller). Used by the "Send test notification" button. No
+/// fire-to-all fallback: that would let any authenticated caller spam
+/// every subscriber.
+pub async fn test(
+    State(state): State<Arc<AppState>>,
+    auth: Option<Extension<AuthenticatedTokenHash>>,
+    body: Result<Json<EndpointBody>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<TestResult>, axum::response::Response> {
+    use axum::response::IntoResponse;
+    let Some(Extension(auth)) = auth else {
+        return Err((
+            StatusCode::CONFLICT,
+            "Push subscriptions require browser ownership",
+        )
+            .into_response());
+    };
+    if state.read_only {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    }
+    let Json(body) = body.map_err(|rej| rej.into_response())?;
+    let push = state
+        .push
+        .as_ref()
+        .ok_or_else(|| StatusCode::NOT_FOUND.into_response())?;
+    if body.endpoint.is_empty() {
+        return Err(StatusCode::BAD_REQUEST.into_response());
+    }
+
+    // Confirm ownership before doing anything.
+    let owned = push
+        .store
+        .for_owner(&auth.0)
+        .await
+        .into_iter()
+        .find(|s| s.endpoint == body.endpoint);
+    let Some(subscription) = owned else {
+        return Err(StatusCode::FORBIDDEN.into_response());
+    };
+
+    let client = match super::push_send::build_client() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::error!(target: "push", error = %e, "push: failed to build reqwest client");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        }
+    };
+
+    let Some(url) = build_push_url(&subscription, "/") else {
+        // Stale subscription with no recorded origin.
+        tracing::info!(
+            target: "push",
+            endpoint = %super::push_send::endpoint_origin(&subscription.endpoint).unwrap_or_default(),
+            "test push skipped: subscription has no origin, ask user to re-subscribe (#1188)"
+        );
+        return Err(StatusCode::CONFLICT.into_response());
+    };
+    let payload = super::push_send::PushPayload {
+        title: "Agent of Empires".to_string(),
+        body: "Test notification. If you see this on your lock screen, push is working."
+            .to_string(),
+        url,
+        tag: "aoe-test".to_string(),
+        session_id: String::new(),
+    };
+
+    tokio::time::sleep(std::time::Duration::from_millis(TEST_DELAY_MS)).await;
+
+    let outcome = deliver(push, &client, &subscription, &payload, PUSH_TTL_SECS).await;
+    use super::push_send::SendOutcome;
+    let delivered = outcome == SendOutcome::Delivered;
+    Ok(Json(TestResult {
+        delivered: u32::from(delivered),
+        failed: u32::from(matches!(
+            outcome,
+            SendOutcome::Rejected | SendOutcome::Failed
+        )),
+        gone: u32::from(outcome.is_dead()),
+        reason: (!delivered).then(|| outcome.as_str()),
+    }))
+}
+
+/// Test-only: how many "errored" pushes `changes` send when the consumer ticks after each one,
+/// every tick past both the dwell and the cooldown.
+#[cfg(test)]
+pub(crate) fn errors_pushed(changes: impl IntoIterator<Item = StatusChange>) -> usize {
+    let watch = super::state::WebWatch::Nothing;
+    let start = std::time::Instant::now();
+    let mut dwell = HashMap::new();
+    let mut pushed = 0;
+    for (tick, change) in (1u32..).zip(changes) {
+        handle_status_change(&mut dwell, change);
+        let now = start + std::time::Duration::from_secs(3600) * tick;
+        pushed += due_events(&mut dwell, &watch, now)
+            .iter()
+            .filter(|due| due.event == NotificationEvent::Error)
+            .count();
+    }
+    pushed
+}
+
+/// The wrapper's base agent name, so `work-claude` reads as Claude.
+fn agent_display_name(instance: &crate::session::Instance) -> Option<String> {
+    let tool = crate::tmux::status_rules::detection_tool(
+        &instance.source_profile,
+        &instance.tool,
+        &instance.detect_as,
+    );
+    let alias = crate::tmux::status_rules::effective_detect_as(
+        &instance.source_profile,
+        &instance.tool,
+        &instance.detect_as,
+    );
+    crate::agents::labels_for(&tool)
+        .or_else(|| crate::agents::labels_for(&alias))
+        .map(|(name, _)| name)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn waiting_push_title_names_the_session_agent() {
+        for tool in ["claude", "codex", "opencode"] {
+            let name = crate::agents::labels_for(tool).unwrap().0;
+            assert_eq!(
+                status_push_text(NotificationEvent::Waiting, Some(&name)).0,
+                format!("{name} is waiting")
+            );
+        }
+        assert_eq!(
+            status_push_text(NotificationEvent::Waiting, Some("Zeta")).0,
+            "Zeta is waiting"
+        );
+        assert_eq!(
+            status_push_text(NotificationEvent::Waiting, None).0,
+            "Agent is waiting"
+        );
+        assert_eq!(
+            status_push_text(NotificationEvent::Idle, Some("Codex")).0,
+            "Session finished"
+        );
+        assert!(crate::agents::labels_for("not-an-agent").is_none());
+
+        let mut wrapper = crate::session::Instance::new("w", "/tmp/push-title");
+        wrapper.tool = "work-claude".to_string();
+        wrapper.detect_as = "claude".to_string();
+        let claude = crate::agents::labels_for("claude").unwrap().0;
+        assert_eq!(agent_display_name(&wrapper), Some(claude));
+        wrapper.detect_as.clear();
+        wrapper.tool = "codex".to_string();
+        assert_eq!(agent_display_name(&wrapper).as_deref(), Some("Codex"));
+        wrapper.tool = "unknown-wrapper".to_string();
+        assert_eq!(agent_display_name(&wrapper), None);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn wrapper_with_own_status_rules_keeps_its_base_agent_label() {
+        const PROFILE: &str = "push-title-rules";
+        let _registry = crate::tmux::status_rules::ProfileRegistryGuard::take(PROFILE);
+        let mut config = crate::session::Config::default();
+        config
+            .agents
+            .entry("work-claude".to_string())
+            .or_default()
+            .status_rules = vec![crate::session::config::StatusRule {
+            status: crate::agents::HookStatus::Waiting,
+            contains: Some("approve?".to_string()),
+            regex: None,
+        }];
+        crate::tmux::status_rules::install_from_config(PROFILE, &config);
+
+        let mut wrapper = crate::session::Instance::new("w", "/tmp/push-title-rules");
+        wrapper.source_profile = PROFILE.to_string();
+        wrapper.tool = "work-claude".to_string();
+        wrapper.detect_as = "claude".to_string();
+        let claude = crate::agents::labels_for("claude").unwrap().0;
+        assert_eq!(agent_display_name(&wrapper), Some(claude));
+    }
+
+    #[test]
+    fn publish_status_change_carries_the_profile_and_skips_a_no_op() {
+        let (tx, mut rx) = tokio::sync::broadcast::channel(4);
+        let mut inst = crate::session::Instance::new("t", "/tmp/p");
+        inst.source_profile = "work".to_string();
+        inst.status = Status::Running;
+        let old = inst.status;
+
+        publish_status_change(&tx, &inst, old);
+        assert!(
+            rx.try_recv().is_err(),
+            "an unmoved status publishes nothing"
+        );
+
+        inst.status = Status::Stopped;
+        publish_status_change(&tx, &inst, old);
+        let change = rx.try_recv().expect("the move is published");
+        assert_eq!(change.instance_id, inst.id);
+        assert_eq!(change.effective_profile, "work");
+        assert_eq!((change.old, change.new), (Status::Running, Status::Stopped));
+    }
+
+    use super::*;
+
+    #[test]
+    fn vapid_keypair_is_generated_once_and_reloaded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("push.vapid.json");
+        let first = VapidKeypair::load_or_generate(&path).unwrap();
+        assert!(first.public_b64url.len() > 80);
+        assert!(first.private_pem.contains("BEGIN PRIVATE KEY"));
+        let second = VapidKeypair::load_or_generate(&path).unwrap();
+        assert_eq!(first.public_b64url, second.public_b64url);
+        assert_eq!(first.private_pem, second.private_pem);
+    }
+
+    /// Re-subscribing bumps the generation, and a GC only removes the
+    /// generation it observed failing.
+    #[tokio::test]
+    async fn subscription_generation_gates_stale_gc() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("push.subscriptions.json");
+        let store = SubscriptionStore::load_or_empty(path);
+
+        let sub = Subscription {
+            endpoint: "https://push.example/abc".into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [1u8; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "http://localhost:8080".into(),
+        };
+        store.upsert(sub.clone()).await.unwrap();
+        store.upsert(sub.clone()).await.unwrap();
+        let all = store.snapshot().await;
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].generation, 1);
+
+        assert!(!store.gc_stale(&sub.endpoint, 0).await.unwrap());
+        assert_eq!(store.snapshot().await.len(), 1);
+        assert!(store.gc_stale(&sub.endpoint, 1).await.unwrap());
+        assert_eq!(store.snapshot().await.len(), 0);
+    }
+
+    #[test]
+    fn silent_pushes_skip_apple_endpoints_only() {
+        let cases = [
+            ("https://web.push.apple.com/QGuQyavXutnMH8r", false),
+            ("https://api.push.apple.com/3/device/abc", false),
+            ("https://fcm.googleapis.com/fcm/send/abc", true),
+            ("https://updates.push.services.mozilla.com/wpush/v2/x", true),
+            ("https://wns2-bn3p.notify.windows.com/w/?token=x", true),
+            ("https://push.apple.com.evil.example/x", true),
+            ("https://notpush.apple.com/x", true),
+            ("not a url", true),
+        ];
+        for (endpoint, silent_ok) in cases {
+            let sub = Subscription {
+                endpoint: endpoint.into(),
+                p256dh: "pk".into(),
+                auth: "auth".into(),
+                owner_token_hash: [1u8; 32],
+                user_agent: "UA".into(),
+                created_at: Timestamp::now(),
+                generation: 0,
+                origin: String::new(),
+            };
+            assert_eq!(accepts_silent_push(&sub), silent_ok, "{endpoint}");
+        }
+    }
+
+    /// A later success does not erase the last failure, so the client can compare the
+    /// two timestamps; a failure keeps the most recent reason.
+    #[test]
+    fn delivery_record_tracks_latest_success_and_failure() {
+        use super::super::push_send::SendOutcome;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = SubscriptionStore::load_or_empty(tmp.path().join("s.json"));
+        let ep = "https://push.example/abc";
+        assert_eq!(store.delivery(ep), None);
+
+        store.record_delivery(ep, SendOutcome::Failed);
+        store.record_delivery(ep, SendOutcome::KeyMismatch);
+        let rec = store.delivery(ep).unwrap();
+        assert_eq!(rec.last_failure, Some("key-mismatch"));
+        assert!(rec.last_success_at.is_none() && rec.last_failure_at.is_some());
+
+        store.record_delivery(ep, SendOutcome::Delivered);
+        let after = store.delivery(ep).unwrap();
+        assert!(after.last_success_at >= rec.last_failure_at);
+        assert_eq!(after.last_failure, Some("key-mismatch"));
+    }
+
+    #[tokio::test]
+    async fn retain_owners_keeps_grace_token_drops_rest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("push.subscriptions.json");
+        let store = SubscriptionStore::load_or_empty(path);
+
+        let mk = |hash: [u8; 32], endpoint: &str| Subscription {
+            endpoint: endpoint.to_string(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: hash,
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "http://localhost:8080".into(),
+        };
+        store.upsert(mk([1u8; 32], "https://x/1")).await.unwrap();
+        store.upsert(mk([2u8; 32], "https://x/2")).await.unwrap();
+        store.upsert(mk([3u8; 32], "https://x/3")).await.unwrap();
+        assert_eq!(store.snapshot().await.len(), 3);
+
+        // Keep current (hash 2) and grace (hash 1); drop hash 3.
+        let removed = store.retain_owners(&[[1u8; 32], [2u8; 32]]).await.unwrap();
+        assert_eq!(removed, 1);
+        let remaining: Vec<_> = store
+            .snapshot()
+            .await
+            .into_iter()
+            .map(|s| s.endpoint)
+            .collect();
+        assert_eq!(remaining.len(), 2);
+        assert!(remaining.contains(&"https://x/1".to_string()));
+        assert!(remaining.contains(&"https://x/2".to_string()));
+
+        // After grace expires, only hash 2 remains valid. hash 1 drops.
+        let removed = store.retain_owners(&[[2u8; 32]]).await.unwrap();
+        assert_eq!(removed, 1);
+        assert_eq!(store.snapshot().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn delivery_records_drop_with_removed_subscriptions_but_outlive_gc() {
+        use crate::server::push_send::SendOutcome;
+        let tmp = tempfile::tempdir().unwrap();
+        let store = SubscriptionStore::load_or_empty(tmp.path().join("push.subscriptions.json"));
+        let sub = |endpoint: &str, owner: u8| Subscription {
+            endpoint: endpoint.into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [owner; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "http://localhost:8080".into(),
+        };
+        for (endpoint, owner) in [
+            ("https://p/unsub", 1),
+            ("https://p/rotated", 2),
+            ("https://p/dead", 1),
+        ] {
+            store.upsert(sub(endpoint, owner)).await.unwrap();
+            store.record_delivery(endpoint, SendOutcome::Failed);
+        }
+
+        assert!(store
+            .remove_if_owner("https://p/unsub", &[1u8; 32])
+            .await
+            .unwrap());
+        assert_eq!(store.retain_owners(&[[1u8; 32]]).await.unwrap(), 1);
+        assert!(store.gc_stale("https://p/dead", 0).await.unwrap());
+
+        assert_eq!(store.delivery("https://p/unsub"), None);
+        assert_eq!(store.delivery("https://p/rotated"), None);
+        assert!(store.delivery("https://p/dead").is_some());
+    }
+
+    #[tokio::test]
+    async fn remove_if_owner_blocks_cross_owner() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("push.subscriptions.json");
+        let store = SubscriptionStore::load_or_empty(path);
+
+        let sub = Subscription {
+            endpoint: "https://push.example/abc".into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [1u8; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "http://localhost:8080".into(),
+        };
+        store.upsert(sub).await.unwrap();
+
+        // Different owner must not succeed.
+        let removed = store
+            .remove_if_owner("https://push.example/abc", &[2u8; 32])
+            .await
+            .unwrap();
+        assert!(!removed);
+        assert_eq!(store.snapshot().await.len(), 1);
+
+        // Correct owner succeeds.
+        let removed = store
+            .remove_if_owner("https://push.example/abc", &[1u8; 32])
+            .await
+            .unwrap();
+        assert!(removed);
+        assert_eq!(store.snapshot().await.len(), 0);
+    }
+
+    /// The push URL's origin comes from the Origin header when the browser sent one,
+    /// otherwise from the trusted proxy's asserted scheme plus Host. A `null` Origin (an opaque
+    /// context) is no signal.
+    #[test]
+    fn extract_request_origin_prefers_origin_then_forwarded_host() {
+        let origin = |headers: &[(&str, &str)], secure: bool| {
+            let mut h = HeaderMap::new();
+            for (name, value) in headers {
+                h.insert(
+                    axum::http::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                    value.parse().unwrap(),
+                );
+            }
+            extract_request_origin(&h, secure)
+        };
+        let host = ("host", "aoe.example.com");
+
+        type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool, Option<&'a str>);
+        let cases: &[Case] = &[
+            (
+                "origin wins over host",
+                &[
+                    ("origin", "http://localhost:42041"),
+                    ("host", "ignored.example"),
+                ],
+                false,
+                Some("http://localhost:42041"),
+            ),
+            (
+                "trailing slash trimmed",
+                &[("origin", "https://aoe.example.com/")],
+                false,
+                Some("https://aoe.example.com"),
+            ),
+            (
+                "null origin falls back to host",
+                &[("origin", "null"), host],
+                true,
+                Some("https://aoe.example.com"),
+            ),
+            (
+                "a trusted proxy's https assertion",
+                &[host],
+                true,
+                Some("https://aoe.example.com"),
+            ),
+            (
+                "an unasserted scheme is never https",
+                &[("x-forwarded-proto", "https"), host],
+                false,
+                Some("http://aoe.example.com"),
+            ),
+            ("no signal", &[], false, None),
+        ];
+        for (name, headers, secure, want) in cases {
+            assert_eq!(origin(headers, *secure).as_deref(), *want, "{name}");
+        }
+    }
+
+    #[test]
+    fn build_push_url_joins_origin_and_path() {
+        let sub = Subscription {
+            endpoint: "https://push.example/abc".into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [1u8; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "http://localhost:42041".into(),
+        };
+        assert_eq!(
+            build_push_url(&sub, "/session/abc").as_deref(),
+            Some("http://localhost:42041/session/abc")
+        );
+    }
+
+    #[test]
+    fn build_push_url_trims_origin_trailing_slash() {
+        let sub = Subscription {
+            endpoint: "https://push.example/abc".into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [1u8; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: "https://aoe.example.com/".into(),
+        };
+        assert_eq!(
+            build_push_url(&sub, "/").as_deref(),
+            Some("https://aoe.example.com/")
+        );
+    }
+
+    #[test]
+    fn build_push_url_none_for_empty_origin() {
+        let sub = Subscription {
+            endpoint: "https://push.example/abc".into(),
+            p256dh: "pk".into(),
+            auth: "auth".into(),
+            owner_token_hash: [1u8; 32],
+            user_agent: "UA".into(),
+            created_at: Timestamp::now(),
+            generation: 0,
+            origin: String::new(),
+        };
+        assert_eq!(build_push_url(&sub, "/session/abc"), None);
+    }
+
+    #[test]
+    fn dwell_starts_on_enter_waiting_and_clears_on_exit() {
+        let mut dwell: HashMap<String, DwellState> = HashMap::new();
+        let id = "sess-1".to_string();
+
+        // Enter Waiting: dwell starts.
+        handle_status_change(
+            &mut dwell,
+            StatusChange {
+                instance_id: id.clone(),
+                instance_title: "my session".to_string(),
+                effective_profile: "default".into(),
+                old: Status::Running,
+                new: Status::Waiting,
+                at: Timestamp::now(),
+                restores_prior: false,
+                boot_seed: false,
+            },
+        );
+        assert!(dwell.get(&id).unwrap().waiting_since.is_some());
+        assert_eq!(dwell.get(&id).unwrap().title, "my session");
+
+        // Leave Waiting: dwell clears (but entry still exists so
+        // last_notified survives for cooldown checking).
+        handle_status_change(
+            &mut dwell,
+            StatusChange {
+                instance_id: id.clone(),
+                instance_title: "my session".to_string(),
+                effective_profile: "default".into(),
+                old: Status::Waiting,
+                new: Status::Running,
+                at: Timestamp::now(),
+                restores_prior: false,
+                boot_seed: false,
+            },
+        );
+        assert!(dwell.get(&id).unwrap().waiting_since.is_none());
+    }
+
+    /// An Idle entered from Stopped or Starting never pushes, however long a Retry's
+    /// launch prepares; a turn that ends Idle does.
+    #[test]
+    fn a_resumed_stop_is_no_idle_push() {
+        for (case, old, restores_prior, want) in [
+            ("turn-ended", Status::Running, false, 1),
+            ("resumed-stop", Status::Stopped, false, 0),
+            ("rolled-back-resume", Status::Starting, true, 0),
+            ("launched-then-idle", Status::Starting, false, 0),
+        ] {
+            let got = pushes_for_test(vec![StatusChange {
+                instance_id: "sess-5977".into(),
+                instance_title: "retry".into(),
+                effective_profile: "default".into(),
+                old,
+                new: Status::Idle,
+                at: Timestamp::now(),
+                restores_prior,
+                boot_seed: false,
+            }]);
+            assert_eq!(got, want, "{case}");
+        }
+    }
+
+    /// #5671: a Retry's rollback to Error resumes the earlier error instead of arming a second
+    /// "errored" push. Any other launch failure, such as a Terminal launch or a Retry's new worker
+    /// failing, is new and notifies again once the cooldown has passed.
+    #[test]
+    fn only_a_retry_rollback_resumes_the_earlier_error() {
+        let change = |old, new, restores_prior| StatusChange {
+            instance_id: "sess-5671".into(),
+            instance_title: "retry".into(),
+            effective_profile: "default".into(),
+            old,
+            new,
+            at: Timestamp::now(),
+            restores_prior,
+            boot_seed: false,
+        };
+        let watch = crate::server::state::WebWatch::Nothing;
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+        // (statuses before the launch, whether the error already notified and its cooldown has
+        // passed, whether a tick selected it but the live row was already Starting, whether the
+        // Error is a rollback, notifications due)
+        let cases = [
+            (vec![Status::Running, Status::Error], true, false, true, 0),
+            (vec![Status::Running, Status::Error], false, false, true, 1),
+            (vec![Status::Running, Status::Error], false, true, true, 1),
+            (vec![Status::Running, Status::Error], true, false, false, 1),
+        ];
+        for (before, notified, skipped, rollback, want) in cases {
+            let mut dwell: HashMap<String, DwellState> = HashMap::new();
+            for pair in before.windows(2) {
+                handle_status_change(&mut dwell, change(pair[0], pair[1], false));
+            }
+            if notified {
+                assert_eq!(due_events(&mut dwell, &watch, later).len(), 1, "{before:?}");
+                dwell.get_mut("sess-5671").unwrap().last_notified = None;
+            }
+            if skipped {
+                let due = due_events(&mut dwell, &watch, later);
+                assert_eq!(due.len(), 1, "{before:?}");
+                due.into_iter().for_each(|due| put_back(&mut dwell, due));
+            }
+            let prior = *before.last().unwrap();
+            handle_status_change(&mut dwell, change(prior, Status::Starting, false));
+            handle_status_change(
+                &mut dwell,
+                change(Status::Starting, Status::Error, rollback),
+            );
+            let due = due_events(&mut dwell, &watch, later);
+            assert_eq!(
+                due.len(),
+                want,
+                "{before:?} notified={notified} skipped={skipped} rollback={rollback}"
+            );
+        }
+    }
+
+    /// #5921: a candidate the live row no longer matches is put back once, for the change that
+    /// will decide it. A receiver that lagged past that change doesn't keep re-selecting it; a
+    /// change that does arrive allows one more.
+    #[test]
+    fn a_stale_candidate_is_put_back_once_until_a_change_arrives() {
+        let change = |old, new| StatusChange {
+            instance_id: "sess-5921".into(),
+            instance_title: "stale".into(),
+            effective_profile: "default".into(),
+            old,
+            new,
+            at: Timestamp::now(),
+            restores_prior: false,
+            boot_seed: false,
+        };
+        let watch = crate::server::state::WebWatch::Nothing;
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+        let mut dwell: HashMap<String, DwellState> = HashMap::new();
+        handle_status_change(&mut dwell, change(Status::Running, Status::Error));
+        let mut selected = Vec::new();
+        for _ in 0..3 {
+            let due = due_events(&mut dwell, &watch, later);
+            selected.push(due.len());
+            due.into_iter().for_each(|due| put_back(&mut dwell, due));
+        }
+        // A discarded candidate sent nothing, so it leaves no cooldown behind: the change's own
+        // candidate is selected at the same instant.
+        handle_status_change(&mut dwell, change(Status::Error, Status::Error));
+        selected.push(due_events(&mut dwell, &watch, later).len());
+        assert_eq!(selected, [1, 1, 0, 1]);
+    }
+
+    #[test]
+    fn a_boot_seed_arms_no_push() {
+        let watch = crate::server::state::WebWatch::Nothing;
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(3600);
+        for new in [Status::Idle, Status::Waiting, Status::Error] {
+            let mut dwell: HashMap<String, DwellState> = HashMap::new();
+            handle_status_change(
+                &mut dwell,
+                StatusChange {
+                    instance_id: "sess-seed".into(),
+                    instance_title: "seed".into(),
+                    effective_profile: "default".into(),
+                    old: Status::Running,
+                    new,
+                    at: Timestamp::now(),
+                    restores_prior: false,
+                    boot_seed: true,
+                },
+            );
+            assert!(due_events(&mut dwell, &watch, later).is_empty(), "{new:?}");
+        }
+    }
+
+    #[test]
+    fn due_events_hold_sessions_a_window_shows_until_it_stops_showing_them() {
+        use crate::server::state::WebWatch;
+        let now = std::time::Instant::now();
+        let elapsed = now - std::time::Duration::from_millis(DWELL_WAITING_MS + 1);
+        let waiting = |title: &str| DwellState {
+            waiting_since: Some(elapsed),
+            title: title.to_string(),
+            ..DwellState::default()
+        };
+        let mut dwell = HashMap::from([
+            ("focused".to_string(), waiting("f")),
+            ("other".to_string(), waiting("o")),
+        ]);
+        let ids = |fired: Vec<Due>| {
+            let mut ids: Vec<String> = fired.into_iter().map(|due| due.id).collect();
+            ids.sort();
+            ids
+        };
+
+        let focus_window =
+            WebWatch::Sessions(std::collections::HashSet::from(["focused".to_string()]));
+        assert_eq!(
+            ids(due_events(&mut dwell, &focus_window, now)),
+            ["other"],
+            "a focus window must not hold back other sessions"
+        );
+        assert!(
+            dwell["focused"].waiting_since.is_some(),
+            "held dwell stays armed"
+        );
+        assert!(
+            dwell["other"].waiting_since.is_none(),
+            "fired dwell is disarmed"
+        );
+
+        assert_eq!(
+            ids(due_events(&mut dwell, &WebWatch::Nothing, now)),
+            ["focused"],
+            "the held session fires once no window shows it"
+        );
+        assert!(due_events(&mut dwell, &WebWatch::Nothing, now).is_empty());
+    }
+
+    #[test]
+    fn dwell_switches_between_event_types() {
+        let mut dwell: HashMap<String, DwellState> = HashMap::new();
+        let id = "sess-3".to_string();
+        let ev = |new: Status| StatusChange {
+            instance_id: id.clone(),
+            instance_title: "s".into(),
+            effective_profile: "default".into(),
+            old: Status::Running,
+            new,
+            at: Timestamp::now(),
+            restores_prior: false,
+            boot_seed: false,
+        };
+
+        handle_status_change(&mut dwell, ev(Status::Waiting));
+        let s = dwell.get(&id).unwrap();
+        assert!(s.waiting_since.is_some());
+        assert!(s.idle_since.is_none());
+        assert!(s.error_since.is_none());
+
+        handle_status_change(&mut dwell, ev(Status::Error));
+        let s = dwell.get(&id).unwrap();
+        assert!(s.waiting_since.is_none());
+        assert!(s.idle_since.is_none());
+        assert!(s.error_since.is_some());
+
+        handle_status_change(&mut dwell, ev(Status::Idle));
+        let s = dwell.get(&id).unwrap();
+        assert!(s.waiting_since.is_none());
+        assert!(s.idle_since.is_some());
+        assert!(s.error_since.is_none());
+    }
+
+    #[test]
+    fn should_fire_respects_per_session_override() {
+        use crate::session::config::WebConfig;
+        use crate::session::Instance;
+
+        let web = WebConfig {
+            notifications_enabled: true,
+            notify_on_waiting: true,
+            notify_on_idle: false, // globally off
+            notify_on_error: true,
+            notify_on_wake_fire: true,
+            ..WebConfig::default()
+        };
+
+        // No instance (session not in state): fall back to web defaults.
+        assert!(should_fire(NotificationEvent::Waiting, &web, None));
+        assert!(!should_fire(NotificationEvent::Idle, &web, None));
+        assert!(should_fire(NotificationEvent::Error, &web, None));
+
+        // Instance with no overrides: inherits web defaults.
+        let mut inst = Instance::new("t", "/tmp");
+        assert!(should_fire(NotificationEvent::Waiting, &web, Some(&inst)));
+        assert!(!should_fire(NotificationEvent::Idle, &web, Some(&inst)));
+        assert!(should_fire(NotificationEvent::Error, &web, Some(&inst)));
+
+        // Session opts INTO idle despite global default off; this is
+        // the "I want to babysit this one long session" case.
+        inst.notify_on_idle = Some(true);
+        assert!(should_fire(NotificationEvent::Idle, &web, Some(&inst)));
+
+        // Session opts OUT of waiting despite global on; this is the
+        // "stop spamming me about this noisy session" case.
+        inst.notify_on_waiting = Some(false);
+        assert!(!should_fire(NotificationEvent::Waiting, &web, Some(&inst)));
+
+        // Error unaffected: per-event-type overrides don't cross-pollute.
+        assert!(should_fire(NotificationEvent::Error, &web, Some(&inst)));
+    }
+
+    #[test]
+    fn notification_delivery_requires_a_current_live_matching_status() {
+        use crate::session::Instance;
+
+        let mut inst = Instance::new("t", "/tmp");
+        inst.status = Status::Waiting;
+        assert!(notification_matches_live_instance(
+            NotificationEvent::Waiting,
+            &inst
+        ));
+        assert!(!notification_matches_live_instance(
+            NotificationEvent::Error,
+            &inst
+        ));
+
+        // Trash deliberately stops the pane.
+        inst.trash();
+        assert!(!notification_matches_live_instance(
+            NotificationEvent::Waiting,
+            &inst
+        ));
+    }
+
+    #[test]
+    fn dwell_entry_drops_on_stopped() {
+        let mut dwell: HashMap<String, DwellState> = HashMap::new();
+        let id = "sess-2".to_string();
+        handle_status_change(
+            &mut dwell,
+            StatusChange {
+                instance_id: id.clone(),
+                instance_title: "s".to_string(),
+                effective_profile: "default".into(),
+                old: Status::Running,
+                new: Status::Waiting,
+                at: Timestamp::now(),
+                restores_prior: false,
+                boot_seed: false,
+            },
+        );
+        assert!(dwell.contains_key(&id));
+        handle_status_change(
+            &mut dwell,
+            StatusChange {
+                instance_id: id.clone(),
+                instance_title: "s".to_string(),
+                effective_profile: "default".into(),
+                old: Status::Waiting,
+                new: Status::Stopped,
+                at: Timestamp::now(),
+                restores_prior: false,
+                boot_seed: false,
+            },
+        );
+        assert!(!dwell.contains_key(&id));
+    }
+
+    #[test]
+
+    fn sandbox_login_push_content_names_the_agent_and_the_session() {
+        let expected = |body: &str| SandboxLoginPush {
+            title: "Sandbox login required",
+            body: body.to_string(),
+            path: "/session/sess-1".to_string(),
+            tag: "sandbox-login",
+        };
+        assert_eq!(
+            SandboxLoginPush::new("sess-1", "codex", Some("nightly")),
+            expected("Log in codex to continue: nightly")
+        );
+        for missing in [None, Some(""), Some("  ")] {
+            assert_eq!(
+                SandboxLoginPush::new("sess-1", "codex", missing),
+                expected("Log in codex to continue: sess-1"),
+                "{missing:?}"
+            );
+        }
+    }
+}

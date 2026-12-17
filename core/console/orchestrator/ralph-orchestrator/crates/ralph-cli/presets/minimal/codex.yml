@@ -1,0 +1,26 @@
+# Ralph Orchestrator Configuration - Codex
+# v2 nested format
+#
+# Requires:
+# - `codex` installed
+# - Auth for Codex (either `codex login` or `OPENAI_API_KEY`/`CODEX_API_KEY`)
+
+# Event loop settings
+event_loop:
+  completion_promise: "LOOP_COMPLETE"
+  max_iterations: 100
+  max_runtime_seconds: 14400           # 4 hours
+  idle_timeout_secs: 1800
+
+# CLI backend settings
+cli:
+  backend: "codex"
+  prompt_mode: "arg"
+
+# Core behaviors (always injected into prompts)
+core:
+  specs_dir: ".ralph/specs/"
+  guardrails:
+    - "Fresh context each iteration: save learnings to memories for the next one"
+    - "Search the codebase before assuming something is not implemented"
+    - "Tests, typecheck, lint, and audit must pass before work counts as done"

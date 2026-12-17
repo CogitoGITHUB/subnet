@@ -1,0 +1,240 @@
+{
+  "description": "Configuration schema for RivetKit registry. This is typically passed to the setup() function.",
+  "type": "object",
+  "properties": {
+    "workerThreads": {
+      "description": "Experimental. Runs actor JavaScript on worker threads, at most maxActorsPerThread actors per thread. Leave it out to run every actor on the main thread. Requires the native runtime on Node.js or Bun.",
+      "type": "object",
+      "properties": {
+        "entrypoint": {
+          "description": "Module every worker thread imports, as a file URL or absolute path. Importing it must call setup(). Default: the file that calls setup()",
+          "type": "string"
+        },
+        "maxActorsPerThread": {
+          "description": "Most actors on one worker thread, counting actors that are starting or stopping. An actor that blocks its thread delays at most maxActorsPerThread - 1 others, at any load. 1 gives every actor its own thread; larger values use less memory per actor. Required",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "maxThreads": {
+          "description": "Most worker threads of this registry. It holds at most maxThreads * maxActorsPerThread awake actors; a start beyond that is refused and logged as actor.worker_threads_full. Default: half the process memory limit divided by 64 MiB, rounded down to a minimum of one",
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "maxActorsPerThread"
+      ],
+      "additionalProperties": false
+    },
+    "use": {
+      "description": "Actor definitions. Keys are actor names, values are actor definitions.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    },
+    "maxIncomingMessageSize": {
+      "description": "Maximum size of incoming WebSocket messages in bytes. Default: 65536",
+      "type": "number"
+    },
+    "maxOutgoingMessageSize": {
+      "description": "Maximum size of outgoing WebSocket messages in bytes. Default: 1048576",
+      "type": "number"
+    },
+    "noWelcome": {
+      "description": "Disable the welcome message on startup. Default: false",
+      "type": "boolean"
+    },
+    "sqlite": {
+      "description": "SQLite runtime configuration.",
+      "type": "object",
+      "properties": {
+        "backend": {
+          "description": "SQLite backend to use. Native defaults to local. Wasm defaults to remote and cannot use local.",
+          "type": "string",
+          "enum": [
+            "local",
+            "remote"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "logging": {
+      "description": "Logging configuration.",
+      "type": "object",
+      "properties": {
+        "level": {
+          "description": "Log level for RivetKit. Default: 'warn'",
+          "type": "string",
+          "enum": [
+            "trace",
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "fatal",
+            "silent"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "endpoint": {
+      "description": "Endpoint URL to connect to Rivet Engine. Supports URL auth syntax: https://namespace:token@api.rivet.dev. Can also be set via RIVET_ENDPOINT environment variable.",
+      "type": "string"
+    },
+    "token": {
+      "description": "Authentication token for Rivet Engine. Can also be set via RIVET_TOKEN environment variable.",
+      "type": "string"
+    },
+    "namespace": {
+      "description": "Namespace to use. Default: 'default'. Can also be set via RIVET_NAMESPACE environment variable.",
+      "type": "string"
+    },
+    "headers": {
+      "description": "Additional headers to include in requests to Rivet Engine.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "staticDir": {
+      "description": "Directory to serve static files from. When set, registry.start() serves static files alongside the actor API.",
+      "type": "string"
+    },
+    "httpBasePath": {
+      "description": "Base path for the local RivetKit API. Default: '/'",
+      "type": "string"
+    },
+    "httpPort": {
+      "description": "Port to run the local HTTP server on. Default: 6421",
+      "type": "number"
+    },
+    "httpHost": {
+      "description": "Host to bind the local HTTP server to.",
+      "type": "string"
+    },
+    "startEngine": {
+      "description": "Starts the full Rust engine process locally. Default: false",
+      "type": "boolean"
+    },
+    "engineVersion": {
+      "description": "Version of the local engine package to use. Defaults to the current RivetKit version.",
+      "type": "string"
+    },
+    "startServices": {
+      "description": "Starts Services when RivetKit manages a local Engine. Enabled by default for a managed local Engine. Set RIVET_RUN_SERVICES=0 or startServices: false to disable.",
+      "type": "boolean"
+    },
+    "configurePool": {
+      "description": "Automatically configure serverless nodes in the engine.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name of the node pool.",
+          "type": "string"
+        },
+        "url": {
+          "description": "URL of the serverless platform to configure nodes.",
+          "type": "string"
+        },
+        "headers": {
+          "description": "Headers to include in requests to the serverless platform.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "requestLifespan": {
+          "description": "Maximum lifespan of a request in seconds.",
+          "type": "number"
+        },
+        "drainGracePeriod": {
+          "description": "Grace period before the serverless request is forcibly closed, in seconds.",
+          "type": "number"
+        },
+        "metadata": {
+          "description": "Additional metadata to pass to the serverless platform.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "metadataPollInterval": {
+          "description": "Interval in milliseconds between metadata polls from the engine. Defaults to 10000 milliseconds (10 seconds).",
+          "type": "number"
+        },
+        "drainOnVersionUpgrade": {
+          "description": "Drain nodes when a new version is deployed. Defaults to true.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "serverless": {
+      "description": "Configuration for serverless deployment mode.",
+      "type": "object",
+      "properties": {
+        "basePath": {
+          "description": "Base path for serverless API routes. Default: '/api/rivet'",
+          "type": "string"
+        },
+        "maxStartPayloadBytes": {
+          "description": "Maximum POST /start body size in bytes. Default: 16777216",
+          "type": "number"
+        },
+        "publicEndpoint": {
+          "description": "The endpoint that clients should connect to. Supports URL auth syntax: https://namespace:token@api.rivet.dev",
+          "type": "string"
+        },
+        "publicToken": {
+          "description": "Token that clients should use when connecting via the public endpoint.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "node": {
+      "description": "Configuration for node mode.",
+      "type": "object",
+      "properties": {
+        "totalSlots": {
+          "description": "Total number of actor slots available. Default: 100000",
+          "type": "number"
+        },
+        "poolName": {
+          "description": "Name of this node pool. Default: 'default'",
+          "type": "string"
+        },
+        "nodeKey": {
+          "description": "Deprecated. Authentication key for the node.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Version number of this node. Default: 1",
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "use"
+  ],
+  "additionalProperties": false,
+  "title": "RivetKit Registry Configuration"
+}

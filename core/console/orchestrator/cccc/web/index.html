@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-ui-style="lcd">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      (() => {
+        const read = (key) => {
+          try {
+            return localStorage.getItem(key);
+          } catch {
+            // Storage can be unavailable in hardened or private browser contexts.
+            return null;
+          }
+        };
+        const stored = read("cccc-theme");
+        const automatic = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const theme = stored === "light" || stored === "dark" ? stored : automatic;
+        const root = document.documentElement;
+        root.classList.add(theme);
+        // The palette each theme uses, read as uiStyle.ts reads it, so the first paint
+        // already shows the chosen ground.
+        for (const mode of ["light", "dark"]) {
+          const palette = read("cccc-ui-lcd-palette-" + mode);
+          root.setAttribute(
+            "data-lcd-palette-" + mode,
+            palette === "gray" || palette === "blue" ? palette : "default",
+          );
+        }
+      })();
+    </script>
+    <script>
+      // A notification click can reach the page after DOMContentLoaded but before the app's
+      // modules run. Keep those clicks until receivePushTargets takes over, which checks them.
+      (() => {
+        try {
+          const container = navigator.serviceWorker;
+          if (!container) return;
+          const kept = [];
+          const keep = (event) => {
+            if (event.data?.type === "cccc:push:open") kept.push(event);
+          };
+          container.addEventListener("message", keep);
+          window.__ccccTakeEarlyWorkerMessages = () => {
+            container.removeEventListener("message", keep);
+            window.__ccccTakeEarlyWorkerMessages = undefined;
+            return kept;
+          };
+        } catch {
+          // A sandboxed frame cannot read it, and no click can reach one.
+        }
+      })();
+    </script>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" />
+    <title>CCCC - AI Agent Collaboration</title>
+    <meta
+      name="description"
+      content="Multi-agent AI collaboration platform for software development"
+    />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%logo.svg" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body data-lcd-scope>
+    <div id="root"></div>
+    <!-- Keeps #root from being the last child of <body>. Overlays and Mermaid's temporary render
+         element are added to and removed from the end of <body>; while #root is last, each such
+         change toggles its :last-child state and restyles the whole app. -->
+    <div hidden></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,330 @@
+version: 2
+# Each entry groups minor and patch updates into one PR and majors into
+# another, and caps open version-update PRs.
+updates:
+  # cargo
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "rust"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      cargo-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      cargo-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # docker
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "docker"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+    groups:
+      docker-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      docker-major:
+        patterns: ["*"]
+        update-types: ["major"]
+
+  # github-actions
+  - package-ecosystem: "github-actions"
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "github_actions"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      actions-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # npm: web
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    # One slot beyond the three groups for the ungrouped pre-1.0 minors.
+    open-pull-requests-limit: 4
+    labels:
+      - "dependencies"
+      - "javascript"
+      - "area:web"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      web-minor-patch:
+        patterns: ["*"]
+        # Pre-1.0 minor updates may break compatibility; project policy
+        # keeps them in separate PRs for review.
+        exclude-patterns:
+          - "@assistant-ui/*"
+          - "eslint-plugin-react-refresh"
+          - "oxfmt"
+        update-types: ["minor", "patch"]
+      # Batch pre-1.0 patches by project choice, not a SemVer compatibility guarantee.
+      web-pre1-patch:
+        patterns:
+          - "@assistant-ui/*"
+          - "eslint-plugin-react-refresh"
+          - "oxfmt"
+        update-types: ["patch"]
+      web-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      web-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        exclude-patterns:
+          - "@assistant-ui/*"
+          - "eslint-plugin-react-refresh"
+          - "oxfmt"
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tailwindcss/*"
+        update-types: ["version-update:semver-major"]
+
+  # npm: acp-worker/aoe-agent
+  - package-ecosystem: "npm"
+    directory: "/acp-worker/aoe-agent"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "javascript"
+      - "area:web"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      aoe-agent-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      aoe-agent-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      aoe-agent-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # npm: acp-worker/adapters/* (one pinned ACP adapter per directory).
+  # These pins are what `aoe acp doctor --fix` installs, so without
+  # dependabot the bundled adapter version rots by design (#1017). Kept
+  # weekly, unlike the monthly entries, so users get upstream agent fixes.
+  - package-ecosystem: "npm"
+    directories:
+      - "/acp-worker/adapters/claude-agent-acp"
+      - "/acp-worker/adapters/codex-acp"
+      - "/acp-worker/adapters/pi-acp"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "javascript"
+      - "area:infra"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      adapters-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      adapters-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      adapters-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # npm: acp-worker/test-shim
+  - package-ecosystem: "npm"
+    directory: "/acp-worker/test-shim"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "javascript"
+      - "area:web"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      test-shim-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      test-shim-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      test-shim-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # npm: website
+  - package-ecosystem: "npm"
+    directory: "/website"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "javascript"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      website-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      website-major:
+        patterns: ["*"]
+        update-types: ["major"]
+      website-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@tailwindcss/*"
+        update-types: ["version-update:semver-major"]
+
+  # pip: CI toolchain editor
+  - package-ecosystem: "pip"
+    directory: "/.github/scripts"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+      - "area:infra"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      ci-scripts-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      ci-scripts-major:
+        patterns: ["*"]
+        update-types: ["major"]
+
+  # pip: optional X publishing
+  - package-ecosystem: "pip"
+    directory: "/marketing/x"
+    versioning-strategy: "increase-if-necessary"
+    schedule:
+      interval: "monthly"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 2
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      marketing-x-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      marketing-x-major:
+        patterns: ["*"]
+        update-types: ["major"]

@@ -4,11 +4,17 @@
 //! The models live here so that the server can draw them and the client can
 //! feed them keys, without either side depending on a plugin.
 
+pub mod agent_mail;
+pub mod agent_state;
+pub mod grants;
+pub mod inbox;
+pub mod layouts;
 pub mod mux_bar;
 pub mod mux_box;
 pub mod mux_menu;
 pub mod rail;
 pub mod state;
+pub mod worktree;
 
 pub use mux_bar::{
     BarModel, Clock, KeyHint, Prompt, TabEntry, BAR_ORDER, BAR_PLACES, DAY_NAMES, MONTH_NAMES,

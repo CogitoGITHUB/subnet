@@ -453,7 +453,7 @@ impl Registry {
                 let count = self.children(agent.id).len();
                 if count > 0 {
                     let label = format!("{} · {}", agent.name, count);
-                    pieces.push(Piece::edge(mux_box::edge_line("├", "┤", &label, "", width)));
+                    pieces.push(Piece::edge(Row::border(mux_box::edge_line("├", "┤", &label, "", width))));
                 }
             }
             self.push_tree(Some(agent.id), depth + 1, pieces, width);

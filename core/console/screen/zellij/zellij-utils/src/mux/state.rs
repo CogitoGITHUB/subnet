@@ -390,13 +390,7 @@ impl MuxChrome {
         let model = &client.bar.model;
         let mut lines = match role {
             MuxRole::TabBar => model.tab_rows(cols, rows),
-            MuxRole::StatusBar => {
-                if client.bar.menu.pending.is_empty() {
-                    model.status_rows(cols, rows, &menu)
-                } else {
-                    whichkey_rows(&client.mode_info, &client.bar.menu.pending, cols, rows)
-                }
-            },
+            MuxRole::StatusBar => model.status_rows(cols, rows, &menu),
             MuxRole::CompactBar => model.compact_rows(cols, rows),
             MuxRole::ModeHints => {
                 whichkey_rows(&client.mode_info, &client.bar.menu.pending, cols, rows)

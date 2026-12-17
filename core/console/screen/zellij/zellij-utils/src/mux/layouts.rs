@@ -562,7 +562,7 @@ impl Layout {
         match self.kind {
             LayoutKind::Bsp => {
                 if let Some(root) = self.root.take() {
-                    self.root = remove_node(root, pane);
+                    self.root = remove_node(*root, pane).map(Box::new);
                 }
                 self.sync_panes();
             },
@@ -588,12 +588,12 @@ impl Layout {
                 let Some(root) = self.root.take() else {
                     return false;
                 };
-                let Some(mut root) = remove_node(root, pane) else {
+                let Some(mut root) = remove_node(*root, pane) else {
                     self.root = None;
                     return false;
                 };
                 let moved = insert_at(&mut root, target, pane, 0, true);
-                self.root = Some(root);
+                self.root = Some(Box::new(root));
                 self.sync_panes();
                 moved
             },
@@ -635,9 +635,9 @@ impl Layout {
                 },
             },
             LayoutKind::Master => {
-                compute_master(&self.panes, area, self.master_count, self.master_ratio)
+                out = compute_master(&self.panes, area, self.master_count, self.master_ratio)
             },
-            LayoutKind::Scrolling => compute_scrolling(&self.panes, area),
+            LayoutKind::Scrolling => out = compute_scrolling(&self.panes, area),
         }
         out
     }

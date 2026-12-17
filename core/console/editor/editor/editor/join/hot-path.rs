@@ -105,6 +105,9 @@ mod update_drive;
 mod update_table;
 #[path = "../tui/text/text-motion.rs"]
 mod text_motion;
+#[allow(dead_code)]
+#[path = "../tui/text/search-ops.rs"]
+mod search_ops;
 #[path = "../tui/float/box-shared.rs"]
 mod box_shared;
 #[path = "../tui/notify/notify.rs"]
@@ -217,6 +220,12 @@ mod adapter;
 
 #[path = "../tui/tabs/finder.rs"]
 mod finder;
+
+#[path = "../tui/marks/marks.rs"]
+mod marks;
+
+#[path = "../tui/marks/marks-keys-shared.rs"]
+mod marks_keys;
 
 #[path = "../entry/update/update-build.rs"]
 mod update_build;
@@ -1043,6 +1052,10 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 )],
             )
         }
+        rust_exports::OP_SEARCH => {
+            let action = wire_json::arg(request, "action");
+            search_ops::run(&action, &request.args)
+        }
         rust_exports::OP_SECURITY_STATE_CHANGING => {
             let action = wire_json::arg(request, "action");
             (
@@ -1213,6 +1226,129 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
             true,
             vec![("text".to_string(), finder_keys::find_keys_text())],
         ),
+        rust_exports::OP_MARK_KEYS => (
+            true,
+            vec![
+                ("marks".to_string(), marks_keys::mark_keys_text()),
+                ("jumps".to_string(), marks_keys::jump_keys_text()),
+            ],
+        ),
+        rust_exports::OP_MARKS => {
+            let action = wire_json::arg(request, "action");
+            let count = wire_json::arg(request, "count")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(1);
+            let file = wire_json::arg(request, "file");
+            let line = wire_json::arg(request, "line")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let column = wire_json::arg(request, "column")
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0);
+            let at = marks::Location::new(file, line, column);
+            let out = match action.as_str() {
+                "set" => {
+                    let mut table = marks::Marks::from_lines(&wire_json::arg(request, "marks"));
+                    let name = marks::mark_name(&wire_json::arg(request, "name"));
+                    let text = match name {
+                        Some(name) => match table.set(name, at) {
+                            Ok(()) => format!("mark {} set", name),
+                            Err(refusal) => refusal.to_string(),
+                        },
+                        None => "a mark name is one letter a-z".to_string(),
+                    };
+                    vec![
+                        ("marks".to_string(), table.to_lines()),
+                        ("text".to_string(), text),
+                    ]
+                }
+                "get" => {
+                    let table = marks::Marks::from_lines(&wire_json::arg(request, "marks"));
+                    let name = marks::mark_name(&wire_json::arg(request, "name"));
+                    match name.and_then(|name| table.get(name)) {
+                        Some(found) => vec![
+                            ("found".to_string(), "1".to_string()),
+                            ("file".to_string(), found.file.clone()),
+                            ("line".to_string(), found.line.to_string()),
+                            ("column".to_string(), found.column.to_string()),
+                        ],
+                        None => vec![("found".to_string(), "0".to_string())],
+                    }
+                }
+                "remove" => {
+                    let mut table = marks::Marks::from_lines(&wire_json::arg(request, "marks"));
+                    if let Some(name) = marks::mark_name(&wire_json::arg(request, "name")) {
+                        table.remove(name);
+                    }
+                    vec![("marks".to_string(), table.to_lines())]
+                }
+                "clear" => vec![("marks".to_string(), marks::Marks::new().to_lines())],
+                "list" => {
+                    let table = marks::Marks::from_lines(&wire_json::arg(request, "marks"));
+                    vec![("text".to_string(), table.text())]
+                }
+                "jump-push" => {
+                    let saved = wire_json::arg(request, "jumps");
+                    let mut jumps = if saved.trim().is_empty() {
+                        marks::Jumps::new(at.clone())
+                    } else {
+                        marks::Jumps::from_lines(&saved)
+                    };
+                    jumps.record(at);
+                    vec![
+                        ("jumps".to_string(), jumps.to_lines()),
+                        ("text".to_string(), jumps.list().text(jumps.here())),
+                    ]
+                }
+                "jump-back" | "jump-forward" => {
+                    let mut jumps = marks::Jumps::from_lines(&wire_json::arg(request, "jumps"));
+                    jumps.move_here(at);
+                    let target = if action == "jump-back" {
+                        jumps.back(count)
+                    } else {
+                        jumps.forward(count)
+                    };
+                    let mut answer = vec![("jumps".to_string(), jumps.to_lines())];
+                    match target {
+                        Some(target) => {
+                            answer.push(("moved".to_string(), "1".to_string()));
+                            answer.push(("file".to_string(), target.file));
+                            answer.push(("line".to_string(), target.line.to_string()));
+                            answer.push(("column".to_string(), target.column.to_string()));
+                        }
+                        None => answer.push(("moved".to_string(), "0".to_string())),
+                    }
+                    answer
+                }
+                "jump-list" => {
+                    let jumps = marks::Jumps::from_lines(&wire_json::arg(request, "jumps"));
+                    vec![("text".to_string(), jumps.list().text(jumps.here()))]
+                }
+                "jump-picker" => {
+                    let jumps = marks::Jumps::from_lines(&wire_json::arg(request, "jumps"));
+                    vec![("text".to_string(), jumps.picker_lines())]
+                }
+                "picker-script" => {
+                    let entries = std::path::PathBuf::from(wire_json::arg(request, "entries"));
+                    let text = marks::picker_script(&entries, &finder::preview_path());
+                    vec![("text".to_string(), text)]
+                }
+                "parse-pick" => match marks::parse_picker_line(&wire_json::arg(request, "text")) {
+                    Some(picked) => vec![
+                        ("found".to_string(), "1".to_string()),
+                        ("file".to_string(), picked.file),
+                        ("line".to_string(), picked.line.to_string()),
+                        ("column".to_string(), picked.column.to_string()),
+                    ],
+                    None => vec![("found".to_string(), "0".to_string())],
+                },
+                _ => vec![],
+            };
+            (true, out)
+        }
         rust_exports::OP_TAB_KEYS => (
             true,
             vec![

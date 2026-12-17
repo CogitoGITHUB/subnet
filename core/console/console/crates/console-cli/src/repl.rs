@@ -128,16 +128,28 @@ fn find_console_entry() -> Option<std::path::PathBuf> {
         .find(|c| c.is_file())
 }
 
-fn zellij_command() -> std::process::Command {
+fn zellij_binary() -> Option<std::path::PathBuf> {
+    // zellij ships in the console prefix, next to this binary, or in its
+    // own prefix on older installs; PATH is the last resort.
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|d| d.join("zellij")));
+    if let Some(path) = beside {
+        if path.is_file() {
+            return Some(path);
+        }
+    }
     let home = std::env::var("HOME").unwrap_or_default();
-    let own = format!(
+    let own = std::path::PathBuf::from(format!(
         "{home}/.local/share/state/prefix/zellij/current/bin/zellij"
-    );
-    let bin = if std::path::Path::new(&own).is_file() {
-        own
-    } else {
-        String::from("zellij")
-    };
+    ));
+    if own.is_file() {
+        return Some(own);
+    }
+    which::which("zellij").ok()
+}
+
+fn zellij_command(bin: &std::path::Path) -> std::process::Command {
     let me = std::env::current_exe()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| String::from("console"));
@@ -145,6 +157,45 @@ fn zellij_command() -> std::process::Command {
     c.args(["options", "--default-shell", me.as_str()]);
     c.env("CONSOLE_IN_MULTIPLEXER", "1");
     c
+}
+
+/// The shell's own TUI, carried by this binary as the `pane` tool.
+fn shell_screen_command() -> std::process::Command {
+    let me = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("console"));
+    let mut c = std::process::Command::new(me);
+    c.arg("pane");
+    // The shell TUI is the multiplexer here; it must not nest another one.
+    c.env("CONSOLE_IN_MULTIPLEXER", "1");
+    c
+}
+
+/// Bring the console server up if it is not already answering: the shell
+/// starts it in the background the first time it opens.
+#[cfg(unix)]
+fn ensure_console_server() {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let addr = std::env::var("CONSOLE_SERVER_ADDR")
+        .unwrap_or_else(|_| String::from("127.0.0.1:8080"));
+    let addrs: Vec<_> = match addr.to_socket_addrs() {
+        Ok(a) => a.collect(),
+        Err(_) => return,
+    };
+    if addrs.iter().any(|a| {
+        TcpStream::connect_timeout(a, std::time::Duration::from_millis(200)).is_ok()
+    }) {
+        return;
+    }
+    let server = std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|d| d.join("console-server")))
+        .filter(|p| p.is_file());
+    let Some(server) = server else { return };
+    let _ = std::process::Command::new(server)
+        .arg("serve")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
 }
 
 /// The main REPL loop, including spinning up the prompt itself.
@@ -158,17 +209,51 @@ pub fn evaluate_repl(
     {
         use std::io::IsTerminal;
         use std::os::unix::process::CommandExt;
-        if std::env::var_os("CONSOLE_IN_MULTIPLEXER").is_none()
-            && std::env::var_os("CONSOLE_NO_AUTOSTART").is_none()
+        if std::io::stdin().is_terminal() {
+            ensure_console_server();
+        }
+        if std::env::var_os("CONSOLE_NO_AUTOSTART").is_none()
             && std::io::stdin().is_terminal()
         {
-            match find_console_entry() {
-                Some(screen) => {
-                    let _ = std::process::Command::new(&screen).arg("serve").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-                    let err = zellij_command().exec();
-                    eprintln!("console: screen start failed: {}: {}", screen.display(), err);
+            // Inside a multiplexer pane the shell always runs its own TUI:
+            // the multiplexer is already there, so only zellij is skipped.
+            let in_multiplexer = std::env::var_os("CONSOLE_IN_MULTIPLEXER").is_some();
+            let zellij = if in_multiplexer {
+                None
+            } else {
+                zellij_binary()
+            };
+            let want_shell = in_multiplexer
+                || std::env::var("CONSOLE_UI")
+                    .map(|ui| ui == "shell")
+                    .unwrap_or(false)
+                || zellij.is_none();
+            if want_shell {
+                if let Some(entry) = find_console_entry() {
+                    let _ = std::process::Command::new(&entry)
+                        .arg("serve")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status();
                 }
-                None => eprintln!("console: console-entry not found"),
+                let err = shell_screen_command().exec();
+                eprintln!("console: shell screen start failed: {}", err);
+            } else if let Some(bin) = zellij {
+                if let Some(entry) = find_console_entry() {
+                    let _ = std::process::Command::new(&entry)
+                        .arg("serve")
+                        .stdin(std::process::Stdio::null())
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status();
+                }
+                let err = zellij_command(&bin).exec();
+                eprintln!(
+                    "console: multiplexer start failed: {}: {}",
+                    bin.display(),
+                    err
+                );
             }
         }
     }

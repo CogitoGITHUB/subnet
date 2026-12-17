@@ -152,6 +152,9 @@ pub mod entry {
 
     #[path = "cli.rs"]
     pub mod cli;
+
+    #[path = "mcp.rs"]
+    pub mod mcp;
 }
 
 pub mod errors {
@@ -259,11 +262,34 @@ pub mod model {
     #[path = "nodes.rs"]
     pub mod nodes;
 
+    #[path = "orchestration.rs"]
+    pub mod orchestration;
+
     #[path = "outline.rs"]
     pub mod outline;
 
     #[path = "properties.rs"]
     pub mod properties;
+}
+
+pub mod orchestration {
+    #[path = "field.rs"]
+    pub mod field;
+
+    #[path = "agent.rs"]
+    pub mod agent;
+
+    #[path = "task.rs"]
+    pub mod task;
+
+    #[path = "session.rs"]
+    pub mod session;
+
+    #[path = "state.rs"]
+    pub mod state;
+
+    #[path = "document.rs"]
+    pub mod document;
 }
 
 pub mod narration {

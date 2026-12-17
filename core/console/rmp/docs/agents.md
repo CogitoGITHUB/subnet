@@ -204,6 +204,32 @@ cancelling, or restarting the server clears the reservation. Closing the CLI or
 TUI does not. `scheduled_stop` is null or an object with `kind: "after_current"`
 and `queue_item_id`, or `kind: "deadline"` and `deadline_ms` (Unix milliseconds).
 
+## MCP server for agent hosts
+
+`rmp mcp` speaks the Model Context Protocol over standard input and output
+(JSON-RPC 2.0), so an agent host can call rmp without a shell:
+
+```sh
+rmp mcp
+```
+
+It exposes read-only tools only: none changes playback, the queue, or the
+library, and none starts the server. Tool results are text content holding the
+same JSON the CLI prints with `--json`; failures set `isError` and carry the
+same error codes. There is no listening-history command or tool.
+
+| Tool | Arguments | Reads |
+| --- | --- | --- |
+| `rmp_status` | none | Full playback state and queue |
+| `rmp_now_playing` | none | Current track, position, remaining time, settings |
+| `rmp_queue` | `offset`, `limit` | Shared queue, paged |
+| `rmp_library_search` | `query`, `title`, `artist`, `album`, `exclude`, `exact`, `kind`, `offset`, `limit` | Library catalog search |
+| `rmp_library_list` | `kind`, `offset`, `limit` | Indexed library tracks |
+| `rmp_library_track` | `id` | One library track |
+| `rmp_sleep_status` | none | Scheduled stop reservation |
+| `rmp_cast_status` | none | Cast description |
+| `rmp_doctor` | none | Paths, server health, terminal, output device |
+
 ## Updating from older protocol versions
 
 This build uses **protocol 15** and migrates the library to **database version 9**

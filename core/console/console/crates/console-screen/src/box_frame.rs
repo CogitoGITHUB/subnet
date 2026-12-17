@@ -16,6 +16,7 @@ pub struct BoxView<'a> {
     skip: usize,
     joined: bool,
     focused: bool,
+    top_right: Option<String>,
     bottom: Option<String>,
 }
 
@@ -31,6 +32,7 @@ impl BoxFrame {
             skip: 0,
             joined: false,
             focused: false,
+            top_right: None,
             bottom: None,
         }
     }
@@ -50,6 +52,12 @@ impl BoxView<'_> {
     /// A focused box uses `┏━┓┗┛`, an unfocused one `╭─╮╰╯`.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// A label on the right of the top edge.
+    pub fn label_top_right(mut self, label: &str) -> Self {
+        self.top_right = Some(String::from(label));
         self
     }
 
@@ -99,7 +107,11 @@ impl Widget for BoxView<'_> {
                 .chars()
                 .take(room)
                 .collect();
-            block = block.title(format!("{}{}", horizontal, label));
+            block = block.title_top(Line::raw(format!("{}{}", horizontal, label)));
+            if let Some(label) = &self.top_right {
+                block = block
+                    .title_top(Line::raw(format!(" {}{} ", label, horizontal)).right_aligned());
+            }
         }
         if let Some(label) = &self.bottom {
             block = block.title_bottom(Line::raw(format!("{}{} ", horizontal, label)));

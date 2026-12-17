@@ -672,6 +672,21 @@ pub(crate) enum InputInstruction {
     NestedSessionFrameFromHost(Vec<u8>),
     HostTerminalFocusChanged(bool),
     HostTerminalClosed,
+    /// The base input mode changed, with the keybindings that go with it.
+    #[allow(dead_code)] // no server message carries mode info to the client yet
+    ModeUpdate(
+        zellij_utils::data::InputMode,
+        zellij_utils::data::KeybindsVec,
+    ),
+    /// The session's tabs changed.
+    #[allow(dead_code)] // no server message carries tab info to the client yet
+    TabUpdate(Vec<zellij_utils::data::TabInfo>),
+    /// The panes a picker can jump to changed.
+    #[allow(dead_code)] // no server message carries pane info to the client yet
+    PaneUpdate(Vec<zellij_utils::mux::mux_menu::PaneTarget>),
+    /// The workspaces (sessions) a picker can jump to changed.
+    #[allow(dead_code)] // no server message carries workspace info to the client yet
+    WorkspaceUpdate(Vec<String>),
     Exit,
 }
 

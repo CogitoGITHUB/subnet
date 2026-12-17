@@ -4,6 +4,10 @@
 
 ### Added
 
+- `rmp mcp` serves read-only MCP tools (`rmp_status`, `rmp_now_playing`,
+  `rmp_queue`, `rmp_library_search`, `rmp_library_list`, `rmp_library_track`,
+  `rmp_sleep_status`, `rmp_cast_status`, `rmp_doctor`) over stdio for agent
+  hosts; `docs/agents.md` documents them.
 - The iPhone app decodes AV1 saved videos in software with dav1d on devices
   without an AV1 hardware decoder (before the A17 Pro and M3, such as the
   iPad (10th generation)), including 10-bit HDR sidecars. Devices with the

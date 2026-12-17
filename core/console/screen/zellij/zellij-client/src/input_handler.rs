@@ -1,9 +1,10 @@
 //! Main input logic.
 use crate::{
     mux_input::{MuxInput, MuxKey},
-    nested_reannounce::NestedReannounce, os_input_output::ClientOsApi,
-    stdin_ansi_parser::AnsiStdinInstruction, ClientId, ClientInstruction, CommandIsExecuting,
-    InputInstruction,
+    nested_reannounce::NestedReannounce,
+    os_input_output::ClientOsApi,
+    stdin_ansi_parser::AnsiStdinInstruction,
+    ClientId, ClientInstruction, CommandIsExecuting, InputInstruction,
 };
 use zellij_utils::{
     channels::{Receiver, SenderWithContext, OPENCALLS},
@@ -314,6 +315,18 @@ impl InputHandler {
                     self.dispatch_action(action, None);
                     self.should_exit = true;
                 },
+                Ok((InputInstruction::ModeUpdate(mode, keybinds), _error_context)) => {
+                    self.set_mode(mode, &keybinds);
+                },
+                Ok((InputInstruction::TabUpdate(tabs), _error_context)) => {
+                    self.mux_input.tab_update(&tabs);
+                },
+                Ok((InputInstruction::PaneUpdate(panes), _error_context)) => {
+                    self.mux_input.pane_update(&panes);
+                },
+                Ok((InputInstruction::WorkspaceUpdate(workspaces), _error_context)) => {
+                    self.mux_input.workspace_update(&workspaces);
+                },
                 Ok((InputInstruction::Exit, _error_context)) => {
                     self.should_exit = true;
                 },
@@ -321,6 +334,24 @@ impl InputHandler {
             }
         }
     }
+    /// The base mode changed: keep the input handler and the mux models in step.
+    fn set_mode(&mut self, mode: InputMode, keybinds: &zellij_utils::data::KeybindsVec) {
+        self.mode = mode;
+        self.mux_input.mode_update(mode, keybinds);
+    }
+
+    /// The mode a keybinding switches to, the same way the server would read it.
+    fn mode_switch_of(&self, key: &KeyWithModifier) -> Option<InputMode> {
+        self.config
+            .keybinds
+            .get_actions_for_key_in_mode(&self.mode, key)?
+            .iter()
+            .find_map(|action| match action {
+                Action::SwitchToMode { input_mode } => Some(*input_mode),
+                _ => None,
+            })
+    }
+
     fn handle_key(
         &mut self,
         key: &KeyWithModifier,
@@ -334,6 +365,11 @@ impl InputHandler {
                 self.dispatch_action(action, None);
                 return;
             },
+        }
+        // the server runs the binding; follow the mode it will leave us in
+        if let Some(mode) = self.mode_switch_of(key) {
+            let keybinds = self.config.keybinds.to_keybinds_vec();
+            self.set_mode(mode, &keybinds);
         }
         // we interpret the keys into actions on the server side so that we can change the
         // keybinds at runtime
@@ -486,8 +522,20 @@ impl InputHandler {
                 self.exit(ExitReason::NormalDetached);
                 should_break = true;
             },
+            Action::SwitchToMode { input_mode } => {
+                let keybinds = self.config.keybinds.to_keybinds_vec();
+                self.set_mode(input_mode, &keybinds);
+                self.command_is_executing.blocking_input_thread();
+                self.os_input.send_to_server(ClientToServerMsg::Action {
+                    action: Action::SwitchToMode { input_mode },
+                    terminal_id: None,
+                    client_id,
+                    is_cli_client: false,
+                });
+                self.command_is_executing
+                    .wait_until_input_thread_is_unblocked();
+            },
             Action::CloseFocus
-            | Action::SwitchToMode { .. }
             | Action::ClearScreen
             | Action::NewPane { .. }
             | Action::Run { .. }

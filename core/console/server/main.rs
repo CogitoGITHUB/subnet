@@ -1,3 +1,4 @@
+mod terminal;
 mod ws;
 use std::collections::BTreeMap;
 use std::env;
@@ -126,7 +127,7 @@ fn read_db(db: &Arc<Mutex<Option<runfile::database_store::Store>>>, f: impl FnOn
     }
 }
 static ROOT: Mutex<Option<String>> = Mutex::new(None);
-fn state_dir() -> PathBuf {
+pub(crate) fn state_dir() -> PathBuf {
     let home = env::var("HOME").unwrap_or_else(|_| String::from("."));
     PathBuf::from(home)
         .join(".local")
@@ -470,7 +471,7 @@ fn kind(rel: &str) -> String {
     };
     t.to_string()
 }
-fn jstr(s: &str) -> String {
+pub(crate) fn jstr(s: &str) -> String {
     let mut o = String::from("\"");
     for c in s.chars() {
         match c as u32 {
@@ -777,11 +778,17 @@ fn http_conn(stream: TcpStream, programs: &Programs, dev: &Arc<Mutex<DevState>>,
         }
     }
     let plain = |code: u16, text: &str| (code, String::from("text/plain; charset=utf-8"), text.as_bytes().to_vec());
+    let parts: Vec<&str> = first.split_whitespace().collect();
     if upgrade && !wskey.is_empty() && first.starts_with("GET ") {
+        if let ["GET", path, ..] = parts.as_slice() {
+            if terminal::is_ws(path) {
+                terminal::serve_ws(&stream, &wskey, reader, path);
+                return;
+            }
+        }
         ws::serve(&stream, &wskey, reader, programs, dev, db, started);
         return;
     }
-    let parts: Vec<&str> = first.split_whitespace().collect();
     let (code, ctype, data) = if len > 1_000_000 {
         plain(413, "error body too large")
     } else {
@@ -801,16 +808,24 @@ fn http_conn(stream: TcpStream, programs: &Programs, dev: &Arc<Mutex<DevState>>,
                     plain(200, &answer)
                 }
             }
-            ["GET", path, ..] => http_file(path),
+            [method @ ("GET" | "POST" | "DELETE"), path, ..] => {
+                match terminal::http(method, path, &body) {
+                    Some(answer) => answer,
+                    None if *method == "GET" => http_file(path),
+                    None => plain(404, "error not found"),
+                }
+            }
             _ => plain(405, "error method not allowed"),
         }
     };
     let reason = match code {
         200 => "OK",
+        400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Error",
     };
     let head = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", code, reason, ctype, data.len());
@@ -884,6 +899,7 @@ fn serve() -> i32 {
             println!("startup load: {}", a);
         });
     }
+    terminal::startup();
     {
         let p = Arc::clone(&programs);
         let d = Arc::clone(&dev);

@@ -30,6 +30,8 @@ pub mod entry {
     pub mod doctor_report;
     #[path = "documents.rs"]
     pub mod documents;
+    #[path = "mcp-read-only.rs"]
+    pub mod mcp_read_only;
     #[path = "mcp-tools.rs"]
     pub mod mcp_tools;
     #[path = "package-info.rs"]

@@ -9,11 +9,14 @@ mod journal;
 mod views;
 mod pkgs;
 mod theme;
+mod mouse;
 
 use box_frame::{inner, BoxFrame, StatusBar};
 use job::Job;
 use pkgs::Pkg;
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use ratatui::crossterm::event::{
+    self, Event, KeyCode, KeyEventKind, MouseEventKind,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -109,6 +112,7 @@ struct App {
     dev_log: Vec<String>,
     hist: Vec<views::Hist>,
     engine: bool,
+    focus: Option<mouse::Target>,
 }
 
 impl App {
@@ -157,6 +161,7 @@ impl App {
             dev_log: Vec::new(),
             hist: Vec::new(),
             engine: false,
+            focus: None,
         }
     }
 
@@ -686,8 +691,12 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
         draw_open(f, app, area, &app.pkgs[vis[sel]].name);
         return;
     }
+    mouse::add(
+        area,
+        mouse::Target::Scroll(mouse::ScrollArea::Packages),
+    );
     let mut boxes: Vec<(String, Vec<String>, Style)> = Vec::new();
-    let mut flags: Vec<bool> = Vec::new();
+    let mut edges: Vec<(&'static str, Option<mouse::Target>)> = Vec::new();
     let mut tags: Vec<String> = Vec::new();
     for (pos, idx) in vis.iter().enumerate() {
         let p = &app.pkgs[*idx];
@@ -778,7 +787,19 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
         if pos == sel {
             st = st.add_modifier(Modifier::BOLD);
         }
-        flags.push(changed && !busy);
+        let not_installed = p.state.contains("not installed");
+        edges.push(if changed && !busy {
+            ("⟳ update needed", Some(mouse::Target::UpdateRow(pos)))
+        } else if not_installed && !busy {
+            ("i install", Some(mouse::Target::UpdateRow(pos)))
+        } else if pos == sel {
+            (
+                "enter open",
+                Some(mouse::Target::Button(mouse::Button::Open)),
+            )
+        } else {
+            ("", None)
+        });
         let tag = match app.signs.get(&p.name).map(|s| s.as_str()) {
             Some("pushed") => "✓ pushed",
             Some("unpushed") => "↑ not pushed",
@@ -828,9 +849,15 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
                 |c: char| !c.is_alphabetic());
             format!("{} │ vault status: {}", boxes[i].0, g)
         };
+        mouse::add(r, mouse::Target::Package(i));
         let mut b = BoxFrame::lines(t.trim_start(), boxes[i].1.clone());
-        if flags[i] {
-            b = b.right("⟳ update needed");
+        if !edges[i].0.is_empty() {
+            b = b.right(edges[i].0);
+            if let (Some(e), Some(t)) =
+                (mouse::edge_right(r, edges[i].0), edges[i].1)
+            {
+                mouse::add(e, t);
+            }
         }
         f.render_widget(b.view(boxes[i].2), r);
         y += hs[i];
@@ -1016,6 +1043,7 @@ fn footer(
         let c = format!("{} · all current", pkgs::counts(&app.pkgs));
         rows.push(clip(&c, w));
     }
+    rows.push(String::new());
     (title, rows)
 }
 
@@ -1039,6 +1067,7 @@ fn draw_footer(f: &mut Frame, app: &App, body: Rect, tick: usize) {
     let inn = inner(body);
     let w = inn.width.saturating_sub(4) as usize;
     let (title, rows) = footer(app, tick, w);
+    let row_count = rows.len() as u16;
     let h = (rows.len() as u16 + 2).min(inn.height);
     let r = Rect::new(inn.x, inn.y + inn.height - h, inn.width, h);
     let busy = app.jobs.iter().any(|j| j.status.is_none());
@@ -1049,6 +1078,17 @@ fn draw_footer(f: &mut Frame, app: &App, body: Rect, tick: usize) {
     };
     let bx = BoxFrame::lines(&title, rows).right(&right).bottom(&bottom);
     f.render_widget(bx.view(text), r);
+    mouse::add(r, mouse::Target::Footer);
+    if h == row_count + 2 {
+        let by = r.y + row_count;
+        mouse::footer_buttons(
+            app,
+            f.buffer_mut(),
+            r.x + 2,
+            by,
+            r.width.saturating_sub(4),
+        );
+    }
     if r.width > 40 {
         let (t, st) = if app.upd_rx.is_some() {
             (format!("┤ checking updates {} ├", spin(tick)), text)
@@ -1068,6 +1108,7 @@ fn draw_footer(f: &mut Frame, app: &App, body: Rect, tick: usize) {
 }
 
 fn draw(f: &mut Frame, app: &App, tick: usize) {
+    mouse::reset();
     let body = f.area();
     let text = Style::default().fg(theme::text());
     let tab = if app.running() > 0 {
@@ -1263,6 +1304,15 @@ fn draw_builds(f: &mut Frame, app: &App, area: Rect, tick: usize) {
                 style = style.add_modifier(Modifier::REVERSED);
             }
             jr.push(Line::styled(fit(&line, w), style));
+            mouse::add(
+                Rect::new(
+                    jobs_a.x + 2,
+                    jobs_a.y + 1 + (i - start) as u16,
+                    jobs_a.width.saturating_sub(4),
+                    1,
+                ),
+                mouse::Target::Job(i),
+            );
         }
         f.render_widget(BoxFrame::new("jobs", jr).view(text), jobs_a);
     }
@@ -1290,7 +1340,17 @@ fn draw_builds(f: &mut Frame, app: &App, area: Rect, tick: usize) {
     if job.status == Some(0) {
         st = Style::default().fg(theme::dim());
     }
-    let out = BoxFrame::lines(&format!("output {end}/{}", rows.len()), shown);
+    mouse::add(out_a, mouse::Target::Scroll(mouse::ScrollArea::Builds));
+    let noise = if app.expanded {
+        "e hide noise"
+    } else {
+        "e show noise"
+    };
+    let out = BoxFrame::lines(&format!("output {end}/{}", rows.len()), shown)
+        .right(noise);
+    if let Some(e) = mouse::edge_right(out_a, noise) {
+        mouse::add(e, mouse::Target::Button(mouse::Button::Expand));
+    }
     f.render_widget(out.view(st), out_a);
 }
 
@@ -1311,6 +1371,10 @@ fn draw_journal(f: &mut Frame, app: &App, area: Rect) {
     .areas(area);
     let n = list_a.height.saturating_sub(2) as usize;
     let start = window(app.jsel, n, vis.len());
+    mouse::add(
+        list_a,
+        mouse::Target::Scroll(mouse::ScrollArea::Journal),
+    );
     let mut rows: Vec<Line<'static>> = Vec::new();
     for (pos, idx) in vis.iter().enumerate().skip(start).take(n) {
         let e = &app.entries[*idx];
@@ -1323,6 +1387,15 @@ fn draw_journal(f: &mut Frame, app: &App, area: Rect) {
             st = st.fg(theme::dim());
         }
         rows.push(Line::styled(fit(&journal::line(e), w), st));
+        mouse::add(
+            Rect::new(
+                list_a.x + 2,
+                list_a.y + 1 + (pos - start) as u16,
+                list_a.width.saturating_sub(4),
+                1,
+            ),
+            mouse::Target::JournalRow(pos),
+        );
     }
     let at = if vis.is_empty() { 0 } else { app.jsel + 1 };
     let title = format!("{} {at}/{}", app.journal_name, vis.len());
@@ -1584,6 +1657,7 @@ fn main() {
         app.start_job(&args[0], &args[1]);
     }
     let mut terminal = ratatui::init();
+    mouse::capture(true);
     let started = Instant::now();
     let mut tick = 0usize;
     let mut dirty = true;
@@ -1695,7 +1769,16 @@ fn main() {
             match event::read() {
                 Ok(Event::Key(k)) if k.kind == KeyEventKind::Press => {
                     dirty = true;
+                    app.focus = None;
                     if modes::handle(&mut app, k) {
+                        break;
+                    }
+                }
+                Ok(Event::Mouse(m)) => {
+                    if m.kind != MouseEventKind::Moved {
+                        dirty = true;
+                    }
+                    if mouse::handle(&mut app, m) {
                         break;
                     }
                 }
@@ -1704,11 +1787,13 @@ fn main() {
             }
         }
         if let Some(file) = app.edit.take() {
+            mouse::capture(false);
             let _ = ratatui::crossterm::terminal::disable_raw_mode();
             let run = std::process::Command::new("runtd")
                 .arg(&file)
                 .status();
             terminal = ratatui::init();
+            mouse::capture(true);
             let _ = terminal.clear();
             if let Err(e) = run {
                 app.message = format!("editor: {e}");
@@ -1721,6 +1806,7 @@ fn main() {
             dirty = true;
         }
     }
+    mouse::capture(false);
     ratatui::restore();
     for j in &app.jobs {
         let up = j.name.to_uppercase();

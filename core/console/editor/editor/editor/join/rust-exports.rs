@@ -1,4 +1,3 @@
-
 pub const OP_OPEN: &str = "open";
 
 pub const OP_INSERT: &str = "insert";
@@ -10,7 +9,6 @@ pub const OP_SHOW: &str = "show";
 pub const OP_JOURNAL: &str = "journal";
 
 pub const OP_REPLAY: &str = "replay";
-
 
 pub const OP_KEYS: &str = "keys";
 
@@ -105,6 +103,8 @@ pub const OP_TEXT_MOTION_AT_COL: &str = "text-motion-at-col";
 pub const OP_TEXT_MOTION_WORD_AT: &str = "text-motion-word-at";
 
 pub const OP_TEXT_MOTION_PREDICATE: &str = "text-motion-predicate";
+
+pub const OP_SEARCH: &str = "search";
 
 pub const OP_SECURITY_STATE_CHANGING: &str = "security-state-changing";
 
@@ -285,6 +285,10 @@ pub const OP_PLUGIN_MANIFEST: &str = "plugin-manifest";
 pub const OP_ADAPTER: &str = "adapter";
 
 pub const OP_FINDER: &str = "finder";
+
+pub const OP_MARKS: &str = "marks";
+
+pub const OP_MARK_KEYS: &str = "mark-keys";
 
 pub const OP_UPDATE_BUILD: &str = "update-build";
 

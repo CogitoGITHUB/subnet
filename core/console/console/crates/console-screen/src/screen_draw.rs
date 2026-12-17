@@ -8,10 +8,20 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const INPUT_HEIGHT: u16 = 3;
+/// The input row is always a box: top edge, one text row, bottom edge.
+pub const INPUT_HEIGHT: u16 = 3;
+
+/// Rows and columns the bar owns on the four edges of the screen.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Reserve {
+    pub top: u16,
+    pub bottom: u16,
+    pub left: u16,
+    pub right: u16,
+}
 
 enum Item {
-    Card(BoxFrame, Style, bool),
+    Card(BoxFrame, Style, bool, String, usize),
     Text(String),
 }
 
@@ -31,61 +41,133 @@ fn wrap_box_rows(rows: &[String], limit: usize) -> Vec<String> {
     wrapped
 }
 
+/// The standalone headless screen: bar at the bottom, boxes above it.
 pub fn draw_screen(frame: &mut Frame, state: &InputState) {
-    let input_height: u16 = if state.mode == Mode::Visual && !state.flashing() {
-        0
-    } else {
-        INPUT_HEIGHT
+    let full = frame.area();
+    let bar = standalone_bar(state, full);
+    let plan = crate::bar_model::BarPlan {
+        bottom: bar.clone(),
+        ..Default::default()
     };
-    let full_area = frame.area();
+    frame.render_widget(crate::bar_model::BarWidget { plan: &plan }, full);
+    let _ = draw_content(
+        frame,
+        state,
+        Reserve {
+            bottom: bar.len() as u16,
+            ..Reserve::default()
+        },
+    );
+}
+
+fn standalone_bar(state: &InputState, full: Rect) -> Vec<String> {
     let in_flow = !state.pairs.is_empty();
-    let center = !in_flow && input_height > 0 && state.mode != Mode::Search;
-    let bar = if center {
-        crate::status_bar::status_lines(full_area.width as usize, full_area.height as usize / 3)
+    if !in_flow && state.mode != Mode::Search {
+        crate::status_bar::status_lines(full.width as usize, full.height as usize / 3)
     } else if in_flow {
         Vec::new()
     } else {
         crate::bar_view::bar_lines(
             state,
-            full_area.width as usize,
-            full_area.height,
-            input_height + search_box_height(state, full_area.height),
+            full.width as usize,
+            full.height,
+            INPUT_HEIGHT + search_box_height(state, full.height.saturating_sub(INPUT_HEIGHT)),
         )
-    };
-    let area = Rect {
-        x: full_area.x,
-        y: full_area.y,
-        width: full_area.width,
-        height: full_area.height - bar.len() as u16,
-    };
-    if area.width < 4 || area.height <= INPUT_HEIGHT {
-        return;
     }
-    let search_height = search_box_height(state, area.height);
-    let mid_want =
-        in_flow && state.mode != Mode::Search && full_area.width >= 24 && full_area.height >= 24;
-    let mid_dir = if mid_want {
-        crate::bar_view::start_rows(full_area.width as usize).len() as u16
-    } else {
-        0
+}
+
+/// Draw the output boxes, the search box and the boxed input row inside the
+/// area the bar leaves free. The real terminal cursor is placed in the input
+/// box, never written into the rendered text. Returns the box hits and the
+/// rect the input box was drawn in.
+pub fn draw_content(
+    frame: &mut Frame,
+    state: &InputState,
+    reserve: Reserve,
+) -> (Vec<crate::box_actions::BoxHit>, Rect) {
+    let full = frame.area();
+    let inner = Rect {
+        x: full.x + reserve.left,
+        y: full.y + reserve.top,
+        width: full.width.saturating_sub(reserve.left + reserve.right),
+        height: full.height.saturating_sub(reserve.top + reserve.bottom),
     };
-    let mid_total = mid_dir + if input_height > 0 { input_height } else { 1 };
-    let mid_top = (full_area.height / 2)
-        .saturating_sub(mid_dir + 1)
-        .min(full_area.height.saturating_sub(mid_total));
-    let mid_flow = mid_want && mid_top >= 4;
-    let pairs_height = if mid_flow {
-        mid_top
-    } else {
-        area.height - input_height - search_height
+    if inner.width < 4 || inner.height < 1 {
+        return (Vec::new(), Rect::default());
+    }
+    let input_height = INPUT_HEIGHT.min(inner.height);
+    let search_height = search_box_height(state, inner.height.saturating_sub(input_height));
+    let search = Rect {
+        height: search_height,
+        ..inner
     };
-    crate::bar_view::draw_bar(frame, &bar, full_area, 0);
-    let width = area.width as usize;
-    let flow_bar = if in_flow && !mid_flow {
-        crate::bar_view::flow_rows(state, width)
-    } else {
-        Vec::new()
+    let below = Rect {
+        y: inner.y + search_height,
+        height: inner.height.saturating_sub(search_height),
+        ..inner
     };
+    let output = Rect {
+        height: below.height.saturating_sub(input_height),
+        ..below
+    };
+    let (used, hits) = draw_boxes(frame, state, output);
+    let input = crate::input_layout::input_rect(below, used, input_height);
+    draw_search(frame, state, search);
+    draw_input(frame, state, input);
+    crate::bar_view::draw_full_input(frame, state, full);
+    crate::bar_view::draw_splash(frame, state, full);
+    if state.job.is_some() {
+        let errored = state
+            .pairs
+            .last()
+            .map(|p| output_failed(&p.output.rows))
+            .unwrap_or(false);
+        let tone = pulse_color_for(state.tick, errored);
+        for cell in frame.buffer_mut().content.iter_mut() {
+            if cell.symbol().trim().is_empty() {
+                continue;
+            }
+            let fg = cell.fg;
+            if fg == crate::theme::error()
+                || fg == crate::theme::text()
+                || fg == Color::Reset
+                || fg == crate::theme::dim()
+            {
+                cell.set_fg(tone);
+            }
+        }
+    }
+    (hits, input)
+}
+
+fn draw_boxes(
+    frame: &mut Frame,
+    state: &InputState,
+    rect: Rect,
+) -> (u16, Vec<crate::box_actions::BoxHit>) {
+    if rect.height == 0 || rect.width < 4 {
+        return (0, Vec::new());
+    }
+    let width = rect.width as usize;
+    let mut hits: Vec<crate::box_actions::BoxHit> = Vec::new();
+    if state.pairs.is_empty() {
+        let head = crate::bar_view::start_rows(width);
+        let shown = head.len().min(rect.height as usize);
+        if shown == 0 {
+            return (0, hits);
+        }
+        let head_rect = Rect {
+            height: shown as u16,
+            ..rect
+        };
+        frame.render_widget(
+            Paragraph::new(head[..shown].join("\n"))
+                .style(Style::default().fg(crate::theme::text())),
+            head_rect,
+        );
+        return (shown as u16, hits);
+    }
+    let flow_bar = crate::bar_view::flow_rows(state, width);
     let mut items: Vec<(Item, usize)> = Vec::new();
     let mut height: usize = 0;
     let mut focus_start: usize = 0;
@@ -100,11 +182,7 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
             let marked = state.marked.contains(&flat);
             let visual = state.mode == Mode::Visual;
             let last = flat / 2 + 1 == state.pairs.len();
-            let start_track = if visual {
-                focused
-            } else {
-                last && flat % 2 == 0
-            };
+            let start_track = if visual { focused } else { last && flat % 2 == 0 };
             let end_track = if visual { focused } else { last };
             let color = if state.pair_running(pair_index) {
                 crate::theme::dim()
@@ -120,7 +198,9 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
                 style = style.add_modifier(Modifier::BOLD);
             }
             if marked {
-                style = style.add_modifier(Modifier::UNDERLINED);
+                style = style
+                    .add_modifier(Modifier::UNDERLINED)
+                    .add_modifier(Modifier::BOLD);
             }
             if start_track {
                 focus_start = height;
@@ -144,15 +224,38 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
             let card = BoxFrame { title, rows };
             let tall = card.height();
             height += tall;
-            items.push((Item::Card(card, style, focused), tall));
+            let stamp = state
+                .infos
+                .get(pair_index)
+                .and_then(|info| info.as_ref())
+                .map(crate::box_stats::stamp)
+                .unwrap_or_default();
+            let label = if focused {
+                let head = format!("{} of {} · tab next", flat + 1, state.pairs.len() * 2);
+                if stamp.is_empty() {
+                    format!("{} · {}", crate::box_actions::label(), head)
+                } else {
+                    format!("{} · {} · {}", crate::box_actions::label(), stamp, head)
+                }
+            } else {
+                stamp
+            };
+            items.push((Item::Card(card, style, focused, label, flat), tall));
             if flat % 2 == 1 && state.info_open.contains(&pair_index) {
-                let card = BoxFrame {
-                    title: format!("info {}", pair_index + 1),
-                    rows: state.info_rows(pair_index),
+                let card = match state.infos.get(pair_index).and_then(|info| info.as_ref()) {
+                    Some(info) => crate::box_stats::info_box(
+                        pair_index,
+                        info,
+                        state.pairs[pair_index].output.rows.len(),
+                    ),
+                    None => BoxFrame {
+                        title: format!("info {}", pair_index + 1),
+                        rows: vec![String::from("no info")],
+                    },
                 };
                 let tall = card.height();
                 height += tall;
-                items.push((Item::Card(card, style, false), tall));
+                items.push((Item::Card(card, style, false, String::new(), flat), tall));
             }
             if end_track {
                 focus_end = height;
@@ -160,8 +263,11 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
         }
     }
     if !flow_bar.is_empty() {
-        if let Some(last) = items.last_mut() {
-            last.1 -= 1;
+        if let Some((item, tall)) = items.last_mut() {
+            if let Item::Card(_, _, _, label, _) = item {
+                label.clear();
+            }
+            *tall -= 1;
             height -= 1;
         }
         for text in flow_bar {
@@ -172,180 +278,47 @@ pub fn draw_screen(frame: &mut Frame, state: &InputState) {
             focus_end = height;
         }
     }
-    let (pairs_height, mid_top) = if mid_flow && height > mid_top as usize {
-        let limit = full_area.height.saturating_sub(mid_total) as usize;
-        let grown = height.min(limit).max(mid_top as usize) as u16;
-        (grown, grown)
-    } else {
-        (pairs_height, mid_top)
-    };
-    let window = pairs_height as usize;
+    let window = rect.height as usize;
     let mut skip = height.saturating_sub(window);
-    let mut lead = 0;
-    let mut total = height;
-    if !state.pairs.is_empty() {
-        let middle = (focus_start + focus_end) / 2;
-        lead = window / 2;
-        total = height + lead * 2;
-        skip = (middle + lead).saturating_sub(window / 2);
-        skip = crate::bar_view::box_skip(state, focus_start, focus_end, lead, window, skip);
-    }
+    skip = crate::bar_view::box_skip(state, focus_start, focus_end, 0, window, skip);
     let at_end = state.mode != Mode::Visual || state.focus + 1 == state.pairs.len() * 2;
-    if mid_flow && at_end && !state.pairs.is_empty() {
-        skip = (total - window / 2).saturating_sub(window);
+    if at_end {
+        skip = height.saturating_sub(window);
     }
-    if state.job.is_some() && at_end && !state.pairs.is_empty() {
-        let tail = (focus_end + window / 2).saturating_sub(window);
-        skip = skip.max(tail);
-    }
-    let pairs_rect = Rect {
-        x: area.x,
-        y: area.y,
-        width: area.width,
-        height: pairs_height,
-    }
-    .intersection(full_area);
-    let mut top = lead;
+    let mut top = 0;
     for (item, tall) in &items {
         let first = top.max(skip);
-        let end = (top + tall).min(skip + pairs_rect.height as usize);
+        let end = (top + tall).min(skip + window);
         if first < end {
-            let rect = Rect {
-                x: pairs_rect.x,
-                y: pairs_rect.y + (first - skip) as u16,
-                width: pairs_rect.width,
+            let item_rect = Rect {
+                x: rect.x,
+                y: rect.y + (first - skip) as u16,
+                width: rect.width,
                 height: (end - first) as u16,
             };
             match item {
-                Item::Card(card, style, focused) => {
-                    frame.render_widget(card.view(*style).focused(*focused).skip(first - top), rect)
+                Item::Card(card, style, focused, label, flat) => {
+                    let mut view = card.view(*style).focused(*focused).skip(first - top);
+                    if !label.is_empty() {
+                        view = view.label_bottom(label);
+                    }
+                    frame.render_widget(view, item_rect);
+                    let whole = top + tall <= skip + window;
+                    hits.push(crate::box_actions::record(
+                        *flat,
+                        item_rect,
+                        *focused && whole,
+                    ));
                 }
                 Item::Text(text) => {
                     let white = Style::default().fg(crate::theme::text());
-                    frame.render_widget(Paragraph::new(text.as_str()).style(white), rect)
+                    frame.render_widget(Paragraph::new(text.as_str()).style(white), item_rect)
                 }
             }
         }
         top += tall;
     }
-
-    let (title, color) = match state.mode {
-        Mode::Visual => (
-            "input  f full screen edit  z jump  Z add dir  w website",
-            crate::theme::text(),
-        ),
-        Mode::Insert => (
-            "input insert  esc visual  enter run  up down history  ctrl+r search",
-            crate::theme::text(),
-        ),
-        Mode::Search => (
-            "input search  type to filter  enter use  esc close",
-            crate::theme::text(),
-        ),
-    };
-    let mut row = state.text.replace("\n", "⏎");
-    if state.flashing() {
-        row = state.notice.clone();
-    }
-    if state.mode == Mode::Insert || state.mode == Mode::Search {
-        row.push_str("█");
-    }
-    let keep_chars = width.saturating_sub(4);
-    let row_count = row.chars().count();
-    if row_count > keep_chars && keep_chars > 1 {
-        let tail: String = row.chars().skip(row_count - keep_chars + 1).collect();
-        row = format!("\u{2026}{}", tail);
-    }
-    let input_box = BoxFrame {
-        title: input_title(state, title),
-        rows: vec![row],
-    };
-    let mut input_rect = Rect {
-        x: area.x,
-        y: area.y + pairs_height + bar.len() as u16,
-        width: area.width,
-        height: input_height,
-    };
-    let mut head: Vec<String> = Vec::new();
-    let mut boxed = true;
-    let mut joined = false;
-    if center {
-        head = crate::bar_view::start_rows(width);
-        joined = true;
-        let total = (head.len() + input_box.height()) as u16;
-        let limit = full_area.height.saturating_sub(total);
-        let top_y = (full_area.height / 2)
-            .saturating_sub(head.len() as u16 + 1)
-            .min(limit);
-        input_rect = Rect {
-            x: area.x,
-            y: full_area.y + top_y,
-            width: area.width,
-            height: total.min(full_area.height),
-        };
-    }
-    if mid_flow {
-        head = crate::bar_view::start_rows(width);
-        let mut total = head.len();
-        if input_height > 0 {
-            joined = true;
-            total += input_box.height();
-        } else {
-            head.push(crate::bar_view::close_rule(width));
-            boxed = false;
-            total += 1;
-        }
-        input_rect = Rect {
-            x: area.x,
-            y: full_area.y + mid_top,
-            width: area.width,
-            height: (total as u16).min(full_area.height),
-        };
-    }
-    let edge = Style::default().fg(color);
-    let input_rect = input_rect.intersection(full_area);
-    let used = (head.len() as u16).min(input_rect.height);
-    frame.render_widget(Paragraph::new(head.join("\n")).style(edge), input_rect);
-    if boxed {
-        let below = Rect {
-            y: input_rect.y + used,
-            height: input_rect.height - used,
-            ..input_rect
-        };
-        frame.render_widget(input_box.view(edge).joined(joined), below);
-    }
-    draw_search(
-        frame,
-        state,
-        area,
-        pairs_height + bar.len() as u16,
-        search_height,
-    );
-    crate::bar_view::draw_menu(frame, state, area);
-    crate::bar_view::draw_full_input(frame, state, full_area);
-    crate::bar_view::draw_splash(frame, state, full_area);
-    if state.job.is_some() {
-        let errored = state
-            .pairs
-            .last()
-            .map(|p| output_failed(&p.output.rows))
-            .unwrap_or(false);
-        let tone = pulse_color_for(state.tick, errored);
-        for cell in frame.buffer_mut().content.iter_mut() {
-            if cell.symbol().trim().is_empty() {
-                continue;
-            }
-            let fg = cell.fg;
-            if fg == crate::theme::error()
-                || fg == crate::theme::text()
-                || fg == Color::Reset
-                || fg == crate::theme::dim()
-            {
-                cell.set_fg(tone);
-            }
-        }
-    }
-    crate::notify::draw_notify(frame, full_area);
+    (height.min(window) as u16, hits)
 }
 
 fn output_failed(rows: &[String]) -> bool {
@@ -373,6 +346,33 @@ fn input_title(state: &InputState, title: &str) -> String {
     }
 }
 
+/// Draw the boxed input row and put the terminal cursor after its text.
+fn draw_input(frame: &mut Frame, state: &InputState, rect: Rect) {
+    if rect.height < INPUT_HEIGHT || rect.width < 4 {
+        return;
+    }
+    let capacity = (rect.width as usize).saturating_sub(4).max(1);
+    let (row, column) = if state.flashing() {
+        crate::input_layout::text_row(&state.notice, capacity, None)
+    } else {
+        crate::input_layout::text_row(&state.text, capacity, state.cursor)
+    };
+    let input_box = BoxFrame {
+        title: input_title(state, &crate::input_layout::title(state)),
+        rows: vec![row],
+    };
+    let focused = state.mode != Mode::Visual;
+    frame.render_widget(
+        input_box
+            .view(Style::default().fg(crate::theme::text()))
+            .focused(focused)
+            .label_bottom(&crate::input_layout::bottom(state)),
+        rect,
+    );
+    let x = (rect.x + 2 + column).min(rect.x + rect.width - 2);
+    frame.set_cursor_position((x, rect.y + 1));
+}
+
 fn now_milliseconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -380,14 +380,12 @@ fn now_milliseconds() -> i64 {
         .unwrap_or(0)
 }
 
-fn search_box_height(state: &InputState, screen_height: u16) -> u16 {
+fn search_box_height(state: &InputState, room: u16) -> u16 {
     if state.mode != Mode::Search {
         return 0;
     }
     let wanted = (state.search_matches.len().min(10) + 2) as u16;
-    wanted
-        .max(4)
-        .min(screen_height.saturating_sub(INPUT_HEIGHT + 1))
+    wanted.max(4).min(room.saturating_sub(1))
 }
 
 fn search_row(state: &InputState, position: usize, inner: usize) -> Line<'_> {
@@ -447,19 +445,12 @@ fn search_row(state: &InputState, position: usize, inner: usize) -> Line<'_> {
     Line::from(spans)
 }
 
-fn draw_search(
-    frame: &mut Frame,
-    state: &InputState,
-    area: Rect,
-    pairs_height: u16,
-    search_height: u16,
-) {
-    if state.mode != Mode::Search || search_height < 3 {
+fn draw_search(frame: &mut Frame, state: &InputState, rect: Rect) {
+    if state.mode != Mode::Search || rect.height < 3 || rect.width < 4 {
         return;
     }
-    let width = area.width as usize;
-    let inner = width - 2;
-    let visible = (search_height - 2) as usize;
+    let inner = (rect.width as usize).saturating_sub(3);
+    let visible = (rect.height - 2) as usize;
     let total = state.search_matches.len();
     let first = if state.search_index >= visible {
         state.search_index + 1 - visible
@@ -488,13 +479,6 @@ fn draw_search(
     for position in (first..end).rev() {
         lines.push(search_row(state, position, inner));
     }
-    let rect = Rect {
-        x: area.x,
-        y: area.y + pairs_height,
-        width: area.width,
-        height: search_height,
-    }
-    .intersection(frame.area());
     frame.render_widget(edges.view(border), rect);
     let body = Rect {
         x: rect.x + 2,

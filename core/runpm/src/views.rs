@@ -323,6 +323,10 @@ fn draw_build(f: &mut Frame, app: &App, area: Rect, name: &str) {
     let text = Style::default().fg(theme::text());
     let w = area.width.saturating_sub(4) as usize;
     let n = area.height.saturating_sub(2) as usize;
+    crate::mouse::add(
+        area,
+        crate::mouse::Target::Scroll(crate::mouse::ScrollArea::BuildLog),
+    );
     let job = app.jobs.iter().rev().find(|j| j.name == name);
     let (title, mut rows) = match job {
         Some(j) => build_rows(j, &manifest_stages(app, name), w),
@@ -341,7 +345,8 @@ fn draw_build(f: &mut Frame, app: &App, area: Rect, name: &str) {
         ),
     };
     if rows.len() > n {
-        let skip = rows.len() - n;
+        let up = app.scroll.min(rows.len() - n);
+        let skip = rows.len() - n - up;
         rows.drain(..skip);
     }
     f.render_widget(BoxFrame::new(&title, rows).view(text), area);
@@ -352,6 +357,10 @@ fn draw_history(f: &mut Frame, app: &App, area: Rect, name: &str) {
     let w = area.width.saturating_sub(4) as usize;
     let n = area.height.saturating_sub(2) as usize;
     let start = window(app.jsel, n, app.hist.len());
+    crate::mouse::add(
+        area,
+        crate::mouse::Target::Scroll(crate::mouse::ScrollArea::History),
+    );
     let mut rows: Vec<Line<'static>> = Vec::new();
     if app.hist.is_empty() {
         rows.push(Line::styled(
@@ -367,11 +376,28 @@ fn draw_history(f: &mut Frame, app: &App, area: Rect, name: &str) {
             st = st.fg(theme::error());
         }
         rows.push(Line::styled(fit(&h.line(), w), st));
+        crate::mouse::add(
+            Rect::new(
+                area.x + 2,
+                area.y + 1 + (pos - start) as u16,
+                area.width.saturating_sub(4),
+                1,
+            ),
+            crate::mouse::Target::HistoryRow(pos),
+        );
     }
     let at = if app.hist.is_empty() { 0 } else { app.jsel + 1 };
     let title = format!("{name} · history {at}/{}", app.hist.len());
+    let engine = "e engine log";
+    let edge = format!("┤ {engine} ├").chars().count() as u16;
+    if edge + 6 <= area.width {
+        crate::mouse::add(
+            Rect::new(area.x + 2, area.y + area.height - 1, edge, 1),
+            crate::mouse::Target::Button(crate::mouse::Button::Engine),
+        );
+    }
     f.render_widget(
-        BoxFrame::new(&title, rows).bottom("e engine log").view(text),
+        BoxFrame::new(&title, rows).bottom(engine).view(text),
         area,
     );
 }
@@ -397,28 +423,46 @@ pub(crate) fn open(f: &mut Frame, app: &App, area: Rect, name: &str) {
     .max(3);
     let th = 3u16.min(h);
     let tabs_r = Rect::new(area.x, area.y, area.width, th);
+    crate::mouse::add(
+        Rect::new(area.x, area.y, area.width, h),
+        crate::mouse::Target::Pane,
+    );
     let tabs = [(4u8, "definition"), (1, "build"), (3, "history")];
-    let line = tabs
-        .iter()
-        .map(|(k, n)| {
-            if *k == app.open {
-                format!("● {n}")
-            } else {
-                format!("  {n}")
-            }
-        })
-        .collect::<Vec<String>>()
-        .join("   ");
+    let mut at = tabs_r.x + 2;
+    let mut labels: Vec<String> = Vec::new();
+    for (k, n) in tabs {
+        let label = if k == app.open {
+            format!("● {n}")
+        } else {
+            format!("  {n}")
+        };
+        let len = label.chars().count() as u16;
+        let room = tabs_r.x + tabs_r.width.saturating_sub(2);
+        if at + len <= room {
+            crate::mouse::add(
+                Rect::new(at, tabs_r.y + 1, len, 1),
+                crate::mouse::Target::Tab(k),
+            );
+        }
+        at += len + 3;
+        labels.push(label);
+    }
+    let line = labels.join("   ");
     let title = if missing {
         format!("{name} · not installed")
     } else {
         name.to_string()
     };
     let tw = area.width.saturating_sub(4) as usize;
-    f.render_widget(
-        BoxFrame::lines(&title, vec![clip(&line, tw)]).view(frame),
-        tabs_r,
-    );
+    let close = BoxFrame::lines(&title, vec![clip(&line, tw)])
+        .right("x close");
+    if let Some(e) = crate::mouse::edge_right(tabs_r, "x close") {
+        crate::mouse::add(
+            e,
+            crate::mouse::Target::Button(crate::mouse::Button::Close),
+        );
+    }
+    f.render_widget(close.view(frame), tabs_r);
     if h < th + 3 {
         return;
     }

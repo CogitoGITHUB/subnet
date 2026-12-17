@@ -7,7 +7,7 @@ static CLIENTS: Mutex<Vec<(u64, TcpStream)>> =
     Mutex::new(Vec::new());
 static NEXT: Mutex<u64> = Mutex::new(0);
 
-fn sha1(data: &[u8]) -> [u8; 20] {
+pub(crate) fn sha1(data: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] =
         [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0];
     let mut msg = data.to_vec();
@@ -63,7 +63,7 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     out
 }
 
-fn base64(d: &[u8]) -> String {
+pub(crate) fn base64(d: &[u8]) -> String {
     let t = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::new();
     for c in d.chunks(3) {
@@ -86,7 +86,7 @@ fn base64(d: &[u8]) -> String {
     s
 }
 
-fn frame(op: u8, payload: &[u8]) -> Vec<u8> {
+pub(crate) fn frame(op: u8, payload: &[u8]) -> Vec<u8> {
     let mut f = vec![0x80 | op];
     let n = payload.len();
     if n < 126 {
@@ -118,7 +118,7 @@ pub fn broadcast(text: &str) {
     list.retain_mut(|(_, s)| s.write_all(&data).is_ok());
 }
 
-fn read_frame(r: &mut impl Read) -> Option<(u8, Vec<u8>)> {
+pub(crate) fn read_frame(r: &mut impl Read) -> Option<(u8, Vec<u8>)> {
     let mut h = [0u8; 2];
     r.read_exact(&mut h).ok()?;
     let op = h[0] & 15;

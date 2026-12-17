@@ -419,6 +419,10 @@ pub fn spawn_pty_job(mut command: Command) -> Result<RunningJob, String> {
 }
 
 impl RunningJob {
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn wants_terminal(&self) -> bool {
         self.alt.load(std::sync::atomic::Ordering::SeqCst)
     }

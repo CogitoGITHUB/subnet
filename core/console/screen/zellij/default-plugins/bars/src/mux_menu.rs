@@ -8,7 +8,7 @@
 use zellij_tile::prelude::actions::Action;
 use zellij_tile::prelude::*;
 
-use crate::mux_box;
+use crate::mux_box::{self, Row, RowRole};
 
 pub const MENU_GROUP_ORDER: [&str; 19] = [
     "file", "page", "blocks", "view", "move", "edit", "kind", "todo", "go", "place", "style",
@@ -509,21 +509,43 @@ impl MenuModel {
         menu_box(&self.title, &lines, width)
     }
 
+    pub fn main_box_rows(&self, width: usize) -> Vec<Row> {
+        let mut lines: Vec<Row> = Vec::new();
+        for line in self.pick_boxes(width) {
+            lines.push(classify(line));
+        }
+        for group in self.groups_at(width) {
+            for line in menu_box(&group.name, &group.cells, width.saturating_sub(4)) {
+                lines.push(classify(line));
+            }
+        }
+        if lines.is_empty() {
+            lines.push(Row::dim("no keys"));
+        }
+        menu_box(&self.title, &Row::texts(&lines), width)
+            .into_iter()
+            .map(classify)
+            .collect()
+    }
+
     fn pick_boxes(&self, _width: usize) -> Vec<String> {
         // zellij has no block kinds; the multiplexer's pick box stays empty
         // until a kind filter exists here too.
         Vec::new()
     }
 
-    pub fn menu_lines(&self, width: usize) -> Vec<String> {
+    /// The menu box: the mode-switch table, then the group boxes inside the
+    /// title box. The pending chord is part of the title, like the
+    /// multiplexer's `keys after …`.
+    pub fn menu_lines(&self, width: usize) -> Vec<Row> {
         let (headers, rows) = self.mode_rows(width);
-        let mut lines = menu_table("modes · switch to", &headers, &rows, width);
-        lines.extend(self.main_box(width));
+        let mut lines = menu_table_rows("modes · switch to", &headers, &rows, width);
+        lines.extend(self.main_box_rows(width));
         lines
     }
 
     pub fn menu_text(&self, width: usize) -> String {
-        self.menu_lines(width).join("\n")
+        Row::joined(&self.menu_lines(width), "\n")
     }
 
     pub fn menu_data(&self, width: usize) -> (String, Vec<MenuNode>) {
@@ -638,6 +660,77 @@ pub fn menu_cells(cells: &[String], inner: usize) -> Vec<String> {
                 .collect::<String>()
                 .trim_end()
                 .to_owned()
+        })
+        .collect()
+}
+
+/// The role a drawn box row plays, read from the row itself: a marked cell is
+/// the selection, a row carrying box edges is a border, the rest is body text.
+pub fn classify(line: String) -> Row {
+    let role = if line.contains('▸') {
+        RowRole::Selected
+    } else if line.chars().any(|c| matches!(c, '╭' | '╰' | '├')) {
+        RowRole::Border
+    } else {
+        RowRole::Text
+    };
+    Row { text: line, role }
+}
+
+/// Wrap cells into rows that fit `inner`, keeping each row's strongest role.
+pub fn menu_rows(cells: &[Row], inner: usize) -> Vec<Row> {
+    if cells.is_empty() {
+        return Vec::new();
+    }
+    let cw = 2 + cells
+        .iter()
+        .map(|cell| mux_box::char_len(&cell.text))
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let per = ((inner + 2) / cw).max(1);
+    cells
+        .chunks(per)
+        .map(|chunk| {
+            let mut text = String::new();
+            let mut role = RowRole::Text;
+            for cell in chunk {
+                text.push_str(&mux_box::box_pad(&cell.text, cw));
+                if cell.role == RowRole::Selected {
+                    role = RowRole::Selected;
+                } else if cell.role == RowRole::Error && role != RowRole::Selected {
+                    role = RowRole::Error;
+                }
+            }
+            Row {
+                text: text.trim_end().to_owned(),
+                role,
+            }
+        })
+        .collect()
+}
+
+/// `menu_table` with the role of each row: headers dim, edges borders.
+pub fn menu_table_rows(
+    title: &str,
+    headers: &[String],
+    rows: &[Vec<String>],
+    width: usize,
+) -> Vec<Row> {
+    let drawn = menu_table(title, headers, rows, width);
+    let last = drawn.len().saturating_sub(1);
+    drawn
+        .into_iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let role = if index == 0 || index == 2 || index == last {
+                RowRole::Border
+            } else if index == 1 {
+                RowRole::Dim
+            } else {
+                RowRole::Text
+            };
+            Row { text: line, role }
         })
         .collect()
 }

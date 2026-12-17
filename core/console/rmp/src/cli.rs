@@ -1,5 +1,6 @@
 mod api_address;
 mod archive_progress;
+mod mcp;
 mod plugins;
 
 use api_address::ApiAddress;
@@ -160,6 +161,8 @@ pub enum Action {
     },
     /// Inspect runtime paths, server health, and the default audio device.
     Doctor,
+    /// Serve read-only MCP tools over standard input and output for agents.
+    Mcp,
 }
 
 const RELAY_UNAVAILABLE: &str =
@@ -532,6 +535,7 @@ pub async fn run(args: Args) -> Result<()> {
     let action = args.command.unwrap_or(Action::Attach);
     match action {
         Action::Plugin { command } => return plugins::run(paths, command, args.json).await,
+        Action::Mcp => return mcp::run(client).await,
         Action::Library {
             command:
                 command @ (Library::Export { .. }
@@ -811,10 +815,12 @@ pub async fn run(args: Args) -> Result<()> {
                 Some(remote) => Launch::Relay(std::path::absolute(remote)?),
                 // Without device playback every server is headless; asking for a
                 // device server would fail the mode check below.
-                None if headless || !cfg!(target_os = "macos") => Launch::Headless {
-                    http: cast_http,
-                    api,
-                },
+                None if headless || !cfg!(any(target_os = "macos", target_os = "linux")) => {
+                    Launch::Headless {
+                        http: cast_http,
+                        api,
+                    }
+                }
                 None => Launch::Device {
                     cast: cast || cast_http.is_some(),
                     http: cast_http,
@@ -898,54 +904,8 @@ pub async fn run(args: Args) -> Result<()> {
             return Ok(());
         }
         Action::Doctor => {
-            #[cfg(target_os = "macos")]
-            let device = {
-                use rodio::cpal::traits::{DeviceTrait, HostTrait};
-                rodio::cpal::default_host()
-                    .default_output_device()
-                    .and_then(|d| d.description().ok())
-                    .map(|d| d.to_string())
-            };
-            #[cfg(not(target_os = "macos"))]
-            let device: Option<String> = None;
-            let status = client.request(Command::Status).await;
-            let import_info = if crate::import_config::youtube_available(&paths) {
-                Some(
-                    match client
-                        .request(Command::ImportCapabilities)
-                        .await
-                        .and_then(|r| r.into_data().map_err(Into::into))
-                    {
-                        Ok(value) => value,
-                        Err(_) => {
-                            let p = paths.clone();
-                            tokio::task::spawn_blocking(move || {
-                                crate::import_config::YoutubeConfig::load(&p)
-                                    .map(|c| crate::import_config::capabilities(&c))
-                            })
-                            .await??
-                        }
-                    },
-                )
-            } else {
-                None
-            };
-            let cast = client.cast_info().await.ok();
-            let server = client.server_info().await.ok();
-            let mut doctor_data = json!({"data_directory": paths.data, "socket": paths.socket(), "log": paths.log(),
-                "server_reachable": status.as_ref().is_ok_and(|r| r.ok), "server_error": status.err().map(|e| e.to_string()),
-                "default_output_device": device, "term": std::env::var("TERM").ok(), "tmux": std::env::var_os("TMUX").is_some(),
-                "protocol_version": PROTOCOL_VERSION, "version": env!("CARGO_PKG_VERSION")});
-            if let Some(info) = import_info {
-                doctor_data["imports"] = info;
-            }
-            if let Some(cast) = cast {
-                doctor_data["cast"] = serde_json::to_value(cast)?;
-            }
-            if let Some(server) = server {
-                doctor_data["server"] = serde_json::to_value(server)?;
-            }
-            return output(Reply::success(doctor_data), args.json);
+            let data = doctor_data(&client, &paths).await?;
+            return output(Reply::success(data), args.json);
         }
         Action::Watch => {
             let (state, mut stream) = client.watch().await?;
@@ -1265,6 +1225,57 @@ pub async fn run(args: Args) -> Result<()> {
         reply = wait_for_job(&client, &id, wait.timeout, job).await?;
     }
     output(reply, args.json)
+}
+
+async fn doctor_data(client: &Client, paths: &Paths) -> Result<Value> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    let device = {
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        rodio::cpal::default_host()
+            .default_output_device()
+            .and_then(|d| d.description().ok())
+            .map(|d| d.to_string())
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let device: Option<String> = None;
+    let status = client.request(Command::Status).await;
+    let import_info = if crate::import_config::youtube_available(paths) {
+        Some(
+            match client
+                .request(Command::ImportCapabilities)
+                .await
+                .and_then(|r| r.into_data().map_err(Into::into))
+            {
+                Ok(value) => value,
+                Err(_) => {
+                    let p = (*paths).clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::import_config::YoutubeConfig::load(&p)
+                            .map(|c| crate::import_config::capabilities(&c))
+                    })
+                    .await??
+                }
+            },
+        )
+    } else {
+        None
+    };
+    let cast = client.cast_info().await.ok();
+    let server = client.server_info().await.ok();
+    let mut data = json!({"data_directory": paths.data, "socket": paths.socket(), "log": paths.log(),
+        "server_reachable": status.as_ref().is_ok_and(|r| r.ok), "server_error": status.err().map(|e| e.to_string()),
+        "default_output_device": device, "term": std::env::var("TERM").ok(), "tmux": std::env::var_os("TMUX").is_some(),
+        "protocol_version": PROTOCOL_VERSION, "version": env!("CARGO_PKG_VERSION")});
+    if let Some(info) = import_info {
+        data["imports"] = info;
+    }
+    if let Some(cast) = cast {
+        data["cast"] = serde_json::to_value(cast)?;
+    }
+    if let Some(server) = server {
+        data["server"] = serde_json::to_value(server)?;
+    }
+    Ok(data)
 }
 
 async fn run_archive(client: &Client, paths: Paths, command: Library, json: bool) -> Result<()> {

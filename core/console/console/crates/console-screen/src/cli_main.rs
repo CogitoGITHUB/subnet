@@ -56,6 +56,9 @@ fn run_screen() {
         return;
     }
     let mut terminal = ratatui::init();
+    // Some terminals never answer the cursor-position query clear() uses;
+    // that is not a reason to abort the session.
+    let _ = terminal.clear();
     let _ = execute!(
         stdout(),
         EnableBracketedPaste,
@@ -66,7 +69,7 @@ fn run_screen() {
         crate::notify::take_notice(&mut app.state.notice, &mut app.state.notice_age);
         terminal.draw(|frame| app.draw(frame)).expect("draw");
         let incoming = if event::poll(Duration::from_millis(50)).unwrap_or(false) {
-            Some(event::read().expect("event"))
+            event::read().ok()
         } else {
             None
         };
@@ -148,6 +151,26 @@ fn run_screen() {
         crossterm::event::DisableMouseCapture
     );
     ratatui::restore();
+}
+
+fn print_app_screen(width: u16, height: u16) {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    let mut app = crate::app::App::new();
+    app.state = scripted_state();
+    app.state.menu_open = true;
+    app.state.key.pending = vec![String::from("space")];
+    terminal.draw(|frame| app.draw(frame)).expect("draw");
+    let buffer = terminal.backend().buffer();
+    for y in 0..height {
+        let mut line = String::new();
+        for x in 0..width {
+            match buffer.cell((x, y)) {
+                Some(cell) => line.push_str(cell.symbol()),
+                None => line.push_str(" "),
+            }
+        }
+        println!("{}", line.trim_end());
+    }
 }
 
 fn print_run_screen(line: &str, width: u16, height: u16) {
@@ -264,6 +287,56 @@ fn print_bytes_screen() {
     println!("start: {}", shown);
 }
 
+fn git_text(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+fn home_splash() -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let user = std::env::var("USER").unwrap_or_default();
+    let host = std::env::var("HOSTNAME").unwrap_or_default();
+    vec![
+        String::from("console"),
+        String::from("the prompt is the screen"),
+        format!("{}@{}", user, host),
+        home,
+        String::from("i insert   / search   ? keys   q quit"),
+    ]
+}
+
+fn project_splash() -> Vec<String> {
+    let mut lines = vec![String::from("console project")];
+    if let Some(branch) = git_text(&["rev-parse", "--abbrev-ref", "HEAD"]) {
+        let changes = git_text(&["status", "--porcelain"])
+            .map(|text| text.lines().count())
+            .unwrap_or(0);
+        lines.push(format!("{}  {} changed", branch, changes));
+    }
+    if let Some(head) = git_text(&["log", "-1", "--pretty=%h %s"]) {
+        lines.push(head);
+    }
+    if let Ok(path) = std::env::current_dir() {
+        lines.push(path.display().to_string());
+    }
+    lines
+}
+
+fn print_splash(which: &str, width: usize) {
+    let lines = if which == "project" {
+        project_splash()
+    } else {
+        home_splash()
+    };
+    for line in lines {
+        println!("{}", crate::bar_model::cut(&line, width.max(1)));
+    }
+}
+
 pub fn run(argv: Vec<std::ffi::OsString>) {
     let args: Vec<String> = argv
         .iter()
@@ -275,6 +348,8 @@ pub fn run(argv: Vec<std::ffi::OsString>) {
     let mode = args.get(1).cloned();
     if mode.as_deref() == Some("dump") {
         print_headless_screen(60, 24);
+    } else if mode.as_deref() == Some("app") {
+        print_app_screen(60, 24);
     } else if mode.as_deref() == Some("search") {
         let query = args.get(2).cloned().unwrap_or_default();
         print_search_screen(&query, false, 60, 16);
@@ -285,6 +360,10 @@ pub fn run(argv: Vec<std::ffi::OsString>) {
         print_bytes_screen();
     } else if mode.as_deref() == Some("dumpcolors") {
         print_colors_screen(60, 24);
+    } else if mode.as_deref() == Some("splash") {
+        let which = args.get(3).cloned().unwrap_or_else(|| String::from("home"));
+        let width = args.get(4).and_then(|text| text.parse().ok()).unwrap_or(76);
+        print_splash(&which, width);
     } else if mode.as_deref() == Some("run") {
         let line = args.get(2).cloned().unwrap_or_default();
         print_run_screen(&line, 60, 12);

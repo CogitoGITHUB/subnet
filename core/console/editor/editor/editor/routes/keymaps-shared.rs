@@ -6,10 +6,12 @@ use crate::tui::float::pins_keys_shared::PIN_KEYS;
 pub use crate::tui::bar::bar_keys_shared::{BAR_KEYS, BAR_LEVEL_KEYS};
 pub use crate::tui::blocks::blocks_keys_shared::MOVE_KEYS;
 pub use crate::tui::float::pins_keys_shared::CURSOR_KEYS;
+pub use crate::tui::marks::marks_keys_shared::{JUMP_KEYS, MARK_KEYS};
 pub use crate::tui::multi::multi_keys_shared::SELECT_KEYS;
 pub use crate::tui::split::split_keys_shared::SPLIT_KEYS;
 pub use crate::tui::tabs::finder_keys_shared::FIND_KEYS;
 pub use crate::tui::tabs::tabs_keys_shared::{TAB_KEYS, TAB_LEVEL_KEYS};
+pub use crate::tui::text::search_keys_shared::SEARCH_KEYS;
 pub use crate::tui::undo::undo_keys_shared::UNDO_KEYS;
 
 /// A key sequence paired with the action it triggers.
@@ -40,6 +42,9 @@ pub const EDITOR_LAYERS: &[&str] = &[
     "project",
     "workspace",
     "float",
+    "mark",
+    "mark-jump",
+    "search",
 ];
 
 pub const TRIGGER_OF: &[(&str, &str)] = &[
@@ -62,6 +67,8 @@ pub const TRIGGER_OF: &[(&str, &str)] = &[
     ("project", "space"),
     ("workspace", "space"),
     ("float", "space"),
+    ("mark", "space"),
+    ("mark-jump", "'"),
 ];
 
 pub const FLOAT_KEYS: KeyList = &[
@@ -160,6 +167,9 @@ pub const NORMAL_KEYS: KeyList = &[
     ("space t", "tab-mode"),
     ("space z", "focus-toggle"),
     ("space /", "find-mode"),
+    ("/", "search-mode"),
+    ("?", "search-mode"),
+    ("*", "search-word"),
     ("space k", "check"),
     ("space n", "next-block"),
     ("space e", "block-end"),
@@ -169,6 +179,10 @@ pub const NORMAL_KEYS: KeyList = &[
     ("space a", "float-capture"),
     ("space j", "project-mode"),
     ("space l", "workspace-mode"),
+    ("space m", "mark-mode"),
+    ("'", "mark-jump-mode"),
+    ("C-o", "jump-back"),
+    ("C-i", "jump-forward"),
     ("up", "block-up"),
     ("down", "block-down"),
     ("left", "move-left"),
@@ -249,6 +263,9 @@ pub fn keymaps() -> Vec<Keymap> {
         ("project", PROJECT_KEYS),
         ("workspace", WORKSPACE_KEYS),
         ("float", FLOAT_KEYS),
+        ("mark", MARK_KEYS),
+        ("mark-jump", JUMP_KEYS),
+        ("search", SEARCH_KEYS),
     ]
 }
 

@@ -3,7 +3,7 @@ mod archive;
 mod covers;
 mod imports;
 mod loudness;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::audio::RodioBackend;
 use crate::{
     audio::{PlaybackBackend, headless::HeadlessBackend},
@@ -108,7 +108,7 @@ pub async fn run(
     http: Option<std::net::SocketAddr>,
     api: Option<std::net::SocketAddr>,
 ) -> Result<()> {
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     let headless = {
         if !headless {
             tracing::info!("Device playback is not built for this platform; running headless");
@@ -117,6 +117,19 @@ pub async fn run(
     };
     let Some(bind) = Bind::open(&paths)? else {
         return Ok(());
+    };
+    // A device server still serves when its output cannot be opened: run headless.
+    #[cfg(target_os = "linux")]
+    let headless = if headless {
+        true
+    } else {
+        match crate::audio::output_available() {
+            Ok(()) => false,
+            Err(error) => {
+                tracing::warn!("Cannot open the audio output device: {error:#}; running headless");
+                true
+            }
+        }
     };
     let mut store = Store::open(&paths.database())?;
     crate::deletion::recover(&paths, &store)?;
@@ -189,7 +202,7 @@ pub async fn run(
                         }
                     }
                 } else {
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", target_os = "linux"))]
                     {
                         let device = RodioBackend::with_spectrum(spectrum.clone());
                         match &cast {
@@ -206,8 +219,8 @@ pub async fn run(
                             None => Box::new(device),
                         }
                     }
-                    #[cfg(not(target_os = "macos"))]
-                    unreachable!("non-macOS servers are always headless")
+                    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+                    unreachable!("servers without device playback are always headless")
                 };
                 let result = worker(
                     paths,

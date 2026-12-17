@@ -481,13 +481,19 @@ pub const MENU_GROUPS: &[(&str, &str, &str)] = &[
     ("workspace-new", "go", "new workspace"),
     ("workspace-rename", "go", "rename workspace"),
     ("workspace-remove", "go", "remove workspace"),
+    ("search-mode", "search", "search forward"),
+    ("search-word", "search", "word under point"),
+    ("search-forward", "search", "again forward"),
+    ("search-backward", "search", "again backward"),
+    ("search-next", "search", "next match"),
+    ("search-prev", "search", "previous match"),
     ("leave-write", "leave", "save and leave"),
     ("mode", "leave", "other layer"),
 ];
 
 pub const MENU_GROUP_ORDER: &[&str] = &[
     "file", "page", "blocks", "view", "move", "edit", "kind", "todo", "go", "place", "style",
-    "level", "focus", "split", "swap", "size", "layout", "keys", "leave",
+    "level", "focus", "split", "swap", "size", "layout", "keys", "search", "leave",
 ];
 
 pub fn menu_group_of(cmd: &str) -> &'static str {

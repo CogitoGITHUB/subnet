@@ -104,6 +104,10 @@ pub fn draw_full(f: &mut Frame, app: &App, area: Rect, name: &str) {
     if area.width < 8 || area.height < 3 {
         return;
     }
+    crate::mouse::add(
+        area,
+        crate::mouse::Target::Scroll(crate::mouse::ScrollArea::Definition),
+    );
     let w = area.width as usize - 4;
     let h = area.height as usize - 2;
     let all = preview(app, name, w);

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::data::*;
 
-use crate::mux::mux_box;
+use crate::mux::mux_box::{self, Row};
 use crate::mux::mux_menu::{self, MenuModel};
 
 pub const BAR_ORDER: [&str; 5] = ["mode", "keys", "time", "save", "date"];
@@ -145,6 +145,49 @@ fn join_parts(parts: &[Option<&str>]) -> String {
         }
         out.push_str(part);
     }
+    out
+}
+
+/// A stack of titled sections as one box of exactly `rows` rows: the first
+/// section opens with `╭`, the others branch with `├`, and the last row is
+/// the closing rule. A one-row box is one closed content row.
+fn sections_box(sections: &[(String, String)], width: usize, rows: usize) -> Vec<Row> {
+    let rows = rows.max(1);
+    if rows == 1 {
+        let text = sections
+            .first()
+            .map(|(title, body)| format!("{}  {}", title, body))
+            .unwrap_or_default();
+        return vec![Row::text(mux_box::body_line(&text, width))];
+    }
+    if rows == 2 {
+        let title = sections
+            .first()
+            .map(|(title, _)| title.as_str())
+            .unwrap_or("");
+        return vec![
+            Row::border(mux_box::edge_line("╭", "╮", title, "", width)),
+            Row::border(mux_box::rule_line("╰", "╯", width)),
+        ];
+    }
+    let mut out: Vec<Row> = Vec::new();
+    for (index, (title, body)) in sections.iter().enumerate() {
+        if !out.is_empty() && out.len() + 3 > rows {
+            break;
+        }
+        let (l, r) = if index == 0 {
+            ("╭", "╮")
+        } else {
+            ("├", "┤")
+        };
+        out.push(Row::border(mux_box::edge_line(l, r, title, "", width)));
+        out.push(Row::text(mux_box::body_line(body, width)));
+    }
+    while out.len() + 1 < rows {
+        out.push(Row::text(mux_box::body_line("", width)));
+    }
+    out.push(Row::border(mux_box::rule_line("╰", "╯", width)));
+    out.truncate(rows);
     out
 }
 
@@ -295,19 +338,31 @@ impl BarModel {
         !self.pending.is_empty() || !matches!(self.layer.as_str(), "normal" | "locked")
     }
 
-    pub fn prompt_rows(&self, width: usize) -> Vec<String> {
+    /// The chord the user has typed but not finished, while a binding waits
+    /// for the rest of its keys.
+    pub fn waiting(&self) -> Option<String> {
+        if self.pending.is_empty() {
+            None
+        } else {
+            Some(format!("waiting after {}", self.pending.join(" ")))
+        }
+    }
+
+    pub fn prompt_rows(&self, width: usize) -> Vec<Row> {
         match &self.prompt {
             Some(prompt) => vec![
-                mux_box::edge_line("╭", "╮", &prompt.title, "", width),
-                mux_box::body_line(&prompt.text(), width),
-                mux_box::body_line(&prompt.hint, width),
-                mux_box::rule_line("╰", "╯", width),
+                Row::border(mux_box::edge_line("╭", "╮", &prompt.title, "", width)),
+                Row::text(mux_box::body_line(&prompt.text(), width)),
+                Row::dim(mux_box::body_line(&prompt.hint, width)),
+                Row::border(mux_box::rule_line("╰", "╯", width)),
             ],
             None => Vec::new(),
         }
     }
 
-    pub fn bar_rows(&self, width: usize, names: &[&str], menu: &MenuModel) -> Vec<String> {
+    /// The bar box: a titled edge, the menu or key rows inside it, the save
+    /// section while there is unsaved state, and the closing rule.
+    pub fn bar_rows(&self, width: usize, names: &[&str], menu: &MenuModel) -> Vec<Row> {
         if self.prompt.is_some() {
             return self.prompt_rows(width);
         }
@@ -315,31 +370,43 @@ impl BarModel {
             return Vec::new();
         }
         let title = self.title(&self.short_name());
-        let mut middle = Vec::new();
-        if names.contains(&"keys") && self.should_show_menu() {
-            let menu_width = width.saturating_sub(4).max(20);
-            for line in menu.menu_lines(menu_width) {
-                middle.push(mux_box::body_line(&line, width));
+        let inner = width.saturating_sub(4).max(1);
+        let mut middle: Vec<Row> = Vec::new();
+        if names.contains(&"keys") {
+            if self.pending.is_empty() {
+                middle.extend(
+                    self.layer_key_rows(inner)
+                        .into_iter()
+                        .map(|row| Row::text(row)),
+                );
+            } else {
+                middle.extend(menu.menu_lines(inner));
             }
         }
         if names.contains(&"save") && self.save {
-            middle.push(mux_box::edge_line("├", "┤", "save", "", width));
-            middle.push(mux_box::body_line("unsaved  SPC s saves", width));
+            middle.push(Row::border(mux_box::edge_line("├", "┤", "save", "", width)));
+            middle.push(Row::error(mux_box::body_line(
+                "unsaved  SPC s saves",
+                width,
+            )));
         }
-        let mut rows = vec![mux_box::edge_line("╭", "╮", &title, "", width)];
-        rows.extend(middle);
-        rows.push(mux_box::rule_line("╰", "╯", width));
-        rows
+        let mut out = vec![Row::border(mux_box::edge_line("╭", "╮", &title, "", width))];
+        out.extend(middle.into_iter().map(|row| mux_box::body_row(row, width)));
+        out.push(Row::border(mux_box::rule_line("╰", "╯", width)));
+        out
     }
 
-    pub fn keys_body_rows(&self, width: usize, menu: &MenuModel) -> Vec<String> {
-        if !self.should_show_menu() {
-            return Vec::new();
+    pub fn keys_body_rows(&self, width: usize, menu: &MenuModel) -> Vec<Row> {
+        let mut rows: Vec<Row> = Vec::new();
+        if let Some(waiting) = self.waiting() {
+            rows.push(Row::error(waiting));
         }
-        menu.menu_lines(width.saturating_sub(4).max(20))
-            .iter()
-            .map(|line| mux_box::body_line(line, width))
-            .collect()
+        if self.should_show_menu() {
+            rows.extend(menu.menu_lines(width.saturating_sub(4).max(20)));
+        } else {
+            rows.push(Row::dim(self.layer_keys_line(width.saturating_sub(4))));
+        }
+        rows
     }
 
     pub fn layer_key_rows(&self, width: usize) -> Vec<String> {
@@ -383,91 +450,111 @@ impl BarModel {
     }
 
     /// The vertical boxes of the mode, keys, time, save and date cells.
+    ///
+    /// Each cell gets as many rows as the height allows and is stacked one
+    /// character per row, separated by `├───┤`, exactly like the multiplexer's
+    /// strip. The box always closes inside `height`: when the cells do not
+    /// all fit, the rest is dropped rather than drawn past the pane.
     pub fn strip_lines(&self, names: &[&str], height: usize, docked: bool) -> Vec<String> {
         if names.is_empty() {
             return Vec::new();
         }
+        let height = height.max(2);
         let count = names.len();
         let budget = ((height.saturating_sub(2 + count.saturating_sub(1))) / count).max(1);
-        let mut body: Vec<String> = Vec::new();
-        for (index, name) in names.iter().enumerate() {
+        let mut out = vec!["╭───╮".to_owned()];
+        'cells: for (index, name) in names.iter().enumerate() {
             if index > 0 {
-                body.push("├───┤".to_owned());
+                if out.len() + 3 > height {
+                    break;
+                }
+                out.push("├───┤".to_owned());
             }
             let chars: Vec<char> = self.cell_chars(name).chars().take(budget).collect();
             for character in chars {
-                body.push(format!("│ {} │", character));
+                if out.len() + 1 >= height {
+                    break 'cells;
+                }
+                out.push(format!("│ {} │", character));
             }
         }
-        let mut out = vec!["╭───╮".to_owned()];
-        out.extend(body.iter().cloned());
         if docked {
-            for _ in 0..height.saturating_sub(2 + body.len()) {
+            while out.len() + 1 < height {
                 out.push("│   │".to_owned());
             }
         }
-        out.push("╰───╯".to_owned());
+        if out.len() < height {
+            out.push("╰───╯".to_owned());
+        } else if let Some(last) = out.last_mut() {
+            *last = "╰───╯".to_owned();
+        }
+        out.truncate(height);
         out
     }
 
-    fn tab_cells(&self) -> Vec<String> {
-        self.tabs
+    /// The tab strip text: the active tab marked with `●`, tabs joined by
+    /// three spaces, scrolled right with a `‹` while the active one does not
+    /// fit, exactly like the multiplexer's mark row.
+    fn tab_strip_text(&self, inner: usize) -> String {
+        let names: Vec<String> = self.tabs.iter().map(|tab| tab.name.clone()).collect();
+        let active = self.tabs.iter().position(|tab| tab.active);
+        let cells: Vec<String> = names
             .iter()
-            .map(|tab| {
-                format!(
-                    "{}{}: {}",
-                    if tab.active { "*" } else { " " },
-                    tab.position + 1,
-                    tab.name
-                )
+            .enumerate()
+            .map(|(index, name)| {
+                if Some(index) == active {
+                    format!("● {}", name)
+                } else {
+                    name.clone()
+                }
             })
-            .collect()
+            .collect();
+        let text = |start: usize| -> String {
+            let shown = cells.get(start..).unwrap_or(&[]);
+            format!("{}{}", if start > 0 { "‹ " } else { "" }, shown.join("   "))
+        };
+        let mut start = 0;
+        while let Some(at) = active {
+            if start >= at || mux_box::char_len(&text(start)) <= inner {
+                break;
+            }
+            start += 1;
+        }
+        if cells.is_empty() {
+            return "no tabs".to_owned();
+        }
+        text(start)
     }
 
-    pub fn tab_rows(&self, width: usize, rows: usize) -> Vec<String> {
-        let cells = self.tab_cells();
-        let title = format!(
-            "{} [{}] · {} tabs",
-            self.mode,
-            self.kind_filter,
-            self.tabs.len()
-        );
-        if rows <= 1 {
-            return vec![mux_box::edge_line(
-                "╭",
-                "╮",
-                &format!("{}  {}", title, cells.join("  ")),
-                &self.clock,
-                width,
-            )];
-        }
-        let mut out = vec![mux_box::edge_line("╭", "╮", &title, &self.clock, width)];
-        for line in mux_menu::menu_cells(&cells, width.saturating_sub(4).max(1)) {
-            out.push(mux_box::body_line(&line, width));
-        }
-        out.push(mux_box::rule_line("╰", "╯", width));
-        out
+    /// The tab strip box: one section per tab list, the first edge opened with
+    /// `╭`, later sections joined with `├`, and the bottom rule last.
+    pub fn tab_rows(&self, width: usize, rows: usize) -> Vec<Row> {
+        let sections = [(
+            "buffer".to_owned(),
+            self.tab_strip_text(width.saturating_sub(4).max(1)),
+        )];
+        sections_box(&sections, width, rows)
     }
 
-    pub fn compact_rows(&self, width: usize, rows: usize) -> Vec<String> {
+    pub fn compact_rows(&self, width: usize, rows: usize) -> Vec<Row> {
         let title = format!("{} [{}]", self.mode, self.kind_filter);
-        let stamp = format!(
+        let mut lines = vec![Row::text(format!(
             "{}{}",
             self.active_tab_name()
                 .map(|name| format!("{}  ", name))
                 .unwrap_or_default(),
             self.clock
-        );
-        if rows <= 1 {
-            return vec![mux_box::edge_line("╭", "╮", &title, &stamp, width)];
+        ))];
+        lines.push(Row::dim(self.date.clone()));
+        lines.push(Row::dim(format!(
+            "{}  {}",
+            self.trigger,
+            self.layer_keys_line(width.saturating_sub(4))
+        )));
+        if let Some(waiting) = self.waiting() {
+            lines.push(Row::error(waiting));
         }
-        let mut out = vec![mux_box::edge_line("╭", "╮", &title, &stamp, width)];
-        out.push(mux_box::body_line(
-            &format!("{}  {}", self.trigger, self.date),
-            width,
-        ));
-        out.push(mux_box::rule_line("╰", "╯", width));
-        out
+        mux_box::layout_box(&title, &lines, width, rows)
     }
 
     fn cell_names(&self) -> Vec<&'static str> {
@@ -478,43 +565,52 @@ impl BarModel {
             .collect()
     }
 
-    pub fn status_rows(&self, width: usize, rows: usize, menu: &MenuModel) -> Vec<String> {
-        if self.prompt.is_some() {
-            let mut prompt = self.prompt_rows(width);
-            prompt.truncate(rows.max(1));
-            return prompt;
-        }
-        let title = self.title(&self.short_name());
-        if rows <= 1 {
-            let cells: Vec<String> = self
-                .cell_names()
-                .iter()
-                .map(|name| self.cell_chars(name))
-                .collect();
-            return vec![mux_box::edge_line(
-                "╭",
-                "╮",
-                &format!("{}  {}", title, cells.join("  ")),
-                &self.clock,
-                width,
-            )];
-        }
-        let mut out = vec![mux_box::edge_line("╭", "╮", &title, &self.date, width)];
-        let cells: Vec<String> = self
-            .cell_names()
+    /// The rows the mode, keys, clock, save, date and tab strip cells show,
+    /// in bar order, each one labelled with its own name.
+    pub fn cell_rows(&self) -> Vec<Row> {
+        self.cell_names()
             .iter()
-            .map(|name| self.cell_chars(name))
-            .collect();
-        out.push(mux_box::body_line(&cells.join("  "), width));
-        if self.should_show_menu() {
-            let menu_width = width.saturating_sub(4).max(20);
-            for line in menu.menu_lines(menu_width) {
-                out.push(mux_box::body_line(&line, width));
+            .map(|name| match *name {
+                "mode" => Row::text(format!("mode  {}", self.cell_chars(name))),
+                "time" => Row::dim(format!("time  {}", self.cell_chars(name))),
+                "date" => Row::dim(format!("date  {}", self.cell_chars(name))),
+                "save" => Row::error("save  unsaved  SPC s saves".to_owned()),
+                _ => Row::dim(format!("keys  {}", self.cell_chars(name))),
+            })
+            .collect()
+    }
+
+    /// The status bar: the bar box on the left and the narrow column of
+    /// mode, keys, time, save and date cells on the right, every row exactly
+    /// `width` wide.
+    pub fn status_rows(&self, width: usize, rows: usize, menu: &MenuModel) -> Vec<Row> {
+        let rows = rows.max(1);
+        let strip_width = if width >= 12 { 5 } else { 0 };
+        let main_width = width.saturating_sub(strip_width);
+        let mut left = self.bar_rows(main_width, &BAR_ORDER, menu);
+        if left.len() > rows {
+            if rows == 1 {
+                left.truncate(1);
+            } else {
+                left.truncate(rows - 1);
+                left.push(Row::border(mux_box::rule_line("╰", "╯", main_width)));
             }
         }
-        out.push(mux_box::rule_line("╰", "╯", width));
-        out.truncate(rows.max(1));
-        out
+        let right = if strip_width > 0 {
+            self.strip_lines(&BAR_ORDER, rows, true)
+        } else {
+            Vec::new()
+        };
+        (0..rows)
+            .map(|index| {
+                let row = left.get(index).cloned().unwrap_or_default();
+                let cell = right.get(index).cloned().unwrap_or_default();
+                Row {
+                    text: format!("{}{}", mux_box::box_pad(&row.text, main_width), cell),
+                    role: row.role,
+                }
+            })
+            .collect()
     }
 }
 
@@ -645,9 +741,10 @@ mod tests {
         let model = model();
         let menu = MenuModel::from_mode_info(&ModeInfo::default(), &[], "any");
         let rows = model.bar_rows(30, &["mode", "keys"], &menu);
-        assert_eq!(mux_box::char_len(&rows[0]), 30);
-        assert!(rows[0].starts_with("╭─┤ PANE"));
-        assert_eq!(rows[rows.len() - 1], mux_box::rule_line("╰", "╯", 30));
+        assert_eq!(mux_box::char_len(&rows[0].text), 30);
+        assert!(rows[0].text.starts_with("╭─┤ PANE [any] · dev ├"));
+        assert_eq!(rows[rows.len() - 1].text, mux_box::rule_line("╰", "╯", 30));
+        assert_eq!(rows[0].role, mux_box::RowRole::Border);
     }
 
     #[test]
@@ -663,8 +760,8 @@ mod tests {
         };
         let rows = model.prompt_rows(40);
         assert_eq!(rows.len(), 4);
-        assert!(rows[0].starts_with("╭─┤ name ├"));
-        assert!(rows[1].starts_with("│ name for the new tab: shell▏"));
+        assert!(rows[0].text.starts_with("╭─┤ name ├"));
+        assert!(rows[1].text.starts_with("│ name for the new tab: shell▏"));
     }
 
     #[test]
@@ -684,17 +781,31 @@ mod tests {
             ],
             ..model()
         };
-        let rows = model.tab_rows(40, 3);
-        assert_eq!(rows.len(), 3);
-        assert!(rows[1].contains("*1: shell"));
-        assert!(rows[1].contains("2: vim"));
+        let rows = model.tab_rows(40, 4);
+        assert_eq!(rows.len(), 4);
+        assert!(rows[1].text.contains("● shell"));
+        assert!(rows[1].text.contains("vim"));
+        assert_eq!(rows[1].role, mux_box::RowRole::Text);
     }
 
     #[test]
-    fn a_one_row_tab_bar_stays_on_one_boxed_row() {
+    fn the_status_bar_is_the_bar_box_beside_the_cell_column() {
+        let model = model();
+        let menu = MenuModel::from_mode_info(&ModeInfo::default(), &[], "any");
+        let rows = model.status_rows(40, 6, &menu);
+        assert_eq!(rows.len(), 6);
+        assert!(rows.iter().all(|row| mux_box::char_len(&row.text) == 40));
+        assert!(rows[0].text.starts_with("╭─┤ PANE [any] · dev ├"));
+        assert!(rows[0].text.ends_with("╭───╮"));
+    }
+
+    #[test]
+    fn a_one_row_tab_bar_stays_on_one_closed_row() {
         let model = model();
         let rows = model.tab_rows(40, 1);
         assert_eq!(rows.len(), 1);
-        assert_eq!(mux_box::char_len(&rows[0]), 40);
+        assert_eq!(mux_box::char_len(&rows[0].text), 40);
+        assert!(rows[0].text.starts_with('│'));
+        assert!(rows[0].text.ends_with('│'));
     }
 }

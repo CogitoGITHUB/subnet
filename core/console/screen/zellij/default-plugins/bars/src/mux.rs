@@ -13,6 +13,7 @@ use zellij_tile::prelude::actions::Action;
 use zellij_tile::prelude::*;
 
 use crate::mux_bar::BarModel;
+use crate::mux_box::Row;
 use crate::mux_menu::{self, MenuModel};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,7 +296,7 @@ impl MuxChrome {
         rows: usize,
         cols: usize,
         client_id: ClientId,
-    ) -> Vec<String> {
+    ) -> Vec<Row> {
         let rows = rows.max(1);
         let cols = cols.max(4);
         let Some(client) = self.clients.get(&client_id) else {
@@ -321,11 +322,11 @@ fn prompt_mode(mode: InputMode) -> bool {
     )
 }
 
-fn print_lines(lines: &[String]) {
+fn print_lines(lines: &[Row]) {
     if lines.is_empty() {
         return;
     }
-    print!("{}", lines.join("\n"));
+    print!("{}", Row::joined(lines, "\n"));
 }
 
 /// The plugin-shaped engine. In this crate the bars plugin is a
@@ -583,7 +584,7 @@ mod tests {
             );
         }
         chrome.handle_key(1, &key("b"));
-        let marked = chrome.lines_for(MuxRole::ModeHints, 8, 60, 1).join("\n");
+        let marked = Row::joined(&chrome.lines_for(MuxRole::ModeHints, 8, 60, 1), "\n");
         assert!(marked.contains('▸'));
     }
 }

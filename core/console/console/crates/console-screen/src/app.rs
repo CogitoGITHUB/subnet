@@ -5,9 +5,11 @@
 //! the layers from that state each frame.
 
 use crate::bar_model::{BarModel, BarPlace, clock_date, clock_time};
+use crate::box_actions::BoxAction;
 use crate::input_state::{InputState, Modal, Mode};
 use crate::keymap::{self, Keymap};
 use crate::layers::{FloatOverlay, ModalDialog};
+use crate::mouse::{MouseAction, MouseState};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -27,6 +29,8 @@ pub struct App {
     pub notifications: bool,
     pub quit: bool,
     pub size: (u16, u16),
+    pub hits: Vec<crate::box_actions::BoxHit>,
+    pub mouse: MouseState,
 }
 
 impl Default for App {
@@ -40,11 +44,15 @@ impl App {
         let state = InputState::new_running();
         let mut bar = BarModel::new();
         bar.layer = String::from(state.layer_name());
+        bar.tab = Some(crate::bar_model::TabStrip::new(
+            vec![String::from("shell")],
+            0,
+        ));
         Self {
             state,
             bar,
             keymap: keymap::shared(),
-            bar_open: false,
+            bar_open: true,
             float_open: false,
             float_index: 0,
             float_preset: 1,
@@ -52,6 +60,8 @@ impl App {
             notifications: true,
             quit: false,
             size: (80, 24),
+            hits: Vec::new(),
+            mouse: MouseState::new(),
         }
     }
 
@@ -69,6 +79,11 @@ impl App {
             .unwrap_or_default();
         self.bar.clock_time = clock_time();
         self.bar.clock_date = clock_date();
+        self.bar.tab_place = match self.bar.place {
+            BarPlace::Top => BarPlace::Top,
+            BarPlace::Hidden => BarPlace::Hidden,
+            _ => BarPlace::Bottom,
+        };
     }
 
     /// Draw one frame from the current state.
@@ -84,13 +99,14 @@ impl App {
             );
         }
         self.sync_bar();
-        crate::screen_draw::draw_screen(frame, &self.state);
-        if self.bar_open {
-            let plan = self
-                .bar
-                .plan(self.keymap, area.width as usize, area.height as usize);
-            crate::bar_view::draw_bar_plan(frame, &plan, area);
-        }
+        let (hits, input) = crate::screen_draw::draw_content(
+            frame,
+            &self.state,
+            crate::screen_draw::Reserve::default(),
+        );
+        self.hits = hits;
+        crate::bar_view::draw_menu(frame, &self.state, area, input);
+        crate::bar_view::draw_prompt(frame, &self.bar, area, input);
         if self.float_open {
             let rect = float_rect(area, self.float_preset);
             let rows = self.float_rows(rect);
@@ -120,6 +136,10 @@ impl App {
     /// Handle a key event.
     pub fn on_key(&mut self, key: KeyEvent) {
         if key.kind != KeyEventKind::Press {
+            return;
+        }
+        if self.bar.prompt.is_some() {
+            self.prompt_key(key);
             return;
         }
         let base = self.state.mode == Mode::Visual
@@ -194,6 +214,21 @@ impl App {
                     self.state.menu_pinned = !self.state.menu_pinned;
                     return;
                 }
+                KeyCode::Char('R') => {
+                    let name = self
+                        .bar
+                        .tab
+                        .as_ref()
+                        .and_then(|tab| tab.names.get(tab.index))
+                        .cloned()
+                        .unwrap_or_default();
+                    self.bar.prompt = Some(crate::bar_model::BarPrompt::new(
+                        "tab",
+                        &name,
+                        "return renames",
+                    ));
+                    return;
+                }
                 KeyCode::Char('N') => {
                     crate::notify::toggle_shown();
                     self.notifications = crate::notify::shown();
@@ -212,6 +247,16 @@ impl App {
                 }
                 KeyCode::Char('C') => {
                     self.bar.toggle_style();
+                    return;
+                }
+                KeyCode::Char('X') => {
+                    let flat = self.state.focus;
+                    self.state.close_box(flat);
+                    return;
+                }
+                KeyCode::Char('E') => {
+                    let flat = self.state.focus;
+                    self.edit_box(flat);
                     return;
                 }
                 KeyCode::Char('-') => {
@@ -249,6 +294,38 @@ impl App {
         self.state.press(key);
         self.apply_command_effects();
         self.quit |= self.state.quit;
+    }
+
+    /// Edit the pending bar prompt; return applies the name to the tab.
+    fn prompt_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Esc => self.bar.prompt = None,
+            KeyCode::Enter => {
+                let text = self
+                    .bar
+                    .prompt
+                    .as_ref()
+                    .map(|prompt| prompt.text.clone())
+                    .unwrap_or_default();
+                self.bar.prompt = None;
+                if let Some(tab) = self.bar.tab.as_mut() {
+                    if let Some(name) = tab.names.get_mut(tab.index) {
+                        *name = text;
+                    }
+                }
+            }
+            KeyCode::Backspace => {
+                if let Some(prompt) = self.bar.prompt.as_mut() {
+                    prompt.text.pop();
+                }
+            }
+            KeyCode::Char(c) => {
+                if let Some(prompt) = self.bar.prompt.as_mut() {
+                    prompt.text.push(c);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Apply the named command the input state just ran to the bar or float.
@@ -311,51 +388,77 @@ impl App {
         }
     }
 
-    /// Handle a mouse event: wheel scrolls the top overlay, click selects.
-    pub fn on_mouse(&mut self, mouse: MouseEvent) {
+    /// Handle a mouse event: wheel scrolls the top overlay, clicks act on boxes.
+    pub fn on_mouse(&mut self, event: MouseEvent) {
         if self.state.modal_open() {
             return;
         }
-        match mouse.kind {
-            MouseEventKind::ScrollUp => {
+        let action = self.mouse.handle(event, &self.hits, &self.state);
+        match action {
+            MouseAction::Wheel(delta) => {
                 if self.float_open {
-                    self.float_scroll = self.float_scroll.saturating_sub(3);
+                    self.float_scroll =
+                        (self.float_scroll as isize + delta as isize).max(0) as usize;
                 } else if self.state.menu_open {
-                    self.state.menu_scroll = self.state.menu_scroll.saturating_sub(3);
+                    self.state.menu_scroll =
+                        (self.state.menu_scroll as isize + delta as isize).max(0) as usize;
                 } else {
-                    crate::bar_view::scroll_any(-3);
+                    crate::bar_view::scroll_any(delta as isize);
                 }
             }
-            MouseEventKind::ScrollDown => {
-                if self.float_open {
-                    self.float_scroll += 3;
-                } else if self.state.menu_open {
-                    self.state.menu_scroll += 3;
-                } else {
-                    crate::bar_view::scroll_any(3);
+            MouseAction::Focus(flat) => {
+                self.state.focus = flat;
+            }
+            MouseAction::Box(flat, action) => self.box_action(flat, action),
+            MouseAction::Mark(first, last) => self.state.mark_range(first, last),
+            MouseAction::Copy(text) => {
+                if !text.is_empty() {
+                    let lines = text.lines().count();
+                    self.state.pending_copy = Some(text);
+                    self.state.notice = format!("copied {} lines", lines);
                 }
             }
-            MouseEventKind::Down(MouseButton::Left) => {
-                let height = self.size.1.max(1);
-                if mouse.row < 3 || mouse.row >= height.saturating_sub(3) {
-                    self.state.menu_open = !self.state.menu_open;
+            MouseAction::Ignored => {
+                if !matches!(event.kind, MouseEventKind::Down(MouseButton::Left)) {
                     return;
                 }
-                if self.float_open {
+                let height = self.size.1.max(1);
+                if event.row < 3 || event.row >= height.saturating_sub(3) {
+                    self.state.menu_open = !self.state.menu_open;
+                } else if self.float_open {
                     self.float_index = (self.float_index + 1) % FLOAT_NAMES.len();
                     self.float_scroll = 0;
-                    return;
-                }
-                let total = self.state.pairs.len() * 2;
-                if total > 0 {
-                    if mouse.row < height / 2 {
-                        self.state.focus = self.state.focus.saturating_sub(2);
-                    } else {
-                        self.state.focus = (self.state.focus + 2).min(total - 1);
-                    }
                 }
             }
-            _ => {}
+        }
+    }
+
+    fn box_action(&mut self, flat: usize, action: BoxAction) {
+        self.state.focus = flat;
+        match action {
+            BoxAction::Close => self.state.close_box(flat),
+            BoxAction::Expand => self.state.toggle_expand(),
+            BoxAction::Info => self.state.toggle_info(),
+            BoxAction::Edit => self.edit_box(flat),
+        }
+    }
+
+    /// Open the focused box in the editor, through `runtd`.
+    fn edit_box(&mut self, flat: usize) {
+        let Some(pair) = self.state.pairs.get(flat / 2) else {
+            return;
+        };
+        let current = if flat % 2 == 0 {
+            &pair.command
+        } else {
+            &pair.output
+        };
+        match crate::box_actions::edit_file(flat, &current.title, &current.rows) {
+            Ok(path) => {
+                crate::command_runner::request_fullscreen(&format!("runtd {}", path.display()));
+                self.state.notice = format!("editing {}", path.display());
+            }
+            Err(error) => self.state.notice = format!("edit failed: {}", error),
         }
     }
 

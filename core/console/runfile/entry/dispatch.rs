@@ -30,6 +30,8 @@ use crate::narration::narration::{say_note, say_step};
 use crate::narration::print_console::print_line;
 use crate::narration::wait_door::with_wait;
 
+use super::mcp::mcp;
+
 /// The exit code a command hands back when it found nothing wrong.
 pub const EXIT_CLEAN: i32 = 0;
 
@@ -916,6 +918,7 @@ pub static COMMANDS: &[(&str, CommandFn)] = &[
     ("send", send_chunks),
     ("json", json),
     ("from-json", from_json),
+    ("mcp", mcp),
 ];
 
 /// Lists the registered command names, for `--list` and for refusal messages.

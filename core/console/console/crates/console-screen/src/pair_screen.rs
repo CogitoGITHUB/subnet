@@ -76,4 +76,6 @@ pub struct PairInfo {
     pub exit: Option<Option<i32>>,
     pub cwd: String,
     pub by: String,
+    pub pid: Option<u32>,
+    pub stats: Option<crate::box_stats::ProcStats>,
 }

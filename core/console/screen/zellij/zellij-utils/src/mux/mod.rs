@@ -7,18 +7,19 @@
 pub mod mux_bar;
 pub mod mux_box;
 pub mod mux_menu;
+pub mod rail;
 pub mod state;
 
 pub use mux_bar::{
     BarModel, Clock, KeyHint, Prompt, TabEntry, BAR_ORDER, BAR_PLACES, DAY_NAMES, MONTH_NAMES,
 };
 pub use mux_box::{
-    body_line, box_bottom, box_pad, boxed, char_len, edge_line, join_edge, rule_line, titled_top,
-    truncate,
+    body_line, body_row, box_bottom, box_pad, box_rows, boxed, char_len, edge_line, join_edge,
+    layout_box, rule_line, titled_top, truncate, Row, RowRole,
 };
 pub use mux_menu::{
-    action_label, enter_key, group_of, group_rank, key_name, menu_box, menu_cells, menu_table,
-    mode_label, mode_name, prefix_of, reachable_modes, CommandGroup, MenuEntry, MenuModel,
-    MenuNode, ModeSwitch, MENU_GROUP_ORDER,
+    action_label, classify, enter_key, group_of, group_rank, key_name, menu_box, menu_cells,
+    menu_rows, menu_table, menu_table_rows, mode_label, mode_name, prefix_of, reachable_modes,
+    CommandGroup, MenuEntry, MenuModel, MenuNode, ModeSwitch, MENU_GROUP_ORDER,
 };
 pub use state::{Bar, KeyOutcome, MenuState, MuxApp, MuxChrome, MuxRole};

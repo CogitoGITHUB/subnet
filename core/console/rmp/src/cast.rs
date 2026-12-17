@@ -16,8 +16,8 @@ pub mod codec;
 pub mod http;
 pub mod ogg;
 pub mod source;
-/// Only device servers tap their output; other platforms are headless.
-#[cfg(target_os = "macos")]
+/// Only device servers tap their output; headless servers cast the source itself.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod tap;
 
 pub const DEFAULT_BITRATE: u32 = 128_000;

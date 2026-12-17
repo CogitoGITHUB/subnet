@@ -347,7 +347,7 @@ impl InputState {
         self.pending_copy = Some(text);
     }
 
-    fn toggle_info(&mut self) {
+    pub fn toggle_info(&mut self) {
         let index = self.focus / 2;
         if let Some(at) = self.info_open.iter().position(|m| *m == index) {
             self.info_open.remove(at);
@@ -368,30 +368,15 @@ impl InputState {
         let Some(Some(info)) = self.infos.get(index) else {
             return vec![String::from("no info")];
         };
-        let time = match info.duration {
-            Some(span) => format!("{:.2}s", span.as_secs_f64()),
-            None => format!("running {:.1}s", info.started.elapsed().as_secs_f64()),
-        };
-        let exit = match info.exit {
-            Some(Some(number)) => number.to_string(),
-            Some(None) => String::from("stopped"),
-            None => String::from("-"),
-        };
         let count = self
             .pairs
             .get(index)
             .map(|pair| pair.output.rows.len())
             .unwrap_or(0);
-        vec![
-            format!("time  {}", time),
-            format!("exit  {}", exit),
-            format!("by    {}", info.by),
-            format!("cwd   {}", info.cwd),
-            format!("rows  {}", count),
-        ]
+        crate::box_stats::info_lines(info, count)
     }
 
-    fn toggle_expand(&mut self) {
+    pub fn toggle_expand(&mut self) {
         if let Some(position) = self.expanded.iter().position(|mark| *mark == self.focus) {
             self.expanded.remove(position);
         } else {
@@ -405,6 +390,46 @@ impl InputState {
         } else {
             self.marked.push(self.focus);
         }
+    }
+
+    /// Close the pair that holds box `flat`.
+    pub fn close_box(&mut self, flat: usize) {
+        let index = flat / 2;
+        if index >= self.pairs.len() {
+            return;
+        }
+        if self.job.is_some() && index + 1 == self.pairs.len() {
+            self.notice = String::from("command still running");
+            return;
+        }
+        self.pairs.remove(index);
+        if index < self.infos.len() {
+            self.infos.remove(index);
+        }
+        self.marked.clear();
+        self.expanded.clear();
+        self.info_open.clear();
+        let total = self.pairs.len() * 2;
+        self.focus = self.focus.min(total.saturating_sub(1));
+        crate::bar_view::scroll_box(-1000000);
+        self.notice = format!("closed command {}", index + 1);
+    }
+
+    /// Mark every box from `first` to `last`, replacing an older drag.
+    pub fn mark_range(&mut self, first: usize, last: usize) {
+        self.marked.clear();
+        let total = self.pairs.len() * 2;
+        for flat in first..=last {
+            if flat < total {
+                self.marked.push(flat);
+            }
+        }
+        self.focus = last.min(total.saturating_sub(1));
+    }
+
+    /// The text of one box, for copying.
+    pub fn box_text(&self, flat: usize) -> Option<String> {
+        self.rows_of_box(flat).map(|rows| rows.join("\n"))
     }
 
     fn move_in_boxes(&mut self, key: &str) {
@@ -555,6 +580,11 @@ impl InputState {
         };
         let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableBracketedPaste);
         let early = job.poll();
+        if let Some(Some(info)) = self.infos.last_mut() {
+            if let Some(stats) = crate::box_stats::read(job.pid()) {
+                info.stats = Some(stats);
+            }
+        }
         if let Some(pair) = self.pairs.last_mut() {
             pair.output.rows.extend(early);
         }
@@ -581,8 +611,14 @@ impl InputState {
         let Some(job) = self.job.as_mut() else {
             return;
         };
+        let pid = job.pid();
         let new_rows = job.poll();
         let finished = job.exit;
+        if let Some(Some(info)) = self.infos.last_mut() {
+            if let Some(stats) = crate::box_stats::read(pid) {
+                info.stats = Some(stats);
+            }
+        }
         let Some(pair) = self.pairs.last_mut() else {
             return;
         };
@@ -666,6 +702,7 @@ impl InputState {
         }
         let running = self.job.is_some();
         let finished_ok = !running && self.run_commands;
+        let pid = self.job.as_ref().map(|job| job.pid());
         self.infos.push(Some(crate::pair_screen::PairInfo {
             started,
             duration: if running {
@@ -676,6 +713,8 @@ impl InputState {
             exit: if finished_ok { Some(Some(0)) } else { None },
             cwd,
             by: std::env::var("CONSOLE_ACTOR").unwrap_or_else(|_| String::from("user")),
+            pid,
+            stats: pid.and_then(crate::box_stats::read),
         }));
         self.pairs.push(CommandPair {
             command: BoxFrame {

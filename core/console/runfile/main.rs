@@ -154,6 +154,9 @@ fn main() {
             }
         }
     }
+    if args.len() >= 2 && args[1] == "mcp" {
+        std::process::exit(runfile::entry::mcp::mcp(&args[2..]));
+    }
     if args.len() < 3 {
         usage();
         std::process::exit(2);

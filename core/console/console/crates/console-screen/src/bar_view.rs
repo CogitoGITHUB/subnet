@@ -2,7 +2,7 @@ use crate::input_state::{InputState, Mode};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::widgets::Clear;
+use ratatui::widgets::{Clear, Paragraph};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn cut(text: &str, width: usize) -> String {
@@ -95,30 +95,7 @@ pub fn start_rows(width: usize) -> Vec<String> {
 }
 
 fn tab_base(width: usize) -> Vec<String> {
-    let inner = width.saturating_sub(4).max(1);
-    let chars: Vec<char> = directory_path().chars().collect();
-    let mut rows: Vec<String> = chars
-        .chunks(inner)
-        .map(|part| part.iter().collect())
-        .collect();
-    if rows.len() > 5 {
-        let extra = rows.len() - 5;
-        rows.drain(0..extra);
-        let rest: String = rows[0].chars().skip(1).collect();
-        rows[0] = format!("\u{2026}{}", rest);
-    }
-    let mut out = context_rows(width);
-    if out.is_empty() {
-        out.push(edge_line("╭", "╮", "directory", width));
-    } else {
-        out.pop();
-        out.push(edge_line("├", "┤", "directory", width));
-    }
-    for row in rows {
-        out.push(body_line(&row, width));
-    }
-    out.push(rule_line("╰", "╯", width));
-    out
+    context_rows(width)
 }
 
 pub fn bar_lines(state: &InputState, width: usize, height: u16, reserved: u16) -> Vec<String> {
@@ -168,25 +145,70 @@ pub fn draw_bar(frame: &mut Frame, lines: &[String], full: Rect, inner_height: u
     frame.render_widget(crate::bar_model::BarWidget { plan: &plan }, rect);
 }
 
-pub fn draw_menu(frame: &mut Frame, state: &InputState, area: Rect) {
+/// The keys menu as an overlay box just above the input box.
+pub fn draw_menu(frame: &mut Frame, state: &InputState, area: Rect, input: Rect) {
     let show = state.mode == Mode::Visual
-        && (state.menu_open || state.menu_pinned || !state.key.pending.is_empty());
-    if !show {
+        && (!state.key.pending.is_empty() || state.menu_pinned || state.key.pinned);
+    if !show || input.height == 0 || input.y <= area.y {
         return;
     }
-    let data = crate::menu::menu_data(
+    let width = area.width as usize;
+    if width < 24 {
+        return;
+    }
+    let mut data = crate::menu_shell::shell_menu(
         crate::keymap::shared(),
         state.layer_name(),
         &state.key.pending,
-        area.width as usize,
-        "any",
+        width,
     );
+    data.pinned = state.menu_pinned || state.key.pinned;
+    let lines = crate::menu::menu_text(&data);
+    if lines.is_empty() {
+        return;
+    }
+    let room = input.y - area.y;
+    let height = (lines.len() as u16).min(room);
+    let rect = Rect {
+        x: area.x,
+        y: input.y - height,
+        width: area.width,
+        height,
+    };
     frame.render_widget(
         crate::menu::MenuWidget {
             data: &data,
             scroll: state.menu_scroll,
         },
-        area,
+        rect,
+    );
+}
+
+/// The bar's name prompt as an overlay box just above the input box.
+pub fn draw_prompt(frame: &mut Frame, bar: &crate::bar_model::BarModel, area: Rect, input: Rect) {
+    if bar.prompt.is_none() || input.height == 0 || input.y <= area.y {
+        return;
+    }
+    let rows = bar.bar_rows(crate::keymap::shared(), area.width as usize);
+    if rows.is_empty() {
+        return;
+    }
+    let room = (input.y - area.y) as usize;
+    let shown = rows.len().min(room);
+    if shown == 0 {
+        return;
+    }
+    let rect = Rect {
+        x: area.x,
+        y: input.y - shown as u16,
+        width: area.width,
+        height: shown as u16,
+    };
+    frame.render_widget(Clear, rect);
+    frame.render_widget(
+        Paragraph::new(rows[..shown].join("\n"))
+            .style(Style::default().fg(crate::theme::text())),
+        rect,
     );
 }
 
@@ -223,22 +245,13 @@ pub fn draw_full_input(frame: &mut Frame, state: &InputState, area: Rect) {
             rows.push(piece.iter().collect());
         }
     }
-    if state.mode == Mode::Insert {
-        let full = rows
-            .last()
-            .map(|row| row.chars().count() >= inner)
-            .unwrap_or(true);
-        if full {
-            rows.push(String::from("█"));
-        } else if let Some(last) = rows.last_mut() {
-            last.push_str("█");
-        }
-    }
     let keep = area.height as usize - 2;
     if rows.len() > keep {
         let extra = rows.len() - keep;
         rows.drain(0..extra);
     }
+    let last_width = rows.last().map(|row| row.chars().count()).unwrap_or(0);
+    let last_row = rows.len().saturating_sub(1) as u16;
     let frame_box = crate::box_frame::BoxFrame {
         title: String::from("full input  esc visual  f closes"),
         rows,
@@ -246,6 +259,9 @@ pub fn draw_full_input(frame: &mut Frame, state: &InputState, area: Rect) {
     frame.render_widget(Clear, area);
     let white = Style::default().fg(crate::theme::text());
     frame.render_widget(frame_box.view(white), area);
+    let x = (area.x + 2 + last_width as u16).min(area.x + area.width - 2);
+    let y = (area.y + 1 + last_row).min(area.y + area.height - 2);
+    frame.set_cursor_position((x, y));
 }
 fn context_box(width: usize) -> Vec<String> {
     let inner = width.saturating_sub(4).max(1);

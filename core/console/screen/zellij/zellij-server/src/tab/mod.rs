@@ -79,7 +79,10 @@ use std::{
     sync::Arc,
 };
 use zellij_utils::{
-    data::{Event, FloatingPaneCoordinates, InputMode, ModeInfo, Palette, PaletteColor, Styling, TabInfo},
+    data::{
+        Event, FloatingPaneCoordinates, InputMode, ModeInfo, Palette, PaletteColor, Styling,
+        TabInfo,
+    },
     input::{
         command::TerminalAction,
         layout::{
@@ -462,6 +465,9 @@ pub(crate) struct Tab {
     synchronize_is_active: bool,
     should_clear_display_before_rendering: bool,
     mode_info: Rc<RefCell<HashMap<ClientId, ModeInfo>>>,
+    /// The mux chrome drawn into the bar panes, kept between frames so the
+    /// rail's open flag and its data survive a redraw.
+    native_mux: MuxChrome,
     default_mode_info: ModeInfo,
     pub style: Style,
     connected_clients: Rc<RefCell<HashSet<ClientId>>>,
@@ -1346,6 +1352,7 @@ impl Tab {
             should_clear_display_before_rendering: false,
             style,
             mode_info,
+            native_mux: MuxChrome::default(),
             default_mode_info,
             pane_frame_style,
             hidden_bars: HiddenBars::default(),
@@ -7089,7 +7096,12 @@ impl Tab {
                 let is_at_top = geom.y == 0;
                 let is_at_bottom = geom.y + geom.rows.as_usize() == display_area.rows;
                 let is_strip = geom.rows.as_usize() < display_area.rows;
-                spans_full_width && is_strip && (is_at_top || is_at_bottom)
+                let spans_full_height = geom.y == 0 && geom.rows.as_usize() == display_area.rows;
+                let is_at_left = geom.x == 0;
+                let is_at_right = geom.x + geom.cols.as_usize() == display_area.cols;
+                let is_side_strip = geom.cols.as_usize() < display_area.cols;
+                (spans_full_width && is_strip && (is_at_top || is_at_bottom))
+                    || (spans_full_height && is_side_strip && (is_at_left || is_at_right))
             })
             .map(|(pane_id, _)| *pane_id)
             .collect()
@@ -7100,6 +7112,7 @@ impl Tab {
             zellij_utils::data::STATUS_BAR => Some(MuxRole::StatusBar),
             zellij_utils::data::COMPACT_BAR => Some(MuxRole::CompactBar),
             "mode-hints" => Some(MuxRole::ModeHints),
+            "session-rail" => Some(MuxRole::Rail),
             _ => None,
         })
     }
@@ -7113,19 +7126,25 @@ impl Tab {
         }
         let connected_clients: Vec<ClientId> =
             { self.connected_clients.borrow().iter().copied().collect() };
-        let mode_infos = self.mode_info.borrow();
+        {
+            let mode_infos = self.mode_info.borrow();
+            for client_id in &connected_clients {
+                let fresh_client = self.native_mux.rail(*client_id).is_none();
+                let mode_info = mode_infos.get(client_id).unwrap_or(&self.default_mode_info);
+                let tabs = tab_infos
+                    .get(client_id)
+                    .map(|tabs| tabs.as_slice())
+                    .unwrap_or(&[]);
+                self.native_mux.mode_update(*client_id, mode_info);
+                self.native_mux.tab_update(*client_id, tabs);
+                if fresh_client {
+                    self.native_mux.rail_mut(*client_id).show();
+                }
+            }
+        }
         let style = self.style;
+        let mut draws: Vec<(PaneId, ClientId, MuxRole, usize, usize)> = Vec::new();
         for client_id in connected_clients {
-            let mode_info = mode_infos
-                .get(&client_id)
-                .unwrap_or(&self.default_mode_info);
-            let tabs = tab_infos
-                .get(&client_id)
-                .map(|tabs| tabs.as_slice())
-                .unwrap_or(&[]);
-            let mut chrome = MuxChrome::default();
-            chrome.mode_update(client_id, mode_info);
-            chrome.tab_update(client_id, tabs);
             for pane_id in &bar_pane_ids {
                 if self.tiled_panes.pane_is_hidden_bar(pane_id) {
                     continue;
@@ -7146,13 +7165,33 @@ impl Tab {
                 if rows == 0 || cols == 0 {
                     continue;
                 }
-                let lines = chrome.lines_for(role, rows, cols, client_id);
-                let bytes = native_mux::ansi_for_lines(&lines, rows, cols, &style);
-                if let Some(pane) = self.tiled_panes.get_pane_mut(*pane_id) {
-                    pane.handle_plugin_bytes(client_id, bytes);
-                }
+                draws.push((*pane_id, client_id, role, rows, cols));
             }
         }
+        for (pane_id, client_id, role, rows, cols) in draws {
+            let bytes = match role {
+                MuxRole::Rail => {
+                    let characters = self
+                        .native_mux
+                        .rail(client_id)
+                        .map(|rail| native_mux::rail_lines(rail, rows, cols, &style))
+                        .unwrap_or_default();
+                    native_mux::ansi_for_characters(&characters, rows, cols)
+                },
+                _ => {
+                    let lines = self.native_mux.lines_for(role, rows, cols, client_id);
+                    native_mux::ansi_for_lines(&lines, rows, cols, &style)
+                },
+            };
+            if let Some(pane) = self.tiled_panes.get_pane_mut(pane_id) {
+                pane.handle_plugin_bytes(client_id, bytes);
+            }
+        }
+    }
+    /// The mux chrome drawn into this tab's bar panes, to feed or inspect the
+    /// rail's agents, files, git and hosts.
+    pub fn native_mux_mut(&mut self) -> &mut MuxChrome {
+        &mut self.native_mux
     }
     pub fn bar_names_of_pane(&self, pane_id: PaneId) -> Option<Vec<String>> {
         if !self.bar_pane_ids().contains(&pane_id) {

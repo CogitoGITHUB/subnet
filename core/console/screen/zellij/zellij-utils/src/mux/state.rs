@@ -12,7 +12,13 @@ use crate::data::*;
 use crate::input::actions::Action;
 
 use crate::mux::mux_bar::BarModel;
-use crate::mux::mux_menu::{self, MenuModel};
+use crate::mux::mux_box::Row;
+use crate::mux::mux_menu::{self, whichkey_rows, MenuModel, PickerModel, PickerOutcome};
+
+pub use crate::mux::rail::{
+    AgentEntry, AgentState, FileEntry, GitStatus, HostEntry, HostStatus, Rail, RailSection,
+    RailSide,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MuxRole {
@@ -20,6 +26,7 @@ pub enum MuxRole {
     StatusBar,
     CompactBar,
     ModeHints,
+    Rail,
 }
 
 impl Default for MuxRole {
@@ -158,6 +165,10 @@ pub struct Bar {
     pub prompt_input: String,
     /// Whether the draft has been touched, so an empty draft is shown too.
     pub prompt_edited: bool,
+    /// The session rail: agents, files, git and hosts, shown beside the panes.
+    pub rail: Rail,
+    /// The command palette or go-to picker, when one is over the bar.
+    pub picker: Option<PickerModel>,
 }
 
 impl Bar {
@@ -220,6 +231,24 @@ impl MuxChrome {
         self.clients.get(&client_id).map(|client| &client.bar)
     }
 
+    /// The session rail of a client, when it has one.
+    pub fn rail(&self, client_id: ClientId) -> Option<&Rail> {
+        self.clients.get(&client_id).map(|client| &client.bar.rail)
+    }
+
+    /// The session rail of a client, to feed it agents, files, git and hosts.
+    pub fn rail_mut(&mut self, client_id: ClientId) -> &mut Rail {
+        &mut self.clients.entry(client_id).or_default().bar.rail
+    }
+
+    /// The rail's rows for a client: nothing while the rail is hidden.
+    pub fn rail_rows(&self, rows: usize, cols: usize, client_id: ClientId) -> Vec<Row> {
+        self.clients
+            .get(&client_id)
+            .map(|client| client.bar.rail.rows(cols.max(6), rows.max(1)))
+            .unwrap_or_default()
+    }
+
     pub fn menu(&self, client_id: ClientId) -> MenuModel {
         let Some(client) = self.clients.get(&client_id) else {
             return MenuModel::from_entries(&ModeInfo::default(), Vec::new(), &[], "any");
@@ -252,6 +281,19 @@ impl MuxChrome {
         client.bar.refresh(&client.mode_info, &client.tabs);
     }
 
+    /// Put a picker over a client's bar, or take it away again.
+    pub fn open_picker(&mut self, client_id: ClientId, picker: PickerModel) {
+        let client = self.clients.entry(client_id).or_default();
+        client.bar.picker = Some(picker);
+        client.bar.refresh(&client.mode_info, &client.tabs);
+    }
+
+    pub fn close_picker(&mut self, client_id: ClientId) {
+        let client = self.clients.entry(client_id).or_default();
+        client.bar.picker = None;
+        client.bar.refresh(&client.mode_info, &client.tabs);
+    }
+
     /// Feed one key to a client's bar. Returns what the bar wants the caller
     /// to do, without running anything itself so it stays testable.
     pub fn handle_key(&mut self, client_id: ClientId, key: &KeyWithModifier) -> KeyOutcome {
@@ -262,6 +304,31 @@ impl MuxChrome {
                 Some(if client.bar.save { "unsaved" } else { "saved" }.to_owned());
             client.bar.refresh(&client.mode_info, &client.tabs);
             return KeyOutcome::Changed;
+        }
+        if key.bare_key == BareKey::Char('r') && key.key_modifiers.contains(&KeyModifier::Ctrl) {
+            let open = client.bar.rail.toggle();
+            client.bar.menu.status = Some(if open { "rail" } else { "no rail" }.to_owned());
+            client.bar.refresh(&client.mode_info, &client.tabs);
+            return KeyOutcome::Changed;
+        }
+        if client.bar.picker.is_some() {
+            let picker_outcome = client
+                .bar
+                .picker
+                .as_mut()
+                .map(|picker| picker.input(key))
+                .unwrap_or_default();
+            let (outcome, done) = match picker_outcome {
+                PickerOutcome::Ignored => (KeyOutcome::Ignored, false),
+                PickerOutcome::Changed => (KeyOutcome::Changed, false),
+                PickerOutcome::Close => (KeyOutcome::Close, true),
+                PickerOutcome::Run(action) => (KeyOutcome::Run(action), true),
+            };
+            if done {
+                client.bar.picker = None;
+            }
+            client.bar.refresh(&client.mode_info, &client.tabs);
+            return outcome;
         }
         if prompt_mode(client.mode_info.mode) {
             let changed = match key.bare_key {
@@ -308,19 +375,33 @@ impl MuxChrome {
         rows: usize,
         cols: usize,
         client_id: ClientId,
-    ) -> Vec<String> {
+    ) -> Vec<Row> {
         let rows = rows.max(1);
         let cols = cols.max(4);
         let Some(client) = self.clients.get(&client_id) else {
             return Vec::new();
         };
+        if let Some(picker) = &client.bar.picker {
+            let mut lines = picker.rows(cols, rows);
+            lines.truncate(rows);
+            return lines;
+        }
         let menu = self.menu(client_id);
         let model = &client.bar.model;
         let mut lines = match role {
             MuxRole::TabBar => model.tab_rows(cols, rows),
-            MuxRole::StatusBar => model.status_rows(cols, rows, &menu),
+            MuxRole::StatusBar => {
+                if client.bar.menu.pending.is_empty() {
+                    model.status_rows(cols, rows, &menu)
+                } else {
+                    whichkey_rows(&client.mode_info, &client.bar.menu.pending, cols, rows)
+                }
+            },
             MuxRole::CompactBar => model.compact_rows(cols, rows),
-            MuxRole::ModeHints => menu.menu_lines(cols),
+            MuxRole::ModeHints => {
+                whichkey_rows(&client.mode_info, &client.bar.menu.pending, cols, rows)
+            },
+            MuxRole::Rail => client.bar.rail.rows(cols, rows),
         };
         lines.truncate(rows);
         lines
@@ -382,6 +463,14 @@ impl MuxApp {
         self.chrome.close_menu(self.client_id);
     }
 
+    pub fn open_picker(&mut self, picker: PickerModel) {
+        self.chrome.open_picker(self.client_id, picker);
+    }
+
+    pub fn close_picker(&mut self) {
+        self.chrome.close_picker(self.client_id);
+    }
+
     pub fn mode_update(&mut self, mode_info: &ModeInfo) {
         self.chrome.mode_update(self.client_id, mode_info);
     }
@@ -399,7 +488,23 @@ impl MuxApp {
         self.last_outcome.clone()
     }
 
-    pub fn lines_for(&self, rows: usize, cols: usize) -> Vec<String> {
+    pub fn rail(&self) -> Option<&Rail> {
+        self.chrome.rail(self.client_id)
+    }
+
+    pub fn rail_mut(&mut self) -> &mut Rail {
+        self.chrome.rail_mut(self.client_id)
+    }
+
+    pub fn toggle_rail(&mut self) -> bool {
+        self.chrome.rail_mut(self.client_id).toggle()
+    }
+
+    pub fn rail_rows(&self, rows: usize, cols: usize) -> Vec<Row> {
+        self.chrome.rail_rows(rows, cols, self.client_id)
+    }
+
+    pub fn lines_for(&self, rows: usize, cols: usize) -> Vec<crate::mux::mux_box::Row> {
         self.chrome.lines_for(self.role, rows, cols, self.client_id)
     }
 }
@@ -528,11 +633,13 @@ mod tests {
     #[test]
     fn every_role_reacts_to_state() {
         let mut chrome = chrome();
+        chrome.rail_mut(1).show();
         for role in [
             MuxRole::TabBar,
             MuxRole::StatusBar,
             MuxRole::CompactBar,
             MuxRole::ModeHints,
+            MuxRole::Rail,
         ] {
             assert!(
                 !chrome.lines_for(role, 4, 40, 1).is_empty(),
@@ -541,7 +648,28 @@ mod tests {
             );
         }
         chrome.handle_key(1, &key("b"));
-        let marked = chrome.lines_for(MuxRole::ModeHints, 8, 60, 1).join("\n");
-        assert!(marked.contains('▸'));
+        let marked = Row::joined(&chrome.lines_for(MuxRole::ModeHints, 8, 60, 1), "\n");
+        assert!(marked.contains("keys after b"));
+    }
+
+    #[test]
+    fn ctrl_r_toggles_the_rail() {
+        let mut chrome = chrome();
+        assert!(chrome.rail_rows(4, 26, 1).is_empty());
+        let key = KeyWithModifier::new(BareKey::Char('r')).with_ctrl_modifier();
+        assert_eq!(chrome.handle_key(1, &key), KeyOutcome::Changed);
+        assert!(chrome.bar(1).unwrap().rail.is_open());
+        assert!(!chrome.rail_rows(4, 26, 1).is_empty());
+        chrome.handle_key(1, &key);
+        assert!(!chrome.bar(1).unwrap().rail.is_open());
+    }
+
+    #[test]
+    fn an_open_rail_leaves_the_bar_rows_alone() {
+        let mut chrome = chrome();
+        let before = chrome.lines_for(MuxRole::StatusBar, 4, 40, 1);
+        chrome.rail_mut(1).show();
+        let after = chrome.lines_for(MuxRole::StatusBar, 4, 40, 1);
+        assert_eq!(before, after);
     }
 }

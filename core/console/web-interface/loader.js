@@ -501,6 +501,14 @@
     const fit = mk("button", btnCss + ";width:100%;margin-top:6px;text-align:center", "fit map");
     fit.onclick = () => { userView = false; fitView(); paint(); closeMenu(); };
     menu.appendChild(fit);
+    if (typeof openTerminal === "function") {
+      const term = mk("button", btnCss + ";width:100%;margin-top:6px;text-align:center", "terminal");
+      term.onclick = () => {
+        closeMenu();
+        openTerminal({ fg: mfg, dim: mdm, err: readable(ink("error"), bg), bg: bg, rad: rad });
+      };
+      menu.appendChild(term);
+    }
     group("find");
     searchInput = mk("input", "width:100%;height:40px;box-sizing:border-box;padding:0 10px;border:1px solid " + mdm + ";border-radius:8px;background:" + bg + ";color:" + mfg + ";font:13px/1.4 system-ui,sans-serif;outline:none");
     searchInput.placeholder = "mark:fact  name:x  tag:y";

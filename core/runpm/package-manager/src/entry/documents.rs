@@ -369,6 +369,7 @@ pub fn display_help() {
         "  status PROFILE LOCKFILE what is installed, with held marks",
         "  held PROFILE       what is held",
         "  outdated VAULT LOCKFILE PROFILE what is behind, from the vault",
+        "  mcp                serve read-only MCP tools over stdio",
         "  --format           output shape, sexp (default) or json",
     ]);
 }

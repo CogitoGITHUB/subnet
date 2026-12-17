@@ -1,12 +1,12 @@
 use anyhow::{Context, Result};
 use rodio::Source;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use rodio::cpal::{
     self, DeviceId,
     traits::{DeviceTrait, HostTrait},
 };
 use std::{fs::File, path::Path};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::{
     path::PathBuf,
     sync::{
@@ -20,12 +20,13 @@ mod buffered;
 pub mod headless;
 #[cfg(target_os = "macos")]
 mod macos;
-// Device playback exists on macOS only; other platforms build headless servers.
-#[cfg(target_os = "macos")]
+// Device playback is macOS's own and optional elsewhere (the device feature);
+// without it these builds are headless servers.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod output;
 #[cfg(target_os = "macos")]
 pub mod radio;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use buffered::DecoderWorker;
 pub use buffered::Progress;
 
@@ -142,9 +143,9 @@ pub struct StreamUpdate {
     pub fatal: bool,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const DEVICE_CHECK_INTERVAL: Duration = Duration::from_millis(500);
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug)]
@@ -156,7 +157,21 @@ impl std::fmt::Display for OutputUnavailable {
 }
 impl std::error::Error for OutputUnavailable {}
 
-#[cfg(target_os = "macos")]
+/// Open and release the default output device once, to know whether a device
+/// server can play at all: one without an output still runs headless.
+#[cfg(target_os = "linux")]
+pub fn output_available() -> Result<()> {
+    let device = cpal::default_host()
+        .default_output_device()
+        .context("No output device available")?;
+    drop(output::Output::open(
+        &device,
+        Arc::new(AtomicBool::new(false)),
+    )?);
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[derive(Default)]
 pub struct RodioBackend {
     #[cfg(target_os = "macos")]
@@ -180,12 +195,12 @@ pub struct RodioBackend {
     error: Arc<AtomicBool>,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[derive(Default)]
 struct ProgressWatch {
     last: Option<(u64, Instant)>,
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl ProgressWatch {
     fn stalled(&mut self, position: u64, playing: bool, now: Instant) -> bool {
         if !playing {
@@ -202,7 +217,7 @@ impl ProgressWatch {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl RodioBackend {
     pub fn with_spectrum(spectrum: Arc<crate::spectrum::Spectrum>) -> Self {
         let mut backend = Self::default();
@@ -333,7 +348,7 @@ impl RodioBackend {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl PlaybackBackend for RodioBackend {
     fn announce(&mut self, item: &crate::model::QueueItem) {
         self.tags = crate::cast::tags_for(item);
@@ -530,14 +545,14 @@ impl PlaybackBackend for RodioBackend {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl Drop for RodioBackend {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests {
     use super::*;
 

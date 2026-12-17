@@ -419,7 +419,10 @@ fn feed_escape(grid: &mut PaneGrid, chars: &[char], start: usize) -> Option<usiz
                 if c.is_ascii_digit() || c == ';' || c == ':' {
                     params.push(c);
                     j += 1;
-                } else if matches!(c, '?' | '<' | '>' | '=') && params.is_empty() && private.is_none() {
+                } else if matches!(c, '?' | '<' | '>' | '=')
+                    && params.is_empty()
+                    && private.is_none()
+                {
                     private = Some(c);
                     j += 1;
                 } else if ('\u{20}'..='\u{2f}').contains(&c) {
@@ -586,6 +589,22 @@ pub fn face_start() {
     }
 }
 
+/// Whether the face process is running and can take frames.
+pub fn running() -> bool {
+    let Ok(mut process) = PROCESS.lock() else {
+        return false;
+    };
+    let exited = match process.as_mut() {
+        Some(child) => !matches!(child.try_wait(), Ok(None)),
+        None => false,
+    };
+    if exited {
+        // try-wait reaped the child, so there is nothing left to wait for.
+        *process = None;
+    }
+    process.is_some()
+}
+
 pub fn face_stop() {
     if let Some(mut port) = TO_FACE.lock().unwrap().take() {
         let _ = port.flush();
@@ -665,7 +684,7 @@ fn sgr_params(style: &str) -> String {
 fn row_runs(cells: &[(char, String)]) -> Vec<(String, String)> {
     fn flush(runs: &mut Vec<(String, String)>, chars: &mut Vec<char>, style: &Option<String>) {
         if !chars.is_empty() {
-            let text: String = chars.iter().rev().copied().collect();
+            let text: String = chars.iter().copied().collect();
             runs.push((text, style_params(style.as_deref().unwrap_or(""))));
             chars.clear();
         }

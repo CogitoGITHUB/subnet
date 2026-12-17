@@ -1157,7 +1157,7 @@ paragraph start
 name: paragraph-a-declaration-is
 A declaration is a hint, never meaning by itself: the parser records it,
 and the consumer that knows the keyword decides what to do with it. The
-39 registered keywords are below.
+52 registered keywords are below.
 contract start
 id: q94fc72
 question: Does the paragraph make one point?
@@ -1171,7 +1171,7 @@ paragraph end
 
 table start
 name: table-declarations
-caption: The 39 registered declaration keywords
+caption: The 52 registered declaration keywords
 column: keyword text
 column: meaning text
 header start
@@ -1373,6 +1373,71 @@ row start
 name: row-102
 cell: embed
 cell: yes draws a link target inside this page
+row end
+row start
+name: row-decl-command
+cell: command
+cell: the line an agent runs, when not the kind's own
+row end
+row start
+name: row-decl-session
+cell: session
+cell: the session an agent runs in, or one a state names
+row end
+row start
+name: row-decl-pane
+cell: pane
+cell: the pane of a session an agent or state names
+row end
+row start
+name: row-decl-workdir
+cell: workdir
+cell: the folder an agent starts in
+row end
+row start
+name: row-decl-model
+cell: model
+cell: the model an agent asks for
+row end
+row start
+name: row-decl-assignee
+cell: assignee
+cell: the agent a task is given to
+row end
+row start
+name: row-decl-priority
+cell: priority
+cell: how soon a task matters: low, normal, high or urgent
+row end
+row start
+name: row-decl-depends-on
+cell: depends-on
+cell: tasks that must finish first, comma separated
+row end
+row start
+name: row-decl-layout
+cell: layout
+cell: how a session splits its screen: single, columns, rows or grid
+row end
+row start
+name: row-decl-cwd
+cell: cwd
+cell: the folder a session starts in
+row end
+row start
+name: row-decl-keep
+cell: keep
+cell: yes keeps a session after its agent exits
+row end
+row start
+name: row-decl-of
+cell: of
+cell: the element a state describes
+row end
+row start
+name: row-decl-since
+cell: since
+cell: when a state began
 row end
 table end
 
@@ -3807,6 +3872,11 @@ name: row-172
 cell: layouts/
 cell: layout files with cards, boxes and settings blocks
 row end
+row start
+name: row-orchestration-doc
+cell: docs/orchestration.md
+cell: the orchestration elements: agent, task, session and state
+row end
 table end
 
 paragraph start
@@ -3814,7 +3884,8 @@ name: paragraph-the-nearest-runfile
 The nearest .runfile folder up the tree wins for each kind of lookup:
 block types in .runfile/blocktypes, marks in .runfile/marks, and contracts
 in .runfile/TYPE. The index and the progress ledgers live in the .runfile
-folder of the folder they describe.
+folder of the folder they describe. The orchestration elements (agent,
+task, session and state) are described in docs/orchestration.md.
 contract start
 id: q94fc72
 question: Does the paragraph make one point?

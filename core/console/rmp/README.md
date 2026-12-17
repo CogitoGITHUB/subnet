@@ -199,6 +199,7 @@ Run `rmp --help` or `rmp COMMAND --help` for argument details. All non-TUI comma
 | `cast listen`, `cast status` | Write a casting server's Ogg Opus stream to standard output, or describe it |
 | `plugin add PATH`, `plugin list`, `plugin remove ID`, `plugin run PLUGIN:COMMAND` | Register, list, unregister, or run [client plugins](docs/plugins.md) |
 | `doctor` | Paths, connectivity, terminal environment, and default output device |
+| `mcp` | Serve read-only MCP tools over stdio for agent hosts |
 
 The queue is capped at 10,000 entries. Queue entry IDs are distinct from library track IDs: adding a song twice produces two independently editable entries. Library IDs survive rescans of the same canonical path; a file moved to a different path is a new library entry. Scans are explicit, not filesystem watchers, and a damaged file produces a warning while other files continue scanning.
 

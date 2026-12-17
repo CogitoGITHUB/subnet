@@ -1015,6 +1015,7 @@ pub enum MenuSection {
 pub struct MenuData {
     pub title: String,
     pub width: usize,
+    pub pinned: bool,
     pub sections: Vec<MenuSection>,
 }
 
@@ -1100,10 +1101,12 @@ pub fn menu_data(
         .iter()
         .map(|cell| String::from(*cell))
         .collect();
-        sections.push(MenuSection::Group {
-            title: String::from("screen · keys in the pane"),
-            cells: menu_cells(&screen_cells, width.saturating_sub(8)),
-        });
+        if std::env::var_os("CONSOLE_PANE_PROGRAM").is_some() {
+            sections.push(MenuSection::Group {
+                title: String::from("screen · keys in the pane"),
+                cells: menu_cells(&screen_cells, width.saturating_sub(8)),
+            });
+        }
     }
     for group in names {
         let cells: Vec<String> = shown
@@ -1136,6 +1139,7 @@ pub fn menu_data(
             after
         ),
         width,
+        pinned: false,
         sections,
     }
 }
@@ -1311,9 +1315,12 @@ pub fn menu_table(
     out
 }
 
-/// Lay the menu out as text rows.
+/// Lay the menu out as text rows: the mode table, then every command group
+/// inside one box titled with the layer, the prefix and the pinned flag.
 pub fn menu_text(data: &MenuData) -> Vec<String> {
     let mut out = Vec::new();
+    let mut groups: Vec<String> = Vec::new();
+    let inner = data.width.saturating_sub(4);
     for section in &data.sections {
         match section {
             MenuSection::Table {
@@ -1324,9 +1331,17 @@ pub fn menu_text(data: &MenuData) -> Vec<String> {
                 out.extend(menu_table(title, headers, rows, data.width));
             }
             MenuSection::Group { title, cells } => {
-                out.extend(menu_box(title, cells, data.width));
+                groups.extend(menu_box(title, cells, inner));
             }
         }
+    }
+    if !groups.is_empty() {
+        let title = if data.pinned {
+            format!("{} · pinned", data.title)
+        } else {
+            data.title.clone()
+        };
+        out.extend(menu_box(&title, &groups, data.width));
     }
     out
 }

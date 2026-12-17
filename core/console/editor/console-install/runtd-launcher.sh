@@ -1,17 +1,15 @@
 #!/bin/sh
+# runtd: open a file in the Rust editor.
+# The editor binary sits at bin/runtd under this launcher's prefix; this
+# script is only the path to it, so nothing here is written in Racket.
 SELF=$(cd "$(dirname "$0")" && pwd)
 DIR=$(dirname "$SELF")
-PREFIX=$(dirname "$(dirname "$DIR")")
-CLI="$DIR/editor/editor/entry/cli.rkt"
-RACKET="${CONSOLE_RACKET_BIN:-$HOME/opt/racket-full/bin/racket}"
-RUNFILE="$PREFIX/runfile/current/bin/runfile"
-if [ -z "$RUNFILE_BIN" ] && [ -x "$RUNFILE" ]; then RUNFILE_BIN="$RUNFILE"; export RUNFILE_BIN; fi
-if [ -z "$CONSOLE_HOT_PATH_BIN" ]; then CONSOLE_HOT_PATH_BIN="$DIR/bin/hot-path"; export CONSOLE_HOT_PATH_BIN; fi
-if [ -z "$CONSOLE_FACE" ]; then CONSOLE_FACE=1; export CONSOLE_FACE; fi
+RUNTD="$DIR/bin/runtd"
+if [ ! -x "$RUNTD" ] || [ "$RUNTD" = "$SELF" ]; then
+  echo "runtd: the editor binary is not at $RUNTD" >&2
+  exit 127
+fi
 export CONSOLE_ROOT="$DIR" LANG=C.UTF-8 LC_ALL=C.UTF-8
-case "$1" in
-update|test|docs|trace|record|record-module) exec "$RACKET" "$CLI" "$@" ;;
-esac
 # No file named: open the folder's introduction, so `editor` alone shows
 # where you are. With none there, start one.
 if [ -z "$1" ]; then
@@ -20,4 +18,4 @@ if [ -z "$1" ]; then
   done
 fi
 if [ -z "$1" ]; then set -- README.run; fi
-exec "$RACKET" "$CLI" edit "$1"
+exec "$RUNTD" "$@"

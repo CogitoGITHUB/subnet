@@ -179,7 +179,7 @@ impl DecoderWorker {
         }
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn consumer_alive(&self) -> bool {
         Arc::strong_count(&self.shared) > 1
     }

@@ -56,6 +56,8 @@ forge start
     --target-dir console/target-hot-path
     --manifest-path console/editor/editor/editor/Cargo.toml
     --bin hot-path
+    --bin runtd
+    --bin face
   stage end
   stage start
   brochure
@@ -197,6 +199,8 @@ forge end
 deliver start
   console/target-console/release/console
     -> bin/console
+  console/target-console/release/console-screen
+    -> bin/console-screen
   console/target-console/release/console-settings
     -> bin/console-settings
   console/target-console/release/console-entry
@@ -205,10 +209,12 @@ deliver start
     -> bin/console-server
   console/target-hot-path/debug/hot-path
     -> bin/hot-path
+  console/target-hot-path/debug/runtd
+    -> bin/runtd
+  console/target-hot-path/debug/face
+    -> bin/face
   tree console/editor/editor
     -> editor
-  console/editor/console-install/runtd-launcher.sh
-    -> bin/runtd
   console/brochure/target/release/brochure
     -> bin/brochure
   console/directory-jump/target/release/directory-jump

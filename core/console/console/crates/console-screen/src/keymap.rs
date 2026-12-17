@@ -45,33 +45,14 @@ pub fn kname(name: &str) -> String {
     }
 }
 
-/// Layers the multiplexer knows about, in menu order.
-pub const EDITOR_LAYERS: [&str; 16] = [
-    "visual",
-    "write",
-    "select",
-    "move",
-    "undo",
-    "cursor",
-    "bar",
-    "bar-level",
-    "tab",
-    "tab-level",
-    "find",
-    "pin",
-    "pane",
-    "project",
-    "workspace",
-    "buffer",
-];
+/// Layers the shell knows about, in menu order.
+pub const EDITOR_LAYERS: [&str; 3] = ["visual", "write", "find"];
 
 /// The key that opens each layer, if any.
 pub fn trigger_of(layer: &str) -> Option<&'static str> {
     match layer {
-        "visual" | "select" | "move" | "bar" | "bar-level" | "tab" | "tab-level" | "tab-move"
-        | "buffer-move" | "project" | "workspace" | "project-move" | "workspace-move" | "find"
-        | "undo" | "cursor" | "pin" | "pane" | "buffer" => Some("space"),
-        "write" => Some("a"),
+        "visual" | "find" => Some("space"),
+        "write" => Some("i"),
         _ => None,
     }
 }
@@ -145,371 +126,33 @@ fn bind(rows: &[(&str, &str)]) -> Vec<Binding> {
         .collect()
 }
 
-/// The default keymap, following the multiplexer's key tables.
+/// The shell's keymap: the layers and chords the screen actually routes.
 pub fn default_keymap() -> Keymap {
     Keymap::new()
         .with_layer(
             "visual",
             bind(&[
                 ("i", "write-mode"),
+                ("/", "find-mode"),
                 ("space space", "menu-or-visual"),
-                ("space b", "buffer-layer"),
-                ("space w", "pane-layer"),
-                ("space e", "editor-layer"),
-                ("space s", "shell-layer"),
-                ("space p", "project-layer"),
-                ("space k", "workspace-layer"),
-                ("t", "scroll-up"),
-                ("h", "scroll-down"),
-                ("T", "page-up"),
-                ("H", "page-down"),
-                ("q", "quit"),
-                ("a", "kind-any"),
-                ("p", "kind-paragraph"),
-                ("e", "kind-section"),
-                ("c", "kind-code"),
-                ("k", "kind-comment"),
-                ("l", "kind-title"),
-                ("x", "kind-todo"),
-                ("o", "kind-todo-open"),
-                ("d", "kind-todo-done"),
+                ("space f", "float-toggle"),
+                ("space 1", "float-todo"),
+                ("space 2", "float-journal"),
+                ("space 3", "float-notes"),
+                ("space 4", "float-settings"),
+                ("space s", "open-settings"),
+                ("space g", "open-git"),
+                ("space h", "open-ssh"),
+                ("space j", "open-jump"),
+                ("space d", "open-theme"),
+                ("space w", "open-website"),
                 ("escape", "visual-mode"),
+                ("q", "quit"),
             ]),
         )
         .with_layer(
             "write",
             bind(&[("space space", "visual-mode"), ("escape", "visual-mode")]),
         )
-        .with_layer(
-            "select",
-            bind(&[
-                ("space space", "mode"),
-                ("space v", "sel-cancel"),
-                ("n", "sel-left"),
-                ("s", "sel-right"),
-                ("left", "sel-left"),
-                ("right", "sel-right"),
-                ("up", "sel-up"),
-                ("down", "sel-down"),
-                ("w", "sel-word"),
-                ("b", "sel-word-back"),
-                ("h", "sel-block-back"),
-                ("t", "sel-block-forward"),
-                ("a", "kind-any"),
-                ("p", "kind-paragraph"),
-                ("e", "kind-section"),
-                ("c", "kind-code"),
-                ("k", "kind-comment"),
-                ("l", "kind-title"),
-                ("x", "kind-todo"),
-                ("o", "kind-todo-open"),
-                ("d", "kind-todo-done"),
-                ("y", "copy"),
-                ("space y", "copy"),
-                ("space d", "cut"),
-                ("space p", "paste"),
-                ("j", "sel-next-match"),
-                ("v", "sel-all-matches"),
-                ("r", "sel-drop"),
-                ("escape", "sel-cancel"),
-            ]),
-        )
-        .with_layer(
-            "move",
-            bind(&[
-                ("h", "block-move-up"),
-                ("t", "block-move-down"),
-                ("up", "block-move-up"),
-                ("down", "block-move-down"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "undo",
-            bind(&[
-                ("h", "undo-back"),
-                ("t", "undo-forward"),
-                ("n", "undo-up"),
-                ("s", "undo-down"),
-                ("a", "undo-branch-back"),
-                ("w", "undo-branch-forward"),
-                ("e", "undo-tip"),
-                ("m", "undo-mark"),
-                ("u", "undo-unmark"),
-                ("d", "undo-diff"),
-                ("l", "undo-live"),
-                ("k", "undo-keep"),
-                ("return", "undo-keep"),
-                ("y", "copy"),
-                ("up", "move-up"),
-                ("down", "move-down"),
-                ("left", "move-left"),
-                ("right", "move-right"),
-                ("escape", "undo-cancel"),
-            ]),
-        )
-        .with_layer(
-            "cursor",
-            bind(&[
-                ("t", "cur-next-block"),
-                ("h", "cur-prev-block"),
-                ("down", "cur-below"),
-                ("up", "cur-above"),
-                ("left", "move-left"),
-                ("right", "move-right"),
-                ("j", "cur-next-match"),
-                ("v", "cur-all-matches"),
-                ("r", "cur-drop"),
-                ("z", "cur-clear"),
-                ("f", "write-mode"),
-                ("s", "select-mode"),
-                ("a", "kind-any"),
-                ("p", "kind-paragraph"),
-                ("e", "kind-section"),
-                ("c", "kind-code"),
-                ("k", "kind-comment"),
-                ("l", "kind-title"),
-                ("x", "kind-todo"),
-                ("o", "kind-todo-open"),
-                ("d", "kind-todo-done"),
-                ("escape", "cur-leave"),
-            ]),
-        )
-        .with_layer(
-            "bar",
-            bind(&[
-                ("p", "bar-place-next"),
-                ("b", "bar-bottom"),
-                ("u", "bar-top"),
-                ("l", "bar-left"),
-                ("r", "bar-right"),
-                ("s", "bar-sides"),
-                ("d", "bar-style"),
-                ("x", "bar-hide"),
-                ("left", "bar-left"),
-                ("right", "bar-right"),
-                ("up", "bar-top"),
-                ("down", "bar-bottom"),
-                ("v", "bar-level-mode"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "bar-level",
-            bind(&[
-                ("h", "bar-less"),
-                ("t", "bar-more"),
-                ("left", "bar-less"),
-                ("right", "bar-more"),
-                ("escape", "bar-mode"),
-            ]),
-        )
-        .with_layer(
-            "tab",
-            bind(&[
-                ("h", "tab-prev"),
-                ("t", "tab-next"),
-                ("left", "tab-prev"),
-                ("right", "tab-next"),
-                ("o", "tab-open"),
-                ("m", "tab-move-mode"),
-                ("r", "tab-rename"),
-                ("d", "tab-close"),
-                ("s", "tab-next"),
-                ("H", "tab-move-left"),
-                ("T", "tab-move-right"),
-                ("c", "tab-close"),
-                ("p", "tab-place-next"),
-                ("u", "tab-top"),
-                ("b", "tab-bottom"),
-                ("j", "tab-join"),
-                ("x", "tab-hide"),
-                ("v", "tab-level-mode"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "tab-level",
-            bind(&[
-                ("h", "tab-less"),
-                ("t", "tab-more"),
-                ("left", "tab-less"),
-                ("right", "tab-more"),
-                ("escape", "tab-mode"),
-            ]),
-        )
-        .with_layer(
-            "tab-move",
-            bind(&[
-                ("h", "tab-move-left"),
-                ("s", "tab-move-right"),
-                ("left", "tab-move-left"),
-                ("right", "tab-move-right"),
-                ("n", "tab-top"),
-                ("up", "tab-top"),
-                ("t", "tab-bottom"),
-                ("down", "tab-bottom"),
-                ("space space", "tab-move-back"),
-                ("escape", "tab-move-back"),
-            ]),
-        )
-        .with_layer(
-            "project",
-            bind(&[
-                ("h", "project-prev"),
-                ("t", "project-next"),
-                ("left", "project-prev"),
-                ("right", "project-next"),
-                ("m", "project-move-mode"),
-                ("H", "project-move-left"),
-                ("T", "project-move-right"),
-                ("c", "project-close"),
-                ("o", "project-open"),
-                ("n", "project-new"),
-                ("r", "project-rename"),
-                ("d", "project-remove"),
-                ("p", "tab-place-next"),
-                ("u", "tab-top"),
-                ("b", "tab-bottom"),
-                ("j", "tab-join"),
-                ("x", "tab-hide"),
-                ("v", "tab-level-mode"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "project-move",
-            bind(&[
-                ("h", "project-move-left"),
-                ("s", "project-move-right"),
-                ("left", "project-move-left"),
-                ("right", "project-move-right"),
-                ("space space", "project-move-back"),
-                ("escape", "project-move-back"),
-            ]),
-        )
-        .with_layer(
-            "workspace",
-            bind(&[
-                ("h", "workspace-prev"),
-                ("t", "workspace-next"),
-                ("left", "workspace-prev"),
-                ("right", "workspace-next"),
-                ("m", "workspace-move-mode"),
-                ("H", "workspace-move-left"),
-                ("T", "workspace-move-right"),
-                ("c", "workspace-close"),
-                ("o", "workspace-open"),
-                ("n", "workspace-new"),
-                ("r", "workspace-rename"),
-                ("d", "workspace-remove"),
-                ("p", "tab-place-next"),
-                ("u", "tab-top"),
-                ("b", "tab-bottom"),
-                ("j", "tab-join"),
-                ("x", "tab-hide"),
-                ("v", "tab-level-mode"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "workspace-move",
-            bind(&[
-                ("h", "workspace-move-left"),
-                ("s", "workspace-move-right"),
-                ("left", "workspace-move-left"),
-                ("right", "workspace-move-right"),
-                ("space space", "workspace-move-back"),
-                ("escape", "workspace-move-back"),
-            ]),
-        )
-        .with_layer(
-            "buffer",
-            bind(&[
-                ("h", "buffer-previous"),
-                ("t", "buffer-next"),
-                ("n", "buffer-new"),
-                ("c", "buffer-close"),
-                ("d", "buffer-close"),
-                ("r", "buffer-rename"),
-                ("m", "buffer-move-mode"),
-                ("H", "buffer-move-left"),
-                ("T", "buffer-move-right"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "buffer-move",
-            bind(&[
-                ("h", "buffer-move-left"),
-                ("s", "buffer-move-right"),
-                ("left", "buffer-move-left"),
-                ("right", "buffer-move-right"),
-                ("space space", "buffer-move-back"),
-                ("escape", "buffer-move-back"),
-            ]),
-        )
-        .with_layer(
-            "find",
-            bind(&[
-                ("f t", "find-file-text"),
-                ("f b", "find-file-blocks"),
-                ("f d", "find-file-todos"),
-                ("p t", "find-project-text"),
-                ("p b", "find-project-blocks"),
-                ("p d", "find-project-todos"),
-                ("p n", "find-project-files"),
-                ("w t", "find-workspace-text"),
-                ("w b", "find-workspace-blocks"),
-                ("w d", "find-workspace-todos"),
-                ("w n", "find-workspace-files"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "pin",
-            bind(&[
-                ("a", "pin-add"),
-                ("d", "pin-delete"),
-                ("h", "pin-prev"),
-                ("t", "pin-next"),
-                ("u", "pin-top"),
-                ("b", "pin-bottom"),
-                ("n", "pin-earlier"),
-                ("s", "pin-later"),
-                ("x", "pin-hide"),
-                ("left", "pin-prev"),
-                ("up", "pin-prev"),
-                ("right", "pin-next"),
-                ("down", "pin-next"),
-                ("f", "pin-keep"),
-                ("escape", "visual-mode"),
-            ]),
-        )
-        .with_layer(
-            "pane",
-            bind(&[
-                ("h", "pane-focus-left"),
-                ("s", "pane-focus-right"),
-                ("t", "pane-focus-down"),
-                ("n", "pane-focus-up"),
-                ("v", "pane-split-right"),
-                ("w", "pane-split-down"),
-                ("c", "pane-close"),
-                ("d", "pane-close"),
-                ("H", "pane-swap-left"),
-                ("T", "pane-swap-down"),
-                ("N", "pane-swap-up"),
-                ("S", "pane-swap-right"),
-                ("f", "float-toggle"),
-                ("1", "float-todo"),
-                ("2", "float-journal"),
-                ("3", "float-notes"),
-                ("e", "float-settings"),
-                ("z", "float-size"),
-                ("g", "float-grow"),
-                ("k", "float-shrink"),
-                ("escape", "visual-mode"),
-            ]),
-        )
+        .with_layer("find", bind(&[("escape", "visual-mode")]))
 }

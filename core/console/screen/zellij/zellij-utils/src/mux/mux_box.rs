@@ -5,6 +5,70 @@
 //! still occupies one column here and the callers that care about display width
 //! measure it themselves.
 
+/// The style role a chrome row plays, so the drawing side can paint it with
+/// the theme's own colors instead of guessing from the characters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RowRole {
+    #[default]
+    Text,
+    Dim,
+    Error,
+    Border,
+    Selected,
+}
+
+/// One row of chrome: its characters and the role they are painted with.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Row {
+    pub text: String,
+    pub role: RowRole,
+}
+
+impl Row {
+    pub fn text(text: impl Into<String>) -> Row {
+        Row {
+            text: text.into(),
+            role: RowRole::Text,
+        }
+    }
+    pub fn dim(text: impl Into<String>) -> Row {
+        Row {
+            text: text.into(),
+            role: RowRole::Dim,
+        }
+    }
+    pub fn error(text: impl Into<String>) -> Row {
+        Row {
+            text: text.into(),
+            role: RowRole::Error,
+        }
+    }
+    pub fn border(text: impl Into<String>) -> Row {
+        Row {
+            text: text.into(),
+            role: RowRole::Border,
+        }
+    }
+    pub fn selected(text: impl Into<String>) -> Row {
+        Row {
+            text: text.into(),
+            role: RowRole::Selected,
+        }
+    }
+    pub fn with_role(mut self, role: RowRole) -> Row {
+        self.role = role;
+        self
+    }
+    /// The characters of `rows`, for callers that only want the text.
+    pub fn texts(rows: &[Row]) -> Vec<String> {
+        rows.iter().map(|row| row.text.clone()).collect()
+    }
+    /// The joined text of `rows`, for callers that only want the text.
+    pub fn joined(rows: &[Row], separator: &str) -> String {
+        Row::texts(rows).join(separator)
+    }
+}
+
 pub fn char_len(s: &str) -> usize {
     s.chars().count()
 }
@@ -124,6 +188,63 @@ pub fn boxed(title: &str, lines: &[String], width: usize) -> Vec<String> {
     out
 }
 
+/// A content row that keeps the line's role: `│ … │`, clipped to the box.
+pub fn body_row(line: Row, width: usize) -> Row {
+    let inner = width.saturating_sub(4).max(1);
+    Row {
+        text: format!("│ {} │", box_pad(&line.text, inner)),
+        role: line.role,
+    }
+}
+
+/// A closed box around every line, as tall as the lines need.
+pub fn box_rows(title: &str, lines: &[Row], width: usize) -> Vec<Row> {
+    layout_box(title, lines, width, lines.len() + 2)
+}
+
+/// One box of exactly `rows` rows around `lines`.
+///
+/// With room for a full box the title sits in the top border, the lines fill
+/// the body and the bottom edge closes it. A two-row bar is two content rows
+/// (a box open at top and bottom but closed on both sides), and a one-row bar
+/// is a single content row carrying the title and every line, so the bar is
+/// always closed horizontally whatever height the layout gives it.
+pub fn layout_box(title: &str, lines: &[Row], width: usize, rows: usize) -> Vec<Row> {
+    let rows = rows.max(1);
+    if rows == 1 {
+        let mut text = title.to_owned();
+        for line in lines {
+            if !text.is_empty() {
+                text.push_str("  ");
+            }
+            text.push_str(&line.text);
+        }
+        let role = lines
+            .iter()
+            .map(|line| line.role)
+            .find(|role| *role != RowRole::Text)
+            .unwrap_or(RowRole::Text);
+        return vec![body_row(Row { text, role }, width)];
+    }
+    if rows == 2 {
+        let mut out: Vec<Row> = lines.iter().take(2).cloned().collect();
+        while out.len() < 2 {
+            out.push(Row::default());
+        }
+        return out.into_iter().map(|line| body_row(line, width)).collect();
+    }
+    let mut out = vec![Row::border(titled_top(title, width))];
+    let capacity = rows - 2;
+    for line in lines.iter().take(capacity) {
+        out.push(body_row(line.clone(), width));
+    }
+    while out.len() < rows - 1 {
+        out.push(body_row(Row::default(), width));
+    }
+    out.push(Row::border(box_bottom(width)));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +289,57 @@ mod tests {
     #[test]
     fn a_titled_box_head_names_the_box() {
         assert_eq!(titled_top("keys", 12), "╭─ keys ───╮");
+    }
+
+    #[test]
+    fn a_box_of_three_rows_carries_its_title_and_closes() {
+        let rows = layout_box("mode", &[Row::text("NORMAL")], 12, 3);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].text, "╭─ mode ───╮");
+        assert_eq!(rows[0].role, RowRole::Border);
+        assert_eq!(rows[1].text, "│ NORMAL   │");
+        assert_eq!(rows[1].role, RowRole::Text);
+        assert_eq!(rows[2].text, "╰──────────╯");
+        assert_eq!(rows[2].role, RowRole::Border);
+    }
+
+    #[test]
+    fn a_short_box_pads_its_body_and_truncates_extra_lines() {
+        let rows = layout_box(
+            "keys",
+            &[Row::text("one"), Row::text("two"), Row::text("three")],
+            12,
+            4,
+        );
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1].text, "│ one      │");
+        assert_eq!(rows[2].text, "│ two      │");
+        assert_eq!(rows[3].text, "╰──────────╯");
+    }
+
+    #[test]
+    fn a_one_row_bar_is_a_closed_content_row() {
+        let rows = layout_box("mode", &[Row::dim("NORMAL"), Row::text("12:34")], 30, 1);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].role, RowRole::Dim);
+        assert!(rows[0].text.starts_with('│'));
+        assert!(rows[0].text.ends_with('│'));
+        assert_eq!(char_len(&rows[0].text), 30);
+        assert!(rows[0].text.contains("mode  NORMAL  12:34"));
+    }
+
+    #[test]
+    fn a_two_row_bar_has_no_partial_edges() {
+        let rows = layout_box("mode", &[Row::text("NORMAL")], 12, 2);
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|row| row.text.starts_with('│')));
+        assert!(rows.iter().all(|row| row.text.ends_with('│')));
+    }
+
+    #[test]
+    fn a_body_row_keeps_the_role_of_its_line() {
+        let row = body_row(Row::error("unsaved"), 12);
+        assert_eq!(row.text, "│ unsaved  │");
+        assert_eq!(row.role, RowRole::Error);
     }
 }

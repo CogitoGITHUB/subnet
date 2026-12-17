@@ -79,8 +79,14 @@ objc2-media-player = { version = "0.3", default-features = false, features = ["s
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 # Freedesktop Trash on headless Linux servers.
 trash = "5.4"
-# No audio device and no ALSA dependency: these builds are headless servers.
+
+# Linux plays through an audio device: rodio's playback adds cpal and ALSA.
 # Software AAC decoding is for this target only and never for macOS.
+[target.'cfg(target_os = "linux")'.dependencies]
+rodio = { version = "0.22", default-features = false, features = ["playback", "symphonia-isomp4", "symphonia-alac", "symphonia-aac", "mp3", "flac", "wav", "vorbis", "tracing"] }
+
+# Every other non-macOS platform stays a headless server and casts instead.
+[target.'cfg(all(not(target_os = "macos"), not(target_os = "linux")))'.dependencies]
 rodio = { version = "0.22", default-features = false, features = ["symphonia-isomp4", "symphonia-alac", "symphonia-aac", "mp3", "flac", "wav", "vorbis", "tracing"] }
 
 [dev-dependencies]

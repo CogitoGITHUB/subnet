@@ -1,7 +1,8 @@
 //! Rust translation of `entry/live/live.rkt`.
 //!
-//! `live_session` takes over the terminal, starts the face and the wire, runs
-//! editor rounds (one per tab) and restores the terminal afterwards.
+//! `live_session` takes over the terminal, starts the face when one is
+//! available, asks the hot path for the file, runs editor rounds (one per tab)
+//! and restores the terminal afterwards.
 //!
 //! Only `std` is used. Ports are `std::io` readers and writers, threads are
 //! `std::thread` threads, boxes are atomics or `Mutex` slots, and the runtime
@@ -14,6 +15,34 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+
+// The face: the program that owns the terminal drawing, as runs of cells.
+#[path = "../../drawing/face-send.rs"]
+mod face_send;
+
+// The hot path wire: one JSON request line in, one JSON answer line out.
+#[path = "../../join/transport-shared.rs"]
+mod transport_shared;
+
+// The terminal style roles, the gutter's Git hunks and the box lines the
+// full editor composes its frame from.
+#[path = "../../tui/style/style.rs"]
+mod style;
+#[path = "../../tui/gutter/gutter.rs"]
+mod gutter;
+#[path = "../../tui/gutter/gutterview.rs"]
+mod gutterview;
+#[path = "../../tui/float/box-shared.rs"]
+mod box_shared;
+
+// The indent guides drawn in the text area: a small port of Helix's
+// indent-guide drawing.
+#[path = "../../drawing/indent-guides.rs"]
+mod indent_guides;
+
+// The fold model: folds by indentation and by RUN blocks, with the z commands.
+#[path = "../../drawing/folds.rs"]
+mod folds;
 
 // ---------------------------------------------------------------------------
 // Constants inlined by the original
@@ -52,6 +81,12 @@ struct SessionState {
     cursor: usize,
     layer: String,
     dirty: bool,
+    /// Records the hot path reports waiting in the journal.
+    pending: usize,
+    /// The changed ranges of the file, for the gutter.
+    hunks: Vec<gutter::Hunk>,
+    /// The folds of the text, recomputed after every edit.
+    folds: folds::Folds,
 }
 
 /// `(box 1)`: the viewport, shared by repaint, the hooks and the watcher.
@@ -87,13 +122,13 @@ pub fn live_session(file: &Path, journal: &Path) {
     editor::raw_mode();
     display(ENTER_ALTERNATE_SCREEN);
     display(CLEAR_SCREEN);
-    if editor::face_on() {
-        editor::face_start();
-    }
 
     // `dynamic-wind`'s after thunk, as an RAII guard.
     let _restore = RestoreTerminal;
 
+    if editor::face_on() {
+        editor::face_start();
+    }
     editor::wire_start();
     live_round(file.to_path_buf(), journal.to_path_buf());
 }
@@ -102,15 +137,27 @@ pub fn live_session(file: &Path, journal: &Path) {
 /// asks for another tab.
 fn live_round(mut file: PathBuf, mut journal: PathBuf) {
     loop {
-        editor::ask_hot(
-            "open",
+        let names = || {
             HashMap::from([
                 ("file", complete_path_string(&file)),
                 ("journal", complete_path_string(&journal)),
-            ]),
-        );
+            ])
+        };
+        let opened = editor::ask_hot("open", names());
+        // The text the hot path sees is the saved file with the journal's
+        // pending edits replayed, so open shows what was left unsaved.
+        let shown = editor::ask_hot("show", names());
 
         let session = Arc::new(editor::make_session(&file, &journal));
+        if let Some(answer) = &opened {
+            editor::apply_open_answer(&session, answer);
+        }
+        if let Some(text) = shown
+            .as_ref()
+            .and_then(|answer| editor::answer_text(answer, "text"))
+        {
+            editor::set_text(&session, text);
+        }
         editor::split_state_file_set(&complete_path_string(&file));
         editor::trace_session(&file);
 
@@ -239,11 +286,12 @@ impl Drop for StopOnDrop<'_> {
 /// writers, the session as a struct and the key loop as a byte reader.
 mod editor {
     use super::{
-        display, InputPort, Session, SessionState, Viewport, TAB_SWITCH, UNSAVED,
+        display, face_send, folds, gutter, indent_guides, transport_shared, InputPort, Session,
+        SessionState, Viewport, TAB_SWITCH, UNSAVED,
     };
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::fs::OpenOptions;
-    use std::io::{self, Read, Write};
+    use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -383,97 +431,109 @@ mod editor {
 
     // -----------------------------------------------------------------------
     // Face and wire
+    //
+    // The face is a child process that owns the terminal drawing: it is
+    // started from drawing/face-send.rs only when runtd found the face binary
+    // next to itself. When it is not there the loop paints to stdout itself.
+    //
+    // The hot path is asked one request at a time over the file wire that
+    // transport-shared.rs implements: a JSON request line goes to a request
+    // file, hot-path writes its answer to an answer file, and the temporary
+    // directory goes away when the call returns. There is no long-lived pipe
+    // to start or stop.
     // -----------------------------------------------------------------------
 
-    /// The face connection, as the output port it writes to.
-    static FACE: Mutex<Option<Box<dyn Write + Send>>> = Mutex::new(None);
-
-    /// The live wire connection, as the output port it writes to.
-    static WIRE: Mutex<Option<Box<dyn Write + Send>>> = Mutex::new(None);
-
-    /// `face-on?`: whether the face connection is enabled.
+    /// `face-on?`: whether a face binary is available and allowed.
     pub fn face_on() -> bool {
-        std::env::var_os("OMARCHY_FACE").is_some()
+        face_send::face_on()
     }
 
-    /// `face-start`: start sending the screen to the face.
+    /// `face-start`: start the face process.
     pub fn face_start() {
-        if let Some(out) = open_output("OMARCHY_FACE") {
-            *FACE.lock().unwrap() = Some(out);
-        }
+        face_send::face_start();
     }
 
-    /// `face-stop`: stop the face.
+    /// `face-stop`: stop the face process.
     pub fn face_stop() {
-        if let Some(mut out) = FACE.lock().unwrap().take() {
-            let _ = out.flush();
-        }
+        face_send::face_stop();
     }
 
-    /// `wire-start`: start the live wire.
-    pub fn wire_start() {
-        if let Some(out) = open_output("OMARCHY_WIRE") {
-            *WIRE.lock().unwrap() = Some(out);
-        }
+    /// Whether frames can be sent to a running face.
+    fn face_running() -> bool {
+        face_send::running()
     }
 
-    /// `wire-stop`: stop the live wire.
-    pub fn wire_stop() {
-        if let Some(mut out) = WIRE.lock().unwrap().take() {
-            let _ = out.flush();
-        }
-    }
+    /// `wire-start`: nothing to start for a one-request wire.
+    pub fn wire_start() {}
 
-    /// Open the output named by `variable`: `-` is stdout, anything else is a
-    /// file opened for appending.
-    fn open_output(variable: &str) -> Option<Box<dyn Write + Send>> {
-        let target = std::env::var(variable).ok()?;
-        if target == "-" {
-            return Some(Box::new(io::stdout()));
-        }
-        OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(target)
-            .ok()
-            .map(|file| Box::new(file) as Box<dyn Write + Send>)
-    }
+    /// `wire-stop`: nothing to stop for a one-request wire.
+    pub fn wire_stop() {}
 
-    /// `ask-hot`: send a request on the live wire.
-    pub fn ask_hot(kind: &str, args: HashMap<&str, String>) {
-        let mut line = String::from("{\"kind\":");
-        line.push_str(&json_string(kind));
-        let mut keys: Vec<&str> = args.keys().copied().collect();
-        keys.sort_unstable();
-        for key in keys {
-            line.push(',');
-            line.push_str(&json_string(key));
-            line.push(':');
-            line.push_str(&json_string(&args[key]));
-        }
-        line.push_str("}\n");
-        if let Some(out) = WIRE.lock().unwrap().as_mut() {
-            let _ = out.write_all(line.as_bytes());
-            let _ = out.flush();
-        }
-    }
-
-    fn json_string(value: &str) -> String {
-        let mut out = String::with_capacity(value.len() + 2);
-        out.push('"');
-        for ch in value.chars() {
-            match ch {
-                '"' => out.push_str("\\\""),
-                '\\' => out.push_str("\\\\"),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                '\t' => out.push_str("\\t"),
-                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-                c => out.push(c),
+    /// The hot-path program: named by the environment, else built next to
+    /// this executable.
+    fn hot_path_bin() -> PathBuf {
+        if let Some(path) = std::env::var_os("HOT_PATH_BIN") {
+            if !path.is_empty() {
+                return PathBuf::from(path);
             }
         }
-        out.push('"');
-        out
+        std::env::current_exe()
+            .ok()
+            .and_then(|executable| executable.parent().map(|dir| dir.join("hot-path")))
+            .unwrap_or_else(|| PathBuf::from("hot-path"))
+    }
+
+    /// `ask-hot`: send one request to the hot path and return its answer.
+    ///
+    /// `None` means no hot-path program was found; the session still opens the
+    /// file by itself.
+    pub fn ask_hot(kind: &str, args: HashMap<&str, String>) -> Option<transport_shared::Response> {
+        let program = hot_path_bin();
+        if !program.is_file() {
+            return None;
+        }
+        let mut request = transport_shared::Message::new();
+        request.insert("op", transport_shared::Json::String(kind.to_string()));
+        let mut fields = BTreeMap::new();
+        for (key, value) in args {
+            fields.insert(key.to_string(), transport_shared::Json::String(value));
+        }
+        request.insert("args", transport_shared::Json::Object(fields));
+        Some(transport_shared::call_over_wire(
+            program.as_os_str(),
+            &[],
+            &request,
+            None,
+        ))
+    }
+
+    /// Keep the counts the hot path reported when it opened the file.
+    pub fn apply_open_answer(session: &Session, answer: &transport_shared::Response) {
+        let number = |name: &str| match answer.get(name) {
+            Some(transport_shared::Json::String(text)) => text.parse().ok(),
+            _ => None,
+        };
+        let mut state = session.state.lock().unwrap();
+        if let Some(pending) = number("pending") {
+            state.pending = pending;
+        }
+    }
+
+    /// One text field of a hot-path answer.
+    pub fn answer_text(answer: &transport_shared::Response, name: &str) -> Option<String> {
+        match answer.get(name) {
+            Some(transport_shared::Json::String(text)) => Some(text.clone()),
+            _ => None,
+        }
+    }
+
+    /// Replace the session's text, as opening a replayed buffer does.
+    pub fn set_text(session: &Session, text: String) {
+        let mut state = session.state.lock().unwrap();
+        state.folds.recompute(&text);
+        state.text = text;
+        state.cursor = 0;
+        state.dirty = false;
     }
 
     // -----------------------------------------------------------------------
@@ -483,6 +543,8 @@ mod editor {
     /// `make-session`: build the session for `file` and `journal`.
     pub fn make_session(file: &Path, journal: &Path) -> Session {
         let text = std::fs::read_to_string(file).unwrap_or_default();
+        let mut fold_model = folds::Folds::new(folds::Method::for_path(file));
+        fold_model.recompute(&text);
         Session {
             file: file.to_path_buf(),
             journal: journal.to_path_buf(),
@@ -491,6 +553,9 @@ mod editor {
                 cursor: 0,
                 layer: String::new(),
                 dirty: false,
+                pending: 0,
+                hunks: gutter::hunks_of(&file.to_string_lossy()),
+                folds: fold_model,
             }),
         }
     }
@@ -561,20 +626,44 @@ mod editor {
         let rows = rows.max(2) as usize;
 
         let state = session.state.lock().unwrap();
-        let top = viewport.load(Ordering::Relaxed).saturating_sub(1);
+        let top = viewport.load(Ordering::Relaxed).max(1);
         let lines: Vec<&str> = state.text.split('\n').collect();
+        // The lines the fold column leaves on screen, from the viewport down.
+        let visible: Vec<usize> = state.folds.visible_from(top).take(rows - 1).collect();
+        let fold_width = state.folds.column_width();
+        let gutter = if fold_width > 0 { fold_width + 1 } else { 0 };
 
         let mut out = String::new();
         out.push_str("\u{1b}[H");
+        let indent_width = indent_guides::indent_width(&state.text);
+        let active_level = indent_guides::active_level(
+            &state.text,
+            state.cursor,
+            indent_width,
+            indent_guides::TAB_WIDTH,
+        );
+        let guide_sgr = super::style::sgr("dim");
+        let active_guide_sgr = super::style::sgr("text");
         for row in 0..rows - 1 {
-            let line = lines.get(top + row).copied().unwrap_or("");
-            let mut width = 0usize;
-            for ch in line.chars() {
-                if width >= cols {
-                    break;
+            if let Some(&number) = visible.get(row) {
+                let line = lines.get(number - 1).copied().unwrap_or("");
+                let mut column = state.folds.fold_column(number);
+                while column.len() < fold_width {
+                    column.push(' ');
                 }
-                out.push(ch);
-                width += 1;
+                if gutter > 0 {
+                    column.push(' ');
+                }
+                out.push_str(&column);
+                out.push_str(&indent_guides::decorate(
+                    line,
+                    cols.saturating_sub(gutter),
+                    active_level,
+                    indent_width,
+                    indent_guides::TAB_WIDTH,
+                    &guide_sgr,
+                    &active_guide_sgr,
+                ));
             }
             out.push_str("\u{1b}[K");
             if row + 1 < rows - 1 {
@@ -585,9 +674,14 @@ mod editor {
         let (cursor_line, cursor_col) = cursor_position(&state.text, state.cursor);
         let dirty = state.dirty || UNSAVED.load(Ordering::Relaxed);
         let marker = if dirty { "*" } else { " " };
+        let pending = if state.pending > 0 {
+            format!(" +{}", state.pending)
+        } else {
+            String::new()
+        };
         let status = format!(
-            " {}{} {}:{} ",
-            marker, state.layer, cursor_line, cursor_col
+            " {}{}{} {}:{} ",
+            marker, state.layer, pending, cursor_line, cursor_col
         );
 
         out.push_str(&format!("\u{1b}[{};1H", rows));
@@ -601,19 +695,19 @@ mod editor {
         }
         out.push_str("\u{1b}[K");
 
-        let screen_row = cursor_line.saturating_sub(top).clamp(1, rows - 1);
-        let screen_col = cursor_col.min(cols.saturating_sub(1)) + 1;
+        let screen_row = match visible.iter().position(|&number| number == cursor_line) {
+            Some(row) => row + 1,
+            None if cursor_line < top => 1,
+            None => visible.len().max(1),
+        };
+        let screen_col = (gutter + cursor_col.saturating_sub(1)).min(cols.saturating_sub(1)) + 1;
         out.push_str(&format!("\u{1b}[{};{}H", screen_row, screen_col));
 
         drop(state);
-        display(&out);
-        face_write(&out);
-    }
-
-    fn face_write(text: &str) {
-        if let Some(out) = FACE.lock().unwrap().as_mut() {
-            let _ = out.write_all(text.as_bytes());
-            let _ = out.flush();
+        if face_running() {
+            face_send::face_send(&out, cols, rows);
+        } else {
+            display(&out);
         }
     }
 
@@ -661,6 +755,9 @@ mod editor {
     /// Whether the git cache is stale.
     static GIT_STALE: AtomicBool = AtomicBool::new(false);
 
+    /// Whether the last key was `z`, waiting for a fold command.
+    static FOLD_PREFIX: AtomicBool = AtomicBool::new(false);
+
     /// `gutter-stale!`: mark the gutter cache stale.
     pub fn gutter_stale() {
         GUTTER_STALE.store(true, Ordering::Relaxed);
@@ -674,6 +771,7 @@ mod editor {
     /// `key-loop`: read keys until the user switches tabs or quits.
     pub fn key_loop(session: &Session, input: InputPort, viewport: &Viewport) {
         QUIT.store(false, Ordering::Relaxed);
+        FOLD_PREFIX.store(false, Ordering::Relaxed);
         let mut input = input;
         let mut escape: Vec<u8> = Vec::new();
         let mut utf8: Vec<u8> = Vec::new();
@@ -690,14 +788,31 @@ mod editor {
             }
             let key = byte[0];
 
+            // `z` starts a fold command, like Neovim's "z" commands. A key
+            // that is no fold command types the `z` and then acts as itself.
+            if FOLD_PREFIX.swap(false, Ordering::Relaxed) {
+                if fold_command(session, key) {
+                    run_notify_repaint();
+                    continue;
+                }
+                insert(session, 'z');
+                run_dirty_hook();
+            } else if key == b'z' {
+                FOLD_PREFIX.store(true, Ordering::Relaxed);
+                continue;
+            }
+
             if !escape.is_empty() {
                 escape.push(key);
-                if escape.len() == 2 && escape[1] != b'[' {
-                    escape.clear();
-                    handle_key(session, viewport, key);
-                } else if escape.len() >= 3 {
+                let sequence = matches!(escape.get(1).copied(), Some(b'[' | b'O'));
+                let finished = sequence && (0x40..=0x7e).contains(&key);
+                if finished {
                     handle_escape(session, viewport, &escape);
                     escape.clear();
+                } else if escape.len() == 2 && !sequence {
+                    // ESC then a key is Alt-key: act on the key itself.
+                    escape.clear();
+                    handle_key(session, viewport, key);
                 }
                 continue;
             }
@@ -733,8 +848,13 @@ mod editor {
 
     fn handle_key(session: &Session, viewport: &Viewport, key: u8) {
         match key {
-            // Ctrl-Q: quit.
-            0x11 => QUIT.store(true, Ordering::Relaxed),
+            // Ctrl-G: show or hide the indent guides.
+            0x07 => {
+                indent_guides::toggle();
+                run_notify_repaint();
+            }
+            // Ctrl-Q or Ctrl-C: quit.
+            0x11 | 0x03 => QUIT.store(true, Ordering::Relaxed),
             // Ctrl-S: save.
             0x13 => {
                 save(session);
@@ -782,8 +902,36 @@ mod editor {
         }
     }
 
+    /// Act on the key after `z`: the fold commands of Neovim's `nv_zet`.
+    /// Answers whether the key was one.
+    fn fold_command(session: &Session, key: u8) -> bool {
+        let mut state = session.state.lock().unwrap();
+        let line = cursor_position(&state.text, state.cursor).0;
+        let acted = match key {
+            b'a' => state.folds.toggle(line),
+            b'c' => state.folds.close(line),
+            b'o' => state.folds.open(line),
+            b'R' => {
+                state.folds.open_all();
+                true
+            }
+            b'M' => {
+                state.folds.close_all();
+                true
+            }
+            _ => return false,
+        };
+        if acted {
+            let shown = state.folds.cursor_line(line);
+            if shown != line {
+                state.cursor = line_start_offset(&state.text, shown);
+            }
+        }
+        true
+    }
+
     fn handle_escape(session: &Session, viewport: &Viewport, sequence: &[u8]) {
-        match sequence.get(2).copied() {
+        match sequence.last().copied() {
             // Up and down scroll the viewport.
             Some(b'A') => scroll(viewport, -1),
             Some(b'B') => scroll(viewport, 1),
@@ -793,6 +941,22 @@ mod editor {
             // Home and end move within the line.
             Some(b'H') => move_line_start(session),
             Some(b'F') => move_line_end(session),
+            // The keypad and editing keys carry a number before `~`.
+            Some(b'~') => {
+                let number = sequence[2..sequence.len() - 1]
+                    .iter()
+                    .take_while(|byte| byte.is_ascii_digit())
+                    .fold(0usize, |number, byte| number * 10 + (byte - b'0') as usize);
+                match number {
+                    1 | 7 => move_line_start(session),
+                    3 => {
+                        delete_forward(session);
+                        run_dirty_hook();
+                    }
+                    4 | 8 => move_line_end(session),
+                    _ => return,
+                }
+            }
             _ => return,
         }
         run_notify_repaint();
@@ -808,12 +972,23 @@ mod editor {
         viewport.store(next, Ordering::Relaxed);
     }
 
+    /// Recompute the folds after an edit and keep the cursor on a shown line.
+    fn edited(state: &mut SessionState) {
+        state.folds.recompute(&state.text);
+        let line = cursor_position(&state.text, state.cursor).0;
+        let shown = state.folds.cursor_line(line);
+        if shown != line {
+            state.cursor = line_start_offset(&state.text, shown);
+        }
+        state.dirty = true;
+    }
+
     fn insert(session: &Session, ch: char) {
         let mut state = session.state.lock().unwrap();
         let cursor = clamp_boundary(&state.text, state.cursor);
         state.text.insert(cursor, ch);
         state.cursor = cursor + ch.len_utf8();
-        state.dirty = true;
+        edited(&mut state);
     }
 
     fn backspace(session: &Session) {
@@ -828,7 +1003,21 @@ mod editor {
         }
         state.text.drain(start..cursor);
         state.cursor = start;
-        state.dirty = true;
+        edited(&mut state);
+    }
+
+    fn delete_forward(session: &Session) {
+        let mut state = session.state.lock().unwrap();
+        let cursor = clamp_boundary(&state.text, state.cursor);
+        if cursor >= state.text.len() {
+            return;
+        }
+        let mut end = cursor + 1;
+        while end < state.text.len() && !state.text.is_char_boundary(end) {
+            end += 1;
+        }
+        state.text.drain(cursor..end);
+        edited(&mut state);
     }
 
     fn move_cursor(session: &Session, forward: bool) {
@@ -891,15 +1080,28 @@ mod editor {
             })
             .unwrap_or_else(std::env::temp_dir);
 
+        // The name is relative: the root separator of an absolute path would
+        // make `join` throw the base away and put the journal at `/`.
         let mut name = String::new();
         for component in path.components() {
+            let part = component.as_os_str().to_string_lossy();
+            let part = part.trim_matches(std::path::MAIN_SEPARATOR);
+            if part.is_empty() {
+                continue;
+            }
             if !name.is_empty() {
                 name.push('%');
             }
-            name.push_str(&component.as_os_str().to_string_lossy());
+            name.push_str(part);
+        }
+        if name.is_empty() {
+            name.push_str("root");
         }
         name.push_str(".journal");
 
         base.join("omarchy").join("journal").join(name)
     }
 }
+
+/// The journal a file's edits go to, for entry points that start a session.
+pub use self::editor::journal_path_for;

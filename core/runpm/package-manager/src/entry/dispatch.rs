@@ -71,6 +71,8 @@ pub enum Command {
         format: Format,
     },
     Help,
+    /// `mcp`: serve the read-only tools over stdio.
+    Mcp,
     Plan {
         specs: String,
         format: Format,
@@ -179,6 +181,7 @@ impl Command {
             | Command::Held { format, .. }
             | Command::Outdated { format, .. } => *format,
             Command::Help => Format::Sexp,
+            Command::Mcp => Format::Sexp,
         }
     }
 
@@ -301,6 +304,7 @@ pub fn is_command(value: &Command) -> bool {
         value,
         Command::Check { .. }
             | Command::Help
+            | Command::Mcp
             | Command::Plan { .. }
             | Command::Lock { .. }
             | Command::Fetch { .. }
@@ -360,6 +364,10 @@ pub fn parse_format(args: &[String]) -> Result<(Format, Vec<String>), StateError
     }
 
     Ok((format, rest))
+}
+
+fn make_mcp(_operands: &[String], _format: Format) -> Command {
+    Command::Mcp
 }
 
 fn make_plan(operands: &[String], format: Format) -> Command {
@@ -497,6 +505,11 @@ pub struct CommandEntry {
 }
 
 pub const COMMAND_TABLE: &[CommandEntry] = &[
+    CommandEntry {
+        name: "mcp",
+        operands: 0,
+        make: make_mcp,
+    },
     CommandEntry {
         name: "plan",
         operands: 1,
@@ -859,6 +872,11 @@ pub fn command_to_datum(cmd: &Command) -> CommandDatum {
             format: *format,
             operands: vec![vault.clone(), lockfile.clone(), profile.clone()],
         },
+        Command::Mcp => CommandDatum {
+            name: "mcp",
+            format: Format::Sexp,
+            operands: Vec::new(),
+        },
         Command::Help => CommandDatum {
             name: "help",
             format: Format::Sexp,
@@ -1093,6 +1111,7 @@ pub fn command_json(cmd: &Command) -> Result<String, StateError> {
             )],
         )),
         Command::Help => Ok(close_envelope(envelope, &[])),
+        Command::Mcp => Ok(close_envelope(envelope, &[])),
         Command::Apply { .. } => {
             let confirmed = cmd.confirm();
             Ok(close_envelope(
@@ -1319,6 +1338,15 @@ fn run_cli_inner(raw_args: &[String], cancel_evt: &CancelEvent) -> Result<i32, C
     match &cmd {
         Command::Help => {
             display_help();
+            Ok(0)
+        }
+        Command::Mcp => {
+            let stdin = std::io::stdin();
+            let stdout = std::io::stdout();
+            let mut input = stdin.lock();
+            let mut output = stdout.lock();
+            crate::entry::mcp_read_only::serve_loop(&mut input, &mut output)
+                .map_err(CliFailure::Fail)?;
             Ok(0)
         }
         Command::Check { .. } => Ok(run_check(cmd.dir())?),

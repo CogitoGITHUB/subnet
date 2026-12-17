@@ -110,9 +110,15 @@ pub fn call_over_wire(
         .args(args)
         .arg(&request_path)
         .arg(&answer_path)
-        .stdin(Stdio::from(File::open(&request_path).expect("open request.jsonl")))
-        .stdout(Stdio::from(File::create(&answer_path).expect("create answer.jsonl")))
-        .stderr(Stdio::from(File::create(&voice_path).expect("create voice.log")));
+        .stdin(Stdio::from(
+            File::open(&request_path).expect("open request.jsonl"),
+        ))
+        .stdout(Stdio::from(
+            File::create(&answer_path).expect("create answer.jsonl"),
+        ))
+        .stderr(Stdio::from(
+            File::create(&voice_path).expect("create voice.log"),
+        ));
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
@@ -124,7 +130,10 @@ pub fn call_over_wire(
 
     read_response_file(&answer_path).unwrap_or_else(|| {
         let mut fields = BTreeMap::new();
-        fields.insert("kind".to_string(), Json::String("err-no-response".to_string()));
+        fields.insert(
+            "kind".to_string(),
+            Json::String("err-no-response".to_string()),
+        );
         fields.insert(
             "what".to_string(),
             Json::String(format!(
@@ -269,7 +278,10 @@ fn write_json_string(out: &mut impl Write, value: &str) -> io::Result<()> {
 }
 
 fn parse_json(text: &str) -> io::Result<Json> {
-    let mut parser = Parser { input: text, pos: 0 };
+    let mut parser = Parser {
+        input: text,
+        pos: 0,
+    };
     let value = parser.parse_value()?;
     parser.skip_whitespace();
     if parser.pos != text.len() {
@@ -428,15 +440,12 @@ impl Parser<'_> {
                             if !(0xDC00..=0xDFFF).contains(&low) {
                                 return Err(invalid("bad low surrogate"));
                             }
-                            0x10000
-                                + (((code as u32) - 0xD800) << 10)
-                                + ((low as u32) - 0xDC00)
+                            0x10000 + (((code as u32) - 0xD800) << 10) + ((low as u32) - 0xDC00)
                         } else {
                             code as u32
                         };
                         out.push(
-                            char::from_u32(scalar)
-                                .ok_or_else(|| invalid("bad unicode escape"))?,
+                            char::from_u32(scalar).ok_or_else(|| invalid("bad unicode escape"))?,
                         );
                     }
                     other => {

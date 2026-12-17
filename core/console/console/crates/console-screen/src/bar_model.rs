@@ -375,16 +375,12 @@ impl BarModel {
             return Vec::new();
         }
         let title = if names.contains(&BarItem::Mode) {
-            let mut title = format!(
+            format!(
                 "{} [{}] · {}",
                 menu::mode_label(&self.layer, &self.kind_filter),
                 self.kind_filter,
                 self.short
-            );
-            if self.menu_pinned {
-                title.push_str(" · pinned");
-            }
-            title
+            )
         } else {
             String::from("bar")
         };
@@ -394,14 +390,7 @@ impl BarModel {
                 || self.menu_pinned
                 || !matches!(self.layer.as_str(), "visual" | "write");
             if show {
-                let data = menu::menu_data(
-                    keymap,
-                    &self.layer,
-                    &self.pending,
-                    width.saturating_sub(4).max(20),
-                    &self.kind_filter,
-                );
-                for row in menu::menu_text(&data) {
+                for row in self.menu_rows(keymap, width) {
                     middle.push(body_line(&row, width));
                 }
             }
@@ -416,10 +405,45 @@ impl BarModel {
         out
     }
 
+    /// The keys menu as plain text rows, built from the keymap.
+    fn menu_rows(&self, keymap: &Keymap, width: usize) -> Vec<String> {
+        let inner = width.saturating_sub(4).max(1);
+        let data = crate::menu_shell::shell_menu(keymap, &self.layer, &self.pending, inner);
+        let mut out: Vec<String> = Vec::new();
+        for section in &data.sections {
+            match section {
+                menu::MenuSection::Table { headers, rows, .. } => {
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    out.push(cut(&join_cells(headers), inner));
+                    for row in rows {
+                        out.push(cut(&join_cells(row), inner));
+                    }
+                }
+                menu::MenuSection::Group { title, cells } => {
+                    if cells.is_empty() {
+                        continue;
+                    }
+                    out.push(cut(title, inner));
+                    for cell in cells {
+                        out.push(cut(&format!("  {}", cell), inner));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Compose the bar into the parts the layered view draws.
     pub fn plan(&self, keymap: &Keymap, width: usize, height: usize) -> BarPlan {
         if self.focus_on {
             return BarPlan::default();
+        }
+        if self.prompt.is_some() {
+            let mut plan = BarPlan::default();
+            plan.bottom = self.bar_rows(keymap, width);
+            return plan;
         }
         let place = self.place_now(height as u16);
         let names = self.names();
@@ -427,40 +451,31 @@ impl BarModel {
             return BarPlan::default();
         }
         let mut plan = BarPlan::default();
+        let mut left_names: Vec<BarItem> = Vec::new();
+        let mut right_names: Vec<BarItem> = Vec::new();
         match place {
-            BarPlace::Top => plan.top = self.bar_rows(keymap, width),
-            BarPlace::Bottom => plan.bottom = self.bar_rows(keymap, width),
+            BarPlace::Top => plan.top = fit_rows(self.bar_rows(keymap, width), height),
+            BarPlace::Bottom => plan.bottom = fit_rows(self.bar_rows(keymap, width), height),
             BarPlace::Line => {
                 plan.bottom = self.bar_rows(keymap, width).into_iter().take(1).collect();
                 plan.line = true;
             }
-            BarPlace::Left | BarPlace::Right | BarPlace::Sides => {
-                let mut left_names: Vec<BarItem> = Vec::new();
-                let mut right_names: Vec<BarItem> = Vec::new();
-                match place {
-                    BarPlace::Left => left_names = names.clone(),
-                    BarPlace::Right => right_names = names.clone(),
-                    _ => {
-                        for item in &names {
-                            if matches!(*item, BarItem::Mode | BarItem::Keys)
-                                || (*item == BarItem::Save && self.unsaved)
-                            {
-                                left_names.push(*item);
-                            }
-                            if matches!(*item, BarItem::Time | BarItem::Date) {
-                                right_names.push(*item);
-                            }
+            BarPlace::Left | BarPlace::Right | BarPlace::Sides => match place {
+                BarPlace::Left => left_names = names.clone(),
+                BarPlace::Right => right_names = names.clone(),
+                _ => {
+                    for item in &names {
+                        if matches!(*item, BarItem::Mode | BarItem::Keys)
+                            || (*item == BarItem::Save && self.unsaved)
+                        {
+                            left_names.push(*item);
+                        }
+                        if matches!(*item, BarItem::Time | BarItem::Date) {
+                            right_names.push(*item);
                         }
                     }
                 }
-                let room = width.saturating_sub(
-                    usize::from(!left_names.is_empty()) * 5
-                        + usize::from(!right_names.is_empty()) * 5,
-                );
-                let docked = self.style == BarStyle::Docked && room >= 20;
-                plan.left = self.strip_lines(&left_names, height, docked);
-                plan.right = self.strip_lines(&right_names, height, docked);
-            }
+            },
             BarPlace::Hidden => {}
         }
         if let Some(tab) = &self.tab {
@@ -485,8 +500,32 @@ impl BarModel {
                 }
             }
         }
+        if !left_names.is_empty() || !right_names.is_empty() {
+            let middle = height
+                .saturating_sub(plan.top.len() + plan.bottom.len())
+                .max(3);
+            let room = width.saturating_sub(
+                usize::from(!left_names.is_empty()) * 5
+                    + usize::from(!right_names.is_empty()) * 5,
+            );
+            let docked = self.style == BarStyle::Docked && room >= 20;
+            plan.left = self.strip_lines(&left_names, middle, docked);
+            plan.right = self.strip_lines(&right_names, middle, docked);
+        }
         plan
     }
+}
+
+/// Keep a box within `limit` rows, dropping body rows but keeping its bottom edge.
+fn fit_rows(rows: Vec<String>, limit: usize) -> Vec<String> {
+    let limit = limit.saturating_sub(4).max(2);
+    if rows.len() <= limit {
+        return rows;
+    }
+    let last = rows.last().cloned().unwrap_or_default();
+    let mut out: Vec<String> = rows.into_iter().take(limit - 1).collect();
+    out.push(last);
+    out
 }
 
 /// The bar split into the edges it occupies.
@@ -538,15 +577,44 @@ fn prompt_rows(prompt: &BarPrompt, width: usize) -> Vec<String> {
 }
 
 fn tab_box(tab: &TabStrip, width: usize) -> Vec<String> {
-    let text = tab.text();
-    let mut out = vec![edge_line("╭", "╮", "tabs", "", width)];
-    out.push(body_line(&text, width));
-    out.push(rule_line("╰", "╯", width));
-    out
+    let inner = width.saturating_sub(4).max(1);
+    let at = if tab.names.is_empty() {
+        0
+    } else {
+        tab.index.min(tab.names.len() - 1)
+    };
+    let text = tab
+        .names
+        .iter()
+        .enumerate()
+        .map(|(index, name)| {
+            if index == at {
+                format!("● {}", name)
+            } else {
+                name.clone()
+            }
+        })
+        .collect::<Vec<String>>()
+        .join("   ");
+    vec![
+        edge_line("╭", "╮", "buffer", "", width),
+        body_line(&cut(&text, inner), width),
+        rule_line("╰", "╯", width),
+    ]
 }
 
 pub fn cut(text: &str, width: usize) -> String {
     text.chars().take(width).collect()
+}
+
+/// Join table cells with two spaces, dropping the empty trailing ones.
+fn join_cells(cells: &[String]) -> String {
+    cells
+        .iter()
+        .filter(|cell| !cell.is_empty())
+        .map(|cell| cell.trim_end().to_string())
+        .collect::<Vec<String>>()
+        .join("  ")
 }
 
 pub fn pad(text: &str, width: usize) -> String {

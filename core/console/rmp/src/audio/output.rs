@@ -178,6 +178,13 @@ impl Output {
             .context("Cannot configure audio output")?;
         let mut config = default.config();
         config.buffer_size = cpal::BufferSize::Default;
+        #[cfg(target_os = "linux")]
+        {
+            // The PulseAudio ALSA plug-in underruns with the device's tiny
+            // default period when callbacks are scheduled late. A larger
+            // period absorbs that jitter; the latency is inaudible for music.
+            config.buffer_size = cpal::BufferSize::Fixed(8192);
+        }
         let channels = ChannelCount::new(config.channels).context("Output has no channels")?;
         let rate = SampleRate::new(config.sample_rate).context("Output has no sample rate")?;
         let shared = Arc::new(Shared::default());
@@ -195,8 +202,12 @@ impl Output {
             .build_output_stream(
                 &config,
                 move |data: &mut [f32], _| renderer.callback(data),
-                move |_| {
-                    error.store(true, Ordering::Release);
+                move |err| {
+                    // ALSA reports an underrun here too, and cpal recovers it in
+                    // place. Only a real stream failure should reopen the output.
+                    if !matches!(err, cpal::StreamError::BufferUnderrun) {
+                        error.store(true, Ordering::Release);
+                    }
                 },
                 None,
             )

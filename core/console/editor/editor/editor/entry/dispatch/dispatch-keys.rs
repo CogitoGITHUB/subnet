@@ -68,6 +68,12 @@ mod tables {
     pub mod finder_keys {
         include!("../../tui/tabs/finder-keys-shared.rs");
     }
+    pub mod marks_keys {
+        include!("../../tui/marks/marks-keys-shared.rs");
+    }
+    pub mod search_keys {
+        include!("../../tui/text/search-keys-shared.rs");
+    }
     pub mod tabs_keys {
         include!("../../tui/tabs/tabs-keys-shared.rs");
     }
@@ -80,8 +86,10 @@ use devloop_start_shared::{baked_tables, mode};
 use tables::bar_keys::{BAR_KEYS, BAR_LEVEL_KEYS};
 use tables::blocks_keys::MOVE_KEYS;
 use tables::finder_keys::FIND_KEYS;
+use tables::marks_keys::{JUMP_KEYS, MARK_KEYS};
 use tables::multi_keys::{CURSOR_KEYS, SELECT_KEYS};
 use tables::pins_keys::PIN_KEYS;
+use tables::search_keys::SEARCH_KEYS;
 use tables::split_keys::SPLIT_KEYS;
 use tables::tabs_keys::{TAB_KEYS, TAB_LEVEL_KEYS};
 use tables::undo_keys::UNDO_KEYS;
@@ -282,6 +290,9 @@ const NORMAL_KEYS: StaticKeys = &[
     ("space t", "tab-mode"),
     ("space z", "focus-toggle"),
     ("space /", "find-mode"),
+    ("/", "search-mode"),
+    ("?", "search-mode"),
+    ("*", "search-word"),
     ("space k", "check"),
     ("space n", "next-block"),
     ("space e", "block-end"),
@@ -291,6 +302,10 @@ const NORMAL_KEYS: StaticKeys = &[
     ("space a", "float-capture"),
     ("space j", "project-mode"),
     ("space l", "workspace-mode"),
+    ("space m", "mark-mode"),
+    ("'", "mark-jump-mode"),
+    ("C-o", "jump-back"),
+    ("C-i", "jump-forward"),
     ("up", "block-up"),
     ("down", "block-down"),
     ("left", "move-left"),
@@ -371,6 +386,9 @@ fn keymaps() -> Vec<Keymap> {
         ("project".to_string(), owned(PROJECT_KEYS)),
         ("workspace".to_string(), owned(WORKSPACE_KEYS)),
         ("float".to_string(), owned(FLOAT_KEYS)),
+        ("mark".to_string(), owned(MARK_KEYS)),
+        ("mark-jump".to_string(), owned(JUMP_KEYS)),
+        ("search".to_string(), owned(SEARCH_KEYS)),
     ]
 }
 

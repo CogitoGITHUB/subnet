@@ -246,10 +246,11 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
 
 pub fn overlay(f: &mut Frame, app: &App) {
     if app.vault_open {
+        let keys = "p push now · r refresh · esc close";
         let mut rows = vec![app.vault.clone(), String::new()];
         rows.extend(app.vault_info.iter().cloned());
         rows.push(String::new());
-        rows.push(String::from("p push now · r refresh · esc close"));
+        rows.push(String::from(keys));
         let area = f.area();
         let h = (rows.len() as u16 + 2).min(area.height);
         let w = 64.min(area.width);
@@ -259,9 +260,29 @@ pub fn overlay(f: &mut Frame, app: &App) {
             width: w,
             height: h,
         };
+        let keys_y = r.y + 1 + (rows.len() as u16 - 1);
         let st = Style::default().fg(theme::text());
         f.render_widget(Clear, r);
         f.render_widget(BoxFrame::lines("vault", rows).view(st), r);
+        crate::mouse::add(r, crate::mouse::Target::Popup);
+        let base = r.x + 2;
+        for (part, b) in [
+            ("p push now", crate::mouse::Button::Push),
+            ("r refresh", crate::mouse::Button::Refresh),
+            ("esc close", crate::mouse::Button::Close),
+        ] {
+            if let Some(off) = keys.find(part) {
+                let n = part.chars().count() as u16;
+                let col = keys[..off].chars().count() as u16;
+                let x = base + col;
+                if x + n <= r.x + r.width.saturating_sub(2) {
+                    crate::mouse::add(
+                        Rect::new(x, keys_y, n, 1),
+                        crate::mouse::Target::Button(b),
+                    );
+                }
+            }
+        }
         return;
     }
     if !app.help || app.open == 0 {
@@ -291,6 +312,7 @@ pub fn overlay(f: &mut Frame, app: &App) {
     let st = Style::default().fg(theme::text());
     f.render_widget(Clear, r);
     f.render_widget(BoxFrame::lines("keys", rows).view(st), r);
+    crate::mouse::add(r, crate::mouse::Target::Popup);
 }
 
 fn vault_info() -> Vec<String> {
@@ -362,6 +384,7 @@ fn overlay_list(f: &mut Frame, app: &App) {    if !app.help {
     let st = Style::default().fg(theme::text());
     f.render_widget(Clear, r);
     f.render_widget(BoxFrame::lines("keys", rows).view(st), r);
+    crate::mouse::add(r, crate::mouse::Target::Popup);
 }
 
 fn open(app: &mut App) {

@@ -40,6 +40,19 @@ pub const PROPERTY_KEYWORDS: &[&str] = &[
     "face",
     "relation",
     "mode",
+    "command",
+    "session",
+    "pane",
+    "workdir",
+    "model",
+    "assignee",
+    "priority",
+    "depends-on",
+    "layout",
+    "cwd",
+    "keep",
+    "of",
+    "since",
 ];
 
 /// One declaration of a block: the four fields the model layer carries.

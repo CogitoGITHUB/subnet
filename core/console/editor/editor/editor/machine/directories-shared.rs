@@ -145,28 +145,6 @@ pub fn cache_dir() -> Result<PathBuf, EditorError> {
     Ok(xdg_dir("cache", &[".cache"])?.join("editor"))
 }
 
-pub fn racket_bin() -> Result<PathBuf, EditorError> {
-    let bin = match non_empty_env("CONSOLE_RACKET_BIN") {
-        Some(named) => complete_path(Path::new(&named))?,
-        None => home_dir()?
-            .join("opt")
-            .join("racket-full")
-            .join("bin")
-            .join("racket"),
-    };
-    if file_exists(&bin) {
-        Ok(bin)
-    } else {
-        Err(error_of(
-            "err-no-racket",
-            "the editor",
-            bin.display().to_string(),
-            "the Racket program is not there",
-            "set CONSOLE_RACKET_BIN to the racket program, or put Racket under the home directory",
-        ))
-    }
-}
-
 pub fn git_bin() -> Result<PathBuf, EditorError> {
     let bin = match non_empty_env("CONSOLE_GIT_BIN") {
         Some(named) => complete_path(Path::new(&named))?,

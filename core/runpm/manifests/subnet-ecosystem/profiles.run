@@ -1,0 +1,45 @@
+title start
+kind package
+profiles
+title end
+
+summary start
+Build and install profiles independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: profiles.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console/Identity/hats
+origin end
+
+forge start
+  stage start
+  profiles
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+  stage end
+forge end
+
+deliver start
+  target/release/profiles
+    -> bin/profiles
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

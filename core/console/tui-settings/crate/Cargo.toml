@@ -1,0 +1,23 @@
+[package]
+authors = ["The Nushell Project Developers"]
+description = "Theme picker and layout settings for the console"
+edition = "2024"
+license = "MIT"
+name = "console-settings"
+rust-version = "1.97.1"
+version = "0.116.2"
+
+[workspace]
+
+[[bin]]
+name = "console-settings"
+path = "src/main.rs"
+
+[dependencies]
+crossterm = "0.29.0"
+ratatui = { version = "0.30.2", default-features = false, features = [
+  "all-widgets",
+  "crossterm",
+  "layout-cache",
+  "macros",
+] }

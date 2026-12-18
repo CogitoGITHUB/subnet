@@ -76,3 +76,66 @@ the settings data and pushes changes, so the pane never loads. 3.
 RUN jump on the same pattern. 4. Style settings on the same
 pattern. 5. The full feature plan for the other parts.
 paragraph end
+
+paragraph start
+name: paragraph-tui-settings-consolidation
+Consolidation. Create console/tui-settings/ as the one owner
+for console configuration. Move the Rust console-settings crate,
+its CLI, the style engine and the theme picker files here. Keep
+console/styles/ as the theme file store unless moving it proves
+necessary during the implementation. Move no unrelated console
+packages.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-layout
+Directory shape. console/tui-settings/crate/ owns the Rust
+workspace crate and all settings plus theme data types.
+console/tui-settings/run-style owns the style command shim.
+console/tui-settings/run-styles.toml owns the finder source.
+console/tui-settings/settings-pane.sh owns the multiplexer launch.
+console/tui-settings/settings-catalog.toml owns the settings
+catalog. The package PM manifest builds and delivers this package
+as one unit.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-one-interface
+One TUI. console-settings is the only operator interface. Tab 1
+is Styles, Tab 2 is Settings. The existing list, preview, set,
+check and direct-name commands stay compatible. finder and shell
+commands call the same implementation rather than duplicating
+theme logic. One save path updates one live state.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-build
+Build ownership. Add console/tui-settings/crate/ to the console
+workspace. Replace every old path in Cargo and PM manifests.
+Deliver console-settings, run-style and run-styles.toml at the
+existing public names. Deliver settings-pane.sh and the catalog
+from the new directory. Remove old duplicate launch and style
+shims only after the new paths load.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-steps
+Steps. 1. Copy the inventory and list every old path and caller.
+2. Create the new directory in a plan and register its files.
+3. Move the Rust crate and update its workspace member.
+4. Move the shell, catalog and finder definitions.
+5. Point the PM manifest and console-entry callers at the new
+paths. 6. Build through the PM and verify every public command.
+7. Confirm the same TUI opens by settings, run-style and finder.
+No commit or push is requested.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-proof
+Proof. The plan is complete only when console-settings starts
+with both Tabs, theme selection changes console/styles/active,
+layout edits write the existing settings file, list preview set
+and check return the same results, settings-pane.sh starts the
+pane, finder opens run-styles, and PM build and delivery find all
+old paths gone.
+paragraph end

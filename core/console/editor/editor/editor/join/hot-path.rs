@@ -2580,7 +2580,6 @@ fn answer_for(request: &wire_json::Request) -> (bool, Vec<(String, String)>) {
                 "crate" => answer(directories_shared::crate_dir()),
                 "target" => answer(directories_shared::target_dir()),
                 "git" => answer(directories_shared::git_bin()),
-                "racket" => answer(directories_shared::racket_bin()),
                 "hot-path" => answer(directories_shared::hot_path_bin()),
                 "journal-path" => {
                     let path = wire_json::arg(request, "path");

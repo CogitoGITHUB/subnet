@@ -830,7 +830,7 @@ impl InputState {
                     }
                     match name.as_str() {
                         "e" => self.toggle_expand(),
-                        "u" => crate::command_runner::toggle_settings(),
+                        "u" => crate::command_runner::toggle_tui_settings(),
                         "v" => crate::command_runner::request_fullscreen(&format!(
                             "{} git-tui",
                             crate::command_runner::self_bin().display()
@@ -911,7 +911,6 @@ impl InputState {
                         "Z" => {
                             self.notice = crate::command_runner::add_current_dir();
                         }
-                        "d" => crate::command_runner::request_theme_picker(),
                         "w" => {
                             self.notice = crate::command_runner::open_website();
                         }

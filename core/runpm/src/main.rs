@@ -28,13 +28,15 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {
     Packages,
+    Ecosystem,
     Builds,
     Journal,
     Dev,
 }
 
-const SCREENS: [(Screen, &str); 1] = [
+const SCREENS: [(Screen, &str); 2] = [
     (Screen::Packages, "packages"),
+    (Screen::Ecosystem, "SubNet Ecosystem"),
 ];
 
 fn clip(s: &str, w: usize) -> String {
@@ -72,6 +74,7 @@ struct App {
     screen: Screen,
     root: Option<PathBuf>,
     pkgs: Vec<Pkg>,
+    ecosystem_pkgs: Vec<Pkg>,
     loading: Option<Receiver<Vec<String>>>,
     sel: usize,
     filter: String,
@@ -104,6 +107,9 @@ struct App {
     vault_rx: Option<Receiver<Vec<String>>>,
     signs: std::collections::HashMap<String, String>,
     signs_rx: Option<Receiver<Vec<String>>>,
+    pm_update_prompt: bool,
+    pm_update_dismissed: bool,
+    relaunch_name: Option<String>,
     vault_open: bool,
     vault_info: Vec<String>,
     queue: Vec<String>,
@@ -118,9 +124,10 @@ struct App {
 impl App {
     fn new() -> App {
         App {
-            screen: Screen::Packages,
+            screen: Screen::Ecosystem,
             root: pkgs::root(),
             pkgs: Vec::new(),
+            ecosystem_pkgs: Vec::new(),
             loading: None,
             sel: 0,
             filter: String::new(),
@@ -153,6 +160,9 @@ impl App {
             vault_rx: None,
             signs: std::collections::HashMap::new(),
             signs_rx: None,
+            pm_update_prompt: false,
+            pm_update_dismissed: false,
+            relaunch_name: None,
             vault_open: false,
             vault_info: Vec::new(),
             queue: Vec::new(),
@@ -166,7 +176,18 @@ impl App {
     }
 
     fn visible(&self) -> Vec<usize> {
-        modes::matches(&self.pkgs, &self.filter)
+        modes::matches(self.active_pkgs(), &self.filter)
+    }
+
+    fn active_pkgs(&self) -> &[Pkg] {
+        match self.screen {
+            Screen::Ecosystem => &self.ecosystem_pkgs,
+            _ => &self.pkgs,
+        }
+    }
+
+    fn package_screen(&self) -> bool {
+        matches!(self.screen, Screen::Packages | Screen::Ecosystem)
     }
 
     fn running(&self) -> usize {
@@ -175,7 +196,7 @@ impl App {
 
     fn selected(&self) -> Option<&Pkg> {
         let v = self.visible();
-        v.get(self.sel).map(|i| &self.pkgs[*i])
+        v.get(self.sel).map(|i| &self.active_pkgs()[*i])
     }
 
     fn clamp(&mut self) {
@@ -186,8 +207,15 @@ impl App {
     }
 
     fn refresh_status(&mut self) {
-        let argv = vec![String::from("console-entry"), String::from("status")];
-        self.loading = Some(build::capture(argv));
+        if let Some(root) = &self.root {
+            self.pkgs = pkgs::status(root, false);
+            self.ecosystem_pkgs = pkgs::status(root, true);
+        } else {
+            self.pkgs.clear();
+            self.ecosystem_pkgs.clear();
+        }
+        self.loading = None;
+        self.clamp();
     }
 
     fn refresh_dev(&mut self, cmd: &str) {
@@ -199,13 +227,34 @@ impl App {
     }
 
     fn refresh_upd(&mut self) {
-        let argv = vec![
-            String::from("console-entry"),
-            String::from("update"),
-            String::from("--dry"),
-        ];
-        self.upd_rx = Some(build::capture(argv));
-        self.refresh_vault();
+        let all: Vec<Pkg> = self
+            .pkgs
+            .iter()
+            .chain(&self.ecosystem_pkgs)
+            .map(|pkg| Pkg {
+                name: pkg.name.clone(),
+                state: pkg.state.clone(),
+            })
+            .collect();
+        self.upd = match self.root.as_ref() {
+            Some(root) => match pkgs::changed_packages(root, &all) {
+                Ok(changed) => changed,
+                Err(error) => {
+                    self.message = format!("update check: {error}");
+                    Vec::new()
+                }
+            },
+            None => Vec::new(),
+        };
+        self.upd_rx = None;
+        if !self.pm_update_dismissed
+            && self
+                .upd
+                .iter()
+                .any(|name| name == "runpm" || name == "subnet-pm")
+        {
+            self.pm_update_prompt = true;
+        }
     }
 
     fn refresh_vault(&mut self) {
@@ -221,13 +270,86 @@ impl App {
     }
 
     fn update_all(&mut self) {
-        if self.upd.is_empty() {
+        if self.screen == Screen::Ecosystem {
+            self.upd = match self.root.as_ref() {
+                Some(root) => match pkgs::changed_packages(root, &self.ecosystem_pkgs) {
+                    Ok(changed) => changed,
+                    Err(error) => {
+                        self.message = format!("update check: {error}");
+                        return;
+                    }
+                },
+                None => {
+                    self.message = String::from("PM source root is unavailable");
+                    return;
+                }
+            };
+        }
+        let visible_names: std::collections::HashSet<&str> =
+            self.active_pkgs().iter().map(|pkg| pkg.name.as_str()).collect();
+        let queue: Vec<String> = self
+            .upd
+            .iter()
+            .filter(|name| visible_names.contains(name.as_str()))
+            .cloned()
+            .collect();
+        if queue.is_empty() {
             self.message = String::from("nothing changed");
             return;
         }
-        self.queue = std::mem::take(&mut self.upd);
+        self.queue = queue;
         let n = self.queue.remove(0);
+        let before = self.jobs.len();
         self.start_job("dev", &n);
+        if self.jobs.len() == before {
+            self.queue.clear();
+        }
+    }
+
+    fn install_all(&mut self) {
+        self.queue = self
+            .active_pkgs()
+            .iter()
+            .map(|pkg| pkg.name.clone())
+            .collect();
+        if self.queue.is_empty() {
+            self.message = String::from("no packages in this tab");
+            return;
+        }
+        let n = self.queue.remove(0);
+        let before = self.jobs.len();
+        self.start_job("dev", &n);
+        if self.jobs.len() == before {
+            self.queue.clear();
+        }
+    }
+
+    fn confirm_pm_update(&mut self) {
+        let mut packages: Vec<String> = self
+            .upd
+            .iter()
+            .filter(|name| name.as_str() == "runpm" || name.as_str() == "subnet-pm")
+            .cloned()
+            .collect();
+        packages.sort_by_key(|name| if name == "subnet-pm" { 0 } else { 1 });
+        if packages.is_empty() {
+            self.pm_update_prompt = false;
+            self.pm_update_dismissed = true;
+            return;
+        }
+        self.pm_update_prompt = false;
+        self.pm_update_dismissed = true;
+        self.relaunch_name = packages.last().cloned();
+        self.queue = packages;
+        let first = self.queue.remove(0);
+        let before = self.jobs.len();
+        self.start_job("dev", &first);
+        if self.jobs.len() > before {
+            self.open_pane(1);
+        } else {
+            self.queue.clear();
+            self.relaunch_name = None;
+        }
     }
 
     fn jump_building(&mut self) {
@@ -237,7 +359,7 @@ impl App {
             .enumerate()
             .filter(|(_, i)| {
                 self.jobs.iter().any(|j| {
-                    j.name == self.pkgs[**i].name && j.status.is_none()
+                    j.name == self.active_pkgs()[**i].name && j.status.is_none()
                 })
             })
             .map(|(pos, _)| pos)
@@ -254,9 +376,9 @@ impl App {
     }
 
     fn edit_selected(&mut self) {
-        let f = self.selected().and_then(|p| {
-            self.root.as_ref().map(|r| {
-                r.join("state/manifests").join(format!("{}.run", p.name))
+        let f = self.selected().and_then(|pkg| {
+            self.root.as_ref().and_then(|root| {
+                pkgs::manifest_path(root, &pkg.name, self.screen == Screen::Ecosystem)
             })
         });
         self.edit = f;
@@ -376,12 +498,16 @@ impl App {
                 let f = if self.filter.is_empty() { "all" } else { &self.filter };
                 format!("packages [{f}] · {vis}/{}", self.pkgs.len())
             }
+            Screen::Ecosystem => {
+                let f = if self.filter.is_empty() { "all" } else { &self.filter };
+                format!("SubNet Ecosystem [{f}] · {vis}/{}", self.ecosystem_pkgs.len())
+            }
             Screen::Builds => format!("builds · {} running", self.running()),
             Screen::Journal => format!("journal · {}", self.journal_name),
             Screen::Dev => String::from("dev mode"),
         };
         let bottom = if self.message.is_empty() {
-            pkgs::counts(&self.pkgs)
+            pkgs::counts(self.active_pkgs())
         } else {
             self.message.clone()
         };
@@ -566,7 +692,7 @@ fn draw_help(f: &mut Frame, area: Rect) {
         "d           dev build selected",
         "l           live build selected",
         "c           stop build",
-        "u           update all changed",
+        "a           update changed packages · A install all",
         "r           refresh status",
         "q           quit",
         "?           this help (any key closes)",
@@ -650,11 +776,11 @@ fn draw_pkgs(f: &mut Frame, app: &App, area: Rect, tick: usize) {
 }
 
 fn summary_of(app: &App, name: &str) -> Option<String> {
-    let f = app
-        .root
-        .as_ref()?
-        .join("state/manifests")
-        .join(format!("{name}.run"));
+    let f = pkgs::manifest_path(
+        app.root.as_ref()?,
+        name,
+        app.screen == Screen::Ecosystem,
+    )?;
     let s = std::fs::read_to_string(f).ok()?;
     let mut lines = s.lines().map(str::trim);
     if lines.any(|l| l == "summary start") {
@@ -683,12 +809,17 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
             "no packages"
         };
         let rows = vec![m.to_string()];
-        f.render_widget(BoxFrame::lines("packages", rows).view(text), area);
+        let title = if app.screen == Screen::Ecosystem {
+            "SubNet Ecosystem"
+        } else {
+            "packages"
+        };
+        f.render_widget(BoxFrame::lines(title, rows).view(text), area);
         return;
     }
     let sel = app.sel.min(vis.len() - 1);
     if app.open != 0 {
-        draw_open(f, app, area, &app.pkgs[vis[sel]].name);
+        draw_open(f, app, area, &app.active_pkgs()[vis[sel]].name);
         return;
     }
     mouse::add(
@@ -699,7 +830,7 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
     let mut edges: Vec<(&'static str, Option<mouse::Target>)> = Vec::new();
     let mut tags: Vec<String> = Vec::new();
     for (pos, idx) in vis.iter().enumerate() {
-        let p = &app.pkgs[*idx];
+        let p = &app.active_pkgs()[*idx];
         let changed =
             app.upd.contains(&p.name) || app.queue.contains(&p.name);
         let job = app.jobs.iter().rev().find(|j| j.name == p.name);
@@ -815,7 +946,7 @@ fn draw_pkgs_list(f: &mut Frame, app: &App, area: Rect, tick: usize) {
         .map(|i| {
             app.jobs
                 .iter()
-                .any(|j| j.name == app.pkgs[*i].name && j.status.is_none())
+                .any(|j| j.name == app.active_pkgs()[*i].name && j.status.is_none())
         })
         .collect();
     let hs: Vec<u16> = boxes
@@ -1016,7 +1147,7 @@ fn footer(
         app.jobs.iter().filter(|j| j.status.is_none()).collect();
     if app.upd_rx.is_some() && run.is_empty() {
         title = String::from("status");
-        rows.push(clip(&pkgs::counts(&app.pkgs), w));
+        rows.push(clip(&pkgs::counts(app.active_pkgs()), w));
     } else if !run.is_empty() {
         title = format!("building {}", spin(tick));
         for j in run.iter().take(2) {
@@ -1037,10 +1168,10 @@ fn footer(
         title = format!("{} changed", app.upd.len());
         let names: Vec<String> = app.upd.iter().cloned().collect();
         rows.push(clip(&names.join(", "), w));
-        rows.push(clip("a updates all · i installs · ? keys", w));
+        rows.push(clip("a update changed · A install all · i install selected", w));
     } else {
         title = String::from("status");
-        let c = format!("{} · all current", pkgs::counts(&app.pkgs));
+        let c = format!("{} · all current", pkgs::counts(app.active_pkgs()));
         rows.push(clip(&c, w));
     }
     rows.push(String::new());
@@ -1111,10 +1242,15 @@ fn draw(f: &mut Frame, app: &App, tick: usize) {
     mouse::reset();
     let body = f.area();
     let text = Style::default().fg(theme::text());
+    let selected_tab = SCREENS
+        .iter()
+        .find(|(screen, _)| *screen == app.screen)
+        .map(|(_, label)| *label)
+        .unwrap_or("runpm");
     let tab = if app.running() > 0 {
-        format!("● {} {}", SCREENS[0].1, spin(tick))
+        format!("● {selected_tab} {}", spin(tick))
     } else {
-        format!("● {}", SCREENS[0].1)
+        format!("● {selected_tab}")
     };
     f.render_widget(BoxFrame::empty(&tab).view(text), body);
     let mut content = inner(body);
@@ -1126,6 +1262,7 @@ fn draw(f: &mut Frame, app: &App, tick: usize) {
     }
     match app.screen {
         Screen::Packages => draw_pkgs(f, app, content, tick),
+        Screen::Ecosystem => draw_pkgs(f, app, content, tick),
         Screen::Builds => draw_builds(f, app, content, tick),
         Screen::Journal => draw_journal(f, app, content),
         Screen::Dev => draw_dev(f, app, content),
@@ -1134,7 +1271,7 @@ fn draw(f: &mut Frame, app: &App, tick: usize) {
     return;
     #[allow(unreachable_code)]
     let first = if app.message.is_empty() {
-        pkgs::counts(&app.pkgs)
+        pkgs::counts(app.active_pkgs())
     } else {
         app.message.clone()
     };
@@ -1191,6 +1328,10 @@ fn draw_old(f: &mut Frame, app: &App, tick: usize) {
     }
     match app.screen {
         Screen::Packages => {
+            let rest = draw_changed(f, app, content, tick);
+            defs::draw(f, app, rest)
+        }
+        Screen::Ecosystem => {
             let rest = draw_changed(f, app, content, tick);
             defs::draw(f, app, rest)
         }
@@ -1406,18 +1547,6 @@ fn draw_journal(f: &mut Frame, app: &App, area: Rect) {
     }
 }
 
-fn changed_names(lines: &[String]) -> Vec<String> {
-    lines
-        .iter()
-        .filter(|l| l.contains("changed: will rebuild"))
-        .filter_map(|l| {
-            let t = l.trim().trim_matches('"');
-            let t = t.strip_prefix("update:")?.trim();
-            t.split_whitespace().next().map(String::from)
-        })
-        .collect()
-}
-
 fn draw_dev(f: &mut Frame, app: &App, area: Rect) {
     let text = Style::default().fg(theme::text());
     let w = area.width.saturating_sub(4) as usize;
@@ -1464,6 +1593,40 @@ fn keys_packages(app: &mut App, code: KeyCode) {
             }
         }
         KeyCode::Char('l') => app.build_selected("live"),
+        _ => {}
+    }
+}
+
+fn keys_ecosystem(app: &mut App, code: KeyCode) {
+    let n = app.visible().len();
+    match code {
+        KeyCode::Char('h') | KeyCode::Down => {
+            if app.sel + 1 < n {
+                app.sel += 1;
+            }
+        }
+        KeyCode::Char('t') | KeyCode::Up => app.sel = app.sel.saturating_sub(1),
+        KeyCode::Char('g') => app.sel = 0,
+        KeyCode::Char('G') => app.sel = n.saturating_sub(1),
+        KeyCode::Char('/') => app.typing = true,
+        KeyCode::Char('r') => {
+            app.refresh_status();
+            app.refresh_upd();
+        }
+        KeyCode::Char('a') => app.update_all(),
+        KeyCode::Char('A') => app.install_all(),
+        KeyCode::Char('c') => app.stop_selected(),
+        KeyCode::Char('e') => app.edit_selected(),
+        KeyCode::Char('i') => {
+            app.build_selected("dev");
+            app.open_pane(1);
+        }
+        KeyCode::Char('b') => {
+            app.jump_building();
+            if app.running() > 0 {
+                app.open_pane(1);
+            }
+        }
         _ => {}
     }
 }
@@ -1557,7 +1720,7 @@ fn on_key(app: &mut App, code: KeyCode) -> bool {
         }
         return false;
     }
-    if app.screen == Screen::Packages {
+    if app.package_screen() {
         if app.open != 0 {
             match code {
                 KeyCode::Enter if app.open == 4 => app.edit_selected(),
@@ -1628,6 +1791,7 @@ KeyCode::BackTab => app.open_pane(next_tab(app.open, 2)),
         }
         _ => match app.screen {
             Screen::Packages => keys_packages(app, code),
+            Screen::Ecosystem => keys_ecosystem(app, code),
             Screen::Builds => keys_builds(app, code, was_armed),
             Screen::Journal => keys_journal(app, code),
             Screen::Dev => keys_dev(app, code),
@@ -1639,6 +1803,25 @@ KeyCode::BackTab => app.open_pane(next_tab(app.open, 2)),
 fn next_tab(o: u8, d: usize) -> u8 { let t = [4u8, 1, 3]; let i = t.iter().position(|x| *x == o).unwrap_or(0); t[(i + d) % 3] }
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("__apply") {
+        let code = args.get(1).map_or(2, |name| Job::apply_package(name));
+        std::process::exit(code);
+    }
+    if args.first().map(String::as_str) == Some("__record") {
+        let Some(root) = pkgs::root() else {
+            eprintln!("PM source root is unavailable");
+            std::process::exit(1);
+        };
+        let Some(name) = args.get(1) else {
+            eprintln!("package name is required");
+            std::process::exit(2);
+        };
+        if let Err(error) = pkgs::record_fingerprint(&root, name) {
+            eprintln!("cannot record {name} fingerprint: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.len() >= 2 && args[0] == "install" {
         install::run(&args[1]);
         return;
@@ -1662,21 +1845,8 @@ fn main() {
     let mut tick = 0usize;
     let mut dirty = true;
     let mut loops = 0u32;
+    let mut relaunch = false;
     loop {
-        let got = match &app.loading {
-            Some(rx) => rx.try_recv().ok(),
-            None => None,
-        };
-        if let Some(lines) = got {
-            app.pkgs = pkgs::parse_status(&lines);
-            app.loading = None;
-            app.clamp();
-            if app.pkgs.is_empty() {
-                let first = lines.first().cloned().unwrap_or_default();
-                app.message = format!("status: {}", clip(&first, 60));
-            }
-            dirty = true;
-        }
         let got = match &app.dev_rx {
             Some(rx) => rx.try_recv().ok(),
             None => None,
@@ -1684,15 +1854,6 @@ fn main() {
         if let Some(lines) = got {
             app.dev_lines = lines;
             app.dev_rx = None;
-            dirty = true;
-        }
-        let upd = match &app.upd_rx {
-            Some(rx) => rx.try_recv().ok(),
-            None => None,
-        };
-        if let Some(lines) = upd {
-            app.upd = changed_names(&lines);
-            app.upd_rx = None;
             dirty = true;
         }
         let vg = match &app.vault_rx {
@@ -1750,9 +1911,35 @@ fn main() {
                 dirty = true;
             }
         }
+        for job in &mut app.jobs {
+            if job.status == Some(0) && !job.fingerprint_recorded {
+                if let Some(root) = &app.root {
+                    if let Err(error) = pkgs::record_fingerprint(root, &job.name) {
+                        app.message = format!("fingerprint {}: {error}", job.name);
+                    }
+                }
+                job.fingerprint_recorded = true;
+            }
+        }
         if app.running() < before {
             app.refresh_status();
             app.refresh_upd();
+        }
+        if let Some(name) = app.relaunch_name.as_deref() {
+            if let Some(job) = app.jobs.iter().find(|job| job.name == name) {
+                match job.status {
+                    Some(0) => {
+                        relaunch = true;
+                        break;
+                    }
+                    Some(_) => {
+                        app.relaunch_name = None;
+                        app.message = String::from("PM update failed; see the build log");
+                        dirty = true;
+                    }
+                    None => {}
+                }
+            }
         }
         if app.running() > 0 {
             let n = (started.elapsed().as_millis() / 250) as usize;
@@ -1808,6 +1995,14 @@ fn main() {
     }
     mouse::capture(false);
     ratatui::restore();
+    if relaunch {
+        if unset {
+            std::env::remove_var("CONSOLE_SOURCE_ROOT");
+        }
+        use std::os::unix::process::CommandExt;
+        let error = std::process::Command::new("runpm").exec();
+        println!("cannot restart updated PM: {error}");
+    }
     for j in &app.jobs {
         let up = j.name.to_uppercase();
         match j.status {

@@ -1,0 +1,46 @@
+title start
+kind package
+codewhale
+title end
+
+summary start
+Build and install codewhale independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: codewhale.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console/orchestrator/Codewhale
+origin end
+
+forge start
+  stage start
+  codewhale
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+      --bin codewhale
+  stage end
+forge end
+
+deliver start
+  target/release/codewhale
+    -> bin/codewhale
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

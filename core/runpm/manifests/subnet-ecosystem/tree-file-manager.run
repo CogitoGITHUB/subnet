@@ -1,0 +1,45 @@
+title start
+kind package
+tree-file-manager
+title end
+
+summary start
+Build and install tree-file-manager independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: tree-file-manager.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console/tree-file-manager
+origin end
+
+forge start
+  stage start
+  tree file manager
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+  stage end
+forge end
+
+deliver start
+  target/release/tree-file-manager
+    -> bin/tree-file-manager
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

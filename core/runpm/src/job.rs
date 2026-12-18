@@ -1,10 +1,12 @@
 use crate::build;
+use crate::pkgs;
+use std::fs;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::mpsc::Receiver;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub struct Job {
     pub verb: String,
@@ -16,6 +18,7 @@ pub struct Job {
     pub status: Option<i32>,
     pub secs: u64,
     pub log_path: PathBuf,
+    pub fingerprint_recorded: bool,
     grab: usize,
     started: Instant,
     child: Child,
@@ -39,11 +42,21 @@ impl Job {
         if Command::new("termux-wake-lock").arg("--help").output().is_ok() {
             let _ = Command::new("termux-wake-lock").status();
         }
-        let argv = vec![
-            String::from("console-entry"),
-            String::from(if verb == "dev" { "dev-local" } else { verb }),
-            name.to_string(),
-        ];
+        let argv = if verb == "dev" {
+            let executable = std::env::current_exe()
+                .map_err(|e| format!("cannot locate runpm executable: {e}"))?;
+            vec![
+                executable.to_string_lossy().into_owned(),
+                String::from("__apply"),
+                name.to_string(),
+            ]
+        } else {
+            vec![
+                String::from("console-entry"),
+                verb.to_string(),
+                name.to_string(),
+            ]
+        };
         let (child, rx) = build::spawn(&argv)
             .map_err(|e| format!("cannot start console-entry: {e}"))?;
         let _ = Command::new("taskset")
@@ -68,7 +81,98 @@ impl Job {
             rx,
             log: File::create(&log_path).ok(),
             log_path,
+            fingerprint_recorded: false,
         })
+    }
+
+    pub fn apply_package(name: &str) -> i32 {
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            eprintln!("invalid package name: {name}");
+            return 2;
+        }
+        let Some(root) = pkgs::root() else {
+            eprintln!("PM source root is unavailable");
+            return 1;
+        };
+        let Some(manifest) = pkgs::manifest_path(&root, name, true)
+            .or_else(|| pkgs::manifest_path(&root, name, false))
+        else {
+            eprintln!("manifest not found for {name}");
+            return 1;
+        };
+        let Some(source) = pkgs::package_source(&root, &manifest) else {
+            eprintln!("source not found for {name}");
+            return 1;
+        };
+        let Ok(text) = fs::read_to_string(&manifest) else {
+            eprintln!("cannot read manifest {}", manifest.display());
+            return 1;
+        };
+        let mut rewritten = String::new();
+        let mut in_origin = false;
+        for line in text.split_inclusive('\n') {
+            let trimmed = line.trim();
+            if trimmed == "origin start" {
+                in_origin = true;
+            } else if trimmed == "origin end" {
+                in_origin = false;
+            }
+            if in_origin && trimmed.starts_with("local ") {
+                let indent = &line[..line.len() - line.trim_start().len()];
+                rewritten.push_str(indent);
+                rewritten.push_str(&format!("local {}", source.display()));
+                if line.ends_with('\n') {
+                    rewritten.push('\n');
+                }
+            } else {
+                rewritten.push_str(line);
+            }
+        }
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or_default();
+        let temp = std::env::temp_dir().join(format!(
+            "runpm-apply-{}-{name}-{nonce}",
+            std::process::id()
+        ));
+        if let Err(error) = fs::create_dir(&temp) {
+            eprintln!("cannot create temporary manifest directory: {error}");
+            return 1;
+        }
+        let destination = temp.join(manifest.file_name().unwrap_or_default());
+        if let Err(error) = fs::write(&destination, rewritten) {
+            eprintln!("cannot prepare manifest: {error}");
+            let _ = fs::remove_dir_all(&temp);
+            return 1;
+        }
+        let cwd = root.parent().unwrap_or(&root);
+        let result = Command::new("subnet-pm")
+            .arg("apply")
+            .arg(&temp)
+            .arg("--confirm")
+            .current_dir(cwd)
+            .env(
+                "CARGO_TARGET_DIR",
+                std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| {
+                    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                        .join("run-cargo-target")
+                        .into_os_string()
+                }),
+            )
+            .status();
+        let _ = fs::remove_dir_all(&temp);
+        match result {
+            Ok(status) => status.code().unwrap_or(1),
+            Err(error) => {
+                eprintln!("cannot run subnet-pm: {error}");
+                1
+            }
+        }
     }
 
     fn push(&mut self, raw: &str) {

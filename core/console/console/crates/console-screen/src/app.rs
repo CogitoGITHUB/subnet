@@ -14,7 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, MouseButton, MouseEvent,
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-pub const FLOAT_NAMES: [&str; 5] = ["todo", "journal", "notes", "splash", "settings"];
+pub const FLOAT_NAMES: [&str; 4] = ["todo", "journal", "notes", "splash"];
 
 /// The whole interactive app.
 pub struct App {
@@ -367,11 +367,6 @@ impl App {
                 self.float_index = 2;
                 self.float_scroll = 0;
             }
-            "float-settings" => {
-                self.float_open = true;
-                self.float_index = 4;
-                self.float_scroll = 0;
-            }
             "float-size" => {
                 self.float_preset = (self.float_preset + 1) % 4;
             }
@@ -381,7 +376,8 @@ impl App {
             "float-shrink" => {
                 self.float_preset = self.float_preset.saturating_sub(1);
             }
-            "open-settings" => crate::command_runner::toggle_settings(),
+            "open-settings" => crate::command_runner::toggle_tui_settings(),
+            "open-tui-settings" => crate::command_runner::toggle_tui_settings(),
             "open-git" => crate::command_runner::request_fullscreen(&format!(
                 "{} git-tui",
                 crate::command_runner::self_bin().display()
@@ -391,7 +387,6 @@ impl App {
                 crate::command_runner::self_bin().display()
             )),
             "open-jump" => crate::command_runner::request_jump(),
-            "open-theme" => crate::command_runner::request_theme_picker(),
             "open-website" => {
                 self.state.notice = crate::command_runner::open_website();
             }

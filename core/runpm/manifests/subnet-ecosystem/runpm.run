@@ -1,0 +1,46 @@
+title start
+kind package
+runpm
+title end
+
+summary start
+Build and install runpm independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: runpm.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local runpm
+origin end
+
+forge start
+  stage start
+  package manager TUI
+    cargo build
+      --release
+      --target-dir target-runpm
+      --manifest-path Cargo.toml
+      --bin runpm
+  stage end
+forge end
+
+deliver start
+  target-runpm/release/runpm
+    -> bin/runpm
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

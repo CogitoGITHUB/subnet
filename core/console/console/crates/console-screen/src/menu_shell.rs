@@ -50,12 +50,11 @@ fn screen_cells() -> Vec<String> {
 /// The apps the shell knows, with the key each one answers to.
 fn app_cells() -> Vec<String> {
     [
-        "u > settings",
+        "u > tui settings",
         "v > git",
         "r > ssh",
         "z > jump",
         "Z > add dir",
-        "d > theme",
         "w > web",
         "m > dev mode",
         "M > build all",
@@ -72,7 +71,7 @@ fn app_cells() -> Vec<String> {
 }
 
 /// The first-class packages that ship a TUI, and the command that opens each.
-pub const TUI_PACKAGES: [(&str, &str); 8] = [
+pub const TUI_PACKAGES: [(&str, &str); 7] = [
     ("hcom", "hcom"),
     ("rmp", "rmp"),
     ("ghgrab", "ghgrab"),
@@ -80,7 +79,6 @@ pub const TUI_PACKAGES: [(&str, &str); 8] = [
     ("finder", "finder"),
     ("history", "history"),
     ("ssh-manager", "ssh"),
-    ("settings", "console-entry settings"),
 ];
 
 /// The TUI package cells: one per package, `name > command`.

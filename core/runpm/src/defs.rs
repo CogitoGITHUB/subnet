@@ -86,7 +86,13 @@ fn preview(app: &App, name: &str, w: usize) -> Vec<Line<'static>> {
         Some(r) => r,
         None => return vec![Line::raw("no definition found")],
     };
-    let file = root.join("state/manifests").join(format!("{name}.run"));
+    let Some(file) = crate::pkgs::manifest_path(
+        root,
+        name,
+        app.screen == crate::Screen::Ecosystem,
+    ) else {
+        return vec![Line::raw("no definition found")];
+    };
     let when = fs::metadata(&file).and_then(|m| m.modified()).ok();
     let key = format!("{name} {w} {when:?}");
     let text = LAST.with(|c| {

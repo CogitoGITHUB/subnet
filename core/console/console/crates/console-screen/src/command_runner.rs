@@ -572,7 +572,7 @@ pub fn try_theme(line: &str) -> Option<String> {
     Some(format!("theme {}", name))
 }
 
-pub fn toggle_settings() {
+pub fn toggle_tui_settings() {
     use std::io::Write;
     if std::env::var_os("CONSOLE_IN_MULTIPLEXER").is_none() {
         request_fullscreen("console-entry settings");

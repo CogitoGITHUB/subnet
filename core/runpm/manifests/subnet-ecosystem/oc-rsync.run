@@ -1,0 +1,46 @@
+title start
+kind package
+oc-rsync
+title end
+
+summary start
+Build and install oc-rsync independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: oc-rsync.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console/rsync
+origin end
+
+forge start
+  stage start
+  rsync
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+      --bin oc-rsync
+  stage end
+forge end
+
+deliver start
+  target/release/oc-rsync
+    -> bin/oc-rsync
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

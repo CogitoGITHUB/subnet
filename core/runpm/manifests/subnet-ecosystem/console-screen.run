@@ -1,0 +1,46 @@
+title start
+kind package
+console-screen
+title end
+
+summary start
+Build and install console-screen independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: console-screen.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console
+origin end
+
+forge start
+  stage start
+  console screen
+    cargo build
+      --release
+      --target-dir target-console
+      --manifest-path console/Cargo.toml
+      --bin console-screen
+  stage end
+forge end
+
+deliver start
+  target-console/release/console-screen
+    -> bin/console-screen
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

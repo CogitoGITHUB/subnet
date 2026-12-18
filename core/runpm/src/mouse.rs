@@ -197,8 +197,8 @@ fn back(app: &mut App) -> bool {
     } else if !app.filter.is_empty() {
         app.filter.clear();
         app.sel = 0;
-    } else if app.screen != crate::Screen::Packages {
-        app.goto(crate::Screen::Packages);
+    } else if app.screen != crate::Screen::Ecosystem {
+        app.goto(crate::Screen::Ecosystem);
     }
     false
 }

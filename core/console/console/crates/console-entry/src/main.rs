@@ -677,17 +677,11 @@ fn prefix_dir() -> PathBuf {
     data_home().join("state").join("prefix")
 }
 
-fn racket_bin() -> String {
-    match env_nonempty("CONSOLE_RACKET_BIN") {
-        Some(named) => named,
-        None => path_to_string(&home_dir().join("opt/racket-full/bin/racket")),
-    }
-}
-
-fn state_cli(root: &Path) -> PathBuf {
+fn state_cli(_root: &Path) -> PathBuf {
     match env_nonempty("CONSOLE_PM_CLI") {
         Some(named) => complete_path(Path::new(&named)),
-        None => root.join("state/package-manager/src/entry/cli.rkt"),
+        None => find_executable_path("subnet-pm")
+            .unwrap_or_else(|| home_bin(&[".local", "bin", "subnet-pm"])),
     }
 }
 
@@ -824,9 +818,8 @@ fn do_apply_all(root: &Path) -> i32 {
         1
     } else {
         system_exit_code(
-            &racket_bin(),
+            &path_to_string(&cli),
             &[
-                path_to_string(&cli),
                 "apply".to_string(),
                 path_to_string(&root.join("state/manifests")),
                 "--confirm".to_string(),
@@ -999,7 +992,6 @@ fn do_dev(root: &Path, names: &[String]) -> i32 {
             &[
                 "-n".to_string(),
                 "0".to_string(),
-                racket_bin(),
                 path_to_string(&state_cli(root)),
                 "apply".to_string(),
                 path_to_string(&tmp),
@@ -1008,9 +1000,8 @@ fn do_dev(root: &Path, names: &[String]) -> i32 {
         )
     } else {
         system_exit_code(
-            &racket_bin(),
+            &path_to_string(&state_cli(root)),
             &[
-                path_to_string(&state_cli(root)),
                 "apply".to_string(),
                 path_to_string(&tmp),
                 "--confirm".to_string(),
@@ -1110,7 +1101,11 @@ fn do_live_one(root: &Path, name: &str) -> i32 {
         })
         .cloned();
     if cargo_step.is_none() {
-        return do_live_racket(&spec, name, &src);
+        println_text(&format!(
+            "live: {} has no Rust build target; use console-entry dev {}",
+            name, name
+        ));
+        return 1;
     }
     let argv: Vec<String> = cargo_step
         .as_ref()
@@ -1237,102 +1232,6 @@ fn do_live_one(root: &Path, name: &str) -> i32 {
         name, name
     ));
     0
-}
-
-fn do_live_racket(spec: &Sexp, name: &str, src: &Path) -> i32 {
-    let installs = spec_installs(spec);
-    let steps = spec_steps(spec);
-    let exe_step = steps
-        .iter()
-        .find(|s| {
-            let l = match sexp_list(s) {
-                Some(l) => l,
-                None => return false,
-            };
-            l.len() >= 3
-                && sexp_atom(&l[0]) == Some("run")
-                && sexp_list(&l[2])
-                    .map(|a| a.iter().any(|x| sexp_atom(x) == Some("exe")))
-                    .unwrap_or(false)
-        })
-        .cloned();
-    let entry: Option<String> = exe_step
-        .as_ref()
-        .and_then(sexp_list)
-        .and_then(|l| l.get(2))
-        .and_then(sexp_list)
-        .and_then(|l| l.last())
-        .map(|x| path_to_string(&src.join(sexp_to_string(x))));
-    let live = prefix_dir().join(name).join("live");
-    make_directory_star(&live);
-    let mut n = 0;
-    for b in &installs {
-        let l = match sexp_list(b) {
-            Some(l) => l,
-            None => continue,
-        };
-        if l.first().and_then(sexp_atom) == Some("copy-tree") && l.len() >= 3 {
-            let link = live.join(sexp_to_string(&l[2]));
-            clear_link(&link);
-            let _ = symlink(src.join(sexp_to_string(&l[1])), &link);
-            n += 1;
-        } else if l.first().and_then(sexp_atom) == Some("bin") {
-            if let Some(entry) = &entry {
-                if l.len() >= 3 {
-                    let link = live.join(sexp_to_string(&l[2]));
-                    clear_link(&link);
-                    let script = format!(
-                        "#!/bin/sh\nexport LANG=C.UTF-8 LC_ALL=C.UTF-8 PLTCOMPILEDROOTS=\"$HOME/run-compiled\"\nexec \"{}\" -y \"{}\" \"$@\"\n",
-                        racket_bin(),
-                        entry
-                    );
-                    write_file(&script, &link, true);
-                    set_mode(&link, 0o755);
-                    n += 1;
-                }
-            }
-        }
-    }
-    if n == 0 {
-        println_text(&format!("live: {} has nothing to link", name));
-        1
-    } else {
-        flip_link(name, &live);
-        println_text(&format!(
-            "live: {} runs from its source folder, edits load after a restart, no build",
-            name
-        ));
-        0
-    }
-}
-
-fn do_live_racket_old(spec: &Sexp, name: &str, src: &Path) -> i32 {
-    let installs = spec_installs(spec);
-    let live = prefix_dir().join(name).join("live");
-    make_directory_star(&live);
-    let mut n = 0;
-    for b in &installs {
-        let l = match sexp_list(b) {
-            Some(l) if l.first().and_then(sexp_atom) == Some("copy-tree") && l.len() >= 3 => l,
-            _ => continue,
-        };
-        let from = src.join(sexp_to_string(&l[1]));
-        let link = live.join(sexp_to_string(&l[2]));
-        clear_link(&link);
-        let _ = symlink(&from, &link);
-        n += 1;
-    }
-    if n == 0 {
-        println_text(&format!("live: {} has nothing to link", name));
-        1
-    } else {
-        flip_link(name, &live);
-        println_text(&format!(
-            "live: {} runs from its source folder, edits load without a build",
-            name
-        ));
-        0
-    }
 }
 
 fn do_live(root: &Path, names: &[String]) -> i32 {
@@ -2024,7 +1923,7 @@ fn add_profile_path() {
         return;
     }
     let text = format!(
-        "{}\nexport PATH=\"$HOME/.cargo/bin:$HOME/opt/racket-full/bin:$PATH\"\nfor d in \"{}\"/*/current/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done\nexport PATH\n",
+        "{}\nexport PATH=\"$HOME/.cargo/bin:$PATH\"\nfor d in \"{}\"/*/current/bin; do [ -d \"$d\" ] && PATH=\"$d:$PATH\"; done\nexport PATH\n",
         mark,
         path_to_string(&prefix_dir())
     );
@@ -2055,7 +1954,6 @@ fn set_login_shell() {
 }
 
 fn do_install(root: &Path) -> i32 {
-    let rk = racket_bin();
     let cli = state_cli(root);
     let cargo = if home_bin(&[".cargo", "bin", "cargo"]).is_file() {
         home_bin(&[".cargo", "bin", "cargo"])
@@ -2069,12 +1967,8 @@ fn do_install(root: &Path) -> i32 {
     set_env(
         "PATH",
         &format!(
-            "{}:{}:{}",
+            "{}:{}",
             path_to_string(&home_bin(&[".cargo", "bin"])),
-            Path::new(&rk)
-                .parent()
-                .map(path_to_string)
-                .unwrap_or_default(),
             std::env::var("PATH").unwrap_or_default()
         ),
     );
@@ -2111,9 +2005,8 @@ fn do_install(root: &Path) -> i32 {
     write_specs(root, &tmp);
     println_text("== applying the manifests");
     let rc = system_exit_code(
-        &rk,
+        &path_to_string(&cli),
         &[
-            path_to_string(&cli),
             "apply".to_string(),
             path_to_string(&tmp),
             "--confirm".to_string(),

@@ -745,11 +745,6 @@ const GROUPS: &[Group] = &[
         label: "notes",
     },
     Group {
-        command: "float-settings",
-        group: "float",
-        label: "settings",
-    },
-    Group {
         command: "float-size",
         group: "float",
         label: "next size",
@@ -765,9 +760,9 @@ const GROUPS: &[Group] = &[
         label: "smaller",
     },
     Group {
-        command: "open-settings",
+        command: "open-tui-settings",
         group: "app",
-        label: "settings",
+        label: "tui settings",
     },
     Group {
         command: "open-git",
@@ -783,11 +778,6 @@ const GROUPS: &[Group] = &[
         command: "open-jump",
         group: "app",
         label: "jump",
-    },
-    Group {
-        command: "open-theme",
-        group: "app",
-        label: "theme",
     },
     Group {
         command: "open-website",

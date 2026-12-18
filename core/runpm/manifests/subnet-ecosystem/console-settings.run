@@ -1,0 +1,50 @@
+title start
+kind package
+console-settings
+title end
+
+summary start
+Build and install console-settings independently from /core/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: console-settings.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local console/tui-settings
+origin end
+
+forge start
+  stage start
+  settings TUI
+    cargo build
+      --release
+      --target-dir target-settings
+      --manifest-path crate/Cargo.toml
+      --bin console-settings
+  stage end
+forge end
+
+deliver start
+  target-settings/release/console-settings
+    -> bin/console-settings
+  run-style
+    -> bin/run-style
+  run-styles.toml
+    -> cable/run-styles.toml
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

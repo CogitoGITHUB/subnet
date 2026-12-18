@@ -22,36 +22,14 @@ pub fn state_cli() -> Option<PathBuf> {
             return Some(complete_path(&named));
         }
     }
-
-    let mut at = simplify_path(&env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    loop {
-        let up = simplify_path(&at.join(".."));
-        let found = at
-            .join("state")
-            .join("package-manager")
-            .join("src")
-            .join("entry")
-            .join("cli.rkt");
-        if found.is_file() {
-            return Some(found);
-        }
-        if at == up {
-            return None;
-        }
-        at = up;
-    }
+    let path = env::var_os("PATH")?;
+    env::split_paths(&path)
+        .map(|dir| dir.join("subnet-pm"))
+        .find(|candidate| candidate.is_file())
 }
 
 pub fn state_command(cli: &Path) -> Vec<String> {
-    let cli = cli.to_string_lossy().into_owned();
-    if cli.ends_with(".rkt") {
-        match racket_bin() {
-            Some(racket) => vec![racket.to_string_lossy().into_owned(), cli],
-            None => vec![cli],
-        }
-    } else {
-        vec![cli]
-    }
+    vec![cli.to_string_lossy().into_owned()]
 }
 
 pub fn state_verb(args: &[String]) -> StateResult {
@@ -60,7 +38,7 @@ pub fn state_verb(args: &[String]) -> StateResult {
             ok: false,
             code: -1,
             out: String::new(),
-            err: "the editor does not know where state is: set CONSOLE_PM_CLI to the state program"
+            err: "subnet-pm is unavailable: install it or set CONSOLE_PM_CLI"
                 .to_string(),
         };
     };
@@ -105,17 +83,6 @@ pub fn state_verify(vault: &str, lockfile: &str, name: &str) -> StateResult {
         lockfile.to_string(),
         name.to_string(),
     ])
-}
-
-fn racket_bin() -> Option<PathBuf> {
-    let path = env::var_os("PATH")?;
-    for directory in env::split_paths(&path) {
-        let candidate = directory.join("racket");
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
 }
 
 fn complete_path(path: &Path) -> PathBuf {

@@ -47,7 +47,7 @@ fn jump(app: &mut App, back: bool) {
     if app.last.is_empty() {
         return;
     }
-    let mut hits = matches(&app.pkgs, &app.last);
+    let mut hits = matches(app.active_pkgs(), &app.last);
     hits.sort();
     let next = if back {
         hits.iter().rev().find(|i| **i < app.sel).or(hits.last())
@@ -69,6 +69,10 @@ fn page(app: &mut App, down: bool) {
     };
     match app.screen {
         Screen::Packages => {
+            let n = app.visible().len();
+            app.sel = step(app.sel, n);
+        }
+        Screen::Ecosystem => {
             let n = app.visible().len();
             app.sel = step(app.sel, n);
         }
@@ -113,7 +117,7 @@ fn run_cmd(app: &mut App, line: &str) -> bool {
         "dev" | "live" => {
             let sel = app.selected().map(|p| p.name.clone());
             if let Some(n) = arg.or(sel) {
-                if app.pkgs.iter().any(|p| p.name == n) {
+                if app.active_pkgs().iter().any(|p| p.name == n) {
                     app.start_job(verb, &n);
                 } else {
                     app.message = format!("no package {n}");
@@ -132,6 +136,17 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
         KeyCode::Char('c') if ctrl => KeyCode::Esc,
         c => c,
     };
+    if app.pm_update_prompt {
+        match code {
+            KeyCode::Enter => app.confirm_pm_update(),
+            KeyCode::Esc | KeyCode::Char('n') => {
+                app.pm_update_prompt = false;
+                app.pm_update_dismissed = true;
+            }
+            _ => {}
+        }
+        return false;
+    }
     if app.help {
         app.help = false;
         return false;
@@ -184,7 +199,7 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
         app.cmd = Some(line);
         return false;
     }
-    if app.screen != Screen::Packages {
+    if !app.package_screen() {
         app.typing = false;
     }
     if app.typing {
@@ -208,7 +223,7 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
         return false;
     }
     let g = std::mem::take(&mut app.g);
-    let packages = app.screen == Screen::Packages;
+    let packages = app.package_screen();
     match code {
 
         KeyCode::Char('?') => app.help = true,
@@ -219,7 +234,7 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
             app.filter.clear();
             app.sel = 0;
         }
-        KeyCode::Char('v') if packages && app.open == 0 => {
+        KeyCode::Char('v') if packages && app.screen == Screen::Packages && app.open == 0 => {
             if app.vault.contains("no backup remote") {
                 let _ = crate::build::capture(vec![
                     String::from("sh"),
@@ -245,6 +260,27 @@ pub fn handle(app: &mut App, k: KeyEvent) -> bool {
 }
 
 pub fn overlay(f: &mut Frame, app: &App) {
+    if app.pm_update_prompt {
+        let area = f.area();
+        let w = 48.min(area.width);
+        let h = 5.min(area.height);
+        let r = Rect::new(
+            area.x + (area.width - w) / 2,
+            area.y + (area.height - h) / 2,
+            w,
+            h,
+        );
+        let rows = vec![
+            String::from("A newer PM build is available."),
+            String::from("Enter: update and restart  ·  Esc: later"),
+            String::new(),
+        ];
+        let st = Style::default().fg(theme::text());
+        f.render_widget(Clear, r);
+        f.render_widget(BoxFrame::lines("PM update", rows).view(st), r);
+        crate::mouse::add(r, crate::mouse::Target::Popup);
+        return;
+    }
     if app.vault_open {
         let keys = "p push now · r refresh · esc close";
         let mut rows = vec![app.vault.clone(), String::new()];
@@ -361,7 +397,7 @@ fn overlay_list(f: &mut Frame, app: &App) {    if !app.help {
         "i          install, opens the log",
         "b          open what is building",
         "v          vault: backup remote",
-        "a          update all changed",
+        "a          update changed here · A install all",
         "l          live build",
         "c          stop build",
         "e          edit definition",

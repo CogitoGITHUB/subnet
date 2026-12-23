@@ -1,0 +1,283 @@
+---
+title: "Switching languages"
+description: "Four ways to switch: spacebar swipe, hold-drag picker (list or carousel), globe key, system switcher."
+sidebar:
+  order: 2
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import GestureDemo from '@components/GestureDemo.astro';
+import Shot from '@components/Shot.astro';
+
+Once more than one layout is enabled, there are four ways to move between them on the touchscreen: swipe the spacebar, hold the spacebar and drag through a list, use a dedicated key, or reach for Android's own input-method switcher. All four call the same underlying switch. Pick whichever suits your hands, because nothing about what a switch *does* changes. A physical keyboard adds a fifth: its own language key, or <KeyCap>Ctrl</KeyCap>+<KeyCap>Space</KeyCap>. See [Hardware keyboards](/typing/hardware-keyboard/#switching-language) for those.
+
+However you make it, the switch lands right away. A half-typed word is committed as it stands (unless the new layout is a phonetic one and **Carry the word over** is on, see below), the keys redraw, and the suggestion strip refills from the new language's dictionary immediately, so you don't have to type a letter first to stop being offered words from the language you just left.
+
+<PhoneFrame caption="The resting spacebar shows the current language's name, with switch-direction arrows on either side.">
+  <Shot id="languages/spacebar-resting-label" alt="The resting spacebar shows the current language's name, with switch-direction arrows on either side." />
+</PhoneFrame>
+
+## Swiping the spacebar
+
+<GestureDemo type="space-swipe" caption="Swipe the spacebar to switch language." />
+
+The spacebar has two independent swipe slots, each set under <SettingsPath path="Typing / Gestures" />:
+
+- **Quick swipe on the spacebar**: a swipe that starts moving right away. Defaults to **Language**.
+- **Press and hold, then swipe**: hold briefly, *then* swipe. Defaults to **Cursor**.
+
+<PhoneFrame side caption="Mid-swipe: the language preview shows every enabled layout, current selection highlighted.">
+  <Shot id="languages/spacebar-language-preview" alt="Mid-swipe: the language preview shows every enabled layout, current selection highlighted." />
+</PhoneFrame>
+
+Each slot can be set to Nothing, Language, Cursor, Numpad, or Keyboards (Android's list of keyboard apps, see [Spacebar gestures](/typing/gestures/)). Which slot fires depends on *when* the drag starts, not on how far you drag. The reference point is the long-press delay, 300ms by default. A swipe that crosses the touch-slop threshold before that delay uses the quick-swipe slot, and one that starts after it uses the hold + swipe slot. Once the language preview or the picker list is up, any further drag switches language whatever the slot is set to. You are looking at a language chooser by then, so the drag does what it looks like it does. That never overrides your hold + swipe slot, because the chooser only appears on a hold when that slot is set to Language, or to Nothing with the quick swipe on Language (see below).
+
+With exactly two layouts enabled, a swipe toggles to the other one. Dragging further in the same direction doesn't toggle again. Reverse direction to switch back. With three or more layouts, a quick flick moves exactly one layout over, however fast or far it travels, so the one in the middle is always a flick away. To go further, keep the swipe moving: after a short pause (about a fifth of a second) each further 44dp of horizontal drag steps to the next one in your switch order, while reversing direction answers straight away. After a quick flick the preview stays up for a moment after you lift, so even a flick shows which layout it landed on. **Keep the new language on screen**, beside the other spacebar settings in Typing › Gestures, sets how long: half a second by default, up to a full second. Since 0.6.8, Off switches with no popup at all: the row of languages stays hidden during the swipe as well as after it, and the spacebar's own label shows where you landed. Holding the spacebar still shows the row, because there it is the chooser. A slow swipe that rested on its layout for a quarter of a second or more has already shown it, so the preview goes the instant you lift whatever that is set to.
+
+Since 0.6.8 the list has no ends: with **Swipes loop round the languages** (on by default, in the same place), a flick from the last layout goes to the first, a flick back from the first goes to the last, and a swipe that keeps moving one way goes round all of them, every step costing the same 44dp. Turn it off for the older behaviour, where either end resists: a flick parks on the boundary layout, and wrapping round costs 2.5× the travel of a normal step. (Two layouts of the same language still toggle rather than cycle. The count that matters is enabled layouts, not distinct languages.)
+
+While a language swipe is in progress, a preview pops up above the spacebar showing every enabled layout as a row of chips: the current selection bold and highlighted, the rest dimmed. With more than five layouts enabled it shows a five-chip window centered on your selection instead of the whole list. Release to commit the highlighted layout. A tap with no movement always types a space.
+
+The resting spacebar label follows **The spacebar shows** (also under Typing → Gestures), which offers Language (the default), Layout, or Both. In Language mode, a transliterating layout such as Avro always shows its own name instead of the shared language name. Avro, Probhat and Jatiya all display as বাংলা, so the language name alone wouldn't say which method is under your fingers. In Both mode, a transliterating layout shows the combined form instead, such as বাংলা (Avro phonetic). That's the same as any other layout whose name differs from its language. A layout with the language in its own name doesn't get it twice: English (Gboard) and Italiano + English (Thumb-Key) show as they are, and T9 (Italiano) shows as Italiano (T9). Otherwise, whenever two enabled layouts share a language, the label adds the layout name alongside it so you can tell them apart. The ◀▶ hint arrows need three things at once: **Arrows on the spacebar** on (the default), one of the two swipe slots set to Language, and more than one layout enabled. On a spacebar too short to fit the arrows beside its label, such as the one on the symbols layer, the arrows are left off so the label stays readable.
+
+### Naming a layout yourself
+
+Any switched-on layout can go by a name you choose. Open its language under <SettingsPath path="Languages & layouts" />, and under the layout cards there is a **Name for (layout)** row for each layout that is on, subtitled with what the keyboard shows for it now. Tap it, type the name, and tap **Save**. A swipe on the row offers the same **Rename**, plus **Use the automatic name** once you've set one.
+
+Your name replaces the automatic one everywhere the keyboard names the current layout: the resting spacebar, the swipe and <KeyCap>🌐</KeyCap> preview, the hold-drag picker, and the Switch order list in settings. **The spacebar shows** and the same-language rule above no longer apply to that layout, so "Work" stays "Work" whichever mode is set. A custom **Spacebar text** still wraps it, with `%s` standing for your name. Clear the field, or tap **Use the automatic name** in the dialog, to go back. The names are saved with your other settings and come back with a backup.
+
+### Typing speed on the spacebar
+
+Turn on **Typing speed on the spacebar** under <SettingsPath path="Typing / Gestures" /> and the spacebar shows how fast you're typing, as "42 wpm" next to its label. It's off by default.
+
+- The number is your speed over the last few words, up to the last 30 seconds, not your lifetime average. It needs two words and two seconds of typing before it shows anything.
+- It changes each time a word goes in: a word you type and end with a space or a mark, a suggestion you pick, a glided word, or a two-thumb word. Each new reading moves the number half way, so one fast or slow word doesn't make it jump.
+- A pause of more than 5 seconds clears it, and the spacebar goes back to its plain label until you've typed two more words.
+- It counts each word's letters and one space after it, the usual five characters to a word. Over 250 wpm is held at 250.
+- It never shows in a password field or while incognito is on, and nothing you type there is timed. Going into one of those fields, or coming back out, starts the count again from nothing.
+- Each field gets its own count too. Moving to a different field or closing the keyboard clears the number; the same field reloading itself keeps it.
+- Nothing is kept: no number, no text. So it works with [Statistics](/reference/settings/statistics/) turned off, and it starts again from nothing when the keyboard restarts.
+
+## Holding to drag through the list
+
+<GestureDemo type="space-hold" caption="Hold the spacebar, then drag to pick a language without lifting." />
+
+Two things have to be true first: more than one layout enabled, and **Press and hold, then swipe** set to Language, or set to Nothing while **Quick swipe on the spacebar** is on Language. With neither slot on Language, holding the spacebar never opens the picker, and turning on **Swipe down to hide the keyboard** doesn't change that: the hold repeats the space, as it does with that switch off. That slot is the setting for what a hold *does*, so pointing it at Cursor or Numpad hands it the hold outright and no picker opens. Otherwise the picker swallows the very drag you asked for, which is what used to happen. A fresh install ships that slot on **Cursor**, so this gesture is opt-in: set the slot to Language (or Nothing, if you would rather the hold only ever open the picker and your quick swipe is on Language) to get it.
+
+With that done, press and hold the spacebar. Shortly before the long-press delay would fire (250ms, or your long-press delay if that is shorter), one of two things opens:
+
+<PhoneFrame side caption="More than four layouts enabled: holding the spacebar opens a scrollable list instead of the inline preview.">
+  {/* shot: languages/hold-drag-picker-list */}
+</PhoneFrame>
+
+- **The inline preview** from the section above, if you have four or fewer layouts enabled and the quick-swipe slot is set to Language.
+- **A scrollable picker list**, once you have more than four layouts enabled, or if you've reassigned the quick-swipe slot to something other than Language.
+
+With **Swipe up on the spacebar** set, neither one opens once your finger is [on its way up](/typing/gestures/#moving-the-cursor-with-a-spacebar-swipe). By then it's swiping, not holding.
+
+### Keeping the preview past four layouts
+
+<SettingsPath path="Typing / Gestures / Picker for more than four layouts" />
+
+The switch to the list at five layouts is a setting. **Picker for more than four layouts** ships on. Turn it off and the hold keeps the sideways inline preview however many layouts you have on. The preview shows five layouts at a time and slides along as you drag, so the ones off screen are still in reach, and the hold-drag keeps moving the same way the swipe does. The quick-swipe rule still applies: with the hold slot on Language and the quick swipe on something else, the hold opens the picker at any length. The 🌐 key's long press always opens the picker.
+
+Once the list is open, drag vertically to walk it one row at a time. The first bit of finger movement after the list appears is absorbed as calibration, so drift from before the hold fired never selects a neighbor by accident. Lift your finger after moving and the highlighted row is selected. Lift without moving at all and the list stays open, so you can tap the row you want.
+
+### Keeping the drag sideways: the carousel
+
+<SettingsPath path="Typing / Gestures / Language picker shape" />
+
+The list has one awkward side. The swipe that switches language moves left and right, but the list walks up and down, so the moment you have enough layouts to need it the same gesture changes direction on you. **Language picker shape** offers a **Carousel** instead of the list. It is the same picker turned sideways: one strip of chips above the spacebar, centred on the layout you are typing in, with the rest scrolling off either end.
+
+With the carousel on, a spacebar hold-drag walks left and right, one chip per 44dp, the same step the plain swipe uses, and the strip slides to keep the highlighted chip in the middle so your finger never has to chase it. Everything else about the hold is unchanged: the first bit of movement is still absorbed as calibration, lifting after a move selects the highlighted chip, and lifting without moving leaves the strip up so you can tap a chip or scroll it by hand. The 🌐 key's long press opens the same carousel.
+
+The setting ships on **List**, so nothing changes until you pick the carousel. It only decides what the picker looks like. The four-layout threshold above (and whether it applies at all), and the quick-swipe slot, still decide whether the picker or the inline preview opens.
+
+A second setting takes this whole gesture away on purpose, the same way the hold + swipe slot does. Put characters into **Spacebar long press keys** under Typing → Gestures and the hold opens [your own popup](/typing/gestures/#your-own-keys-on-the-spacebar-long-press) instead of the picker, which is what you want if you type in one language and would rather have your emoji there. The globe key and the spacebar swipe still switch language. Clear the field to get the picker back.
+
+The last row, **Other keyboards…**, isn't a layout. It opens Android's own "Choose input method" sheet, which is how you hand the field to a different keyboard app entirely. It sits below the scrolling part of the list so it's always in reach however many layouts you have on, and the hold-drag walk skips it: it's a tap-only row. In the carousel it is the keyboard glyph past the divider at the strip's end, and the same rules apply.
+
+### A way out of the switcher
+
+<SettingsPath path="Languages & layouts / Switching language / Extra stop in the switcher" />
+
+With two languages on, say Bangla and English, holding the spacebar shows just those two. **Extra stop in the switcher** adds one more stop after the last language, so the preview reads Bangla, English, then a gear. Drag onto the gear and lift, and the keyboard opens the Languages screen, where you add, remove and reorder what the switcher holds. Set it to **Other keyboards** instead and the last stop is a keyboard glyph that opens Android's "Choose input method" sheet, the same one the picker's **Other keyboards…** row opens.
+
+It ships on **None**. A hold-drag reaches the extra stop, and so does a swipe along the spacebar when the swipe switches language. A quick flick still moves one language at a time, so the swipe lands on the gear only when it keeps going past your last language. With two languages and the extra stop on, both the hold-drag and the swipe walk three stops in a line rather than toggling between two, so a flick left from the first language no longer jumps to the second. The list and carousel pickers show the gear as a row of their own (a gear icon in the carousel), next to **Other keyboards…**, when it is set to Language settings.
+
+## Using the globe key
+
+:::caution[Not shown by default]
+A fresh install replaces the bottom-row <KeyCap>🌐</KeyCap> key with an emoji key. Every built-in layout defines that key, but the **Emoji key instead of 🌐** setting is on by default, so it opens the emoji panel instead of switching language until you turn it off. Language switching still works the whole time. It lives on the spacebar (above) and the Languages screen (below) instead.
+:::
+
+<SettingsPath path="Layout & size / Bottom row keys / Emoji key instead of 🌐" />
+
+<PhoneFrame side caption="Layout & size → Bottom row keys: turning off Emoji key instead of 🌐 restores the language-switch key.">
+  <Shot id="languages/globe-key-toggle" alt="Layout & size → Bottom-row keys: turning off Emoji key instead of 🌐 restores the language-switch key." />
+</PhoneFrame>
+
+Turn this toggle off in <SettingsPath path="Layout & size / Bottom row keys" /> to get the language key back. With it off, the bottom-row key behaves as a dedicated language switcher:
+
+- **Tap** cycles to the next enabled *layout* (not language) in your switch order, wrapping from the last back to the first. Three layouts of the same language still count as three separate stops, unless **Switch by language** is on (see below).
+- **Long-press** opens the same picker the spacebar hold-drag uses (the list, or the carousel if you chose it), regardless of how many languages you have enabled.
+
+### Switching from the toolbar
+
+The **Switch language** tool does what a tap on <KeyCap>🌐</KeyCap> does: one tap moves to the next layout in your switch order. Pin it to the toolbar, or leave it in the toolbox, when you want the switch away from the keys, for example so a stray tap beside the comma never changes language. It's off the keys entirely, so it works whatever the bottom row holds and whether **Emoji key instead of 🌐** is on. Find it under <SettingsPath path="Tools / Switch language" />.
+
+### Switching by language, not by layout
+
+<SettingsPath path="Languages & layouts / Switching language / Switch by language" />
+
+Say you type Arabic and English, and keep both QWERTY and Thumb-Key on for each. That is four layouts, and a tap on <KeyCap>🌐</KeyCap> walks all four in turn. Turn on **Switch by language** and the switcher has one stop per language instead: <KeyCap>🌐</KeyCap>, the spacebar swipe and its preview, the **Switch language** tool and a physical keyboard's language key all go between Arabic and English.
+
+- Each language comes back on the layout you last typed it in. Leave English on Thumb-Key, switch to Arabic and back, and you're on Thumb-Key again.
+- The languages keep the order of your switch order, each one where its first layout sits.
+- To change layout inside a language, use the **Next layout** tool: one tap moves to the next layout of the language you're typing, round to the first again. Put it on the toolbar from <SettingsPath path="Tools" />, or bind it to a key or a flick. It does nothing while the language has only one layout on, and isn't switched on by any preset.
+- The hold-drag picker and the 🌐 long press still list every layout, so you can also pick one by name there.
+
+It's off by default, and it changes nothing with one layout per language.
+
+### Going back to the last language
+
+<SettingsPath path="Layout & size / Bottom row keys / 🌐 goes back to the last language" />
+
+With many languages enabled, you often type only two or three of them at a time, and a different two or three depending on who you're writing to. Cycling in a fixed order then means tapping past languages you aren't using. Turn on **🌐 goes back to the last language** (off by default) and the key goes by what you used most recently instead, the way Alt+Tab moves between windows:
+
+- **One tap** goes back to the layout you used before this one. Tap again and you're back where you started, so any two layouts toggle, wherever they sit in your switch order.
+- **Quick taps**, each within about 0.8 seconds of the last, go further back: the second tap lands on the layout you used before those two, and so on. From the second tap, a list shows the layouts most recently used first, with the one you're on highlighted. Stop tapping, or type anything, and the list closes.
+
+Only the layout you stop on counts as used, so tapping past a language on the way doesn't push it up the list. Every switch you make counts, whether it came from the spacebar, the picker or the key, so the list is ready when you turn the setting on. Layouts you've never switched to come last, in switch order. With two layouts enabled this works the same as the plain tap. A physical keyboard's language key follows this setting too. The spacebar swipe doesn't: it always steps through your switch order.
+
+:::note
+There's a separate **Comma key opens emoji** toggle (off by default) that replaces the comma key with an emoji key instead. It's independent of the globe-key setting above. Don't confuse the two.
+:::
+
+### Ignoring a 🌐 tap right after typing
+
+<SettingsPath path="Layout & size / Bottom row keys / Ignore 🌐 right after typing" />
+
+The 🌐 key sits between the comma and the spacebar, so a fast thumb aiming for either lands on it now and then, and the language changes in the middle of a word. **Ignore 🌐 right after typing** (off by default) sets a short window, from 50 ms up to a full second: a 🌐 tap that comes sooner than that after a typed key does nothing. Letters, space, backspace and enter count as typing. Shift, the mode keys and the tools don't, and neither does 🌐 itself, so quick taps through the list with **🌐 goes back to the last language** still work. A deliberate switch comes after a pause, which is longer than the window, and a press and hold still opens the picker at any time. The window is greyed out while the key is hidden.
+
+### Sliding from 🌐 onto a shortcut
+
+<SettingsPath path="Key press / Press and hold shortcuts / Slide from 🌐 for shortcuts" />
+
+With **Slide from 🌐 for shortcuts** on (off by default), putting your finger on 🌐 and sliding it onto a letter runs that letter's editing shortcut when you lift: onto <KeyCap>C</KeyCap> copies, <KeyCap>V</KeyCap> pastes, <KeyCap>X</KeyCap> cuts, <KeyCap>A</KeyCap> selects all, <KeyCap>Z</KeyCap> undoes and <KeyCap>Y</KeyCap> redoes. They're the same six actions on the same keys as the [hold shortcuts](/typing/basics/#hold-a-letter-for-a-quick-edit), including any keys you moved them to, but the slide works whether the hold shortcuts are on or off. A line follows your finger from the key, as with the Shift and Ctrl drags. Lifting anywhere else does nothing, and sliding back onto 🌐 before you lift switches language like a tap. The slide has to start before the hold opens the language picker; once the picker is up, the finger belongs to it.
+
+To take the key off the bottom row altogether, turn off **Show the 🌐 language key** in the same group. The spacebar gets its width. On a layout that keeps its own bottom row, such as the Japanese flick pad, the key becomes the emoji key instead. Switching still works from the spacebar, so keep a swipe set to Language if you type in more than one.
+
+## Reordering and trimming the ring
+
+<SettingsPath path="Languages & layouts" />
+
+<PhoneFrame side caption="The Languages screen: Your languages, Add language, and Switch order.">
+  <Shot id="languages/languages-screen-order" alt="The Languages screen: Your languages, Add language, and Switch order." />
+</PhoneFrame>
+
+Every key and gesture above cycles through the same ordered list: your enabled layouts, in switch order. A fresh install seeds that list from your phone's own language settings, taking one layout per language it recognises, and then adds QWERTY. The whole list is capped at four layouts, so a phone set to four other languages fills up before QWERTY gets a slot. A phone set to Bangla and English starts with Avro and QWERTY. A phone set to English alone starts with QWERTY on its own and has nothing to cycle to yet. Everything else in the catalogue sits inactive until you add it. See [Languages overview](/languages/overview/) for how the full catalogue works and what's in it.
+
+The head of that list is also where the keyboard opens. On a phone set to French, the seeded ring is AZERTY (French) then QWERTY, and the first keyboard you see is AZERTY, with its spacebar label, dictionary and autocorrect. Reordering the ring moves that starting point with it, right up until the first time you switch language yourself; from then on the keyboard opens in whichever layout you last used, and reordering only changes what the next step lands on.
+
+On the **Languages** screen:
+
+- **Your languages** lists each enabled language once. Tap one to enable or disable its individual layouts, or to remove the language entirely (only available once you have more than one language enabled, so you can never empty the list).
+- **Add language** searches the whole catalogue and enables an unadded language's first layout. A language with data to fetch asks about the download first (see [Downloads & mobile data](/languages/downloads/)), and its Cancel backs out of the language too.
+- **Switch order** appears once you have more than one layout enabled. Drag to reorder the raw layout list, so two English layouts (QWERTY and AZERTY, say) keep independent slots in the ring even though they're both "English."
+
+Any language can stay enabled without a stop in the ring, which suits one you want only for its words: a romanized language such as Banglish on your English keyboard, or English suggestions on a Swedish one. Open it under **Your languages** and turn on **Do not show in the language switcher**. The globe key, the spacebar swipe, the picker and Android's own keyboard picker then skip it, while its words keep showing on every keyboard that lists it under **Also suggest from**. With English, Banglish and a Bangla layout enabled, hiding Banglish leaves two stops: English with Banglish suggestions, and Bangla. With Swedish and English enabled and English listed under Swedish's **Also suggest from**, hiding English leaves one stop: the Swedish layout, with both dictionaries suggesting. If hiding would leave nothing to switch to, every layout stays in the ring.
+
+A layout pinned on the **Secondary layout** tool is left out of the ring the same way. It's reached from that tool or a spacebar slot set to **Secondary layout** instead, and pressing 🌐 or swiping the spacebar while it's up moves on from the layout it interrupted, and the language list opens on that layout. See [A language layout as the second board](/languages/custom-layouts/#a-language-layout-as-the-second-board). Again, if it's the only layout you have enabled, it stays in the ring.
+
+There's no "maximum visible" setting. (The one recently-used option, [🌐 goes back to the last language](#going-back-to-the-last-language), only changes which layout the key visits next, not which ones are in the ring.) The ring is exactly as long as your enabled-layout list, so reordering or removing is the only way to shorten it. Ring length changes behavior on its own at three thresholds: two layouts swipe as a toggle rather than a cycle, more than four turn the hold-drag gesture from an inline preview into a full list (unless **Picker for more than four layouts** is off), and more than five shrink the swipe preview to a sliding five-chip window.
+
+## Switching from Android's system menu
+
+Two things open Android's keyboard picker straight from the keys: the **Other keyboards…** row at the bottom of the picker list, and any key you set to **Switch keyboard** in the layout editor (it's in the Layers group of the action picker, see [Custom layouts](/languages/custom-layouts/)). Both put up the system's "Choose input method" sheet, which is where you change to a different keyboard app. If Android refuses to show the sheet, the keyboard opens the input-method settings screen instead, which reaches the same place.
+
+To skip the list, bind a key to **Switch to a specific keyboard** (same Layers group) and pick the keyboard app it goes to. One tap then hands the field straight to that keyboard. In a long-press popup, among the hold actions or on a flick, the action wears the keyboard icon like the key does, and TalkBack reads out the name of the keyboard it switches to. The choice is remembered by the app's id, so it keeps working when other keyboards come and go. If that keyboard has since been turned off or uninstalled, the key falls back to the system sheet. This works on Android 7 and 8 as well, through the older way Android offers there.
+
+The settings below are about the opposite direction: getting Android's own switcher to list *this* keyboard's languages. The **System language switcher** group on the Languages screen connects your switch ring to Android itself:
+
+<PhoneFrame side caption="Languages → System language switcher: register every enabled layout as an Android input-method subtype.">
+  <Shot id="languages/system-switcher-toggle" alt="Languages → System language switcher: register every enabled layout as an Android input-method subtype." />
+</PhoneFrame>
+
+- **List languages in the Android switcher** (off by default) registers every enabled layout as an Android input-method subtype, so the system's "Choose input method" sheet lists each one and can switch to it directly. The two stay in sync either way: a switch you make inside the keyboard is mirrored out to Android, and a switch made from the system sheet is followed back into the keyboard. It ships off because the sheet prints a subtype's label where it would otherwise print the keyboard's name, so one language name in that row reads as if the keyboard were called that. Left off, switching stays entirely inside the keyboard. It still tells Android the language you're typing in, under the keyboard's own name, so a system spell checker set to "use system language" checks that language rather than the phone's. A romanized language (Hinglish, Banglish, Arabizi and the other `_rom` entries) is listed under the name it has in the app, "Hinglish · Hindi (Romanized)", rather than the "Hindi (Latin)" Android would derive from its locale, so it can be told apart from plain Hindi in the same sheet. Every other language keeps Android's own translated name. A country follows the name only when the language's word list is made for one: with the Australian English list downloaded the sheet says "English (Australia)", with the Brazilian Portuguese one "Portuguese (Brazil)", and with neither it says plain "English" or "Portuguese". The name catches up the next time the keyboard opens after you change the list.
+- **Show app name first** (off by default, shown only while the toggle above is on) puts "WM Keyboard" ahead of the language in the switcher's label instead of after it. Android still controls which part of the label is bold or greyed; this only changes the text order.
+- **Select languages in the system settings** (also shown only while the first toggle is on) opens Android's own list of this keyboard's languages, where each one can be ticked or unticked. See the callout below for when you actually need it.
+
+:::caution[On Android 13 and older you have to tick the languages yourself]
+Registering a language with Android and that language being *switchable* are two different things. Android only lists the subtypes it considers enabled, and if nothing has enabled any, it picks them itself from your phone's system languages, which normally means exactly one. That is why the switcher can show a single entry however many layouts you have on.
+
+Android 14 added an API that lets a keyboard enable its own subtypes. On Android 14 and newer, WM Keyboard enables all of them for you and the switcher lists the lot with nothing to configure. Below that there is no such API. Open **Select languages in the system settings**. Tick each language you want in the sheet.
+:::
+
+A separate, unrelated toggle, **Remember language per app** (under Per-app language, off by default), has the keyboard remember whichever layout you last explicitly switched to in a given app and restore it the next time you type there. Suggestions and autocorrect switch along with it, to that language's words and its own **Also suggest from** list. Apps you haven't switched languages in yet follow whatever you last used globally, and a field that demands Latin input or advertises its own language still overrides the memory either way. Removing a layout from your list also drops it from every app that remembered it; those apps fall back to your last-used layout.
+
+To decide for one app yourself, press **Set the language for an app** in the same group, pick the app, then pick a language or **Remember last**. The rule wins over the toggle for that app, and **Remember last** works there even with the toggle off. You can still change language while you type in the app; the rule applies again the next time you come back from another app.
+
+**Forget remembered apps**, further down the Languages screen under Language data, clears that whole map after a confirmation. The row only appears once something is in it, and its subtitle counts how many apps have a language pinned. The feature itself stays on, so apps start being remembered again as you switch language inside them.
+
+**Link romanized languages automatically** sits in the same group and is on by default. It pairs a romanized language such as Banglish with the languages that share its script, so suggestions come from both. Adding a language only makes that language's own links, so a link you removed by hand between two languages already on your list stays removed. Turn it off and adding a language links nothing.
+
+## Switching mid-word onto a phonetic layout
+
+<SettingsPath path="Languages & layouts / Switching language / Carry the word over" />
+
+Phonetic layouts spell their script with roman letters: Avro and Khipro write Bengali, Hindi phonetic writes Devanagari, and Urdu phonetic and the [other phonetic layouts](/languages/phonetic/) write theirs. Which means the letters you type on your Latin keyboard are the very letters those layouts take, and noticing halfway through a word that you never switched no longer costs you the word. **Carry the word over** is on by default. Type `tu`, switch to Avro, and what you already typed becomes তু; the `mi` after it finishes তুমি. Without it the `tu` commits as Latin and only the `mi` is Bengali, so the whole word has to be typed again.
+
+The letters are converted whether they were still being composed or already sitting in the field, and their capitals are dropped on the way, because the phonetic layouts spell retroflexes and aspirates with capitals and the `T` of a sentence-opening `Tumi` was not asked for as ট. A word with a digit, an apostrophe or a hyphen in it is left alone, as is anything longer than 32 letters, and so is a password field.
+
+One case argues the other way, and is why the setting exists: finishing an English word, *not* typing a space, and switching to write the next word in Bengali. That word is carried over too, so `hello` becomes হেল্লো. Nothing distinguishes it from the `tu` above (in both, the caret sits after a run of roman letters), so if that is how you switch, turn this off and switches commit the word as they always did.
+
+Only the phonetic layouts take a carried word. Switching to Probhat, Jatiya, a Latin keyboard or a Chinese or Japanese input method commits the word as it stands, since none of them spells with the letters you just typed.
+
+## Switching from another app or a computer
+
+Automation apps such as Tasker, and `adb` on a computer, can switch too. They send an intent that names a layout or a language, or asks for the next or previous one, and the keyboard switches as if you had pressed 🌐. Only layouts you turned on can be reached this way. It is off until you turn on <SettingsPath path="Privacy / Let other apps control the keyboard" />. See [Automation: adb and Tasker](/reference/automation/) for the intents and a Tasker example.
+
+## Options
+
+<SettingsPath path="Languages & layouts" />
+
+| Setting | Where | Default |
+|---|---|---|
+| Quick swipe on the spacebar | Typing → Gestures | Language |
+| Press and hold, then swipe | Typing → Gestures | Cursor |
+| Arrows on the spacebar | Typing → Gestures | On |
+| The spacebar shows | Typing → Gestures | Language |
+| Language picker shape | Typing → Gestures | List |
+| Spacebar text | Typing → Gestures | Blank (live name) |
+| Typing speed on the spacebar | Typing → Gestures | Off |
+| Spacebar long press keys | Typing → Gestures | Blank (the hold opens the picker) |
+| Show the 🌐 language key | Layout & size → Bottom row keys | On |
+| 🌐 goes back to the last language | Layout & size → Bottom row keys | Off |
+| Ignore 🌐 right after typing | Layout & size → Bottom row keys | Off (50–1000 ms when on) |
+| Slide from 🌐 for shortcuts | Key press → Press and hold shortcuts | Off |
+| Emoji key instead of 🌐 | Layout & size → Bottom row keys | On |
+| Comma key opens emoji | Layout & size → Bottom row keys | Off |
+| Your languages / Switch order | Languages | Seeded from your phone's language list, then QWERTY, capped at 4 layouts |
+| Carry the word over | Languages → Switching language | On |
+| Extra stop in the switcher | Languages → Switching language | None |
+| Switch by language | Languages → Switching language | Off |
+| Remember language per app | Languages → Per-app language | Off |
+| Forget remembered apps | Languages → Language data | A button, shown once apps are remembered |
+| Link romanized languages automatically | Languages → Language data | On |
+| Use this language | Languages → any language | On. Off keeps the language's downloads but takes it out of the switcher and of suggestions |
+| Do not show in the language switcher | Languages → any language | Off |
+| List languages in the Android switcher | Languages → System language switcher | Off |
+| Show app name first | Languages → System language switcher | Off |
+
+## Details & edge cases
+
+- **A fresh install shows an emoji key where you might expect the globe.** It's the most common point of confusion with switching, and the callout above covers it. Switching itself is never disabled by the setting. Only the dedicated key's icon and behavior change.
+- **The globe key's tap cycles layouts, not languages.** If a language has three enabled layouts, tapping the key visits all three as separate stops rather than skipping straight to the next language. The same goes for the recently-used order: each layout is its own entry.
+- **With exactly two layouts enabled, swiping toggles instead of wrap-cycling.** Piling on more drag distance in the same direction won't toggle a second time. Reverse direction and you start a fresh toggle. (The count that matters is enabled layouts, so two layouts of the same language toggle too.)
+- **A held-but-unmoved spacebar or globe-key long-press leaves the picker open for a direct tap** rather than dismissing it, list and carousel alike. There's no need to drag precisely if you'd rather tap the language you want.
+- **Reordering affects layouts, not languages.** If you've added a second layout for the same language (AZERTY alongside QWERTY, say), Switch order treats them as independent stops, and moving one doesn't move the other.
+- **A subtype that Android hasn't enabled stays invisible.** Registering is ours to do and enabling is Android's, and before Android 14 only you could bridge the gap. If the system sheet lists one language on an older phone, nothing is broken. Those languages just haven't been ticked in system settings yet.
+- **The Android system switcher and per-app memory are independent settings.** You can have Android list every layout as a subtype while per-app memory stays off, or the reverse. Turning one off doesn't touch the other.

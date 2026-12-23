@@ -1,0 +1,616 @@
+---
+title: "Keyboard themes"
+description: "Every row on the theme list and the theme editor: mode, auto light/dark, and every color, shape, and animation control."
+sidebar:
+  order: 7
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+Two screens live behind **Keyboard themes**. One is a gallery for picking, creating, and managing themes. The other is an editor for building one from scratch. This page is the field reference for both. For the reasoning and the bigger picture, read [Theming overview](/themes/overview/) and [Theme editor](/themes/editor/) instead.
+
+<PhoneFrame caption="The theme gallery, with Theme modes above it.">
+<Shot id="reference/settings/themes-gallery-overview" alt="The theme gallery, with the Theme modes row above it." />
+</PhoneFrame>
+
+## Theme list
+
+<SettingsPath path="Appearance / Keyboard themes" />
+
+Reach it from **Appearance → Style → Keyboard themes**, or by searching "themes" in settings search. Its first row, **Theme modes**, opens a page of its own with three groups: Mode, Auto (light + dark) and App colors. They used to sit above the gallery, so reaching a theme meant scrolling past them first. The rest of the screen is the gallery.
+
+### Theme modes
+
+<SettingsPath path="Appearance / Keyboard themes / Theme modes" />
+
+The row shows the current mode beside its name.
+
+#### Mode
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Mode | Segmented row | System / Light / Dark / Amoled | System |
+| Material You colors | Toggle | On / Off | Off |
+
+Both apply to the settings app itself and to the **Default (system)** theme only. Every built-in and custom theme carries its own fixed palette regardless of either setting. Amoled always renders dark, and it forces the Default theme's board to pure black. System instead waits on the phone's own light/dark setting.
+
+#### Auto (light + dark)
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Auto theme | Toggle | On / Off | Off |
+| Light theme *(shown only while Auto theme is on)* | Picker row | Default, any built-in, or any custom theme | Default (system) |
+| Dark theme *(same)* | Picker row | Default, any built-in, or any custom theme | Default (system) |
+| One theme / Random *(inside each picker)* | Segmented row | One theme / Random | One theme |
+| The theme set *(Random only, inside each picker)* | Checkbox list | Any number of themes, at least one | The theme that half already showed |
+| Change the theme *(shown only while a half is Random)* | Segmented row | Every time the keyboard opens / Every hour / Every 6 hours / Every day / Every week / Only when I press Shuffle | Every time the keyboard opens |
+| Change the theme now *(same)* | Button | Selects a new theme for every random half | |
+| Trigger *(same as Light theme)* | Segmented row | System light/dark / Time of day / Sunrise & sunset | System light/dark |
+| Light theme from *(Time of day only)* | Time picker | Any clock time | 7:00 AM |
+| Dark theme from *(Time of day only)* | Time picker | Any clock time | 7:00 PM |
+
+**Sunrise & sunset** shows explanatory text instead of a control. It reads the location already saved in the weather tool and works the times out locally, with no network call. With no location saved, it falls back to System light/dark. While Auto theme is on, the Themes grid on Keyboard themes still shows which card is selected, but tapping one only previews it. A note above the grid says so.
+
+Each half of the pair is independent: one can hold a single theme while the other selects from a set. A random half shows how many themes it selects from in place of a theme name. The picker's list is the same either way, with radio buttons for One theme and checkboxes for Random, and a checkbox on each family name that ticks or unticks every look in it.
+
+<PhoneFrame caption="The dark theme picker set to Random, with a family ticked whole.">
+  <Shot id="reference/settings/themes-random-dark" alt="The dark theme picker set to Random, with a family ticked whole." />
+</PhoneFrame>
+
+<PhoneFrame caption="Auto theme on, with Time of day chosen and both clock rows visible.">
+<Shot id="reference/settings/themes-auto-schedule" alt="Auto theme on, with Time of day chosen and both clock rows visible." />
+</PhoneFrame>
+
+#### App colors
+
+<SettingsPath path="Appearance / Keyboard themes / Theme modes / Match the app colors" />
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Match the app colors | Toggle | On / Off | Off |
+| Themes that change *(shown only while Match the app colors is on)* | Choice | Default and wallpaper themes / All themes | Default and wallpaper themes |
+| Find colors in *(same)* | Choice | Auto / App icon / App screens | Auto |
+| Palette style *(same)* | Choice, each option drawn as three dots | Tonal spot / Vibrant / Expressive / Fidelity / Neutral / Monochrome / Rainbow / Fruit salad | Tonal spot |
+| Color for each app *(shown only once an app has a color other than its first)* | Button | Reset puts every app back on its first color | |
+
+The colors are laid over the theme as the keyboard draws it; nothing is saved into the theme. **Default and wallpaper themes** means the Default theme plus any theme with **Follow wallpaper colors** on; while you are in an app, its colors take the wallpaper's place. **Auto** reads the colors the app sets for its own screens first, then its launcher icon. The keyboard's own settings app is never recolored.
+
+The choice of color for one app is made on the keyboard: the **Appearance** tool shows a **This app** row with the app's colors (up to four), a struck-through circle for "no color in this app", and the palette styles drawn in the app's color. See [Matching the app you type in](/themes/overview/#matching-the-app-you-type-in).
+
+### Themes
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Theme gallery style | Segmented row | Auto / Grouped / Separate | Auto |
+
+<PhoneFrame side caption="Deleting a custom theme asks for confirmation before removing it.">
+<Shot id="reference/settings/themes-delete-confirm" alt="Deleting a custom theme asks for confirmation before removing it." />
+</PhoneFrame>
+
+**Grouped** draws a theme that has more than one look as a single card with a dot per look. **Separate** gives every look its own card. **Auto** reads your answer to the setup wizard's "how much do you want to tweak" question: "keep it simple" gets Separate, and every other answer (including never having answered) gets Grouped. A caption above the control says which way it's currently resolving. See [Theme families and looks](/themes/families/).
+
+| Control | What it does |
+|---|---|
+| Create theme | Makes a new custom theme named "My theme", seeded from the first swatch in the theme editor's color row, generated dark or light to match what your phone is showing right now, sets it active, and opens the editor on it right away |
+| Import a theme | Opens a sheet of every way to bring a theme in: **Theme file**, **Screenshot**, then **From another keyboard** with FlorisBoard, HeliBoard, FUTO, Multiling O, Kinetica, Clink, Kyng and Gboard. They used to be ten buttons above the cards |
+| Theme file *(in the sheet)* | Opens a file picker for a theme file, adds it to Your themes under a fresh id, and switches to it immediately (the editor doesn't open). Pick several files and each is added without switching, then one message counts them and names any file it could not read. Every file-based source in the sheet takes several files the same way. A `.zip` of themes saved from the picking bar's upload icon imports every theme inside it. See [Several files at once](/themes/sharing/#several-files-at-once) |
+| FlorisBoard *(in the sheet)* | Reads a FlorisBoard `.flex` theme file and converts it into a custom theme. See [Importing other keyboards](/reference/importing-other-keyboards/) |
+| Gboard *(in the sheet)* | Asks **Open a file** (a Gboard theme `.zip` or an Rboard pack) or **Browse Rboard** (the Rboard collection, fetched from GitHub only when that screen opens; not in the Google Play build, where the entry opens the file picker). Each theme is previewed with what did not come across, then saved without being switched on. See [Gboard themes and Rboard packs](/reference/importing-other-keyboards/#gboard-themes-and-rboard-packs) |
+| Card tap | Applies that theme to the keyboard immediately. On a family card, tapping a dot applies that look and turns the card's preview to it |
+| Card eye | Opens the theme on a keyboard you can type on, without switching to it. **Use this theme** applies it; **Use in light mode** and **Use in dark mode** put it in that half of Auto theme, and turn Auto theme on when it was off |
+| Card pencil (custom theme) | Opens that theme in the editor |
+| Card pencil (built-in theme) | Copies the built-in into a new custom theme named "*(name) copy*", makes the copy active, and opens the editor on the copy (the original is untouched) |
+| Card pencil (built-in family) | Asks **Make a copy** first: **Only this look** copies the look the card is showing, **All looks** copies the whole family |
+| Card pin *(built-in cards only)* | Adds or removes that look from the keyboard's Appearance tool shortlist. Six built-ins are pinned on a fresh install: Ocean, Pitch black, Snow, Nebula, Sunset drift, Aurora |
+| Card export | Saves a `.wmtheme.json` file named after the theme, with any background image embedded as base64. A grouped card exports the whole family; a separate card exports just the one look |
+| Card delete *(custom themes only)* | Confirms first, then removes the theme. Its background and texture images are swept off disk once nothing else still points at them, since looks and family copies share image files. Deleting a variant's own card (Separate style) removes just that look and falls the selection back to the family; deleting a family card, or the first look's card, removes the whole family and falls back to Default |
+
+The grid runs two cards per row. **Default (system)** comes first, with no edit, export, or delete, since it's generated live rather than stored. Then **Your themes**, which only shows once you have at least one. Your themes are in alphabetical order, except that the theme in use when the screen opened comes first, so the one you are most likely to edit is at the top. The order is taken as the screen opens, so a card you tap doesn't jump while you are on the screen. Then **Built-in**, under its own note: "Press a theme to use it. The pencil icon makes a copy that you can edit." Built-in cards never show a delete button. A second caption explains the pin: your own themes always show in the Appearance tool, built-ins only when pinned. While the gallery is grouped, the tool groups families the same way, one card per family with a dot for each look, so every look of a pinned family is reachable from the keyboard; see [Families & looks](/themes/families/#looks-in-the-keyboards-appearance-tool).
+
+**From the addon repositories** follows the built-ins: the themes in your addon repositories that you don't have, six at first, with a button for the rest. Pressing a card downloads the theme to the cache and opens the same preview as the eye, and the arrow installs it without one. An installed theme moves up to Your themes. Builds without internet access don't have this part.
+
+There are 49 built-in themes: 27 original WM Keyboard designs, 12 redrawn from Expressive Keyboard's, and 10 ports of well-known editor colour schemes (Dracula, Alucard, Nord, Solarized Dark, Solarized Light, Catppuccin Mocha, Catppuccin Latte, Catppuccin Frappé, Catppuccin Macchiato, Tokyo Night). Cyberpunk sits with the ports in the source but isn't one: it's ours, and it's the theme that uses the whole feature set at once (animated board gradient, cut keys, translucent faces, neon outline). Forty-three of the 49 sit in twelve families (Nightfall, Pastel, Gradients, Expressive, Frost, Soft, Dot matrix, Blocks, Droplet, Dracula, Solarized, Catppuccin), so the grouped grid shows eighteen built-in cards. A card draws the theme's single-key colors and shapes too, except on frosted glass themes. See [Theming overview](/themes/overview/#choosing-a-theme) for the full list and what each one shows.
+
+## Theme editor
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme)" />
+
+Every field here writes and applies the instant you touch it, so there's no save step. A live keyboard preview is pinned at the top and redraws on every change. Scroll down and the heading, back arrow and path strip leave the screen, so the preview moves up to the top and the controls get that room; scroll back to the top to see them again. The gradient animation holds still in that preview. You only see it move on the real keyboard.
+
+<PhoneFrame caption="The theme editor, live preview pinned above the color and shape controls.">
+![The theme editor, live preview pinned above the color and shape controls.](@assets/screens/reference/settings/themes-editor-overview.webp)
+</PhoneFrame>
+
+### Looks
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Looks" />
+
+| Control | What it does | Shown when |
+|---|---|---|
+| Look chips | One chip per look; tapping one points the whole editor below at that look | Always (a one-look theme shows one chip) |
+| Add look | Copies the open look into a new one and switches to it | Until the theme has twelve looks beyond the first |
+| Delete this look (bin icon) | Confirms, then removes the open look and reopens the first one | While a look other than the first is open |
+| Group name | Text field for the label the gallery card shows over the dots | Once the theme has more than one look |
+
+Everything below this row edits the open look alone. See [Theme families and looks](/themes/families/).
+
+### Theme name and start-from-a-color
+
+| Setting | Control |
+|---|---|
+| Theme name | Text field |
+| Dark theme | Toggle (regenerates the palette as a dark or light set) |
+| Seed swatch row | 15 tappable colors |
+| Follow wallpaper colors | Toggle, off (on for a FlorisBoard theme written in Material You colors). Needs Android 12 or later |
+
+Tapping a swatch, or flipping **Dark theme**, reseeds every seed-derived color at once (board, keys, accent, popups) while leaving hand-edited fields, gradients, the background image, key shape, border, and animation untouched.
+
+**Follow wallpaper colors** moves the theme's colors onto the wallpaper's palette as the keyboard draws them. The stored colors don't change. See [following your wallpaper](/themes/editor/#following-your-wallpaper) for how each kind of theme is mapped.
+
+### Board
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Board" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Background | Color, alpha | `#17181C` |
+| Gradient background | [Gradient](#gradients), off by default | Off |
+| Background image | Opens **Select a background**: a still picture or an animation from this device, a photo service, or your collection | None |
+| Crop image *(image set)* | Opens the [crop dialog](#cropping-an-image) | n/a |
+| Image opacity *(image set)* | Slider, 0–100% | 100% |
+| Image brightness *(image set)* | Slider, 20–100%; darkens the picture on the board and on the keys, 0.6.8 | 100% |
+| Image blur *(image set, not playing)* | Slider, 0–25; also blurs the pieces with Picture on the keys | 0 (off) |
+| Play animated image *(GIF or animated WebP set)* | Toggle | On when picked as an animation |
+| Landscape background image | Opens **Select a background**, always shown | None |
+| Crop landscape image *(landscape image set)* | Opens the crop dialog | n/a |
+| Photo credit *(service photo set)* | Opens the photographer's page | n/a |
+| Rotating background *(collection not empty, or rotation on)* | Opens [Rotating background](/themes/online-photos/#rotating-background) | Off |
+| Photo services *(own key set, or a service photo kept)* | Opens the [service keys](/themes/online-photos/#service-keys) screen | n/a |
+
+**Select a background** offers four choices: **Add from this device** (the system photo picker), **Find a photo online** ([Unsplash and Pexels](/themes/online-photos/)), **Photo collection**, and **Remove** when the slot already has an image.
+
+Applying a background zeroes the board color's alpha and drops fully opaque key and modifier colors to about 62%, so the photo is visible rather than covered by solid keys; both stay editable afterward. Keys you had already made see-through are left alone.
+
+The landscape image row is independent: it's shown even with no portrait image set, falls back to the portrait image (or the plain background color) when empty, and lets a portrait photo and a wide crop each fit their own orientation instead of one being stretched into the other.
+
+**Play animated image** plays a GIF or animated WebP background instead of freezing it on frame one. Picking one turns the switch on for you, so a GIF from your gallery moves without your having to find this row; picking a still, or cropping the animation away, turns it back off. It and the blur slider exclude each other. Turning the switch on zeroes the blur, and raising the blur turns the switch off, because blurring a running animation re-renders it every frame. The animation also holds still under reduce motion and power saving.
+
+The last two rows stay hidden until you have started using photos, so a theme with one gallery picture never shows them. Full walkthroughs: [Image backgrounds](/themes/backgrounds/) and [Online photos and rotation](/themes/online-photos/).
+
+### Glass
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Glass" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Frosted glass | Toggle | Off |
+| Presets *(glass on)* | Frosted / Clear / Mica / Smoked / Liquid chips; each sets the sliders below and lowers still-opaque fills | n/a |
+| Kind of glass | Segmented row: Frosted / Liquid (Android 13 and later; frosted elsewhere) | Frosted |
+| Refraction *(Liquid)* | Slider, 0–100% | 60% |
+| Color split *(Liquid)* | Slider, 0–100% | 25% |
+| Blur behind the keyboard | Toggle; Android 12 and later, off while the phone's blur, power saving or the floating keyboard is in force. On some phones the app above can show an old picture while it's on; turn it off if text seems to jump back | Off |
+| Blur strength *(blur behind on)* | Slider, 4–64 dp | 24 dp |
+| Blur the keys behind popups | Toggle; Android 12 and later. Softens the whole keyboard while a glass popup or menu is open. Off keeps the keys sharp, and the popup is drawn at least as opaque as the row below | On |
+| Board opacity without blur *(blur behind on, or the row above off)* | Slider, 25–100% | 92% |
+| Glass surfaces | Chips: Letter keys, Modifier keys, Enter key, Space bar, Bars, Tool buttons, Chips, Cards, Popups, Menus | All but Enter key |
+| Behind the glass | Segmented row: Auto / Image / Wallpaper / Nothing | Auto |
+| Part of the wallpaper *(wallpaper in use)* | Segmented row: Bottom / Middle / Top | Bottom |
+| Use your real wallpaper *(wallpaper in use, Android 12 and below, storage not allowed)* | Opens the storage permission request | n/a |
+| Accent-tinted board *(follows the wallpaper by role, as Frost does)* | Toggle | On |
+| Blur the background too *(image set)* | Toggle | On |
+| Backdrop blur *(something behind the glass)* | Slider, 0–25 | 14 |
+| Backdrop saturation *(something behind the glass)* | Slider, 0.5×–2× | 1.25× |
+| Backdrop brightness *(something behind the glass)* | Slider, −30%–+30% | 0% |
+| Rim | Slider, 0–100% | 50% |
+| Rim color *(rim above 0)* | Color, alpha, Auto | Auto (white) |
+| Grain | Slider, 0–25% | 6% |
+
+See [Frosted glass](/themes/glass/).
+
+### Keys
+
+| Setting | Control | Default |
+|---|---|---|
+| Key shape | Row → picker grid: None / Rounded / Square / Pill / Cut / Squircle / Arch / Leaf / Slanted / Hexagon / Scalloped / Ticket / Circle, then the Material shapes: Cookie / Sun / Flower / Clover / Oval / Semicircle / Triangle / Arrow / Fan / Diamond / Clamshell / Pentagon / Gem / Very sunny / 4-, 6-, 7- and 9-sided cookie / 8-leaf clover / Burst / Soft burst / Boom / Soft boom / Puffy / Puffy diamond / Ghost / Pixel circle / Pixel triangle / Bun / Heart | Rounded |
+| Honeycomb grid | Toggle; draws every layout as a [honeycomb](/languages/custom-layouts/#honeycomb-layouts) while this theme is on | Off |
+| Plain bottom row | Toggle, shown while Honeycomb grid is on; keeps the bottom row (Symbols, comma, Space, period, Enter) in the theme's key shape | Off |
+| Pointed honeycomb corners | Toggle; keeps the hexagons of any honeycomb pointed instead of rounding them by the corner radius | Off |
+| Letter keys | Color, alpha | `#303338` |
+| Key gradient | [Gradient](#gradients), off by default | Off |
+| Key gradient on every key | Toggle; paints the key gradient on every key, not only the letters. Greyed out until there is a key gradient | Off |
+| Key text | Color | `#E9E9EE` |
+| Modifier keys | Color, alpha | `#222428` |
+| Modifier key text | Color, alpha off, Auto → Key text | Auto |
+| Key hint text | Color, alpha, Auto → the key's own text color at 55% opacity | Auto |
+| Enter key | Color, alpha | `#4C8DF6` |
+| Enter key icon | Color | `#0B1220` |
+| Pressed key | Color, Auto → blended from Letter keys and Accent | Auto |
+| Shape while pressed | Row → the Key shape picker without None, or Same as the key | Same as the key |
+| Highlight around a pressed key | Color, alpha, Auto → no highlight | Auto |
+| Highlight width *(highlight color set)* | Slider, 1–6dp | 3dp |
+| Pressed key text | Color, Auto → Key text. Advanced | Auto |
+| Pressed function key text | Color, Auto → Modifier key text. Advanced | Auto |
+| Pressed Enter icon | Color, Auto → Modifier key text. Advanced | Auto |
+| Key border | Color, Auto → no border | Auto |
+| Border width *(border color set)* | Slider, 0–3dp | 0dp |
+
+The Key shape row opens a dialog rather than filling a segmented row. Forty-odd names don't fit side by side, and a name on its own doesn't tell you much. So the dialog is a grid that draws each shape at key proportions and at this theme's corner radius, with its name under it. Rounded and Cut both follow the corner-radius value (global or per-theme, see [Corners](#corners)), but Cut clamps its own radius to 2–14dp regardless of the slider. All the others size themselves off the key's own width and height, and ignore the slider. Shape descriptions are on [the theme editor page](/themes/editor/#key-shapes). Setting a key border color alone shows no visible border until you also raise **Border width** above 0.
+
+### Key textures
+
+| Setting | Control | Default | Shown when |
+|---|---|---|---|
+| Letter keys | Picks an image from the gallery | None | Always |
+| Modifier keys | Same | None | Always |
+| Enter key | Same | None | Always |
+| Space bar | Same | None | Always |
+| Pressed keys | Same | None | Always |
+| Key preview popup | Same | None | While Key popup is on |
+| Crop / Stretch / Tile | Segmented row | Crop | Any slot has an image |
+| Texture opacity | Slider, 10–100% | 100% | Same |
+
+Six slots when Key popup (under Key press) is on, five without it, one image each, drawn over the key colour and clipped to the key shape. One picture in **Letter keys** is enough to theme the board: the other slots fall back to it or to plain colour rather than sitting empty. Each image is stored downscaled to 512px. A row with one set shows it as a thumbnail, with a bin icon to clear it. Textures travel inside an exported theme.
+
+### Single-key styles
+
+| Control | What it does |
+|---|---|
+| Pick on keyboard | Turns the pinned preview into a picker: pressing a key opens its style under the preview. Chips above the preview switch it to Letters, Symbols, Symbols 2, Fn (when the layout has one) or any panel that is a grid of keys |
+| Add a key | Dialog: type a letter, or pick one of Enter, Space, Shift, Delete, Symbols, Emoji, Languageswitch (the globe key) |
+| A key's row | Opens that key's own style, below |
+| Bin icon | Drops the whole override for that key |
+
+A key's style:
+
+| Control | What it does |
+|---|---|
+| Key background, Key text, Key hint text, Key border | This key's own colours; Auto follows the theme |
+| Popup background, Popup text | Its preview bubble's colours. Hidden while key popups are off |
+| Key image | A picture for this one key, drawn at the theme's texture fit and opacity. Bin icon clears it |
+| Press effect | Automatic, Stars, Hearts, Sparkle, Confetti, Emoji (with its own emoji field). Hidden under reduce motion |
+| Key text while pressed | This key's label colour while held; Auto follows its class's pressed text |
+| Bold label | Automatic / Off / On |
+| Frosted glass | Automatic / Off / On; only on a theme with frosted glass |
+| Label size | Switch to set one, then a slider from 30% to 200% of a letter's size |
+
+A letter's style follows that letter onto every layout that has it. A key that does one particular thing (an arrow or Home on the text-editing pad, a tool key, a page key) is styled for that thing alone, and a style an older or imported theme gave the whole family still reaches every key with none of its own. The sheet opens half-way, so the pinned preview shows each change as you make it. Anything you leave unset keeps following the theme, and an armed or locked modifier still shows the accent or pressed face whatever colour you gave it. A label size the layout gave the key in the layout editor beats the theme's.
+
+### Stickers
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Add a sticker | Picks an image from the gallery | Up to 6 | None |
+| Position, across | Slider | 0–1 (fraction of the grid's width) | 0.5 |
+| Position, down | Slider | 0–1 | 0.5 |
+| Size | Slider | 0.05–0.8 (fraction of the grid's width) | 0.25 |
+| Rotation | Slider | -180° to 180° | 0° |
+| Opacity | Slider | 10–100% | 100% |
+
+Purely decorative images laid over the keys. The layer takes no touches, so typing goes straight through. You adjust each sticker's five sliders over a live miniature of the board. Positions are fractions of the key grid rather than pixels, so a sticker keeps its place across widths and orientations.
+
+### Accent
+
+| Setting | Control | Default |
+|---|---|---|
+| Accent | Color | `#8AB4F8` |
+| Gesture trail | Color, alpha, Auto → Accent | Auto |
+
+### Popups
+
+A section of its own, opened from the **Popups** row under [Toolbar, strip and popups](#toolbar-strip-and-popups) or the **Popups** chip while picking. It opens with a drawing of the key bubble and the press-and-hold alternates in the draft theme.
+
+| Setting | Control | Default |
+|---|---|---|
+| Popup background | Color, alpha, Auto → computed scrim | Auto |
+| Popup text | Color, Auto → Key text | Auto |
+| Popup shape | Row → the same picker dialog Key shape uses | follows <SettingsPath path="Key press / Key popup / Popup shape" /> |
+| Popup placement | Segmented row: Default / On the key / Floating | Default (follows <SettingsPath path="Key press" />) |
+| Popup outline | Color, Auto → no outline | Auto |
+| Popup outline width *(outline color set)* | Slider, 0–3dp | 0dp |
+| Highlight shape | Segmented row: Circle / Square / Border; the highlight under your finger in the press-and-hold alternates | Circle |
+| Menu shape | Row → the same picker dialog | Automatic (a safe derivative of Popup shape) |
+
+Accent drives the shift-on tint, the active-tool highlight, and buttons across the panels. Popup shape covers every popup surface, from the character bubble to the long-press alternates, the language list, and the panel menus. Menu shape is the exception. On **Automatic**, the list menus take Popup shape only when it's one of the four plain outlines (Rounded, Square, Cut, Squircle), and fall back to Rounded otherwise, since a slanted or scalloped menu clips its own rows. Picking a shape here overrules that.
+
+### Toolbar, strip and popups
+
+Each part opens as a section on the page under the pinned preview, one at a time, closed by Back or the × beside its title.
+
+| Control | What it does |
+|---|---|
+| Toolbar | Opens the toolbar's section, below |
+| Suggestion strip | Opens the strip's section, below. The preview shows a few sample words on the strip while it's open |
+| Popups | Opens the [popups](#popups) section |
+| Pick on the keyboard | The same picker as under Single-key styles: a tool on the preview opens the toolbar's section, a suggestion the strip's, a key its own style. Also the **Tap a part to style it** button under the preview |
+
+The toolbar's section:
+
+| Setting | Control | Default |
+|---|---|---|
+| Toolbar background | Color, alpha, Auto → Suggestion strip, then the board | Auto |
+| Tool background shape | Row → the same picker dialog Key shape uses | follows <SettingsPath path="Appearance / Toolbar / Tool background shape" /> |
+| Tool icons | Color, Auto → Key text at partial opacity over the board | Auto |
+| Tool circles | Color, alpha, Auto → computed | Auto |
+| Active tool circle | Color, alpha, Auto → same formula as Pressed key | Auto |
+| Tool outline | Color, alpha, Auto → no outline | Auto |
+| Tool outline width *(outline color set)* | Slider, 0–3dp | 0dp |
+
+**Toolbar background** paints the tools' own row and the suggestion strip while it shows the tools. The strip's own fill (**Suggestion strip**, on the strip's section) comes back the moment words arrive.
+
+The strip's section:
+
+| Setting | Control | Default |
+|---|---|---|
+| Suggestion strip | Color, alpha, Auto → the board | Auto |
+| Suggestion text | Color, Auto → Key text | Auto |
+| Other suggestions | Color, Auto → Suggestion text | Auto |
+| Other suggestions size | Slider, 50–120% in 5% steps | 100% |
+| Suggestion pills | Color with alpha, Auto → accent at 16% (dark) or 10% (light) | Auto |
+| Main suggestion pill | Color with alpha, Auto → Suggestion pills laid twice, or accent at 34% (dark) or 24% (light) | Auto |
+
+**Suggestion strip** also fills the other bars around the keys (the emoji row, the symbol row, the dictionary bar and the rest), and **Suggestion text** also colours the panels' body text. **Other suggestions** and its size row cover every word on the strip except the primary one, as a colour and as a share of the primary's size; the CJK conversion candidates and Avro's candidate list ignore both. The two pill rows only show on the keyboard while **Coloured suggestions** is on under Typing.
+
+### Panels & suggestions
+
+| Setting | Control | Default |
+|---|---|---|
+| Cards & search bar | Color, alpha, Auto → Modifier keys | Auto |
+| Secondary text | Color, alpha, Auto → Suggestion text at 65% opacity | Auto |
+| Dividers | Color, alpha, Auto → Suggestion text at 25% opacity | Auto |
+| Emoji search bar | Color, alpha, Auto → Cards & search bar | Auto |
+| Emoji search text | Color, Auto → Suggestion text | Auto |
+| Copied-text chip | Color, alpha, Auto → Accent at 20% (dark) or 11% (light) | Auto |
+| Copied-text chip text | Color, Auto → Suggestion text (icon and outline: Accent) | Auto |
+| Buttons on clips | Color, alpha, Auto → Key fill | Auto |
+| Icons on clip buttons | Color, Auto → Secondary text (Accent on a pinned clip) | Auto |
+
+"Cards & search bar" covers suggestion chips and the search bar surface across the tool panels. The emoji panel's search bar and the copied-text chip on the strip can take colours of their own with the four rows below it, and a HeliBoard theme's emoji search and clipboard suggestion colours land there on import. The strip's own colours moved to the strip's section under [Toolbar, strip and popups](#toolbar-strip-and-popups).
+
+Any row still on Auto shows an "Auto" label instead of a swatch; once you override it, its [color picker](/themes/editor/#the-color-picker) gains an **Auto** button next to Apply that clears the override again. See [Theme editor](/themes/editor/#options) for the exact fallback formula behind every Auto field.
+
+### Chips & buttons
+
+| Setting | Control | Default |
+|---|---|---|
+| Chip text | Color, Auto → Modifier key text, then Key text | Auto |
+| Selected chip | Color, alpha, Auto → Active tool circle | Auto |
+| Selected chip text | Color, Auto → Accent | Auto |
+| Chip outline | Color, Auto → no outline | Auto |
+| Chip outline width *(outline color set)* | Slider, 0–3dp | 0dp |
+| Chip shape | Row → the same picker dialog Key shape uses | Rounded |
+| Chip corner radius *(Rounded or Cut only)* | Slider, 0–24dp | 12dp |
+| Card shape | Row → the same picker dialog | Automatic (a safe derivative of Chip shape) |
+
+Chips are the small tappable surfaces inside the tool panels: style pickers, tab strips, converter controls, search bars, and the buttons a plugin draws. Their background is the **Cards & search bar** colour above, and this group styles the rest of them. The radius slider only appears for the two shapes that read a radius. Card shape follows the same safety rule as Menu shape, so the bigger surfaces fall back to Rounded when the chip shape is a decorative one.
+
+The panels' own keypads are keys rather than chips (calculator, numpad, the converters, the text-editing pad), so they follow the theme's key shape and key border instead.
+
+### Corners
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Corners" />
+
+| Setting | Control | Range | Default when enabled |
+|---|---|---|---|
+| Theme-specific corner radii | Toggle | On / Off | Off |
+| Key corner radius *(on)* | Slider | 0–28dp | seeded from <SettingsPath path="Appearance / Keys / Key corner radius" /> (8dp) |
+| Popup corner radius *(on)* | Slider | 0–40dp | seeded from <SettingsPath path="Key press / Key popup / Popup corner radius" /> (12dp) |
+| Tool circle radius *(on)* | Slider | 0–20dp, "off" at 0 | seeded from Appearance → Toolbar → Tool circle radius (20dp) |
+| Function key corner radius *(on)* | Slider | Same as letters, or 0–28dp | Same as letters |
+| Enter and space corner radius *(on)* | Slider | Same as letters, or 0–28dp | Same as letters |
+
+Off by default, so a theme follows the three global sliders: two under Appearance, and the popup one under Key press. Turning the switch on seeds the first three radii from their global counterparts at once, and turning it off clears all five back to following the globals again. The function key radius covers every key that types no text (Shift, Delete, ?123, 🌐, the arrows), and the Enter and space radius covers those two keys; on "Same as letters" each follows Key corner radius. A single-key style's own radius wins over both.
+
+### Layout
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Layout" />
+
+| Setting | Control | Range | Default when enabled |
+|---|---|---|---|
+| Layout for this theme | Toggle | On / Off | Off |
+| Tool background width *(on)* | Slider | 38–64dp | your current global value |
+| Toolbar height *(on)* | Slider | 24–80dp | your current global value |
+| Popup height *(on)* | Slider | 32–160dp | your current global value, one per bubble style |
+| Key height *(on)* | Slider | 24–100dp | your current global value |
+| Number row height *(on)* | Slider | Same as keys, 24–100dp | your current global value |
+| Key spacing *(on)* | Slider | 0–2× | your current global value |
+| Left padding *(on)* | Slider | 0–30% | your current global value |
+| Right padding *(on)* | Slider | 0–30% | your current global value |
+| Key label font size *(on)* | Slider | 0.7–1.5× | your current global value |
+| Bold key labels *(on)* | Toggle | On / Off | your current global value |
+| Key hint font size *(on)* | Slider | 0.5–2× | your current global value |
+| Gesture trail width *(on)* | Slider | 2–24dp | your current global value |
+| Gesture trail opacity *(on)* | Slider | 10–100% | your current global value |
+
+A second opt-in group, off by default. One switch seeds every value in the group from your current global settings, and turning it off clears them all again. A theme either carries its own sizes or carries none of them. Each row is named after the global row it takes over. The global row itself is hidden while the theme pins it, unless **Show switched-off settings** is on; then it stays greyed out and its long press sends you here by name. Screen-specific sizes from Layout settings (folded, unfolded, landscape) still win over a theme's own.
+
+Popup height is the height of the key-preview bubble. The global slider keeps one value for the on-key bubble and another for the floating one, and the theme stores the same pair, seeded from both global values at once. The slider shows the height of the style the theme is drawing: its own placement if it sets one under Popups, otherwise the global **Popup on key** switch. A drag changes that style's height only.
+
+### Animation
+
+This whole section, heading included, is hidden while **Reduce motion** (under Accessibility) is on, since neither control could change anything the board draws.
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Animation | Segmented row | None / Flow / Hue cycle | None |
+| Speed *(not None)* | Slider | 0.25×–3× | 1× |
+
+Flow drifts the board gradient along its own axis, or orbits the center for a radial gradient. Hue cycle slowly rotates the hue of the board gradient, or of the solid board color if no gradient is set. Animation only runs while the keyboard is on screen. Three built-ins ship with it on: Sunset drift and Cyberpunk use Flow, and Aurora uses Hue cycle. Every other built-in, and every fresh custom theme, starts on None.
+
+### Key press effect
+
+This whole section is also hidden while **Reduce motion** is on, for the same reason.
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Effect | Segmented row | None / Stars / Hearts / Sparkle / Confetti / Emoji / Images | None |
+| Emoji to throw *(Emoji only)* | Text field, up to 16 characters | Any emoji | Empty |
+| Particle images *(Images only)* | Picks images from the gallery | Up to 6 | None |
+| Intensity *(any effect)* | Slider | 0.4×–2.4× | 1× |
+
+A small particle burst under every key press. With **Emoji**, each character you type into the field becomes its own particle kind. With **Images**, each picture does. Transparent PNGs look best. The effect never plays under reduce motion or power saving, and high contrast keys drops it along with the rest of the decoration.
+
+### Key material
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Material | Choice | None / Custom / Key cap / Metal / Wood / Stone / Stitched cloth / Leather / Carbon fibre / Paper cut-out / Letterpress / Neon / Holographic / Terminal / Cartoon / Art glass / Candy / Ceramic / Resin / Arcade button / Typewriter / Instrument panel / Molten / Soft (neumorphic) / Pixel block / Dot matrix | None |
+| Key cap height | Slider | 0–8 dp | The material's |
+| Top face inset *(advanced)* | Slider | 0–6 dp | The material's |
+| Cap side shade *(advanced)* | Slider | 0–60% | The material's |
+| Gloss | Slider | 0–100% | The material's |
+| Light direction *(advanced)* | Slider | −60° to 60° | The material's |
+| Surface texture | Choice | None / Grain / Linen / Dots / Scan lines / Brushed / Wood grain / Stone / Paper / Carbon weave / Leather / Pixels / Planks | The material's |
+| Texture strength | Slider | 0–100% | The material's |
+| Edge | Choice | None / Stitching / Glow / Ink outline / Glazed rim / Pressed in / Double ring / Dotted / Pixel bevel | The material's |
+| Edge colour | Colour, or Auto | Any | Auto |
+| Edge width *(advanced)* | Slider | 0.1–6 dp | The material's |
+| Label effect | Choice | None / Glow / Pressed in / Raised / Shadow / Dot matrix | The material's |
+| Rainbow sheen | Slider | 0–100% | The material's |
+| Soft shadow | Slider | 0–100% | The material's |
+
+Every control after the first shows the material's own value until you change it. Picking another material clears the changes.
+
+### Key caps art
+
+| Setting | Control | Default |
+|---|---|---|
+| Theme picture | Opens **Select a background**; puts the picture you select on the keys. It's the same picture as **Background image** under Board | None |
+| Picture on the keys | Toggle; cuts the background image across the keys, needs an image, [details](/themes/backgrounds/#picture-on-the-keys) | Off |
+| Keys with the picture *(Picture on the keys on)* | Opens a preview of the keyboard: tap keys to put the picture on them or take it off, or pick **All keys**, **Letter keys only** or **No keys**; [details](/themes/backgrounds/#choosing-which-keys-show-it) | All keys |
+| Picture for the keys *(Picture on the keys on)* | Selects a picture for the keys of their own, or changes or removes it; the board then shows Theme picture. Its **Swap** button trades the two pictures, [details](/themes/backgrounds/#a-picture-of-their-own-for-the-keys) | None (the keys show Theme picture) |
+
+Until 0.6.8 **Picture on the keys** sat under **Image blur** in the Board section.
+
+### Moving background
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Effect | Choice | None / Snow / Rain / Code rain / Bokeh / Stars / Warp speed / Fireflies / Dust / Embers / Bubbles / Confetti / Fireworks / Aurora / Nebula / Lava lamp / Waves / Smoke / Dot grid / Contour lines / Equaliser / Scanner / Sheen / Ripples / Colour orbs / Paint splash / Ink blot / Light pool / Colour flood / Smoke puff / Glint / Pop / Swoosh / Specks / Meld | None |
+| Amount | Slider | 0–100% | 50% |
+| Speed | Slider | 0–3× | 1× |
+| Brightness | Slider | 0–100% | 60% |
+| Size | Slider | 0.5–2× | 1× |
+| Reacts to typing *(not on splashes)* | Slider | 0–100% | 0% |
+| First colour, Second colour | Colour, or Auto | Any | The accent, the label colour; on a splash, a new colour for each press |
+
+A still picture under reduce motion or power saving. The splashes, from Paint splash to Meld, are drawn over the keys only while you type, and not at all under reduce motion or power saving.
+
+### Key lighting
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Pattern | Choice | None / Steady / Breathe / Wave / Sweep / Twinkle / Heartbeat / Pressed key / Ripple / Echo / Splash / Cross / Rain | None |
+| Light on | Choice | Key faces / Key edges / Behind the keys / Filled key / Two-tone fill / Glitter | Behind the keys |
+| Colour choice | Choice | Light colour / Bright, each press / Pastel, each press / Sky / Candy / Ocean / Peach / Spring / Festival / Dusk / Lagoon / Your own colours | Light colour |
+| Light colour | Colour, or Auto | Any | The accent |
+| Light colour 1 to 4 | Colour, Add a colour | Up to four colours | The set's colours. Only shown for a set of colours |
+| Brightness | Slider | 0–100% | 60% |
+| Glow size | Slider | 0–24 dp | 8 dp |
+| Speed | Slider | 0.25–4× | 1× |
+| Rainbow spread | Slider | 0–360° | 0° |
+| Fade time *(press patterns only)* | Slider | 100–2400 ms | 700 ms |
+
+Off under reduce motion and power saving.
+
+### Touch bloom
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Touch bloom | Toggle | On / Off | Off |
+| Key motion | Choice | Sink / Grow / Shrink / Rise / Tilt / Jelly / Pop / Squish / Fade | Sink |
+| Light colour | Colour, or Auto | Any | The accent |
+| Light strength | Slider | 0–100% | 60% |
+| Reach | Slider | 40–240 dp | 96 dp |
+| Key dip | Slider | 0–100% | 50% |
+| Wobble | Slider | 0–100% | 50% |
+
+Light from your finger and the keys near it dipping, following a glide; the key preview bubble lights up in the same colour. Off under reduce motion, power saving and high contrast.
+
+### Glide trail
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Trail colours | Choice | One colour / Rainbow / Neon / Fire / Galaxy / Pastel / Ocean (Your own, once edited) | One colour |
+| Trail colour 1–6 | Colour, cleared to remove it | Any | The palette's |
+| Add a colour | Button, under six colours | n/a | n/a |
+| Colour flow | Slider, with two colours or more | 0–2 turns a second | 0 |
+| Glow | Slider | 0–100% | 0% |
+| Sparkles | Choice | None / Stars / Sparks / Confetti / Glitter dust / Mixed | None |
+| Burst on lift | Toggle | On / Off | Off |
+| Sparkle amount | Slider, with sparkles or a burst | 0.25–3× | 1× |
+| Rings | Choice | None / On touch / On lift / Both | None |
+| Ring size | Slider, with rings | 24–200 dp | 72 dp |
+| Glide lights keys | Toggle | On / Off | On |
+
+The colours run from the tail of the trail to your finger. **Glide lights keys** makes each key a glide crosses react as if pressed, for key lighting, press splashes and Reacts to typing. Sparkles, rings, the burst and the colour flow are off under reduce motion and power saving; high contrast keeps only the single trail colour.
+
+### Key art
+
+| Setting | Control | Default |
+|---|---|---|
+| Load key art from a file | Opens a file picker for a skin (JSON) | None |
+| Remove key art | Button, while the theme has some | — |
+
+### Font and sound
+
+| Setting | Control | Default |
+|---|---|---|
+| Key font | Row → picker of the fonts on this device | Follow settings |
+| *(a script's name)* font | Row → picker for that script | Only listed for scripts the theme names |
+| Add a font for a script | Row → script picker, then a font picker | n/a |
+| Key sound | Row → picker of the sounds on this device | Follow settings |
+
+Both are referenced by name, never copied into the theme file. Import a theme without the font or sound installed and it falls back to your own global choice. **Key font** covers Latin, Cyrillic and Greek only. Every other script keeps its automatic Noto face unless the theme names one for it. The theme sits between your two kinds of pick in <SettingsPath path="Appearance / Keyboard font" />: a per-script face you chose yourself beats the theme's face for that script, and the theme's own **Key font** beats your English pick. See [Theme editor](/themes/editor/#font-and-sound) for the id forms that travel between devices.
+
+### Gradients
+
+The **Gradient background** (Board) and **Key gradient** (Keys) rows share one editor. Turning the switch on seeds a default: the board gradient starts as a 135° linear blend from Background to Accent, and the key gradient as a subtle 90° white sheen. A live gradient strip sits above the controls.
+
+| Setting | Control | Range |
+|---|---|---|
+| Type | Segmented row: Linear / Radial / Sweep | n/a |
+| Angle *(Linear, Sweep only)* | Slider | 0–360° |
+| Color stops | 2 to 4 color rows, alpha supported on each | **Add color** / **Remove color** |
+
+### Cropping an image
+
+<PhoneFrame caption="Cropping a background image: pinch to zoom, drag to reposition, three aspect presets.">
+![Cropping a background image: pinch to zoom, drag to reposition, three aspect presets.](@assets/screens/reference/settings/themes-editor-crop.webp)
+</PhoneFrame>
+
+Pinch to zoom, up to 6×. Drag to pan. The image always scales to fill the frame, so there's never a gap at the edges. Four aspect presets: **Keyboard** (2.4:1, the default), **Wide** (1.7:1), **Square** (1:1), and **Free**, which takes the picture's own ratio so nothing is cut. Free is the one for a split or floating keyboard, which is none of the three fixed shapes. Confirming writes a new JPEG and deletes the source file. The crop isn't reversible from inside the editor, so re-picking the original photo starts a fresh crop.
+
+### The color picker
+
+Tapping any color row opens the same dialog. A split preview strip sits at the top: the color you opened with on the left, the color you have now on the right, and pressing the left half reverts. Below it is a hue and saturation wheel, plus a Brightness bar and, on fields that support alpha, an Opacity bar; a button in the title bar swaps the wheel for separate Hue and Saturation bars, which TalkBack can also read and set. Then a hex field, taking 3, 6, or 8 hex characters (a 6-character value keeps whatever opacity was already set, rather than forcing it opaque), and 21 preset swatches: the 15 seed colors plus 6 grayscale steps from white to black. **Apply** confirms and **Cancel** discards. An **Auto** button appears only on fields that have a fallback and are currently overridden, and it clears the override back to Auto.
+
+## Details & edge cases
+
+- **When Auto theme is on, the gallery shows a banner with a Turn off button** instead of a note, since picking one theme by hand does nothing until it is off.
+- **The editor's sixteen sections are collapsed cards.** Tap a header to open it; the state is remembered, and the live preview stays pinned under the title while you scroll.
+- **No per-row restore buttons on either screen.** The app-wide [putting one setting back](/reference/settings/#putting-one-setting-back) control doesn't appear here, because a theme is something you built rather than a setting the app shipped a default for. Undo works the way each thing itself works. A colour row goes back with its picker's **Auto** button. The two opt-in groups (theme-specific corner radii, layout for this theme) clear by switching the group off. A look, sticker or single-key style goes by deleting it. And the built-in you copied from is still sitting in the gallery if you want to start over.
+- **Editing an existing custom theme doesn't switch to it.** Opening the pencil on a theme already in Your themes only opens the editor. Only Create, the built-in pencil (duplicate), and Import set the opened theme as active, as a side effect of those specific actions.
+- **"Landscape background image" is reached only through a specific theme's editor**, not from the gallery screen itself. Its settings-search entry is filed under the gallery's breadcrumb anyway, because the editor needs a real theme open and search alone can't supply one.
+- **Mode, Material You colors, and the Auto trigger picker have no settings-search entry.** They're real rows on the gallery screen, but searching for "Mode" or "Trigger" won't surface them directly. Search "themes" or "auto theme" instead. Light theme, Dark theme, Change the theme, and Change the theme now are all indexed.
+- **Deleting a theme takes it out of every set that named it.** The half falls back to another theme in its set, or to the single theme it was showing when the set empties. The Random setting itself stays on, so putting a set back together is a matter of ticking themes rather than finding the control again.
+- **The picker list is sorted, not stored order.** Themes that stand alone come before the families in each part of the list, so a theme with no family can never appear directly under a family's name. Your own themes sit under a heading of their own, sorted by name.
+- **The last ticked theme can't be unticked.** Its checkbox goes flat rather than clearing the set, because a random half with nothing in its set has nothing to show.
+- **A random half changes between sessions, never during one.** The new theme is selected as the keyboard comes up. Turning the interval down to Every hour does not mean the theme changes while a field is open: it means the next keyboard that opens after the hour is up gets a new one.
+- **The three corner radii are symmetric with the globals, but the globals aren't all on one screen.** Key corner radius and Tool circle radius come from Appearance. Popup corner radius comes from Key press, which is easy to miss when you're hunting for it under Appearance with the other two.
+- **Deleting or exporting is only offered for Your themes.** The Default card and every built-in card skip both buttons. A built-in's pencil makes an editable copy instead of opening it directly.
+- **Changing the seed keeps a photo visible.** A seed swatch or the light/dark switch rebuilds every color. But when the theme has a background image, how see-through the board and keys are carries across rather than resetting to opaque.
+- **The photo rows are conditional, and so is their settings-search behavior.** Rotating background and Photo services are reachable from search whether or not their rows are currently visible in the editor, because search navigates to the screen directly.
+- **No build differences.** Every control on both screens behaves the same in every build: colors, gradients, images, corners, animation, photos.
+
+## Related pages
+
+- [Theming overview](/themes/overview/): why you'd pick each mode, the full built-in theme list, and how Auto's three triggers behave.
+- [Theme families and looks](/themes/families/): family cards, the swatch dots, the Grouped and Separate gallery styles, and building a multi-look theme.
+- [Theme editor](/themes/editor/): the guided walkthrough of building a theme, with the exact fallback formula behind every Auto color.
+- [Image backgrounds](/themes/backgrounds/): the background-image picker, crop, opacity, and blur controls in full.
+- [Online photos and rotation](/themes/online-photos/): searching Unsplash and Pexels, the photo collection, and the background that changes on a schedule.
+- [Sharing themes](/themes/sharing/): exporting, importing, and installing a theme from an addon repository.
+- [Appearance](/reference/settings/appearance/): the Style group Keyboard themes opens from, alongside Keyboard font and Icons.
+- [Keyboard font](/reference/settings/fonts/) and [Icons](/reference/settings/icons/): the two other Style rows, holding the global choices a theme's own font, key label size and bold-label settings sit on top of. Icon glyphs are the one part of the look a theme has no say over.

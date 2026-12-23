@@ -1,0 +1,148 @@
+---
+title: "Sharing themes"
+description: "Export a theme as a file, import someone else's, or publish it in an addon repository."
+sidebar:
+  order: 7
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+Every theme, yours or a built-in, exports to a single self-contained file. Any `.wmtheme.json` file imports back in, no matter where it came from. An addon repository serves that same format, so publishing a theme takes no extra packaging step.
+
+<PhoneFrame caption="The theme gallery: the create and import actions above the cards, and an export icon on each card.">
+  <Shot id="themes/gallery-export-import" alt="The theme gallery, with export and import actions above the cards." />
+</PhoneFrame>
+
+## Exporting a theme
+
+<SettingsPath path="Appearance / Keyboard themes" />
+
+Every card in the gallery has an export icon (a small upload glyph), except the **Default (system)** card. That one is generated live from your device's Material You color scheme rather than stored anywhere, so there's nothing fixed to export. Custom themes and every built-in theme export fine.
+
+Tap export and the system "Save as" picker opens, so you choose the destination and filename yourself. The suggested name is the theme's own name plus the `.wmtheme.json` extension, so a theme called "Midnight" suggests `Midnight.wmtheme.json`. The picker uses the plain `application/json` MIME type on purpose rather than a custom one, so file managers and chat apps don't hide the file the way they might hide an unrecognized vendor type.
+
+What a card exports depends on how the gallery is drawing it. A grouped family card exports the whole family, every look in one file. A separate card exports the single look it shows, with the other looks and the group name stripped out, so the person you send it to gets one theme rather than a family with holes in it. Flip **Theme gallery style** if you want the other one; see [Theme families and looks](/themes/families/). From the next version after 0.6.9rc1, the file also says which look the card was showing, and an import switches the keyboard to that one. Before, it always switched to the family's first look, so a family whose second look had the pictures came back as a plain keyboard until you picked the other dot on its card.
+
+The exported file is the whole theme, written as plain JSON with no wrapper or format tag around it: colors, gradients and radii, but also the typeface, sound and key-texture choices the theme carries. Unlike a layout or settings export, a theme file identifies itself by its `.wmtheme.json` extension rather than by a marker inside. If the theme has a background image, the app reads that image off disk and embeds it as base64 instead of leaving behind a path that only exists on your device. The export is self-contained, so opening it on another phone doesn't mean re-picking the photo. A theme with no background image has empty image fields. There's no size limit on a local export, so a theme with a large background photo or GIF makes a correspondingly large file. An import reads files up to 64 MB (32 MB up to 0.6.9rc1), and pictures take up about a third more room in the file than on the phone. The app tells you after an export if the file is over that, or if one of the theme's pictures couldn't be read and isn't in the file. Up to 0.6.9 a very large picture, such as a GIF of around 35 MB, could be left out as unreadable even though the keyboard showed it, because the export read the whole picture into memory at once; it now copies each picture into the file a piece at a time, so size alone no longer drops one.
+
+### Sharing your whole setup
+
+A theme leaves a lot to your settings unless you set it in the theme editor: the keyboard font, the icons, the key sound, the shape behind the tools. Your friend's phone then fills those in from their settings, and the theme looks different there.
+
+New in 0.6.9, exporting the theme you're using asks about that when there's anything to ask about. The dialog lists what the theme doesn't hold, and you pick **Whole setup** or **Theme only**. A whole setup puts these in the file:
+
+- The fonts your keyboard draws in, as the font files themselves, so the other phone needn't have them. A Google font goes by name. A font over 12 MB also goes by name only, and the dialog says so.
+- Every icon you changed under <SettingsPath path="Appearance / Icons" />, whether it came from a pack, from Your icons or from the built-in set, tool icons included.
+- The shapes, corners and text sizes you changed, the glide trail's width and opacity, and the key sound. A sound you installed goes by name.
+
+The keyboard's height and side margins stay out, since they fit your hand and your screen. So do settings that aren't about looks.
+
+On import the fonts join <SettingsPath path="Appearance / Keyboard font" /> and everything else goes into the theme, where the theme editor can change or remove it. The importer's own font and icon picks still win over the theme's, as with any theme. Versions before 0.6.9 read the file too, without the fonts.
+
+The same choice is a check box in [Share with everyone](/addons/community/#sending-a-theme), off to begin with. Send only fonts and icon packs you may pass on.
+
+## Importing a theme
+
+There are three ways a theme gets imported, and they don't all behave the same way: two apply the theme immediately, one doesn't. The **Import a theme** row near the top of Keyboard themes opens a sheet with every source in one list. **Theme file** reads this app's own format and **Screenshot** reads a picture. Under **From another keyboard**, the eight entries **FlorisBoard**, **HeliBoard**, **FUTO**, **Multiling O**, **Kinetica**, **Clink**, **Kyng** and **Gboard** read someone else's format rather than this one. The other formats and the screenshot are covered separately below. In this page, a "button" for one of these sources is its entry in that sheet.
+
+### From a theme file
+
+<SettingsPath path="Appearance / Keyboard themes / Import a theme" />
+
+**Theme file**, first in the **Import a theme** sheet, opens a file picker scoped to JSON-ish files. It's intentionally permissive about the exact MIME type, since file providers report a `.json` file as `text/plain` or `application/octet-stream` about as often as they get it right. Pick a `.wmtheme.json` file and it's added to Your themes under a freshly generated ID.
+
+A JSON theme in no format at all also imports here: the kind a chat assistant writes when asked for "a keyboard theme", or a file made for some other keyboard. The app reads it for the colours it names (`background`, `keyText`, `keys.enter.background`, `accent` and the like), along with gradients, a pill or rounded key and its corner radius, key opacity, glass keys, a jelly press, glows on single keys and placed colour pools. Anything it has no name for is left out. A file that names no board colour and no key colour isn't treated as a theme at all. The same file also opens from a file manager when no other format claims it. The ID stored inside the file itself is discarded, so importing the same file twice creates two separate custom themes rather than updating one in place. Any embedded background image is written back out to local storage as part of the import. If a picture can't be saved, or the file is damaged or too large, the import says so rather than leaving you with a plain theme.
+
+Importing this way both adds the theme and switches the keyboard to it immediately: there's no separate confirmation step for "use it now."
+
+### Several files at once
+
+Every import source that opens a file picker takes more than one file: **Theme file**, **FlorisBoard**, **FUTO**, **Kinetica**, **Clink**, **Gboard**, and **Open a file** under **HeliBoard** and **Multiling O**. Hold a file in the picker to start selecting, tick the rest, then confirm. The files are read one after another through the same reader a single file goes through, and the import ends on one message instead of a dialog per file: how many themes came in (*"The app imported 7 themes"*), then, under it, the names of any files that could not be read (*"The app could not read 1 file: notes.txt"*). A file that fails doesn't stop the ones after it.
+
+A batch saves without switching the keyboard to anything, even from **Theme file**, which applies a single file straight away. There's no theme in a batch you picked over the others, so the keyboard keeps what it's wearing until you tap a card. A Gboard file skips its preview in a batch, and an Rboard pack in the batch adds every theme inside it, the way **Add all** does. **Screenshot** isn't a batch import: the pictures it takes are views of one keyboard, read together into one theme.
+
+From a file manager or another app, select several theme files and share them to WM Keyboard (**Import into WM Keyboard** in the share sheet). They come in one after another, each with the same confirm dialog a single file opened from the Files app shows, up to 50 files per share.
+
+To send several themes the other way, long-press a card in Your themes, tick the others, and press the upload icon in the bar at the bottom. It saves one `.zip` holding a `.wmtheme.json` file per theme. **Import** takes that zip back as it is: every theme in it is added, none switched to, and one message counts them. A large zip (a collection of a couple of hundred themes) shows how many it has read so far while it works, and its themes are saved together at the end in one go. The same goes for many theme files picked at once. The zip can also be opened straight from a file manager or shared to WM Keyboard from a chat app: it asks before importing, then adds every theme in it the same way, without switching to any. Each file inside is an ordinary theme file, so one taken out of the zip by hand imports on its own too.
+
+### By opening the file elsewhere
+
+Tapping a `.wmtheme.json` file in a file manager, or choosing "open with" on one from a chat app, hands it to a small confirmation dialog rather than dropping you into the settings app. It asks "Import *theme name*?" with the note that the theme is added to your themes and applied to the keyboard, then **Import** and **Cancel**. Confirming has the same immediate-apply effect as the in-app Import button: added to Your themes and switched on right away.
+
+:::caution
+A theme file carries no format tag, so the app recognizes one in two ways: by its `.wmtheme.json` name, or by the color fields every export writes. The second is what catches a theme whose name got lost on the way, as happens with files opened from Telegram and other chat apps or downloaded in a browser. A hand-written JSON file that leaves those fields out and isn't named `.wmtheme.json` won't be read as a theme; WM Keyboard offers to open it in its editor instead. The in-app Import button above isn't affected, since it doesn't check either.
+:::
+
+<PhoneFrame side caption="Opening a theme file from a file manager shows a one-tap import confirmation.">
+  {/* shot: themes/file-import-confirm */}
+</PhoneFrame>
+
+### From an addon repository
+
+See [Addon repositories](/development/addon-repos/) for how repositories work generally. Installing a theme from one behaves differently from the two file-based flows above: it's added to Your themes but not switched on automatically. Browsing a repository shouldn't repaint your keyboard behind your back, so after the install finishes you get a separate, dismissable prompt: "*Theme name* is installed", asking "Use it as your keyboard theme now?" with a **Switch to it** button and a **Not now** dismiss option. Declining leaves the theme sitting in Your themes, installed but not worn, until you tap it yourself.
+
+A theme listing in a repository also isn't previewable in the addon browser the way a dictionary or sticker pack is. You judge a theme by seeing the keyboard wearing it, which a static preview panel can't honestly show. Unlike a plugin, a theme's checksum in the repository manifest is optional rather than enforced, since a theme isn't executable code. A theme with no checksum installs exactly like one that has it, with no extra warning either way.
+
+### From a FlorisBoard file
+
+The gallery's **FlorisBoard** button reads FlorisBoard's own `.flex` theme packages instead of `.wmtheme.json`, and converts every theme inside one into a custom theme here. A converted theme is saved without being switched on, so you can look at it before wearing it. You can open a `.flex` straight from a file manager too. A file that carries both a day and a night version becomes one theme with two looks rather than two entries. Both FlorisBoard style formats are read, the 0.4 one and the 0.5 one. What converts cleanly and what gets reported instead of guessed at are in [Importing other keyboards](/reference/importing-other-keyboards/).
+
+### From a HeliBoard or LeanType theme
+
+The **HeliBoard** button reads the colour themes those two keyboards share. They have no theme file at all: a theme is a line of JSON copied out of the menu at the top of their colour screen, which is why their themes circulate as forum posts. So the button asks where yours is, **Paste** or **Open a file**, and reads either. Both of that keyboard's export shapes work, the ten named colours and the forty-odd internal roles of its *all colours* mode. Like a FlorisBoard import, the theme is saved without being switched on, and the result message says how many of its colours landed. See [Importing other keyboards](/reference/importing-other-keyboards/).
+
+### From a Multiling O theme
+
+The **FUTO** button reads a FUTO Keyboard theme `.zip`, the hand-written `theme.txt` kind or one saved by FUTO's own theme editor, with its background picture, font, key pictures and icons. Colours the theme takes from the wallpaper keep following your wallpaper. The theme is saved without being switched on, and the result message lists anything that did not come across, such as key pictures picked by row and column. A FUTO theme also opens from a file manager. See [Importing other keyboards](/reference/importing-other-keyboards/#futo-keyboard-themes).
+
+The **Multiling O** button reads the colours of a Multiling O Keyboard theme. That keyboard shares a theme as a block of text from its settings export, starting with `OK_Settings_Begin`, or as a link with the block in it. The button asks for **Paste** or **Open a file**, the same as the HeliBoard one. The theme is saved without being switched on, and the result message says how many of its colours landed. See [Importing other keyboards](/reference/importing-other-keyboards/#multiling-o-themes).
+
+### From a Kinetica backup
+
+Kinetica has no theme file: its look is a handful of settings (where the colours come from, light or dark, one typed colour, key borders and the swipe trail), and they travel in its backup. So the **Kinetica** button opens a file picker for that backup, the `kinetica_backup_….txt` that **Backup**, then **Export a backup**, saves in Kinetica's settings. Only the theme is read out of it; the words and the rest stay where they are. The colours are worked out by Kinetica's own rules, so a typed colour spreads over the keys, the bar and the popups as it did there. A theme set to follow the phone's light or dark mode comes across as one theme with a dark and a light look, and Material You comes across as a theme that follows the wallpaper. The theme is saved without being switched on, and the result message says what did not come across: a rainbow trail takes the theme's colour, and keys that light up under a swipe aren't drawn. Kinetica leaves its background picture out of its backup, so the picture has to be added again in the theme editor. A Kinetica backup also opens from a file manager. See [Importing other keyboards](/reference/importing-other-keyboards/#kinetica-themes).
+
+### From a Kyng share code
+
+Kyng shares a theme as one line of text that starts with `KBTH1.`. Copy it, then tap **Kyng**: the button reads the code straight from the clipboard, saves a theme of yours and doesn't switch to it. Text around the code, such as the rest of a chat message, is fine.
+
+Only the colours come across, and only from a palette made in Kyng. A code carries twelve colours when its palette is your own (the board, the keys and function keys and their pressed shades, the labels, the accent, the border, the shadow, and the key preview's fill and label). A code made with one of Kyng's built-in palettes, key styles, effects, lighting or backdrops names those by number in Kyng's own catalog instead; that catalog is Kyng's artwork, which this app doesn't carry, so the import says what it left out. In Kyng, make a palette of your own or change a built-in one before sharing to bring the colours over. The function keys' pressed shade is the one colour with nowhere to go here: this app works it out from the key colour. The border and shadow colours are kept at no width and no lift, since in Kyng the key style decides whether they show; set **Border width** or **Key shadow** in the editor to use them.
+
+### From a Clink theme
+
+The **Clink** button reads a `.clinktheme`, the file that **Export** in the theme menu of Clink (a keyboard for iPhone and iPad) saves, and the file its theme repositories publish. Newer versions of Clink wrap what **Export** saves in an encrypted package that only Clink opens. WM Keyboard recognises one and says so instead of importing it; the plain files Clink's theme repositories publish still import. The colours, gradients, key borders, shadows, key shape and bold labels come across, and a theme that switched with the phone's light and dark mode becomes one theme with a dark and a light look. The finish a Clink theme is drawn with (metal, stitched cloth, ceramic glaze, raised 3D caps, holographic foil and the rest) becomes the [key material](/themes/editor/#key-material) of the same kind, and its moving background (snow, bokeh, embers, a nebula) the [moving background](/themes/editor/#moving-background) of the same name. The theme is saved without being switched on. A `.clinktheme` also opens from a file manager, and a whole Clink theme repository can be added under Addons. See [Importing other keyboards](/reference/importing-other-keyboards/#clink-themes).
+
+### From a screenshot of a keyboard
+
+The **Screenshot** button makes a theme from a picture of a keyboard: yours, another app's, or one somebody posted. Pick an image that shows all the letter keys. It works on the phone, with nothing uploaded, and it isn't a trained model: it finds the key grid and measures what it sees.
+
+It reads the board (one color, a gradient, or a photo rebuilt from what shows around the keys), the key, modifier and enter colors, translucent keys, the key shape and corner radius, borders, key shadows, a sheen or texture on the keys, label and hint colors, the bars above and below the keys, and tool backgrounds. A key with a color of its own keeps it, as long as the rows follow QWERTY. A font and the icons on the keys can't be copied, and neither can frosted glass, which shows up as a plain translucent color.
+
+Keys that don't look like the rest get their own entry: a pill enter key or space bar on a board of rounded keys, a different color on shift, delete, the mode key, the comma or a single letter. On a board with no key backgrounds at all, the keys that do have one still come out as shapes.
+
+You can pick up to three screenshots of the same keyboard. Letters and symbols have different labels, so what one label hides another shows, and a photo behind the keys comes back cleaner. If the keys can't be found, or the copy doesn't match the picture, the letters read by the Paddle text scan model say where the keys are, when that model is already on the phone. It isn't downloaded just for this.
+
+The dialog shows a preview before anything is saved, and a warning if the theme redrawn over the picture doesn't match it closely. A small picture gets a note too, since thin lines and small labels are lost in it. Key shape and key opacity can be corrected right there before you save. A screenshot with a busy photo behind translucent keys is the hardest case, so check that kind first. Like the other conversions, the theme is saved without being switched on.
+
+**Also copy the sizes** takes the proportions from the picture too, off by default. Key height, gaps, side padding, toolbar height, label size and weight are pinned on the theme, so they leave when you pick another theme. Whether the number row shows, its height, the bottom row's height and the space under the keys are your global settings, and the option changes them. Sizes are worked out for this phone's screen from the proportions of the key grid, so a picture from a tablet gives the same look at this width. A landscape screenshot has no portrait height to offer, so the option isn't shown for one.
+
+The reader is in the same library as the built-in document scanner, so the button offers that download the first time on a build that doesn't carry it.
+
+### From a Gboard theme or the Rboard collection
+
+The **Gboard** button asks where the theme is. **Open a file** reads a Gboard theme `.zip`: the file Gboard itself exports, and the format the Rboard community shares hundreds of themes in. A ZIP that holds several themes (an Rboard *pack*) lists them so you can pick one, or **Add all**. **Browse Rboard** opens a list of the packs in the Rboard repository on GitHub; the list is fetched only when you open that screen, and a pack only when you press it. The Google Play build has no Browse Rboard, so there the button opens the file picker straight away. Every theme ends on a dialog with a preview, the count of style rules that came across, and a line for each thing that could not. Like the other two conversions, a theme is saved without being switched on. Gboard draws a theme with or without key borders, and a theme that ships both becomes one theme with two looks. You can also open a Gboard theme or an Rboard pack straight from a file manager. See [Importing other keyboards](/reference/importing-other-keyboards/#gboard-themes-and-rboard-packs).
+
+## Publishing a theme
+
+The quickest way to share a theme with everyone is the globe icon on its card, which sends it to the community addon repository through a GitHub issue. See [Sharing with everyone](/addons/community/).
+
+To run a repository of your own instead, publishing requires no extra packaging. A repository serves the exact `.wmtheme.json` file the Export button produces. Export the theme. Drop the file into your repository's `themes/` folder. Reference it from the repository manifest. See [Addon repository format](/development/addon-repos/repo-format/) for the manifest shape and a worked theme entry.
+
+## Details and edge cases
+
+- **No limit on custom themes.** Unlike sticker packs or plugins, there's no cap on how many themes you can import or create, and none on how many files one batch import takes.
+- **Re-importing a file always creates a new theme.** Because the ID inside the file is discarded on import, editing a file externally and re-importing it adds another entry rather than replacing the original; delete the old one yourself if you don't want both.
+- **Deleting the active theme falls back to Default.** If you delete a custom theme that's currently applied, the keyboard falls back to the Default (system) theme. Its background image files stay on disk for now: two themes can share an image file, so only a later housekeeping pass removes the ones nothing points at any more, and only once they've gone a full day unreferenced.
+- **Import and export work the same in every build.** There's no feature gap between builds for exporting, importing, or installing themes from a repository.
+- **A background image travels with every export**, portrait and landscape both, so restoring a theme on a new device doesn't require re-picking either photo. See [Image backgrounds](/themes/backgrounds/) for how those images are set in the first place.

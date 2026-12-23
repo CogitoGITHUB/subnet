@@ -1,0 +1,126 @@
+//! Long `merge` and `dir-merge` directive parsers.
+//!
+//! Parses the verbose merge-file directives that introduce per-file or
+//! per-directory filter merges, applying their modifier strings and
+//! resolving the merge file path.
+
+use std::ffi::OsString;
+
+use crate::client::{DirMergeEnforcedKind, FilterRuleKind, FilterRuleSpec};
+use crate::message::Message;
+
+use super::super::directive::{FilterDirective, MergeDirective};
+use super::helpers::{split_long_keyword_tail, unexpected_end_of_filter_rule};
+use super::merge::parse_merge_modifiers;
+use super::rule_line::RuleLine;
+
+/// Parses a long-form `merge[,MODS] FILE` directive. Returns `None` when the
+/// text does not start with `merge`, or an error when the file path is missing.
+pub(super) fn parse_long_merge_directive(
+    line: RuleLine<'_>,
+) -> Option<Result<FilterDirective, Message>> {
+    let text = line.text();
+    let after = text.strip_prefix("merge")?;
+    // upstream: exclude.c:1218-1227 `rule_strcmp` requires a separator after the
+    // keyword and exclude.c:1444-1445 consumes exactly ONE of them.
+    let (modifiers, remainder) = split_long_keyword_tail(after)?;
+    let (options, assume_cvsignore) = match parse_merge_modifiers(modifiers, line) {
+        Ok(result) => result,
+        Err(error) => return Some(Err(error)),
+    };
+
+    // The merge PATH is the rest of the rule verbatim: upstream consumes one
+    // separator after the keyword (exclude.c:1444-1445) and then takes
+    // `len = strlen(s)` (exclude.c:1465); `parse_merge_name` (exclude.c:696-753)
+    // only runs `clean_fname` (:734), which collapses slashes and `..` but never
+    // whitespace. MEASURED against rsync 3.5.0 with a filter file literally
+    // named `.rsync-filter ` (trailing space) holding `- b`: upstream opens it
+    // through `--filter='merge DIR/.rsync-filter '` and copies only `a`.
+    let mut path_text = remainder;
+    if path_text.is_empty() {
+        if assume_cvsignore {
+            path_text = ".cvsignore";
+        } else {
+            // upstream: exclude.c:1475 - a merge with no file name is `!len`,
+            // the same "unexpected end of filter rule" as a bare `-`.
+            return Some(Err(unexpected_end_of_filter_rule(line)));
+        }
+    }
+
+    let enforced_kind = match options.enforced_kind() {
+        Some(DirMergeEnforcedKind::Include) => Some(FilterRuleKind::Include),
+        Some(DirMergeEnforcedKind::Exclude) => Some(FilterRuleKind::Exclude),
+        None => None,
+    };
+
+    let directive =
+        MergeDirective::new(OsString::from(path_text), enforced_kind).with_options(options);
+    Some(Ok(FilterDirective::Merge(directive)))
+}
+
+/// Parses a long-form `dir-merge[,MODS] FILE` directive. Returns `None` when
+/// the keyword does not match, or an error when the file name is missing.
+pub(super) fn parse_dir_merge_alias(
+    line: RuleLine<'_>,
+) -> Option<Result<FilterDirective, Message>> {
+    let trimmed = line.text();
+    // upstream: exclude.c:1294 RULE_STRCMP(s, "dir-merge") is a case-sensitive
+    // strncmp reached via `case 'd'`, so `DIR-MERGE`/`Dir-Merge` never match the
+    // keyword. Compare bytes exactly; "dir-merge" is ASCII, so a matching prefix
+    // lands on a char boundary, keeping the slices below panic-safe. (upstream
+    // has no other dir-merge spelling, so no alias is accepted.)
+    const KEYWORD: &str = "dir-merge";
+    let after = trimmed.strip_prefix(KEYWORD)?;
+    // upstream: exclude.c:1218-1227 `rule_strcmp` requires a separator after the
+    // keyword and exclude.c:1444-1445 consumes exactly ONE of them.
+    let (modifiers, remainder) = split_long_keyword_tail(after)?;
+
+    let (options, assume_cvsignore) = match parse_merge_modifiers(modifiers, line) {
+        Ok(result) => result,
+        Err(error) => return Some(Err(error)),
+    };
+
+    // The dir-merge FILENAME is the rest of the rule verbatim: one separator is
+    // consumed after the keyword (exclude.c:1444-1445), the length is
+    // `strlen(s)` (exclude.c:1465), and `parse_merge_name` (exclude.c:696-753)
+    // only runs `clean_fname` (:734). MEASURED against rsync 3.5.0 over a source
+    // holding `a`, `b` and a filter file literally named `.rsync-filter `
+    // (trailing space) that reads `- b`, with
+    // `--filter='dir-merge .rsync-filter '`: upstream copies only `a`.
+    let mut path_text = remainder;
+    if path_text.is_empty() {
+        if assume_cvsignore {
+            path_text = ".cvsignore";
+        } else {
+            // upstream: exclude.c:1475 - a dir-merge with no file name is `!len`,
+            // the same "unexpected end of filter rule" as a bare `-`.
+            return Some(Err(unexpected_end_of_filter_rule(line)));
+        }
+    }
+
+    // upstream: exclude.c:354-357 add_rule takes the merge name after the LAST
+    // '/', and setup_merge_file (exclude.c:799-801) rewrites `ex->pattern` to
+    // that basename, so the per-directory scan looks for the basename in each
+    // directory. A path portion only steers upstream's ancestor
+    // parent_dirscan; it is never joined onto each scanned directory, and it
+    // does NOT anchor the rules loaded from the file.
+    //
+    // Rule anchoring to the merge directory happens per-rule in add_rule
+    // (exclude.c:296-304) only when the RULE pattern itself starts with '/'.
+    // Setting anchor_root here would wrongly root-anchor every rule (e.g.
+    // `- secret*` in `d1/d2/.rsync-filter` would become `/d1/d2/secret*` and
+    // stop matching `d1/d2/d3/secret.deeper`). The '/' modifier (dir-merge,/
+    // file) is the real anchor_root source and is handled in
+    // parse_merge_modifiers.
+    //
+    // Taking only the leading '/' off would leave `dir/.filt` whole, so each
+    // directory would be searched for `<dir>/dir/.filt` and the merge would
+    // contribute nothing. Same owner as the daemon-side converter in
+    // `transfer/src/generator/filters.rs` and as the `:e` self-exclude.
+    path_text = filters::merge_file_basename(path_text);
+
+    Some(Ok(FilterDirective::Rule(FilterRuleSpec::dir_merge(
+        path_text.to_owned(),
+        options,
+    ))))
+}

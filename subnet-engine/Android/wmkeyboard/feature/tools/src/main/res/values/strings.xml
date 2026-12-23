@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AI tool panel: network client errors. -->
+    <!-- Shown when the AI provider sends an error inside the response stream
+         and gives no message of its own. -->
+    <string name="ftools_ai_stream_error">The AI provider ended the response with an error</string>
+
+    <!-- Background photos: what a failed request tells the user. The picker
+         resolves these where it draws them, so a language change is picked up. -->
+    <string name="ftools_photo_error_offline">The app cannot reach the photo service. Check your network and try again.</string>
+    <string name="ftools_photo_error_timeout">The photo service took too long to answer</string>
+    <string name="ftools_photo_error_failed">The app could not get the photos</string>
+
+    <!-- Search on the F-Droid build goes to a SearXNG instance the user names.
+         403 from one nearly always means its JSON format is off, which is one
+         line of its settings.yml, so say that rather than "Forbidden". -->
+    <string name="ftools_search_error_json_disabled">This SearXNG instance has not enabled its JSON API. Add <![CDATA[<b>json</b>]]> to <![CDATA[<b>search.formats</b>]]> in its settings.yml, or use another instance.</string>
+    <string name="ftools_search_error_searx_limited">This SearXNG instance is turning away apps for now (HTTP 429). Public instances limit requests that don\'t come from a browser. Try again later, or use an instance of your own or one that allows its JSON API.</string>
+    <string name="ftools_search_error_searx_web_page">This SearXNG instance answered with a web page instead of results. It probably runs a bot check in front of it that only a browser can pass. Use another instance, or one of your own.</string>
+
+    <!-- AI tool calling (#470). These are not shown to the user: they are
+         handed back to the model as the result of the tool it asked for, so
+         it can say what went wrong in its own answer, in the user's language.
+         Translated all the same, because a model answers better when the
+         failure it is reading is in the language it is writing. -->
+    <!-- The model asked to read a page but gave something that is not a web address. -->
+    <string name="ftools_web_fetch_bad_url">That is not a web address this keyboard will open. Give a full http:// or https:// address.</string>
+    <!-- The model asked to search but the user has set up no search service. -->
+    <string name="ftools_ai_tool_no_search">Web search is not set up in this keyboard, so searching is not possible. Answer from what you already know and say that you could not search.</string>
+    <!-- A tool ran and failed; the model is told so it can answer anyway. -->
+    <string name="ftools_ai_tool_failed">The tool failed: %1$s. Do not call it again with the same input.</string>
+    <!-- The model asked for a tool that does not exist. -->
+    <string name="ftools_ai_tool_unknown">There is no tool called %1$s.</string>
+    <!-- A required argument was missing from the call. -->
+    <string name="ftools_ai_tool_missing_argument">The call left out the required \"%1$s\" value.</string>
+    <!-- A search that ran but matched nothing. -->
+    <string name="ftools_ai_tool_no_results">No results.</string>
+    <!-- Appended to a fetched page that was cut at the character budget. -->
+    <string name="ftools_ai_tool_truncated">[the page continues past this point and was cut]</string>
+    <!-- The keyboard's own tools (#698). A lookup found nothing; %1$s is what was looked up. -->
+    <string name="ftools_ai_tool_not_found">Nothing was found for \"%1$s\".</string>
+    <!-- The weather tool was asked for no place, and none is saved in its settings. -->
+    <string name="ftools_ai_tool_weather_no_place">No place was given, and the user has not saved one in the weather tool. Ask the user which place they mean.</string>
+    <!-- Every dictionary source is switched off in the dictionary tool's settings. -->
+    <string name="ftools_ai_tool_no_dictionary">Every dictionary source is turned off in this keyboard, so the word cannot be looked up. Answer from what you already know.</string>
+    <!-- The translator does not know the language; %1$s is what the model wrote. -->
+    <string name="ftools_ai_tool_unknown_language">\"%1$s\" is not a language the translator knows. Use a language code such as en, bn or fr.</string>
+    <!-- The exchange rates do not cover the currency; %1$s is its code. -->
+    <string name="ftools_ai_tool_unknown_currency">%1$s is not a currency the exchange rates cover. Use a three-letter code such as USD or EUR.</string>
+    <!-- The unit converter does not know the unit; %1$s is what the model wrote. -->
+    <string name="ftools_ai_tool_unknown_unit">\"%1$s\" is not a unit the converter knows.</string>
+    <!-- Two units that measure different things; %1$s and %2$s are their symbols. -->
+    <string name="ftools_ai_tool_units_mismatch">%1$s and %2$s measure different things, so one cannot be converted to the other.</string>
+    <!-- The calculator could not work the expression out; %1$s is its own message. -->
+    <string name="ftools_ai_tool_calc_failed">The expression could not be worked out: %1$s</string>
+    <!-- A date the calendar tools could not read; %1$s is what the model wrote. -->
+    <string name="ftools_ai_tool_bad_date">\"%1$s\" is not a date the tool reads. Write it as YYYY-MM-DD, or YYYY-MM-DDTHH:MM with a time.</string>
+    <string name="ftools_ai_tool_no_calendar_access">The user has not let the keyboard read their calendar. Tell them they can allow it in the keyboard\'s calendar tool.</string>
+    <string name="ftools_ai_tool_no_calendar_write">The keyboard is not allowed to add events to the calendar. Tell the user they can allow it under Keyboard tools in the keyboard\'s AI settings.</string>
+    <string name="ftools_ai_tool_no_calendar_app">No calendar app on this phone could take the event.</string>
+    <string name="ftools_ai_tool_no_writable_calendar">There is no calendar on this phone that events can be added to.</string>
+    <string name="ftools_ai_tool_calendar_refused">The calendar did not accept the event.</string>
+    <!-- The notes live in storage that opens only once the phone has been unlocked after it started. -->
+    <string name="ftools_ai_tool_locked">The phone has not been unlocked since it started, so the user\'s notes cannot be read yet.</string>
+    <string name="ftools_ai_tool_no_location_access">The user has not let the keyboard read their location. Tell them they can allow it in the keyboard\'s location tool.</string>
+    <string name="ftools_ai_tool_location_off">Location is turned off on this phone.</string>
+    <string name="ftools_ai_tool_no_fix">The phone could not find where it is right now.</string>
+    <!-- %1$s is what the model wrote. -->
+    <string name="ftools_ai_tool_bad_time">\"%1$s\" is not a time the clock reads. Write it as HH:MM on a 24-hour clock.</string>
+    <string name="ftools_ai_tool_bad_days">\"%1$s\" is not a list of days the clock reads. Write days such as mon,wed,fri, or weekdays.</string>
+    <string name="ftools_ai_tool_bad_duration">\"%1$s\" is not a length of time the timer reads. Write it such as 10m, 1h30m or 90s, up to a day.</string>
+    <string name="ftools_ai_tool_no_app">No app installed on this phone is called \"%1$s\".</string>
+    <string name="ftools_ai_tool_no_media_access">The keyboard does not have notification access, which it needs to see and control what is playing. Tell the user they can allow it from the keyboard\'s media tool.</string>
+    <string name="ftools_ai_tool_nothing_playing">Nothing is playing on the phone right now.</string>
+    <!-- %1$s is what the model wrote, %2$s the answers it may choose from. -->
+    <string name="ftools_ai_tool_bad_choice">\"%1$s\" is not one of: %2$s.</string>
+    <!-- %1$s is why, in a few words, or empty. -->
+    <string name="ftools_ai_tool_home_failed">Your home could not do that: %1$s</string>
+    <string name="ftools_ai_tool_pc_failed">The text could not be sent to the computer: %1$s</string>
+    <!-- A picture tool named a picture that is not there. %1$s is what the model wrote, %2$d how many pictures there are. -->
+    <string name="ftools_ai_tool_no_picture">There is no picture \"%1$s\". The user has sent %2$d. Name one by its number, from 1.</string>
+    <!-- AI memory. The remember tool refused a fact that looks like a password, a code, a card number or a key. -->
+    <string name="ftools_ai_tool_memory_secret">Not saved: this looks like a secret. Never save passwords, PINs, one-time codes, card or account numbers, keys or tokens. Do not try again.</string>
+    <!-- %1$d is the longest a memory may be, in characters. -->
+    <string name="ftools_ai_tool_memory_too_long">Not saved: a memory is one short fact of at most %1$d characters. Save the part that matters.</string>
+    <string name="ftools_ai_tool_memory_empty">Not saved: the fact was empty.</string>
+    <string name="ftools_ai_tool_memory_full">Not saved: the memory is full. Tell the user they can delete old memories in Settings › AI › Memory.</string>
+    <!-- %1$s is the number the model gave. -->
+    <string name="ftools_ai_tool_memory_no_such">There is no memory number %1$s. Use a number from the list in your instructions, or save the fact without one.</string>
+    <string name="ftools_ai_tool_memory_unreadable">The memory cannot be read on this phone right now, so nothing was saved or deleted.</string>
+    <!-- %1$s is what the model asked to forget. -->
+    <string name="ftools_ai_tool_memory_none_match">No memory matches \"%1$s\". Nothing was deleted.</string>
+    <!-- %1$d is how many memories match; a list of them follows. -->
+    <string name="ftools_ai_tool_memory_many_match">%1$d memories match, which is too many to delete by words. Call forget once for each one to delete, with its number:</string>
+
+    <!-- Why a tool call failed, as the AI chat and the AI panel show it under
+         the answer. Unlike the strings above, these are for the user. -->
+    <!-- The model asked to search but the user has set up no search service. -->
+    <string name="ftools_ai_tool_reason_no_search">Web search is not set up</string>
+    <!-- The model asked for a tool that does not exist. -->
+    <string name="ftools_ai_tool_reason_unknown">The model asked for a tool that does not exist</string>
+    <!-- The model left out a required value; %1$s is its name, such as "query" or "url". -->
+    <string name="ftools_ai_tool_reason_missing">The model left out the %1$s</string>
+    <!-- The model asked to read something that is not an http or https address. -->
+    <string name="ftools_ai_tool_reason_bad_url">Not a web address the keyboard will open</string>
+    <!-- A lookup by one of the keyboard's own tools (#698) found nothing. -->
+    <string name="ftools_ai_tool_reason_not_found">Nothing found</string>
+    <!-- The weather was asked for with no place, and none is saved. -->
+    <string name="ftools_ai_tool_reason_no_place">No place given, and none saved in the weather tool</string>
+    <!-- Every dictionary source is off. -->
+    <string name="ftools_ai_tool_reason_no_dictionary">Every dictionary source is turned off</string>
+    <!-- No dictionary source could be reached. -->
+    <string name="ftools_ai_tool_reason_dictionary_offline">No dictionary could be reached</string>
+    <!-- %1$s is the language the model asked for. -->
+    <string name="ftools_ai_tool_reason_unknown_language">Not a language the translator knows: %1$s</string>
+    <!-- %1$s is the currency code the model asked for. -->
+    <string name="ftools_ai_tool_reason_unknown_currency">Not a currency the rates cover: %1$s</string>
+    <!-- %1$s is the unit the model asked for. -->
+    <string name="ftools_ai_tool_reason_unknown_unit">Not a unit the converter knows: %1$s</string>
+    <!-- %1$s and %2$s are two unit symbols, such as kg and km. -->
+    <string name="ftools_ai_tool_reason_units_mismatch">%1$s and %2$s measure different things</string>
+    <!-- %1$s is the date the model wrote. -->
+    <string name="ftools_ai_tool_reason_bad_date">Not a date: %1$s</string>
+    <string name="ftools_ai_tool_reason_no_calendar_access">No access to your calendar</string>
+    <string name="ftools_ai_tool_reason_no_calendar_write">Not allowed to add calendar events</string>
+    <string name="ftools_ai_tool_reason_no_calendar_app">No calendar app</string>
+    <string name="ftools_ai_tool_reason_no_writable_calendar">No calendar to add to</string>
+    <string name="ftools_ai_tool_reason_calendar_refused">The calendar refused the event</string>
+    <string name="ftools_ai_tool_reason_locked">Unlock the phone first</string>
+    <!-- AI memory, for the user: why a save or a delete did not happen. -->
+    <string name="ftools_ai_tool_reason_memory_secret">Not saved: it looked like a password, code or card number</string>
+    <string name="ftools_ai_tool_reason_memory_too_long">Not saved: too long for a memory</string>
+    <string name="ftools_ai_tool_reason_memory_empty">Not saved: nothing to save</string>
+    <string name="ftools_ai_tool_reason_memory_full">Not saved: memory is full</string>
+    <string name="ftools_ai_tool_reason_memory_no_such">No such memory</string>
+    <string name="ftools_ai_tool_reason_memory_unreadable">Memory cannot be read right now</string>
+    <string name="ftools_ai_tool_reason_memory_none_match">No memory matched</string>
+    <string name="ftools_ai_tool_reason_memory_many_match">Too many memories matched</string>
+    <string name="ftools_ai_tool_reason_no_location_access">No access to your location</string>
+    <string name="ftools_ai_tool_reason_location_off">Location is off</string>
+    <string name="ftools_ai_tool_reason_no_fix">Could not find the location</string>
+    <!-- %1$s is what the model wrote. -->
+    <string name="ftools_ai_tool_reason_bad_time">Not a time: %1$s</string>
+    <string name="ftools_ai_tool_reason_bad_days">Not a list of days: %1$s</string>
+    <string name="ftools_ai_tool_reason_bad_duration">Not a length of time: %1$s</string>
+    <string name="ftools_ai_tool_reason_no_app">No app called %1$s</string>
+    <string name="ftools_ai_tool_reason_no_media_access">No notification access</string>
+    <string name="ftools_ai_tool_reason_nothing_playing">Nothing is playing</string>
+    <!-- %1$s is what the model wrote, %2$s the answers it may choose from. -->
+    <string name="ftools_ai_tool_reason_bad_choice">Not an option: %1$s. The options are %2$s.</string>
+    <!-- %1$s is why, in a few words, or empty. -->
+    <string name="ftools_ai_tool_reason_home_failed">Not done at home. %1$s</string>
+    <string name="ftools_ai_tool_reason_pc_failed">Not sent to the computer. %1$s</string>
+    <!-- %1$s is the picture the model named, %2$d how many there are. -->
+    <string name="ftools_ai_tool_reason_no_picture">No picture %1$s, of %2$d</string>
+
+    <!-- MCP servers the user added to the AI tool (#573). For the model:
+         handed back as the result of a call. -->
+    <!-- The user pressed Deny on the approval card. -->
+    <string name="ftools_mcp_declined">The user did not allow this call. Do not call this tool again in this answer. Answer without it, and say what you could not do.</string>
+    <!-- The run was stopped while the approval card was showing. -->
+    <string name="ftools_mcp_stopped">The call was cancelled before it ran.</string>
+    <!-- The tool sent back pictures, sound or files; %1$s lists their kinds, such as "image, audio". -->
+    <string name="ftools_mcp_omitted">[the tool also sent back content you cannot read here: %1$s]</string>
+    <!-- The tool's answer was cut at the character budget. -->
+    <string name="ftools_mcp_truncated">[the answer continues past this point and was cut]</string>
+    <!-- The tool ran but sent back nothing. -->
+    <string name="ftools_mcp_empty">The tool ran and sent back nothing.</string>
+    <!-- The tool itself reported a failure; %1$s is what it said. -->
+    <string name="ftools_mcp_tool_error">The tool reported an error: %1$s</string>
+
+    <!-- MCP failures for the user: under an answer, and on the server's settings page. -->
+    <!-- The user pressed Deny. -->
+    <string name="ftools_mcp_reason_declined">You did not allow it</string>
+    <!-- The run was stopped while the card asked. -->
+    <string name="ftools_mcp_reason_stopped">Stopped before it ran</string>
+    <!-- The server needs an OAuth sign-in. -->
+    <string name="ftools_mcp_error_sign_in">This server wants you to sign in. Open it under MCP servers in the AI tool\'s settings and press Sign in.</string>
+    <!-- Sign in on an MCP server whose 401 and metadata name no sign-in at all. -->
+    <string name="ftools_mcp_auth_not_needed">This server didn\'t ask for a sign-in. If it wants a token or key, add it as a header.</string>
+    <!-- The MCP server names a sign-in service that publishes nothing the keyboard can read. -->
+    <string name="ftools_mcp_auth_no_server">This server asks for a sign-in, but its sign-in service couldn\'t be found.</string>
+    <!-- The sign-in service lacks PKCE (S256), which the MCP spec requires. -->
+    <string name="ftools_mcp_auth_no_pkce">This server\'s sign-in service doesn\'t offer the secure sign-in (PKCE) the keyboard needs.</string>
+    <!-- The sign-in service takes no dynamic registration and no client metadata document. -->
+    <string name="ftools_mcp_auth_no_registration">This server\'s sign-in service only takes apps registered with it in advance. If it gives out tokens or keys, add one as a header instead.</string>
+    <!-- Title of the approval card when an MCP server asks to have a page opened (URL elicitation). -->
+    <string name="ftools_mcp_open_page_title">Open a page for the server</string>
+    <!-- Title of the approval card when an MCP server asks a yes-or-no question. -->
+    <string name="ftools_mcp_confirm_title">The server asks</string>
+    <!-- Title of the approval card when an MCP server asks the user's own AI to write something (sampling). -->
+    <string name="ftools_mcp_sampling_title">The server asks your AI to write</string>
+    <!-- Handed to the model (not shown to the user) when an MCP tool needs answers from the user. %1$s is the tool's name, %2$s the server's question and fields, %3$s a JSON template of the answers. -->
+    <string name="ftools_mcp_input_question">The tool %1$s needs more from the user before it can finish.\n\n%2$s\n\nAsk the user for this in your answer, and do not fill it in yourself. Once they have answered, call %1$s again with the same arguments plus \"_mcp_input\": %3$s, with their answers in place of the values. If they say no, put \"decline\" in place of the object.</string>
+    <!-- The address answered, but not like an MCP server. -->
+    <string name="ftools_mcp_error_not_mcp">This address did not answer like an MCP server. Check the address and the type.</string>
+    <!-- The server answered with an error; %1$s is its own words. -->
+    <string name="ftools_mcp_error_server">The server sent an error: %1$s</string>
+    <!-- The server wants an answer from the user or a model before it can finish. -->
+    <string name="ftools_mcp_error_needs_input">The server asked for something the keyboard couldn\'t give it.</string>
+    <!-- The server only speaks versions of the protocol this keyboard does not. -->
+    <string name="ftools_mcp_error_no_version">This server uses a newer version of MCP than the keyboard knows.</string>
+    <!-- The server was removed or turned off after the model saw its tool. -->
+    <string name="ftools_mcp_error_gone">This server is turned off or was removed</string>
+    <!-- The tool reported a failure of its own. -->
+    <string name="ftools_mcp_reason_tool_error">The tool reported an error</string>
+</resources>

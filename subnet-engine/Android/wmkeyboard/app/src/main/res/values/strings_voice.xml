@@ -1,0 +1,555 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Voice typing screen: the recognition engine, what the microphone button
+  opens, and how dictation shares the field with the keys. It used to be the
+  Voice typing tool page; the tool page now holds one row that opens this, the
+  same shape the Emoji tool has.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- The switch at the top of the screen. Off hides every other row on it. -->
+    <string name="voice_enabled_title">Use voice typing</string>
+    <string name="voice_enabled_subtitle">Off removes the microphone from the whole keyboard</string>
+    <string name="voice_enabled_info">When this is off, the keyboard never opens the microphone. The Voice tool goes from the toolbar, the toolbox and the shortcuts, the boxes of the keyboard itself lose their microphone button, and the collapsed bar does not show. The recognition engines and the Whisper models are not loaded, so voice typing uses no memory. Your voice settings stay as they are for when you turn it on again.</string>
+    <!-- The group of the voice language settings: which language, and which engine for each. -->
+    <string name="voice_languages_group">Languages</string>
+    <string name="voice_engine_title">Recognition engine</string>
+    <string name="voice_engines_list_info">Dictation uses the first engine on this list that is on and can run on this phone. A language can still have an engine of its own, under Engine for each language. The first transcription server on the list is the one those languages send their clips to. If nothing on the list can run, the phone\'s recognizer is used.</string>
+    <string name="voice_engine_subtitle">How the keyboard turns speech into text</string>
+    <string name="voice_engine_info">The system recognizer is fast and shows the words while you speak, but it depends on the operating system and its languages. Offline Whisper runs fully on your device across many languages and sends no audio anywhere. It transcribes each phrase after you stop speaking. Offline Whistle works the same way with one small, fast model for seven languages: English, German, French, Spanish, Italian, Dutch and Polish. Offline Asr4All is English only, and writes the words while you speak, on your device. Offline Parakeet transcribes 25 European languages and works out which one you speak. Offline Moonshine is a small, quick model for English. A transcription server does the same work on a computer you choose, so your phone spends less battery. The recording of each phrase goes to that server and nowhere else.</string>
+    <string name="voice_engine_system">System recognizer</string>
+    <string name="voice_engine_whisper">Offline Whisper</string>
+    <!-- One line under each option in the recognition engine picker. -->
+    <string name="voice_engine_system_desc">Fast, and it shows the words while you speak. It depends on your device and its languages</string>
+    <string name="voice_engine_whisper_desc">Runs on your device and sends no audio anywhere. Each phrase arrives after you stop</string>
+    <!-- Whistle is the model's name and is not translated. -->
+    <string name="voice_engine_whistle">Offline Whistle</string>
+    <string name="voice_engine_whistle_desc">One fast 17 MB model on your device for English, German, French, Spanish, Italian, Dutch and Polish. Other languages use the system recognizer</string>
+    <!-- Asr4All is the model's name and is not translated. -->
+    <string name="voice_engine_asr4all">Offline Asr4All</string>
+    <string name="voice_engine_asr4all_desc">English only, on your device. It writes the words while you speak, with punctuation and capitals. Other languages use the system recognizer</string>
+    <!-- Parakeet and Moonshine are model names and are not translated. -->
+    <string name="voice_engine_parakeet">Offline Parakeet</string>
+    <string name="voice_engine_parakeet_desc">25 European languages on your device, told apart by the model. A large model for recent phones. Each phrase arrives after you stop</string>
+    <string name="voice_engine_moonshine">Offline Moonshine</string>
+    <string name="voice_engine_moonshine_desc">A small, quick English model on your device. Each phrase arrives after you stop. Other languages use the system recognizer</string>
+    <string name="voice_engine_sherpa">Offline Sherpa</string>
+    <!-- Omnilingual is the model's name and is not translated. -->
+    <string name="voice_engine_omnilingual">Offline Omnilingual</string>
+    <!-- Qwen3-ASR is the model's name and is not translated. -->
+    <string name="voice_engine_qwen3">Offline Qwen3-ASR</string>
+    <!-- Vosk is the toolkit's name and is not translated. -->
+    <string name="voice_engine_vosk">Offline Vosk</string>
+    <string name="voice_engine_server">Transcription server</string>
+    <string name="voice_engine_gemini">Gemini Transcribe</string>
+    <string name="voice_engine_server_desc">Sends each phrase to a server you run, which saves battery. Each phrase arrives after you stop</string>
+    <string name="voice_dictation_group">Dictation</string>
+    <string name="voice_ui_title">Voice typing view</string>
+    <string name="voice_ui_subtitle">What the microphone button opens</string>
+    <string name="voice_ui_info">The panel gives large controls and status in the space of the keyboard. The compact bar speaks over the keys, so you can correct words as they land. The collapsed bar hides the whole keyboard behind a small pill that you can drag anywhere, and it stays until you bring the keyboard back. The panel and the compact bar have a collapse button, and the pill has an expand button, so you can switch styles without coming back to this screen.</string>
+    <string name="voice_ui_panel">Full panel</string>
+    <string name="voice_ui_strip">Compact bar over the keys</string>
+    <string name="voice_ui_bar">Collapsed bar, keyboard hidden</string>
+    <!-- One line under each option in the voice typing view picker. -->
+    <string name="voice_ui_panel_desc">Large controls and the status, in the space of the keyboard</string>
+    <string name="voice_ui_strip_desc">The keys stay in view, so you can correct a word as it lands</string>
+    <string name="voice_ui_bar_desc">A small pill that you can drag anywhere. The keyboard stays hidden</string>
+    <string name="voice_typing_title">Voice typing mode</string>
+    <string name="voice_typing_subtitle">How voice typing and the keys share the field</string>
+    <!-- Shown instead when only one mode can be picked. %1$s is the voice typing view that offers the others, "Compact bar over the keys". -->
+    <string name="voice_typing_subtitle_needs_strip">The other modes need the voice typing view set to <xliff:g id="view" example="Compact bar over the keys">%1$s</xliff:g></string>
+    <string name="voice_typing_info">One block at a time is the usual way. The words appear in the field while you speak, and the first key press stops the microphone.\n\nType while you speak keeps the microphone open. Each phrase goes into the field when you stop for breath, so the keys, the layouts and the suggestion strip stay live all through the session. Use it with the compact bar over the keys. This mode always keeps listening.\n\nPlain text works the same way, but it adds no punctuation and no spaces. You control all of them from the keyboard. Use it for code, for terminals and for any field where you want only the words you said.\n\nThe two type-while-you-speak modes need the keys on screen, so they are offered only when the voice typing view is the compact bar over the keys. Plain text also needs the system recognizer: the offline models and a transcription server add their own punctuation.</string>
+    <string name="voice_typing_block">One block at a time</string>
+    <string name="voice_typing_interactive">Type while you speak</string>
+    <string name="voice_typing_plain">Type while you speak, plain text</string>
+    <!-- One line under each option in the voice typing mode picker. -->
+    <string name="voice_typing_block_desc">The words appear while you speak. The first key press stops the microphone</string>
+    <string name="voice_typing_interactive_desc">The microphone stays open. Each phrase lands when you stop for breath</string>
+    <string name="voice_typing_plain_desc">The same, but with no punctuation and no spaces</string>
+    <string name="voice_continuous_title">Keep listening</string>
+    <string name="voice_continuous_subtitle">Start the next sentence automatically after each one goes into the field</string>
+    <string name="voice_continuous_info">After each sentence goes into the text field, the microphone starts to listen for the next one by itself. You can dictate a long text without a tap between sentences. With this off, dictation stops after one sentence. This setting is on by default.</string>
+    <!-- Long press on the greyed-out switch. "One block at a time" is the name of a Voice typing mode. -->
+    <string name="voice_continuous_forced_reason">Type while you speak always starts the next sentence. Set Voice typing mode to One block at a time to choose.</string>
+    <!-- #1767: the whole dictation ends once nothing has been said for this long. -->
+    <string name="voice_end_silence_title">End dictation after silence</string>
+    <string name="voice_end_silence_subtitle">Close the microphone by itself when you have stopped talking for this long</string>
+    <string name="voice_end_silence_info">Once nothing has been said for this long, the dictation ends and the microphone closes, so one left open does not keep listening and running the model. It counts from the last phrase that went into the field, or from when the microphone opened. Every engine follows it, with Keep listening on or off. Stop after a pause still ends each phrase; this ends the whole dictation.\n\nType while you speak waits at least a minute and a half, and every key you type there starts the count again. Never leaves the microphone open until you press it. 15 seconds is the default.</string>
+    <string name="voice_end_silence_never">Never</string>
+    <plurals name="voice_end_silence_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="voice_keep_screen_on_title">Keep the screen on</string>
+    <string name="voice_keep_screen_on_subtitle">While you dictate, so a screen timeout does not end it and lose what you were saying</string>
+    <string name="voice_keep_screen_on_info">Keeps the screen on while you dictate. A screen that turns off would end the dictation and lose the words you were saying. This setting is on by default.</string>
+    <!-- #1610: how long the voice models stay in memory once the keyboard hides. -->
+    <string name="voice_model_keep_title">Keep voice models loaded</string>
+    <string name="voice_model_keep_subtitle">How long after the keyboard hides the model stays in memory</string>
+    <string name="voice_model_keep_info">The first dictation after a while waits for its model to load, which takes longest with the biggest models. Pick a longer time and the model stays in memory, ready, after the keyboard hides. It holds as much memory as the model\'s size, or a bit more, for that long.\n\n2 minutes is the default, and the wait every other model gets. A phone with little memory unloads sooner at that choice. Until memory is needed has no time limit: the model stays until Android runs short of memory or ends the keyboard, as it can do at any time. Running short of memory ends the longer waits early too, checked about once a minute while the keyboard is hidden.\n\nWhile power saving is on with its Loaded models switch on, models still unload after 15 seconds. The Resources screen in About shows what is loaded and unloads it by hand. Phone\'s recognizer, transcription servers and Gemini load nothing here, and the Whistle model always stays loaded.</string>
+    <string name="voice_model_keep_until_needed">Until memory is needed</string>
+    <plurals name="voice_model_keep_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <!-- #1809 -->
+    <string name="voice_clip_length_title">Longest clip</string>
+    <string name="voice_clip_length_subtitle">How long you can talk before what you said so far is typed</string>
+    <string name="voice_clip_length_info">An engine that records a clip and types it when you stop cannot wait forever. When you talk for longer than this without a stop, the clip ends at a short pause between two words, its words are typed, and the microphone goes on listening for the next clip. Nothing you say is lost.\n\nAutomatic is 30 seconds for the Whisper models that run on LiteRT, Moonshine and Whistle, 50 seconds for Parakeet, and 2 minutes for the rest, transcription servers and Gemini too.\n\nA longer clip gives the engine more of what you said to go by, and you wait longer for the words at the end. A model that reads 30 or 50 seconds at once gets a longer clip in pieces, cut where you are quiet. A shorter clip puts words in the field sooner. 5 minutes takes about 20 MB of memory for the recording, and some servers refuse clips that long.\n\nPhone\'s recognizer decides for itself where a phrase ends and ignores this.</string>
+    <string name="voice_clip_length_auto">Automatic</string>
+    <string name="voice_silence_stop_title">Stop after a pause</string>
+    <string name="voice_silence_stop_subtitle">End a Whisper or server clip by itself when you stop talking</string>
+    <string name="voice_silence_stop_info">Offline Whisper and the transcription server record a whole clip, so the microphone stays open until you press it or the clip reaches the length set under Longest clip. Set a pause here and the clip ends by itself once you have said something and then gone quiet for that long. Asr4All, Sherpa, Omnilingual, Vosk and Parakeet hear the pause with the Phrase end detector. With Keep listening off, that also ends dictation, so you never have to reach for the microphone. The system recognizer stops after a pause of its own and ignores this. Off by default.</string>
+    <!-- Slider readout when the pause is set to zero. -->
+    <string name="voice_silence_stop_off">Off</string>
+    <!-- On a live engine's own page (#1174): the pause and the detector, shared with the Voice typing screen. -->
+    <string name="voice_phrase_end_group">End of a phrase</string>
+    <string name="voice_phrase_end_group_info">This engine ends a phrase when you stop talking for as long as Stop after a pause says, heard by the Phrase end detector. Both are off and Auto until you set them, and with Stop after a pause off a phrase only ends when you press the microphone. They are the same settings as on the Voice typing screen, so a change here changes them there too.</string>
+    <!-- Slider readout: a pause length in seconds, e.g. "1.5 s". -->
+    <string name="voice_silence_stop_seconds">%1$.1f s</string>
+    <string name="voice_punctuation_title">Spoken punctuation</string>
+    <string name="voice_punctuation_info">Say the name of a punctuation mark to type it. For example, say comma, question mark or new line. The names work in the language you dictate in. This setting is on by default.</string>
+    <!-- The three quoted words are spoken examples. Translate them into words that the user would say. -->
+    <string name="voice_punctuation_subtitle">Say \"comma\", \"question mark\" or \"দাঁড়ি\" to type the mark</string>
+    <string name="voice_offline_group">Offline transcription</string>
+    <string name="voice_translate_title">Translate to English</string>
+    <string name="voice_translate_info">The model translates what you say into English as it transcribes. You speak in your own language, and English text is typed.</string>
+    <string name="voice_denoise_title">Reduce background noise</string>
+    <string name="voice_denoise_subtitle">Clean up the microphone before an offline model hears it</string>
+    <string name="voice_denoise_info">Takes background sound such as traffic, a busy café or a fan out of the microphone\'s audio before an offline engine (Whisper, Whistle, Asr4All, Parakeet, Moonshine, Sherpa, Omnilingual) hears it. Light is RNNoise, a tiny network that adds about 10 ms. Strong is DPDFNet, a DeepFilterNet model on ONNX Runtime: a 9 MB download, more work for the phone and 40 ms of delay, but it is the one that helps recognition. On noisy test recordings Light cost Whisper words, and Strong won some back. Without its model, Strong runs as Light. The system recognizer and the transcription server get the microphone as it is. Off by default.</string>
+    <string name="voice_denoise_off">Off</string>
+    <string name="voice_denoise_light">Light</string>
+    <string name="voice_denoise_strong">Strong</string>
+    <string name="voice_denoise_off_desc">The microphone as it is</string>
+    <string name="voice_denoise_light_desc">RNNoise: tiny and quick. Quieter audio, though recognition can suffer</string>
+    <string name="voice_denoise_strong_desc">DeepFilterNet (DPDFNet): cleans traffic and chatter too, and helps recognition most. Downloads 9 MB</string>
+    <string name="voice_denoise_model_title">Strong noise model</string>
+    <!-- %1$s is a file size, e.g. "8.8 MB". -->
+    <string name="voice_denoise_model_ready">Downloaded, <xliff:g id="size" example="8.8 MB">%1$s</xliff:g></string>
+    <!-- %1$s is a file size, e.g. "8.8 MB". -->
+    <string name="voice_denoise_model_missing"><xliff:g id="size" example="8.8 MB">%1$s</xliff:g> to download. Until then Strong runs as Light</string>
+    <string name="voice_denoise_strong_not_in_build">This build has no ONNX Runtime, so Strong runs as Light</string>
+    <!-- Phrase end detector (#976): how Asr4All, Sherpa and Omnilingual hear that you stopped talking. "VAD" is voice activity detection; Silero, FireRedVAD, TEN and Smart Turn are model names, never translated. -->
+    <string name="voice_vad_title">Phrase end detector</string>
+    <string name="voice_vad_subtitle">How the engines that show words as you speak hear that you stopped talking</string>
+    <string name="voice_vad_info">Asr4All, Sherpa, Omnilingual, Vosk and Parakeet write while you speak, so they listen for the end of what you say themselves: that is when Stop after a pause counts, and where Omnilingual cuts its phrases. Silero VAD is a small network that tells speech from other sound; every Sherpa and Omnilingual model carries a copy, and Asr4All can download one. FireRedVAD is a newer network that its makers measured ahead of Silero in 102 languages, with far fewer false alarms; a 2.3 MB download. Loudness only uses no model at all: anything loud enough counts as speech, the way the pause stop works for Whisper and the server, so a noisy room can keep it listening. Your own model takes a Silero or TEN VAD file. A detector that cannot run yet falls back to Auto, which is Silero where it can run and loudness everywhere else.</string>
+    <string name="voice_vad_auto">Auto</string>
+    <string name="voice_vad_silero">Silero VAD</string>
+    <string name="voice_vad_firered">FireRedVAD</string>
+    <string name="voice_vad_loudness">Loudness only</string>
+    <string name="voice_vad_custom">Your own model</string>
+    <string name="voice_vad_auto_desc">Silero where it can run, loudness everywhere else</string>
+    <string name="voice_vad_silero_desc">A small network that hears speech under noise. Sherpa and Omnilingual bring their own; Asr4All downloads 1.8 MB</string>
+    <string name="voice_vad_firered_desc">Fewer false alarms than Silero in its makers\' tests, in 102 languages. Downloads 2.3 MB</string>
+    <string name="voice_vad_loudness_desc">No model: anything loud enough counts as speech</string>
+    <string name="voice_vad_custom_desc">A Silero or TEN VAD .onnx file you pick</string>
+    <string name="voice_vad_silero_model_title">Silero VAD for Asr4All</string>
+    <!-- %1$s is a file size, e.g. "1.8 MB". -->
+    <string name="voice_vad_silero_model_missing"><xliff:g id="size" example="1.8 MB">%1$s</xliff:g> to download. Only Asr4All needs it: Sherpa and Omnilingual models carry their own</string>
+    <string name="voice_vad_firered_model_title">FireRedVAD model</string>
+    <!-- %1$s is a file size, e.g. "2.3 MB". -->
+    <string name="voice_vad_model_ready">Downloaded, <xliff:g id="size" example="2.3 MB">%1$s</xliff:g></string>
+    <!-- %1$s is a file size, e.g. "2.3 MB". -->
+    <string name="voice_vad_model_missing"><xliff:g id="size" example="2.3 MB">%1$s</xliff:g> to download. Until then Auto decides</string>
+    <string name="voice_vad_not_in_build">This build has no ONNX Runtime, so Auto decides, which here means loudness</string>
+    <string name="voice_vad_custom_model_title">Your VAD model</string>
+    <string name="voice_vad_custom_none">None yet. Until you pick one, Auto decides</string>
+    <string name="voice_vad_custom_have_silero">A Silero model</string>
+    <string name="voice_vad_custom_have_ten">A TEN model</string>
+    <string name="voice_vad_custom_pick">Pick file</string>
+    <string name="voice_vad_custom_imported_silero">Silero model added</string>
+    <string name="voice_vad_custom_imported_ten">TEN model added</string>
+    <string name="voice_vad_custom_not_vad">That file is not a Silero or TEN VAD model the keyboard can run. For TEN, use the copy from sherpa-onnx\'s releases, which carries the details it needs</string>
+    <string name="voice_vad_custom_too_large">That file is too large to be a VAD model</string>
+    <string name="voice_vad_custom_no_runtime">ONNX Runtime is not on the phone yet, so the file cannot be checked. Try again once it has downloaded</string>
+    <string name="voice_vad_custom_failed">The file could not be read</string>
+    <!-- ONNX Runtime's download failed and the connection is the likely reason. -->
+    <string name="voice_vad_runtime_failed_online">ONNX Runtime did not download. Check the connection, then try again. Until it is here, Auto decides</string>
+    <string name="voice_vad_runtime_pending">ONNX Runtime is still downloading. Until it is here, Auto decides</string>
+    <string name="voice_vad_threshold_title">Speech threshold</string>
+    <string name="voice_vad_threshold_subtitle">Lower hears softer speech, higher stops sooner in noise</string>
+    <string name="voice_vad_threshold_info">How sure the detector must be that a moment is speech. Lower keeps listening through soft or distant speech, but noise can hold the phrase open. Higher ends the phrase sooner in a noisy room, but a quiet voice can be taken for silence. For Loudness only it sets how loud counts as speech: 50% is the level the pause stop has always used. 50% by default.</string>
+    <!-- Slider readout: the threshold as a percentage, e.g. "50%". -->
+    <string name="voice_vad_threshold_value">%1$d%%</string>
+    <string name="voice_vad_grace_title">Grace after the end</string>
+    <string name="voice_vad_grace_subtitle">Keep listening a moment after the end of speech is heard</string>
+    <string name="voice_vad_grace_info">Once the phrase end detector (and Smart Turn, if it is on) decides you have stopped, the microphone stays open this much longer before the dictation ends. The engine gets time to hear your last sound out, and if you speak again within it, the phrase carries on as if the pause had been shorter. It is added to every end, however it was decided. Off by default; up to 3 seconds.</string>
+    <string name="voice_vad_grace_off">Off</string>
+    <string name="voice_smart_turn_title">Smart Turn</string>
+    <string name="voice_smart_turn_subtitle">End sooner when you sound finished, wait longer when you do not</string>
+    <string name="voice_smart_turn_info">At each pause, Smart Turn v3.2 listens to the last 8 seconds and judges whether you finished what you were saying or stopped mid-thought, from how you said it: the falling voice at the end of a sentence, a word left hanging, an \"um\". When you sound finished, the phrase ends after a short pause; when you do not, it waits out the whole pause set in Stop after a pause. So you can set a long pause and still not wait at the end of every sentence. It was trained on 23 languages and is an 8.7 MB download that runs on ONNX Runtime. Off by default.</string>
+    <string name="voice_smart_turn_conservative_title">Only ever wait longer</string>
+    <string name="voice_smart_turn_conservative_subtitle">Never end sooner than the pause; wait twice the pause when you sound unfinished</string>
+    <string name="voice_smart_turn_conservative_info">Ending a phrase too soon cuts off your last words, while ending it late only costs a moment. With this on, Smart Turn can only make the wait longer: when you sound finished, the phrase still waits out the whole pause set in Stop after a pause, and when you sound mid-thought, it waits twice that pause. Off by default, which lets Smart Turn end a finished sentence after a short pause.</string>
+    <!-- Parakeet page: Parakeet Ultra's voice-activity head, for dictation past 50 seconds (#1173). -->
+    <string name="voice_parakeet_long_group">Long dictation</string>
+    <string name="voice_parakeet_long_info">Parakeet reads at most 50 seconds at a time, and audio past that used to be dropped. Parakeet Ultra carries a small voice-activity head of its own that finds the pauses in a recording. With it downloaded, a dictation that reaches 50 seconds is cut at its longest pause in the last 15 seconds, that part is written, and listening goes on. It works on recordings with speech in them; it isn\'t a phrase end detector.</string>
+    <string name="voice_parakeet_head_title">Ultra\'s pause finder</string>
+    <string name="voice_parakeet_head_missing"><xliff:g id="size" example="18 MB">%1$s</xliff:g> to download. Until then audio past 50 seconds is dropped</string>
+    <string name="voice_smart_turn_model_title">Smart Turn model</string>
+    <!-- %1$s is a file size, e.g. "8.7 MB". -->
+    <string name="voice_smart_turn_model_missing"><xliff:g id="size" example="8.7 MB">%1$s</xliff:g> to download. Until then every pause is waited out</string>
+    <!-- Add punctuation and capitals: marks for the offline engines that write bare words (Sherpa, Omnilingual). -->
+    <string name="voice_auto_punctuation_title">Add punctuation and capitals</string>
+    <string name="voice_auto_punctuation_subtitle">Full stops, commas, question marks and capitals for Sherpa and Omnilingual</string>
+    <string name="voice_auto_punctuation_info">Sherpa and Omnilingual write the words they hear and nothing else: no full stops, no commas, no capitals. With this on, a punctuation model reads each finished phrase on the phone and puts in full stops, commas and question marks in the marks of the language (। in Bengali and Hindi, ؟ in Arabic, 。 in Chinese), with a capital at the start of every sentence. Names get their capitals from the keyboard\'s word lists, and English ones also from Sherpa\'s English punctuation model when you have it. The model knows 88 languages and is a 151 MB download; English works without it if the English model is on the phone. Engines that punctuate for themselves are never touched, nor is plain voice typing.</string>
+    <string name="voice_punctuation_choice_title">Which punctuation model</string>
+    <string name="voice_punctuation_choice_subtitle">The big model reads 88 languages. For English alone, the small one is enough</string>
+    <string name="voice_punctuation_choice_info">The model that adds punctuation to dictated text. The big model reads 88 languages. The small model is enough if you dictate in English only, and is a smaller download.</string>
+    <string name="voice_punctuation_choice_auto">Whichever is on the phone</string>
+    <string name="voice_punctuation_choice_multilingual">Multilingual only</string>
+    <string name="voice_punctuation_choice_english">English only, the small one</string>
+    <string name="voice_punctuation_choice_english_missing">Download Punctuation (English) from Sherpa\'s model list. Other languages stay as the engine wrote them</string>
+    <string name="voice_punctuation_custom_add_title">Import a punctuation model</string>
+    <string name="voice_punctuation_custom_add_subtitle">A sherpa-onnx online punctuation model and its bpe.vocab. It goes first for the languages you give it</string>
+    <string name="voice_punctuation_custom_missing_files">Pick the model\'s .onnx file and its bpe.vocab together.</string>
+    <string name="voice_punctuation_custom_not_punctuation">This isn\'t a sherpa-onnx online punctuation model, so it can\'t run here.</string>
+    <string name="voice_auto_punctuation_not_in_build">This build has no ONNX Runtime, so dictation stays as the engine wrote it</string>
+    <string name="voice_auto_punctuation_model_title">Punctuation model</string>
+    <!-- %1$s is a file size, e.g. "151 MB". -->
+    <string name="voice_auto_punctuation_model_ready">Downloaded, <xliff:g id="size" example="151 MB">%1$s</xliff:g>. Punctuates 88 languages</string>
+    <!-- %1$s is a file size, e.g. "151 MB". -->
+    <string name="voice_auto_punctuation_model_missing"><xliff:g id="size" example="151 MB">%1$s</xliff:g> to download. Until then only English is punctuated, by Sherpa\'s English model</string>
+    <string name="voice_translate_subtitle">Speak any language and type its English translation</string>
+    <!-- The transcription server engine (#286). Any server that speaks OpenAI's audio transcription API. -->
+    <string name="voice_server_group">Transcription server</string>
+    <string name="voice_server_url_label">Server address</string>
+    <!-- Keep the example address as it is. -->
+    <string name="voice_server_url_hint">For example http://192.168.1.10:8000/v1. The keyboard adds /audio/transcriptions</string>
+    <!-- The server's own route, for one that does not answer on the standard endpoint (#388). -->
+    <string name="voice_server_path_label">Endpoint path</string>
+    <!-- Keep the paths as they are. -->
+    <string name="voice_server_path_hint">Optional. For a server with its own route, such as /v1/transcribe. It is added to the address as typed. Leave it empty to use /audio/transcriptions</string>
+    <string name="voice_server_model_label">Model</string>
+    <!-- Keep the model names as they are. -->
+    <string name="voice_server_model_hint">Optional. For example Systran/faster-whisper-small or whisper-large-v3-turbo</string>
+    <string name="voice_server_key_label">API key</string>
+    <string name="voice_server_key_hint">Optional. Leave it empty for a server that needs no key</string>
+    <string name="voice_server_language_title">Send the keyboard language</string>
+    <string name="voice_server_language_subtitle">Tell the server which language you are typing in. Turn this off to let the server detect it</string>
+    <string name="voice_server_language_info">Tells your transcription server which language the keyboard is set to, so it does not have to guess. Turn this off to let the server detect the language, for example when you speak a different language from the one you type. This setting is on by default.</string>
+    <!-- The server's "prompt" field (#305). -->
+    <string name="voice_server_prompt_label">Prompt</string>
+    <string name="voice_server_prompt_hint">Optional. Text the model reads as what came before, to set spelling and style. Whisper models read only about the last 150 words of it</string>
+    <!-- Words the system recognizer and the transcription server listen for (#305). -->
+    <string name="voice_bias_group">Words to listen for</string>
+    <string name="voice_bias_personal_title">Listen for my words</string>
+    <string name="voice_bias_personal_subtitle">Names and other words from your dictionary, so they are spelled your way</string>
+    <string name="voice_bias_personal_info">Each time you dictate, the keyboard sends a list of your own words with it: the words you added by hand, the words in Android\'s personal dictionary, and the words the keyboard learned from your typing that are not in any word list, such as names. The system engine also gets permission to use what it knows about your phone, such as your contacts. The list goes to the engine that listens to your voice, and nowhere else. The system engine uses it on Android 13 and later, if the engine supports it. A transcription server gets it as part of its prompt, Offline Whistle as words to favour, the whisper.cpp models of Offline Whisper as their prompt, and Offline Sherpa as words to boost (only the words its model can spell). The older LiteRT models of Offline Whisper cannot use a list.</string>
+    <string name="voice_bias_words_label">More words to listen for</string>
+    <string name="voice_bias_words_hint">Optional. Separate them with commas. These go first, before the words from your dictionary</string>
+    <!-- A model or a whole other server for one language (#389). -->
+    <string name="voice_server_languages_group">Per language</string>
+    <string name="voice_server_languages_info">Some models are better at some languages. Give a language its own model on the same server, or a server of its own. Dictation follows the language of the layout you are typing on.</string>
+    <string name="voice_server_lang_main">Main server</string>
+    <!-- %1$s is a model name. -->
+    <string name="voice_server_lang_model">Model %1$s</string>
+    <!-- %1$s is a server address. -->
+    <string name="voice_server_lang_server">Own server: %1$s</string>
+    <string name="voice_server_lang_change">Change</string>
+    <!-- %1$s is a language name. -->
+    <string name="voice_server_lang_dialog_title">Server for %1$s</string>
+    <string name="voice_server_lang_url_hint">Leave it empty to use the main server with the model below</string>
+    <string name="voice_server_lang_model_hint">Leave it empty to use the model of the main server</string>
+    <string name="voice_server_lang_own_model_hint">Leave it empty to let this server choose</string>
+    <string name="voice_server_lang_reset">Use main server</string>
+    <string name="voice_server_test_title">Test the server</string>
+    <string name="voice_server_test_subtitle">Send one second of silence and check that the server answers</string>
+    <string name="voice_server_test_action">Test</string>
+    <string name="voice_server_test_running">Waiting for the server…</string>
+    <string name="voice_server_test_ok">The server answered. Voice typing is ready</string>
+    <string name="voice_system_info">Recognition uses the speech recognizer of your device. On Android 12 and later it runs on your device when the language model is installed. If it is not, the audio goes to the recognizer service while you speak. Press and hold the microphone to speak in walkie-talkie style. It stops when you let go.</string>
+
+    <!-- The line between a tap and a walkie-talkie hold. -->
+    <string name="voice_strip_language_title">Language button on the compact bar</string>
+    <string name="voice_strip_language_subtitle">Pick the voice typing language without leaving the bar</string>
+    <string name="voice_strip_language_info">Adds a small button with the language code, such as EN, to the compact bar over the keys. Tap it to choose which language voice typing listens for: the keyboard\'s language, one language whatever the keyboard is set to, or all your keyboard languages at once. It is the same choice as the button on the full voice panel.\n\nThis setting is off by default, because the bar has room for one line. The button shows only when you have more than one keyboard language, or a language already chosen.</string>
+    <!-- #1623: which end of the compact bar the microphone is at. -->
+    <string name="voice_strip_mic_right_title">Microphone on the right</string>
+    <string name="voice_strip_mic_right_subtitle">Put the compact bar\'s microphone at its right end</string>
+    <string name="voice_strip_mic_right_info">With this off, the compact bar over the keys has its microphone at the left end and its close button at the right. With this on, the two trade places, so a Voice button that you keep on the right of the suggestions becomes the microphone under the same finger. The single microphone button of Type while you speak moves to the right too. With a language written from right to left, the microphone is on the right either way. This setting is off by default.</string>
+    <!-- #1621: the compact bar goes away by itself once a dictation ends. -->
+    <string name="voice_strip_close_done_title">Close the compact bar when dictation ends</string>
+    <string name="voice_strip_close_done_subtitle">The suggestions come back without a tap on the close button</string>
+    <string name="voice_strip_close_done_info">With this on, the compact bar over the keys closes by itself once a dictation ends with its words in the field: when you tap the microphone to stop, when you stop talking for as long as End dictation after silence says, or when a key press stops the microphone. The suggestion strip is back at once, as if you had tapped the close button, and the bar\'s undo button goes with it. A dictation that ends on an error keeps the bar up to show it. With this off, the bar stays with its microphone ready for the next phrase. This setting is off by default.</string>
+    <!-- #1922: the compact bar without its collapse and close buttons. -->
+    <string name="voice_strip_slim_title">Slim compact bar</string>
+    <string name="voice_strip_slim_subtitle">Only the microphone and undo, with no collapse or close button</string>
+    <string name="voice_strip_slim_info">With this on, the compact bar over the keys leaves out its collapse and close buttons, so what you say has more room on its line. The microphone, the undo button and any chip you turned on stay. To put the bar away, tap the Voice tool on the toolbar or press Back, or turn on Close the compact bar when dictation ends. This setting is off by default.</string>
+    <!-- Telegram 17757, #1922: how the microphone shows that it hears you. -->
+    <string name="voice_listening_look_title">Listening animation</string>
+    <string name="voice_listening_look_subtitle">How the voice panel and the compact bar show that the microphone hears you</string>
+    <string name="voice_listening_look_info">Pulsing ring, the default, puts a ring behind the microphone that grows as you speak louder. Waveform shows a row of bars beside the microphone on the compact bar, and under it on the voice panel, that rise and fall with your voice as it is heard. With Reduce motion on, the bars stand still. The collapsed bar and the single microphone of Type while you speak keep the ring.</string>
+    <string name="voice_listening_look_ring">Pulsing ring</string>
+    <string name="voice_listening_look_wave">Waveform</string>
+    <!-- #1909: the punctuation keys of the full voice panel. -->
+    <string name="voice_panel_marks_label">Punctuation keys on the voice panel</string>
+    <string name="voice_panel_marks_hint">Up to six marks with a space between them, for example . , ¿ ? ¡ ! Empty gives the marks of your keyboard language</string>
+    <!-- #699: the keyboard opens on the voice view it was closed on. -->
+    <string name="voice_resume_title">Reopen voice typing where you left it</string>
+    <string name="voice_resume_subtitle">Close the keyboard with voice typing open, and it opens listening next time</string>
+    <string name="voice_resume_info">When the keyboard goes away with the voice panel, the compact bar or the collapsed bar on screen, the next text field you tap opens on the same view and starts listening.\n\nTo stop that, leave voice typing before you close the keyboard: press Back or the close button on the panel or the compact bar, the keyboard button on the collapsed bar, or the Voice tool. The keyboard then opens on the keys as usual until you start voice typing again. Password fields always open on the keys.</string>
+    <string name="voice_pause_media_title">Pause media during voice typing</string>
+    <string name="voice_pause_media_subtitle">Pause music and video while the microphone listens</string>
+    <!-- A sound of the user's own when the microphone opens (#1260). -->
+    <string name="voice_start_sound_title">Sound when the mic opens</string>
+    <string name="voice_start_sound_subtitle">Play a sound you pick each time voice typing starts listening</string>
+    <string name="voice_start_sound_none">None</string>
+    <string name="voice_start_sound_custom">Your sound</string>
+    <string name="voice_mic_title">Microphone</string>
+    <string name="voice_mic_subtitle">Prefer a Bluetooth, wired or USB microphone when one is connected</string>
+    <string name="voice_mic_info">Which microphone voice typing listens through. Automatic uses the one Android picks, which is a plugged-in headset before the phone. Pick a kind to prefer it whenever one is connected. When it is not connected, voice typing uses the automatic choice.\n\nOffline Whisper and the transcription server can use every kind. The system recognizer records the audio itself, so for it only Bluetooth has an effect.\n\nThe microphone button on the voice panel and both voice bars shows the microphone in use. Tap it to switch to the next one that is connected.</string>
+    <string name="voice_mic_auto">Automatic</string>
+    <string name="voice_mic_phone">Phone microphone</string>
+    <string name="voice_mic_wired">Wired headset</string>
+    <string name="voice_mic_usb">USB microphone</string>
+    <string name="voice_mic_bluetooth">Bluetooth headset</string>
+    <string name="voice_mic_switch_title">Microphone switch</string>
+    <string name="voice_mic_switch_subtitle">Pick the microphone, and switch it from the voice panel</string>
+    <string name="voice_mic_switch_info">On, you can choose a microphone below, and a button on the voice panel and both voice bars shows the microphone in use and switches to the next one that is connected.\n\nOff, voice typing always listens through the microphone Android picks. The keyboard does not move the audio to a headset, and the button is gone.</string>
+    <string name="voice_system_service_title">Recognition service</string>
+    <string name="voice_system_service_subtitle">Which app does the recognising</string>
+    <string name="voice_system_service_info">Any app on the phone that offers speech recognition to other apps can do it here: Marmalade, Transcribro, FUTO Voice Input and the like, as well as the phone\'s own. The phone\'s default is whichever one Android has set in its own voice input settings. Prefer on-device recognition only applies to that default.</string>
+    <string name="voice_system_service_default">Phone\'s default</string>
+    <string name="voice_system_service_missing">An app that is no longer installed</string>
+    <string name="voice_system_on_device_title">Prefer on-device recognition</string>
+    <string name="voice_system_on_device_subtitle">Use the speech model on your phone when it has one for the language</string>
+    <string name="voice_system_on_device_info">On Android 12 and later the system recognizer can run on your phone when the language model is installed. If the model on the phone hears nothing at all, the keyboard switches that language to the recognizer service until the keyboard restarts.\n\nTurn this off to always use the recognizer service. That service can send the audio over the internet while you speak.</string>
+    <string name="voice_engine_languages_title">Engine for each language</string>
+    <string name="voice_engine_languages_subtitle">Pick an engine and a model for each of your languages</string>
+    <string name="voice_engine_languages_info">Each language can use its own engine. For example, English can use the system recognizer and Bangla an Offline Whisper model. A language set to the default uses the recognition engine above.\n\nOnly the models on your phone are listed. Download more on the page of each engine.</string>
+    <string name="voice_engine_languages_default">Default (%1$s)</string>
+    <string name="voice_engine_languages_dialog_title">Engine for %1$s</string>
+    <!-- #1812: the cases in which dictation runs in another engine than the one picked. -->
+    <string name="voice_engine_switch_group">When another engine takes over</string>
+    <string name="voice_hold_engine_title">Engine for press and hold</string>
+    <string name="voice_hold_engine_subtitle">Hold the microphone to dictate in another engine than a tap does</string>
+    <string name="voice_hold_engine_info">Two engines on one microphone: a tap dictates in your usual engine, and a press and hold in the one you pick here. For example, an offline engine for a tap and Gemini for a hold.\n\nOn the microphone of the voice panel and of the two bars, it listens for as long as you hold and stops when you let go. How long counts as a hold is Hold to talk, under Advanced. With an engine picked here, a tap starts dictation when you lift your finger, not when you put it down.\n\nPress and hold the Voice tool on the toolbar and dictation starts in this engine and carries on until you tap the tool again. This takes the place of the menu from Hold the tool to pick a mode.\n\nThe list has the engines that are ready for one of your languages: a downloaded model, or a server or Gemini that is set up and on in the Recognition engine list. Off by default.</string>
+    <!-- The first choice of Engine for press and hold. -->
+    <string name="voice_hold_engine_same">Same as a tap</string>
+    <string name="voice_offline_engine_title">On-device engine to fall back on</string>
+    <string name="voice_offline_engine_subtitle">Takes over when your words cannot, or should not, leave the phone</string>
+    <string name="voice_offline_engine_unused_subtitle">Not in use: turn on Stay on the phone in incognito here, or Use on-device models offline in Data saver</string>
+    <string name="voice_offline_engine_info">The engine that dictates in place of a transcription server or Gemini when there is no connection, with Use on-device models offline on in Data saver, and in incognito, with Stay on the phone in incognito on.\n\nAutomatic takes the first downloaded model that knows the language: Whistle, then the other engines, then Whisper. If you pick an engine and it does not know the language, Automatic chooses.\n\nPick an engine here and it also takes over from Phone\'s recognizer when there is no connection.</string>
+    <string name="voice_offline_engine_auto">Automatic</string>
+    <string name="voice_incognito_device_title">Stay on the phone in incognito</string>
+    <string name="voice_incognito_device_subtitle">In incognito, dictate with an on-device engine whatever engine you picked</string>
+    <string name="voice_incognito_device_info">While incognito is on, voice typing does not use a transcription server or Gemini. A model you downloaded dictates instead, the one picked under On-device engine to fall back on. It takes over from Phone\'s recognizer too, which may send audio to its service. Tidy dictation with AI is skipped unless it runs on the phone.\n\nWith no downloaded model for the language, Phone\'s recognizer answers. A short message tells you when the engine changes. Off by default.</string>
+    <string name="voice_engine_picker_title">Change engine from the voice tool</string>
+    <string name="voice_engine_picker_subtitle">A chip on the voice panel and the compact bar picks the engine and model for the language you dictate in</string>
+    <string name="voice_engine_picker_info">Shows a chip in the bottom left corner of the voice panel, on the compact bar beside the undo button, and on the collapsed bar\'s menu page. It names the engine that the language you dictate in uses. Tap it to pick another engine or model for that language. Only the models on your phone are listed. The pick is the same as the one under Engine for each language.</string>
+    <string name="voice_engines_shown_title">Engines in the voice tool</string>
+    <string name="voice_engines_shown_subtitle">Which engines the voice panel lets you pick</string>
+    <string name="voice_engines_shown_info">Untick an engine you never use and it leaves the voice panel\'s engine list and pills. Engine for each language still lists every engine, and a language already set to an engine you untick keeps using it.</string>
+    <string name="voice_engines_shown_all_value">All</string>
+    <string name="voice_engines_shown_hidden_value">All but %1$s</string>
+    <string name="voice_engine_pills_title">Engines as pills</string>
+    <string name="voice_engine_pills_subtitle">Tap between engines on the voice panel and the compact bar instead of opening a list</string>
+    <string name="voice_engine_pills_info">Instead of one chip that opens a list, the voice panel and the compact bar show every engine they can use for the language you dictate in as a row of pills. The one in use is filled. Tap another to switch to it for that language, the same pick the list makes. The engines you untick under Engines in the voice tool are left out.</string>
+    <string name="voice_pause_media_info">When voice typing starts, the keyboard asks other apps to pause their sound. Music, podcasts and video stop while the microphone listens. They continue a moment after voice typing stops. An app that ignores the request continues to play.</string>
+    <!-- #499: each dictated phrase is cleaned up by the model of the AI tool. -->
+    <string name="voice_ai_tidy_title">Tidy dictation with AI</string>
+    <string name="voice_ai_tidy_subtitle">Remove filler words, repeats and spoken corrections from each phrase</string>
+    <string name="voice_suppress_punctuation_title">Leave out punctuation</string>
+    <string name="voice_suppress_punctuation_subtitle">Take out the full stops, commas and question marks the recognizer adds by itself</string>
+    <string name="voice_suppress_punctuation_info">Some recognizers punctuate every phrase on their own, and Google\'s does it in languages such as Hindi even where you did not pause for a sentence. With this on, the keyboard takes full stops, commas, question and exclamation marks, colons and semicolons out of each phrase, in every script, and Add punctuation and capitals does not run. A full stop inside a number or a web address stays, so 3.5 and example.com are kept whole. A mark you say by name with Spoken punctuation still goes in when the recognizer passes it on as a word; one the recognizer already turned into a mark is taken out with the rest. Off by default.</string>
+    <string name="voice_suppress_symbols_title">Suppress symbols</string>
+    <string name="voice_suppress_symbols_subtitle">Leave out the symbols the recognizer writes, such as @ $ and %</string>
+    <string name="voice_suppress_symbols_info">Some recognizers write symbols of their own: an email address with @, a price with $, 50% for \"fifty percent\", or an emoji. With this on, the keyboard takes those out of each phrase and keeps the words, the digits and ordinary punctuation such as full stops, commas, question marks, quotes and brackets. A symbol you say by name with Spoken punctuation, such as \"at sign\" or \"dollar sign\", still goes in. Off by default.</string>
+    <string name="voice_ai_tidy_provider_title">Model for tidying</string>
+    <string name="voice_ai_tidy_provider_subtitle">Which AI provider cleans up your dictation</string>
+    <string name="voice_ai_tidy_provider_info">The provider that tidies each dictated phrase. It can be a different one from the provider the AI tool uses: a cloud model with your own key, the on-device model, or any other row on the AI providers list. Same as the AI tool follows whatever the AI tool is set to. A fast model suits this, since the next phrase waits for its answer. If the provider you pick is removed from the list, the AI tool\'s provider tidies again.</string>
+    <string name="voice_send_after_title">Send after dictating</string>
+    <string name="voice_send_after_subtitle">Presses Send for the words when the dictation ends</string>
+    <string name="voice_send_after_info">When a dictation ends with words put in the field, the keyboard presses the field\'s Send action for you, as if you had tapped the Send key. It only does this in a box whose Enter key is a Send key, which is how many chat apps mark their message box; elsewhere the words just stay. With Keep listening on, the dictation ends when you tap the microphone to stop or stop talking for a while, so the whole message goes at once. A message sent this way cannot be taken back, and nothing is sent from the keyboard\'s own boxes. Off by default.</string>
+    <string name="voice_mask_swearing_title">Mask swear words</string>
+    <string name="voice_mask_swearing_subtitle">Dictated swear words go in as f***</string>
+    <string name="voice_mask_swearing_info">Off, the keyboard asks Google\'s speech recognition not to mask swear words, which it does by default on Android 13 and later. Some other recognizers ignore the request. On, swear words and slurs keep their first letter and the rest becomes asterisks, whichever engine heard them. Whisper, the other on-device engines and transcription servers have no filter of their own, so the keyboard uses a short list of its own for them, in English, Spanish, French, German, Italian and Portuguese. Dictation in another language is only masked when it goes through Google.</string>
+    <string name="voice_ai_tidy_info">After each phrase goes into the field, the keyboard sends it to the model of the AI tool. The model removes filler words such as um and uh, false starts, repeated words and the parts that you corrected aloud: \"at three, no, four\" becomes \"at four\". Your words, language and tone stay the same. The phrase stays as you said it if the answer is slow or fails, or if you change the text first. The next phrase starts when the answer arrives. Each phrase goes to the AI provider that you set for the AI tool. Plain text mode, password fields and the boxes of the keyboard itself are not tidied.</string>
+    <string name="voice_hold_picks_title">Hold the tool to pick a mode</string>
+    <string name="voice_hold_picks_subtitle">Press and hold the Voice tool on the toolbar to choose a voice typing mode and start at once</string>
+    <string name="voice_hold_picks_info">A press and hold on the toolbar\'s Voice tool opens a menu of the three voice typing modes. Picking one makes it the mode and starts dictation straight away, so switching between one block at a time and typing while you speak is one hold rather than a trip through settings. Tap the tool to stop. Turn this off to give the hold back to the toolbar: it then runs the tool you bound to it, or opens this screen.</string>
+    <string name="voice_hold_title">Hold to talk</string>
+    <string name="voice_hold_subtitle">How long you hold the microphone before it becomes press-and-hold</string>
+    <string name="voice_hold_info">A short tap on the microphone starts dictation and leaves it running until you tap again. Holding it instead dictates only while you hold, like a walkie-talkie. This is the line between the two. Raise it if a slow press keeps stopping your dictation, lower it if you mean to hold and it keeps latching on.</string>
+
+    <!-- #416: the languages dictation listens for, apart from the keyboard's. -->
+    <string name="voice_languages_title">Voice typing language</string>
+    <string name="voice_languages_subtitle">The language dictation listens for, or several at once</string>
+    <string name="voice_languages_follow">Follow the keyboard</string>
+    <string name="voice_languages_keyboard_group">Your keyboard languages</string>
+    <string name="voice_languages_other_group">Other languages</string>
+    <string name="voice_languages_dialog_body">Following the keyboard, dictation listens for the language of the layout you are typing on. Tick one language to keep dictation in it whatever the layout. Tick several to speak any of them. The system recognizer tells them apart on Android 14 and later, where the recognizer supports it. Offline Whisper and the transcription server work out the language themselves, so give Whisper a model that covers all of them. Elsewhere the first language is the one heard: the keyboard\'s language when it is ticked.</string>
+
+    <!-- ================================================================== -->
+    <!-- The Offline Whistle model (#548). Whistle and Cactus are names.     -->
+    <!-- ================================================================== -->
+    <string name="voice_whistle_group">Whistle model</string>
+    <string name="voice_whistle_model_title">Cactus Whistle</string>
+    <string name="voice_whistle_model_info">Whistle is a speech recognition model by Cactus Compute that runs on this phone. It covers English, German, French, Spanish, Italian, Dutch and Polish, and it is small and quick enough that a phrase is usually typed a moment after you stop. While a layout in another language is in use, dictation uses the system recognizer instead. The model comes from Hugging Face once, and after that no audio leaves the phone.</string>
+    <!-- %1$s is the download size, for example "16.9 MB". -->
+    <string name="voice_whistle_model_missing">Not downloaded · %1$s</string>
+    <string name="voice_whistle_model_ready">Ready. No audio leaves your phone</string>
+    <!-- #1722: how the engines that record on the phone open the microphone. -->
+    <string name="voice_mic_source_title">Audio source</string>
+    <string name="voice_mic_source_subtitle">How the microphone is opened for the engines that record on this phone</string>
+    <string name="voice_mic_source_info">Android offers more than one way to open the microphone, and each phone tunes them its own way. Voice recognition is the default, made for speech and lightly processed. Voice call adds the phone\'s echo cancelling, noise suppression and level control, the strongest processing of the four, which can help a weak or noisy microphone. Unprocessed is the microphone as it is, with nothing done to it, for a phone whose processing garbles speech; a phone that has no such source records with Voice recognition instead. Plain microphone is the general source, which some phones process less than Voice recognition.\n\nThis is for Whisper, Whistle, Parakeet, Sherpa and the other engines that record the audio themselves. The phone\'s recognizer opens its own microphone and is not affected. Test the microphone below shows what a change does.</string>
+    <string name="voice_mic_source_recognition">Voice recognition</string>
+    <string name="voice_mic_source_communication">Voice call</string>
+    <string name="voice_mic_source_unprocessed">Unprocessed</string>
+    <string name="voice_mic_source_mic">Plain microphone</string>
+    <string name="voice_mic_gain_title">Input gain</string>
+    <string name="voice_mic_gain_subtitle">Makes the recording louder or quieter before the engine hears it</string>
+    <string name="voice_mic_gain_info">The keyboard\'s own gain on the recorded audio, from minus 10 to plus 20 dB. Raise it if the engine misses words you said quietly, lower it if Test the microphone says the recording clips. Each 6 dB doubles or halves the level. 0 dB, the default, leaves it as recorded.</string>
+    <string name="voice_mic_gain_value">%1$+d dB</string>
+    <string name="voice_mic_test_title">Test the microphone</string>
+    <string name="voice_mic_test_subtitle">Records 5 seconds with the settings above and says how loud your speech was. Nothing is kept</string>
+    <string name="voice_mic_test_action">Test</string>
+    <string name="voice_mic_test_running">Listening. Speak as you would to dictate</string>
+    <string name="voice_mic_test_good">Good: speech at about %1$d dB, loudest moment %2$d dB</string>
+    <string name="voice_mic_test_quiet">Quiet: speech at about %1$d dB. Raise Input gain, or try another Audio source</string>
+    <string name="voice_mic_test_silent">Almost nothing was heard. Check that the microphone is not covered or muted, or try another Audio source</string>
+    <string name="voice_mic_test_clipping">Too loud: the recording clipped, loudest moment %1$d dB. Lower Input gain</string>
+    <string name="voice_mic_test_fell_back">This phone has no unprocessed source, so Voice recognition was used.</string>
+    <string name="voice_mic_test_failed">The microphone could not be opened. Another app may be using it</string>
+    <string name="voice_mic_test_denied">The test needs the microphone permission</string>
+    <!-- #1748: the row of a Whistle model the user imported. -->
+    <string name="voice_whistle_custom_subtitle">Imported. Whistle uses this model in place of its own, in every language, and hears a language it has no name for as English. Delete it to go back</string>
+
+    <!-- ================================================================== -->
+    <!-- The Offline Asr4All models (#289). Asr4All is a name.              -->
+    <!-- ================================================================== -->
+    <string name="voice_asr4all_group">Asr4All models</string>
+    <string name="voice_asr4all_tier_group">Streaming</string>
+    <string name="voice_asr4all_tier_title">Streaming tier</string>
+    <string name="voice_asr4all_tier_subtitle">Wait longer for the first words, and get them right more often</string>
+    <string name="voice_asr4all_tier_info">Asr4All reads ahead of the word it writes. The lowest tier, its default, shows your first words about 1.7 seconds after you start and is made for live dictation. Each later tier reads further ahead: the first words come seconds later, and they come out more accurately. Highest accuracy waits about 18 seconds for its first words, so it suits a long dictation you read at the end more than one you watch as you speak. A model that lacks the tier runs its default.</string>
+    <string name="voice_asr4all_tier_default">Model default</string>
+    <string name="voice_asr4all_tier_c16r4">Lowest latency (1.7 s)</string>
+    <string name="voice_asr4all_tier_c32r8">3.3 s</string>
+    <string name="voice_asr4all_tier_c64r16">6.5 s</string>
+    <string name="voice_asr4all_tier_c128r24">11 s</string>
+    <string name="voice_asr4all_tier_c256r32">Highest accuracy (18 s)</string>
+    <string name="voice_asr4all_tier_c512r8">Long audio (22.5 s)</string>
+    <string name="voice_asr4all_model_info">Asr4All is an English speech recognition model that runs on this phone and listens as you speak: the words appear while you talk, and a second pass adds punctuation and capitals. Of the sizes you download, the largest is used. Small is quickest, Large the most accurate. While a layout in another language is in use, dictation uses the system recognizer instead. The models come from Hugging Face once, under their own licence, which allows dictation; after that no audio leaves the phone.</string>
+
+    <!-- ================================================================== -->
+    <!-- The Offline Parakeet and Moonshine models. Names are not translated. -->
+    <!-- ================================================================== -->
+    <string name="voice_parakeet_group">Parakeet model</string>
+    <string name="voice_parakeet_model_info">Parakeet TDT is a speech recognition model by NVIDIA that runs on this phone. It transcribes 25 European languages, among them English, German, French, Spanish, Italian, Portuguese, Polish, Dutch, Ukrainian and Russian, and it works out which one you speak. It is a large model, so it suits a recent phone with plenty of memory. A phrase is transcribed once you stop, and can run to 50 seconds. While a layout in another language is in use, dictation uses the system recognizer instead. The model comes from Hugging Face once, and after that no audio leaves the phone.</string>
+    <string name="voice_moonshine_group">Moonshine model</string>
+    <string name="voice_sherpa_group">Sherpa models</string>
+    <string name="voice_sherpa_model_info">Sherpa runs k2-fsa\'s sherpa-onnx on this phone. The streaming models (the Zipformers and Nemotron, which covers 28 languages) put the words into the field while you speak; Dolphin (39 languages, most of them Asian and Middle Eastern), SenseVoice, Moonshine\'s language models and the others write each phrase at the short pause after it. Dictation ends after the pause set in Stop after a pause, which Silero, a small voice detector packed with every model, listens for. Download a model for each language you dictate in; where several know a language, a model made for that language is used first, then the largest. A language with no model here uses the system recognizer. Punctuation (English) adds punctuation and capitals to English phrases once it is downloaded; for other languages, turn on Add punctuation and capitals on the Voice typing screen. Sherpa also needs ONNX Runtime, a one-time download of about 33 MB. The models come from Hugging Face once, and after that no audio leaves the phone.</string>
+    <string name="voice_sherpa_punctuation_kept">Punctuates English phrases</string>
+    <string name="voice_omnilingual_group">Omnilingual model</string>
+    <string name="voice_vosk_group">Vosk models</string>
+    <string name="voice_qwen3_group">Qwen3-ASR model</string>
+    <string name="voice_qwen3_model_info">Qwen3-ASR is Alibaba\'s speech recognition model for 30 languages, among them English, Chinese, Cantonese, Hindi, Arabic, Japanese and Korean, and 22 Chinese dialects. It runs on this phone through sherpa-onnx and writes punctuation and capitals itself. Dictating in one language tells it which; in several, it works out the language itself. Each phrase is written out at the short pause after it. The 0.6B model needs about 1.5 GB of memory while it is open, so it suits a recent phone. The 1.7B model can be brought from Hugging Face under Your own models.</string>
+    <string name="voice_vosk_model_info">Vosk runs Alpha Cephei\'s small Kaldi models on this phone, one for each language, most of them about 40 MB. The words go into the field while you speak, and the phrase ends by itself after the pause set in Stop after a pause. They write lower-case words with no marks; turn on Add punctuation and capitals for those. Download the model for each language you dictate in; a language with no model here uses the system recognizer. Each one comes from alphacephei.com as a zip, checked against its SHA-256 before it is unpacked.</string>
+    <string name="voice_omnilingual_model_info">Omnilingual ASR is Meta\'s speech recognition model for more than 1,600 languages, about 380 of them keyboard languages here, many with no other voice typing. It runs on this phone through sherpa-onnx and works out the language itself. Each phrase is written out at the short pause after it, so the words arrive a phrase at a time, and dictation ends after the pause set in Stop after a pause. It is a large model: the 300M is a 365 MB download that takes about 1 GB of memory while you dictate, so it suits a recent phone; the 1B v2 is a 1 GB download that takes about 2 GB. The WAXAL models, each made for one African language, are used for it over the 300M, and the 1B over both. It writes plain words without punctuation; Add punctuation and capitals, on the Voice typing screen, puts it in for 88 languages. Omnilingual also needs ONNX Runtime, a one-time download of about 33 MB. The model comes from Hugging Face once, and after that no audio leaves the phone.</string>
+    <string name="voice_moonshine_model_info">Moonshine Tiny is a small English speech recognition model that runs on this phone. It is made for short phrases on small devices: it reads only as much audio as you said, so a short phrase is quick. A phrase is transcribed once you stop, and can run to 30 seconds. While a layout in another language is in use, dictation uses the system recognizer instead. The model comes from Hugging Face once, and after that no audio leaves the phone.</string>
+
+    <!-- Lines under each downloadable model of the Asr4All, Parakeet and Moonshine engines. -->
+    <!-- %1$s is the download size, for example "38.6 MB". -->
+    <string name="voice_et_model_missing">Not downloaded · <xliff:g id="size" example="38.6 MB">%1$s</xliff:g></string>
+    <!-- Second line under a model whose weights are under a licence that is not open source (Moonshine\'s languages other than English). -->
+    <string name="voice_et_model_noncommercial">Moonshine Community License: free for personal use, not for every commercial use</string>
+    <string name="voice_et_model_in_use">In use. No audio leaves your phone</string>
+    <string name="voice_et_model_kept">Downloaded. A larger one is in use</string>
+    <!-- Speech out: Meta's MMS voices, for Read back and the speaker buttons. -->
+    <string name="read_back_tool_caption">Reads the selection aloud, or everything in the field when nothing is selected, in the keyboard\'s current language. A downloaded voice below reads it offline; for any other language the phone\'s own voice does. Password fields are never read. The vocabulary settings\' speech rate applies.</string>
+    <string name="voice_sherpa_custom_group">Your own models</string>
+    <string name="voice_sherpa_custom_info">Any streaming transducer or Paraformer model made for sherpa-onnx. It needs an encoder, a decoder and tokens.txt, and a transducer also needs its joiner. A model you bring is used before the ones listed above, for the languages you give it. Delete it to go back to them.</string>
+    <string name="voice_sherpa_custom_add_title">Import a model</string>
+    <string name="voice_sherpa_custom_add_subtitle">Pick all of its files at once</string>
+    <string name="voice_sherpa_custom_name">Name</string>
+    <!-- Language codes, as typed. -->
+    <string name="voice_sherpa_custom_languages">Language codes, such as tr or en, de</string>
+    <string name="voice_sherpa_custom_not_transducer">These files are not a model Sherpa can run: an encoder, a decoder and tokens.txt are all needed, and a transducer\'s joiner too. CTC models don\'t work here.</string>
+    <string name="voice_sherpa_custom_not_streaming">This model decodes whole files, not while you speak. Sherpa needs a streaming model.</string>
+    <string name="voice_sherpa_custom_needs_vad">Also pick silero_vad.onnx, or download one of the models above first. It hears where a phrase ends.</string>
+    <string name="voice_sherpa_custom_failed">The import did not finish. Check that the phone has room for the model.</string>
+    <string name="voice_qwen3_custom_info">Any Qwen3-ASR model exported for sherpa-onnx: a fine-tune, or the larger 1.7B model. It needs conv_frontend.onnx, an encoder and a decoder, and the tokenizer\'s vocab.json, merges.txt and tokenizer_config.json. The model is opened once to check it before it is kept, which takes a few seconds. A model you bring is used before the one listed above, for the languages you give it. Delete it to go back.</string>
+    <string name="voice_qwen3_custom_add_subtitle">Pick the three .onnx files and the three tokenizer files at once</string>
+    <string name="voice_qwen3_custom_incomplete">These files are not a whole Qwen3-ASR model: conv_frontend.onnx, an encoder, a decoder, vocab.json, merges.txt and tokenizer_config.json are all needed.</string>
+    <string name="voice_qwen3_custom_unreadable">These files are not a Qwen3-ASR model sherpa-onnx can run. Use one exported for sherpa-onnx.</string>
+    <string name="voice_qwen3_custom_needs_runtime">ONNX Runtime has to be on the phone before a Qwen3-ASR model can be checked. Download it from the banner above, then import the model again.</string>
+    <!-- Bringing a speech model straight from a Hugging Face repository. Hugging Face is a name and is not translated. -->
+    <string name="voice_hf_import_title">Get from Hugging Face</string>
+    <string name="voice_hf_import_subtitle">Type a model\'s repository, and the keyboard downloads the files it needs</string>
+    <string name="voice_hf_import_repo">Repository</string>
+    <string name="voice_hf_import_hint">The repository\'s name, such as owner/name, or its address. A link to a folder in it works too. For a gated or private repository, add your Hugging Face token under On-device AI first.</string>
+    <string name="voice_hf_import_look">Look</string>
+    <string name="voice_hf_import_listing">Reading the repository…</string>
+    <string name="voice_hf_import_bad_repo">That is not a model repository. Type it as owner/name, or paste its address.</string>
+    <string name="voice_hf_import_not_found">No model repository by that name. Check the spelling, or whether it is private.</string>
+    <string name="voice_hf_import_gated">This repository needs a Hugging Face token, and access granted on its page. Add the token under On-device AI.</string>
+    <!-- %1$s is an HTTP status code, for example "500". -->
+    <string name="voice_hf_import_http">Hugging Face answered with error <xliff:g id="status" example="500">%1$s</xliff:g>. Try again later.</string>
+    <string name="voice_hf_import_nothing">There is no speech model in this repository that the keyboard can run.</string>
+    <!-- %1$s is a voice engine's name, for example "Offline Sherpa". -->
+    <string name="voice_hf_import_other_engine">This repository holds a model for <xliff:g id="engine" example="Offline Sherpa">%1$s</xliff:g>. Add it from that engine\'s screen.</string>
+    <!-- %1$d is how many files, %2$s the download size, for example "985 MB". -->
+    <string name="voice_hf_import_found_qwen3">A Qwen3-ASR model: <xliff:g id="count" example="6">%1$d</xliff:g> files, <xliff:g id="size" example="985 MB">%2$s</xliff:g> to download.</string>
+    <string name="voice_hf_import_found_sherpa">A streaming sherpa-onnx model: <xliff:g id="count" example="4">%1$d</xliff:g> files, <xliff:g id="size" example="72 MB">%2$s</xliff:g> to download.</string>
+    <string name="voice_hf_import_pick_whisper">whisper.cpp models in this repository. Pick one:</string>
+    <!-- %1$s is the room needed, for example "1.1 GB". -->
+    <string name="voice_hf_import_space">Not enough room on the phone: the model needs <xliff:g id="size" example="1.1 GB">%1$s</xliff:g> free.</string>
+    <string name="voice_hf_import_mismatch">A file did not match what Hugging Face lists for it, so the download was thrown away. Try again.</string>
+    <string name="voice_hf_import_not_whisper">That file is not a whisper.cpp model.</string>
+    <!-- %1$s is the model's name, as the user typed it. -->
+    <string name="voice_hf_import_done"><xliff:g id="name" example="My model">%1$s</xliff:g> is ready.</string>
+    <string name="voice_hf_import_example_qwen3" translatable="false">thieunv-asilla/sherpa-onnx-qwen3-asr-1.7B-int8</string>
+    <string name="voice_hf_import_example_sherpa" translatable="false">csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26</string>
+    <string name="voice_hf_import_example_whisper" translatable="false">ggerganov/whisper.cpp</string>
+    <string name="speech_kokoro_group">Kokoro</string>
+    <string name="speech_kokoro_info">Kokoro reads English, Spanish, French, Italian, Brazilian Portuguese and Mandarin aloud on the phone in natural-sounding voices, more lifelike than the MMS voices below, from one download. Where it is downloaded it reads those languages first. Each sentence takes about as long to make as to say on a recent phone, longer on an older one. In English, words it does not know, such as unusual names, are skipped; numbers are spelled out first. The model is Apache-2.0.</string>
+    <string name="speech_kokoro_title">Kokoro voices</string>
+    <string name="speech_kokoro_ready">Downloaded. Reads its languages offline</string>
+    <string name="speech_kokoro_voice_us">American English voice</string>
+    <string name="speech_kokoro_voice_gb">British English voice</string>
+    <string name="speech_kokoro_voice_zh">Mandarin voice</string>
+    <string name="speech_kokoro_voice_es">Spanish voice</string>
+    <string name="speech_kokoro_voice_fr">French voice</string>
+    <string name="speech_kokoro_voice_it">Italian voice</string>
+    <string name="speech_kokoro_voice_pt">Brazilian Portuguese voice</string>
+    <string name="speech_kokoro_voice_female"><xliff:g id="name" example="Heart">%1$s</xliff:g> (female)</string>
+    <string name="speech_kokoro_voice_male"><xliff:g id="name" example="Michael">%1$s</xliff:g> (male)</string>
+    <string name="speech_voices_group">Offline voices</string>
+    <string name="speech_voices_offline_build_info">This is the offline build, so it cannot download voices, and there is no import for them yet. Read back uses the phone\'s text-to-speech voice instead. For these voices, install the standard build over this one from the same release page. Your settings and learned words stay.</string>
+    <string name="speech_voices_info">Meta\'s MMS voices, one per language, read text aloud on the phone with no connection. Once a language\'s voice is downloaded, Read back and the speaker buttons on vocabulary cards and Look up use it instead of the phone\'s voice. Each voice is about 114 MB.</string>
+    <string name="speech_voice_ready">Downloaded. Reads this language offline</string>
+    <!-- %1$s is the download size, for example "114 MB". -->
+    <string name="speech_voice_missing">Not downloaded · <xliff:g id="size" example="114 MB">%1$s</xliff:g></string>
+    <!-- %1$s is a comma-separated list of language names. -->
+    <string name="speech_voices_missing_languages">No offline voice for <xliff:g id="languages" example="Japanese, Korean">%1$s</xliff:g>. The phone\'s own voice reads them.</string>
+    <string name="speech_voices_credit">Voices: Meta MMS-TTS (CC-BY-NC-4.0), converted to ONNX by Will Wade, run by ONNX Runtime.</string>
+    <string name="speech_voices_not_in_build">This build has no ONNX Runtime, so offline voices are not available. The phone\'s own voice reads aloud.</string>
+    <string name="speech_voices_licence_title">MMS voices licence</string>
+    <string name="speech_voices_licence_body">Meta\'s MMS voices download from Hugging Face under the Creative Commons Attribution-NonCommercial 4.0 licence: free to use, but not for commercial purposes. You receive them from there under that licence, not from this keyboard. Accept to download.</string>
+    <string name="speech_voices_licence_accept">Accept and download</string>
+    <string name="speech_voices_licence_view">Read licence</string>
+    <!-- Voice input for other apps (#1142): WM Keyboard as the phone's voice input. -->
+    <string name="voice_other_apps_group">Other apps</string>
+    <string name="voice_system_input_title">Voice input for other apps</string>
+    <string name="voice_system_input_subtitle">Offer the keyboard\'s voice engines as the phone\'s voice input</string>
+    <string name="voice_system_input_info">Lists WM Keyboard among Android\'s voice input apps, so the microphone in a browser\'s search box, a notes app or a launcher can use the engines set up on this screen without the keyboard being open. Each language uses its own engine, as it does here. Turning this on does not change the phone\'s voice input: pick WM Keyboard under the row below. With the phone\'s recognizer as the engine, requests go on to it. Turn this off and WM Keyboard leaves the list.</string>
+    <string name="voice_system_input_pick_title">Choose the phone\'s voice input</string>
+    <string name="voice_system_input_pick_subtitle">Opens Android\'s digital assistant page. Pick WM Keyboard under Voice input, near the bottom</string>
+    <string name="voice_system_input_pick_hint">Tap Voice input on this page and pick WM Keyboard</string>
+    <string name="voice_input_label">WM Keyboard voice input</string>
+    <string name="voice_input_speak_now">Speak now</string>
+    <string name="voice_input_mic">Microphone. Tap to finish</string>
+    <string name="voice_input_listening">Listening…</string>
+    <string name="voice_input_working">Working out the words…</string>
+    <string name="voice_input_retry">Try again</string>
+    <string name="voice_input_set_up">Set up</string>
+    <string name="voice_input_error_no_speech">Didn\'t hear anything</string>
+    <string name="voice_input_error_no_engine">No voice engine is ready for this language. Download a model or set up a server under Voice typing.</string>
+    <string name="voice_input_error_permission">WM Keyboard needs the microphone permission</string>
+    <string name="voice_input_error_mic">The microphone could not be opened</string>
+    <string name="voice_input_error_network">Could not reach the server</string>
+    <string name="voice_input_error_busy">The speech recognizer is busy. Try again in a moment.</string>
+    <string name="voice_input_error_other">Could not work out the words</string>
+</resources>

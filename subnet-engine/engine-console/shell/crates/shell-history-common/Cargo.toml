@@ -1,0 +1,36 @@
+[package]
+name = "shell-history-common"
+edition = "2024"
+description = "common library for shell-history"
+
+rust-version = { workspace = true }
+version = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+homepage = { workspace = true }
+repository = { workspace = true }
+
+[features]
+# Enables the `test_utils` module.
+test-utils = ["dep:tracing", "dep:tracing-subscriber"]
+
+[dependencies]
+derive_more = { workspace = true, features = ["as_ref", "deref", "display", "error", "from", "into"] }
+time = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+typed-builder = { workspace = true }
+eyre = { workspace = true }
+sqlx = { workspace = true }
+semver = { workspace = true }
+thiserror = { workspace = true }
+directories = { workspace = true }
+sysinfo = "0.30.7"
+base64 = "0.22"
+getrandom = "0.2"
+rustls = { workspace = true, features = ["ring"] }
+tracing = { workspace = true, optional = true }
+tracing-subscriber = { workspace = true, optional = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }

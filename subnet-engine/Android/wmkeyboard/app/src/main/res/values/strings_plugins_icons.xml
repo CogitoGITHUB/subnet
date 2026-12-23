@@ -1,0 +1,370 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strings for two settings screens in :app: plugin management and the icon
+  editor.
+
+  Every key starts with plugins_ so this file can never collide with the other
+  :app resource files; the icon editor's keys carry the extra plugins_icons_
+  prefix.
+
+  Not here: the permission lines a plugin declares (they live in :core:plugins
+  and the screen resolves PluginPermission.labelRes), the icon slot and slot
+  group names (:core:icons), and the Material Symbols names in the icon picker,
+  which the app derives from the icon id.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ================================================================== -->
+    <!-- Plugins: the master switch and what a plugin may reach.            -->
+    <!-- ================================================================== -->
+
+    <string name="plugins_allow_title">Allow plugins</string>
+    <string name="plugins_allow_subtitle">A plugin is a small tool that other people write. It runs inside a sandbox on this keyboard, in the Plugins panel or as its own button on the toolbar.</string>
+
+    <string name="plugins_auto_disable_title">Switch off a plugin that hangs</string>
+    <string name="plugins_auto_disable_subtitle">Turn a plugin off after it stops responding twice</string>
+    <string name="plugins_auto_disable_info">A plugin gets a short time to answer. When it runs past that, the keyboard abandons its thread and counts a strike. At two strikes the keyboard switches the plugin off, so that a broken script cannot keep freezing the panel. Turn this off if you write plugins, or if your device is slow enough to be the real cause, because the keyboard cannot tell a script that hangs from a device that was busy. The keyboard still counts the strikes and still shows them, so you keep the evidence and give up only the switching off. This setting is on by default.</string>
+
+    <string name="plugins_facts_title">What a plugin can and cannot do</string>
+    <!-- Headings of the lists that follow "What a plugin can and cannot do": what a plugin may do if it lists it, what waits for the user's switch, and what none may do. -->
+    <string name="plugins_facts_listed_title">If it says so before you install it</string>
+    <string name="plugins_facts_granted_title">Only after you turn it on for that plugin</string>
+    <string name="plugins_facts_never_title">No plugin can</string>
+    <string name="plugins_fact_always_panel">Every plugin can draw its own panel in your keyboard\'s theme and work things out on this phone</string>
+    <string name="plugins_fact_always_tile">Every plugin with a panel can be a button on your toolbar or in your toolbox, if you put it there</string>
+    <string name="plugins_fact_never_typing">See your keystrokes, or anything you type outside its own boxes</string>
+    <string name="plugins_fact_never_watch">Read the text you write or your clipboard by itself: only while you tap something in its panel</string>
+    <string name="plugins_fact_never_private">Read or change a password field, incognito text or a private clip</string>
+    <string name="plugins_fact_never_background">Run while none of its panels is open, apart from the moment you tap one of its actions</string>
+    <!-- The segmented choice on a plugin's page that makes it a tool of its own. -->
+    <string name="plugins_tile_title">Show as a tool</string>
+    <string name="plugins_tile_info">A plugin can be a tool like any other, with its own icon. Pinned to the toolbar or in the toolbox, it drags into place, goes into folders, turns up in the toolbox search and opens the plugin straight away.</string>
+    <string name="plugins_tile_none">Panel only</string>
+    <string name="plugins_tile_toolbar">Toolbar</string>
+    <string name="plugins_tile_toolbox">Toolbox</string>
+    <string name="plugins_tile_second_row">Second toolbar</string>
+    <string name="plugins_fact_never_code">Download new code and run it, or reach the rest of your phone beyond the things listed above</string>
+    <!-- Insert is the button inside a plugin panel that sends a result to the text field. -->
+    <string name="plugins_facts_info_v5">A plugin lists what it can do before you install it. Some things, like the internet or reading the text you write, stay off until you turn them on for that plugin, on its page. Nothing turns on by itself.</string>
+
+    <!-- The global switch every risky plugin permission also needs. -->
+    <string name="plugins_risky_title">Allow risky permissions</string>
+    <string name="plugins_risky_subtitle">Let plugins use the internet, your AI model, the text you write, your clipboard, your location or files, when you turn that on for a plugin</string>
+    <string name="plugins_risky_info">This switch is off by default. While it is off, no plugin can use any of these, even one you allowed. Turning it on allows nothing by itself: you still turn each permission on for each plugin, on that plugin\'s page.</string>
+    <string name="plugins_risky_confirm_title">Allow risky permissions?</string>
+    <string name="plugins_risky_confirm_body">Plugins are written by other people. A plugin you allow to use the internet can send what you give it to the websites it lists. One you allow to read the text you write can read it each time you tap something in its panel. Only allow plugins you trust.</string>
+    <!-- Insert is the button inside a plugin panel that sends a result to the text field. -->
+
+    <!-- ================================================================== -->
+    <!-- Plugins: the installed list and how to add one.                    -->
+    <!-- ================================================================== -->
+
+    <string name="plugins_installed_title">Installed</string>
+    <string name="plugins_installed_empty">No plugins are installed yet.</string>
+
+    <!-- Group shown after an update removed plugins written in Lua. -->
+    <string name="plugins_retired_title">Removed Lua plugins</string>
+    <!-- %1$s is a comma-separated list of plugin names. -->
+    <string name="plugins_retired_notice">Plugins are now written in Python, so these were removed: %1$s. Their saved data is kept below. Install the Python version of a plugin and it gets its data back.</string>
+    <string name="plugins_retired_dismiss">Got it</string>
+    <!-- Subtitle of a removed plugin's kept data. %1$d is kilobytes, %2$d is days left before it is deleted. -->
+    <plurals name="plugins_parked_subtitle">
+        <item quantity="one">%1$d KB kept, deleted in %2$d day</item>
+        <item quantity="other">%1$d KB kept, deleted in %2$d days</item>
+    </plurals>
+    <!-- Content description of the delete button on a removed plugin's kept data. %1$s is the plugin name. -->
+    <string name="plugins_parked_delete">Delete the data %1$s kept</string>
+    <!-- Dialog title. %1$s is the plugin name. -->
+    <string name="plugins_parked_delete_confirm_title">Delete the data %1$s kept?</string>
+    <string name="plugins_parked_delete_confirm_body">This cannot be undone. Installing the plugin again will start it empty.</string>
+
+    <!-- Row subtitle under a plugin name. %1$s is the version the plugin states. -->
+    <string name="plugins_row_version">Version %1$s</string>
+    <!-- %1$s is the version, %2$s is the author name. -->
+    <string name="plugins_row_version_author">Version %1$s by %2$s</string>
+    <!-- The plugin is installed but turned off. %1$s is the version. -->
+    <string name="plugins_row_version_off">Version %1$s. Turned off</string>
+    <!-- The plugin is installed but turned off. %1$s is the version, %2$s is the author name. -->
+    <string name="plugins_row_version_author_off">Version %1$s by %2$s. Turned off</string>
+
+    <string name="plugins_add_title">Add</string>
+    <string name="plugins_install_file_title">Install from a file</string>
+    <string name="plugins_install_file_subtitle">Select a .wmplugin file, or a zip of several</string>
+    <string name="plugins_install_repo_info">You can also install plugins from an add-on repository. Look under Add-ons.</string>
+
+    <!-- ================================================================== -->
+    <!-- One plugin: what it may do, what it saved, and its log.            -->
+    <!-- ================================================================== -->
+
+    <string name="plugins_detail_missing">That plugin is not installed anymore.</string>
+    <!-- Stands in for the description when the plugin gives none. -->
+    <string name="plugins_detail_no_description">No description.</string>
+
+    <string name="plugins_detail_enabled_title">Turned on</string>
+    <string name="plugins_detail_enabled_subtitle">Show this plugin in the Plugins panel</string>
+    <string name="plugins_detail_enabled_info">Turns this plugin on, so its code can run and its tools show on the keyboard. No plugin runs while Allow plugins is off under Tools › Plugins, whatever this switch says.</string>
+    <!-- Subtitle of the same row while the "Allow plugins" master switch is off, which stops every plugin from running. -->
+    <string name="plugins_detail_subsystem_off_subtitle">No plugin runs while “Allow plugins” is off, under Tools then Plugins</string>
+    <!-- Subtitle of the same row when the app turned the plugin off by itself. -->
+    <string name="plugins_detail_stopped_subtitle">The app turned this plugin off because it stopped responding two times</string>
+
+    <string name="plugins_permissions_title">What it can do</string>
+    <string name="plugins_permissions_none">Nothing outside its own panel</string>
+    <string name="plugins_permissions_info_v5">The plugin listed these when you installed it. The ones with a switch stay off until you turn them on, and a plugin cannot ask for anything else while it runs.</string>
+    <!-- Shown under a risky permission's switch while the global switch is off. -->
+    <string name="plugins_permission_risky_off_subtitle">Turn on “Allow risky permissions” under Tools then Plugins first</string>
+    <!-- %1$s is the permission's line, for example "Connect to the internet". The title of the confirmation before turning it on. -->
+    <string name="plugins_permission_grant_title">Allow “%1$s”?</string>
+    <!-- The websites a plugin may connect to. -->
+    <string name="plugins_hosts_title">Websites it can connect to</string>
+    <!-- Shown once after an update that added permissions or websites. %1$s lists them. -->
+    <string name="plugins_new_since_update">The last update added: %1$s. They are off until you turn them on.</string>
+    <string name="plugins_settings_title">Settings</string>
+    <string name="plugins_setting_default_reset">Use the default</string>
+    <!-- A plugin's API key or token row, when one is saved. The value itself is never shown. -->
+    <string name="plugins_setting_secret_saved">Saved. Tap to replace it</string>
+    <!-- A plugin's API key or token row, when none is saved yet. -->
+    <string name="plugins_setting_secret_empty">Not set</string>
+    <!-- Button in the dialog for a plugin's API key or token: forgets the saved one. -->
+    <string name="plugins_setting_secret_remove">Remove</string>
+    <!-- Hint in the empty box of the dialog for a plugin's API key or token, when one is already saved. -->
+    <string name="plugins_setting_secret_replace_hint">Type a new one to replace it</string>
+    <!-- A header over permissions the plugin cannot use until the user turns them on. -->
+    <string name="plugins_install_risky_intro">If you turn them on later, it can also:</string>
+    <!-- Heading over the buttons a plugin adds to the bar over selected text. -->
+    <string name="plugins_file_types_title">Files</string>
+    <string name="plugins_file_types_info">File types this plugin shows in the keyboard\'s file manager, and file types it colours. Open a file of one of these types in the Files tool and tap its name under View with.</string>
+    <string name="plugins_file_types_preview">Shows %1$s</string>
+    <string name="plugins_file_types_preview_thumbnails">Shows %1$s, with pictures in the grid</string>
+    <string name="plugins_file_types_syntax">Colours %1$s</string>
+    <!-- A file converter (#1663): the file types it takes, then the extension it makes. -->
+    <string name="plugins_file_types_convert">Converts %1$s to .%2$s in the Files tool</string>
+    <string name="plugins_providers_title">Providers</string>
+    <string name="plugins_providers_info">Lists this plugin can answer for, such as web search or translate. A provider is only asked once you add it to its list, and then only when the providers above it do not answer. What the list asks, like a search or a word, goes to the plugin, and on to the websites it lists.</string>
+    <!-- %1$s is a provider list's name, such as Web search. -->
+    <string name="plugins_providers_listed">In the %1$s list</string>
+    <!-- %1$s is a provider list's name, such as Web search. -->
+    <string name="plugins_providers_add">Press to add to the %1$s list</string>
+    <string name="plugins_actions_title">Selection actions</string>
+    <string name="plugins_actions_info">Buttons this plugin adds to the bar over text you select. Tapping one hands the plugin that text, and it puts back what it made of it. Undo on the bar takes the change back.</string>
+    <string name="plugins_actions_settings_link">Choose which ones the bar shows</string>
+    <!-- Before installing: followed by a bulleted list of the plugin's selection actions. -->
+    <string name="plugins_install_actions_intro">It adds these to the bar over text you select:</string>
+
+    <string name="plugins_storage_title">Stored data</string>
+    <!-- %1$d is the space the plugin uses, %2$d is the space it may use. Both are in kilobytes.
+         "KB" is a unit symbol, not a countable noun: it does not inflect. -->
+    <string name="plugins_storage_used_label" tools:ignore="PluralsCandidate">Uses %1$d KB of %2$d KB</string>
+    <string name="plugins_storage_subtitle">Saved on your device only</string>
+    <string name="plugins_storage_clear_action">Delete the stored data</string>
+
+    <!-- The reminders a plugin set and the app has not shown yet. -->
+    <string name="plugins_reminders_title">Reminders</string>
+    <string name="plugins_reminders_info">The plugin gives the app a time and a line of text. At that time the app shows the text in a notification, with the name of the plugin as its title. The plugin does not run to do this. When you turn the plugin off, its reminders stop.</string>
+    <string name="plugins_reminders_empty">No reminders are set.</string>
+    <string name="plugins_reminders_cancel_all_action">Cancel all reminders</string>
+    <!-- Shown when Android does not let the app post notifications. A tap asks for the permission. -->
+    <string name="plugins_reminders_blocked_title">Notifications are off</string>
+    <string name="plugins_reminders_blocked_subtitle">The app cannot show these reminders. Tap to let it post notifications.</string>
+
+    <string name="plugins_log_title">Log</string>
+    <string name="plugins_log_info">The log shows what the plugin printed, and its errors. This helps when you write a plugin.</string>
+    <string name="plugins_log_clear_action">Delete the log</string>
+
+    <!-- %1$s is the name of the plugin. -->
+    <string name="plugins_uninstall_confirm_title">Uninstall %1$s?</string>
+    <string name="plugins_uninstall_confirm_body">The app deletes its script and all the data it saved from your device.</string>
+    <plurals name="plugins_uninstall_many_title">
+        <item quantity="one">Uninstall %1$d plugin?</item>
+        <item quantity="other">Uninstall %1$d plugins?</item>
+    </plurals>
+    <plurals name="plugins_exported_count">
+        <item quantity="one">%1$d plugin saved to the file. Install it from that file on any phone.</item>
+        <item quantity="other">%1$d plugins saved to one zip. Install from that zip on any phone: each plugin asks before it goes in.</item>
+    </plurals>
+    <string name="plugins_export_failed">Some plugins could not be saved: %1$s</string>
+
+    <!-- ================================================================== -->
+    <!-- The install dialog: what the file claims to be.                    -->
+    <!-- ================================================================== -->
+
+    <!-- While the app checks a plugin: the title of the install dialog before it offers to install, and a short notice in the plugin editor. -->
+    <string name="plugins_install_checking_title">Checking the plugin…</string>
+    <!-- %1$s is the name the plugin states. The quotation marks are part of the title. -->
+    <string name="plugins_install_confirm_title">Install “%1$s”?</string>
+    <string name="plugins_install_unreadable_title">The app cannot read that plugin</string>
+    <!-- Stands in for the description when the file gives none. -->
+    <string name="plugins_install_default_description">A WM Keyboard plugin.</string>
+    <string name="plugins_install_no_permissions">It does not ask for anything outside its own panel.</string>
+    <!-- Introduces the list of permissions the plugin declares. -->
+    <string name="plugins_install_permissions_intro">It can:</string>
+
+    <string name="plugins_not_a_plugin_error">That file is not a WM Keyboard plugin.</string>
+    <!-- %1$s is the name of the plugin the app just installed. -->
+    <string name="plugins_install_done_message">The app installed %1$s.</string>
+    <!-- %1$d is the largest number of plugins the app keeps. -->
+    <plurals name="plugins_too_many_error">
+        <item quantity="one">You already have %1$d plugin.</item>
+        <item quantity="other">You already have %1$d plugins.</item>
+    </plurals>
+    <string name="plugins_install_failed_error">The app could not install that plugin.</string>
+
+    <!-- ================================================================== -->
+    <!-- Icons: the screen that replaces one icon or a whole pack.          -->
+    <!-- ================================================================== -->
+
+    <string name="plugins_icons_intro_info">You can replace any keyboard icon with a different built-in icon or with a picture of your own, as an SVG or a PNG. The built-in set is Material Symbols from Google, outlined style. An icon that sets no colours of its own follows the theme and the accent colour of the tool — a PNG counts as one when every visible pixel is the same colour, which is what a glyph drawn on a transparent background looks like. An icon that sets its own colours keeps them.</string>
+
+    <string name="plugins_icons_pack_title">Icon pack</string>
+    <string name="plugins_icons_pack_builtin_name">Built-in icons</string>
+    <string name="plugins_icons_pack_builtin_supporting">Material Symbols (outlined), the set that comes with WM Keyboard</string>
+
+    <!-- Row subtitle: how many icons a pack holds. -->
+    <plurals name="plugins_icons_pack_icon_count">
+        <item quantity="one">%1$d icon</item>
+        <item quantity="other">%1$d icons</item>
+    </plurals>
+    <!-- Added after the icon count. %1$s is the author of the pack. -->
+    <string name="plugins_icons_pack_author_suffix">, by %1$s</string>
+    <!-- Added last. %1$s is the version the pack states. -->
+    <string name="plugins_icons_pack_version_suffix">, version %1$s</string>
+
+    <!-- Screen reader text for the button that writes a pack to a file. %1$s is the pack name. -->
+    <string name="plugins_icons_pack_export_desc">Export %1$s</string>
+    <!-- Screen reader text for the button that deletes a pack. %1$s is the pack name. -->
+    <string name="plugins_icons_pack_delete_desc">Delete %1$s</string>
+    <!-- Screen reader text for the tick beside the pack the keyboard uses now. -->
+    <string name="plugins_icons_pack_active_desc">Active</string>
+
+    <string name="plugins_icons_import_title">Import an icon pack</string>
+    <string name="plugins_icons_import_subtitle">Opens a .wmicons file that a person shared</string>
+    <string name="plugins_icons_reset_title">Reset all icons</string>
+    <string name="plugins_icons_reset_subtitle">This turns the pack off and deletes every single-icon change. The app keeps the installed packs.</string>
+    <string name="plugins_icons_reset_message">Every icon is back to the built-in one.</string>
+
+    <!-- %1$s is the name of the pack the app wrote to a file. -->
+    <string name="plugins_icons_export_done_message">The app saved %1$s.</string>
+    <string name="plugins_icons_export_failed_message">The app could not write that file.</string>
+
+    <!-- %1$s is the name of the icon the user replaced, for example Backspace. -->
+    <string name="plugins_icons_slot_custom_message">The app set a custom icon for %1$s.</string>
+    <!-- %1$d is the largest size of an SVG file, in kilobytes. "KB" is a unit
+         symbol, not a countable noun: it does not inflect. -->
+    <string name="plugins_icons_slot_svg_error" tools:ignore="PluralsCandidate">The app cannot use that file as an icon. The file must be an SVG, PNG, WebP, JPEG or GIF smaller than %1$d KB.</string>
+
+    <!-- Row subtitle: this icon comes from a pack. %1$s is the name of the pack. -->
+    <string name="plugins_icons_source_from_pack">From %1$s</string>
+
+    <!-- ================================================================== -->
+    <!-- Icons: import, delete and pick.                                    -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the name of the pack, %2$d is how many icons it brought. -->
+    <plurals name="plugins_icons_import_done_message">
+        <item quantity="one">The app imported %1$s with %2$d icon.</item>
+        <item quantity="other">The app imported %1$s with %2$d icons.</item>
+    </plurals>
+    <!-- Introduces the list of parts of a pack the app had to change or drop. -->
+    <string name="plugins_icons_import_repairs_intro">The app changed this on the way in:</string>
+    <string name="plugins_icons_import_not_a_pack_error">That file is not a WM Keyboard icon pack.</string>
+    <!-- %1$d is the largest number of icon packs the app keeps. -->
+    <plurals name="plugins_icons_import_too_many_error">
+        <item quantity="one">You already have %1$d icon pack. Delete it first.</item>
+        <item quantity="other">You already have %1$d icon packs. Delete one first.</item>
+    </plurals>
+    <string name="plugins_icons_import_read_error">The app could not read that file.</string>
+
+    <!-- %1$s is the name of the pack. -->
+    <string name="plugins_icons_pack_delete_confirm_title">Delete %1$s?</string>
+    <!-- %1$d is how many icons the pack holds. -->
+    <plurals name="plugins_icons_pack_delete_confirm_body">
+        <item quantity="one">The app deletes its %1$d icon from your device.</item>
+        <item quantity="other">The app deletes its %1$d icons from your device.</item>
+    </plurals>
+
+    <string name="plugins_icons_picker_search_hint">Search Material Symbols</string>
+    <!-- %1$s is what the user typed in the search box. The quotation marks are part of the message. -->
+    <string name="plugins_icons_picker_no_match">No icon matches “%1$s”.</string>
+    <string name="plugins_icons_picker_use_svg_action">Use my own picture…</string>
+    <string name="plugins_icons_picker_use_default_action">Use the default</string>
+
+    <!-- Heading over a row of other looks of the same icon, for example the GIF
+         tool drawn as the letters GIF without the box around them. -->
+    <string name="plugins_icons_picker_variants_title">Other looks</string>
+    <!-- The names of those looks, under each one. Keep them short: the cell is
+         about 68dp wide and shows two lines. -->
+    <!-- The word GIF on its own, in large letters, without a box. -->
+    <string name="plugins_icons_variant_text">Letters</string>
+    <!-- The word GIF on its own, in small letters, without a box. -->
+    <string name="plugins_icons_variant_text_small">Small letters</string>
+    <!-- A simpler smiley face. -->
+    <string name="plugins_icons_variant_simple">Simple</string>
+    <!-- A clipboard with no lines drawn on it. -->
+    <string name="plugins_icons_variant_plain">Plain</string>
+    <!-- The same shape, filled in solid instead of drawn as an outline. -->
+    <string name="plugins_icons_variant_filled">Filled</string>
+    <!-- Vertical bars of different heights, like a sound wave. -->
+    <string name="plugins_icons_variant_wave">Sound wave</string>
+    <string name="plugins_icons_variant_magnifier">Magnifier</string>
+    <!-- A paint brush. -->
+    <string name="plugins_icons_variant_brush">Brush</string>
+    <!-- A loudspeaker. -->
+    <string name="plugins_icons_variant_speaker">Speaker</string>
+    <string name="plugins_icons_variant_robot">Robot</string>
+    <!-- An arrow that points down, like a "v". -->
+    <string name="plugins_icons_variant_chevron">Arrow</string>
+    <!-- A hat and glasses, the usual picture for private browsing. -->
+    <string name="plugins_icons_variant_mask">Hat and glasses</string>
+
+    <!-- ================================================================== -->
+    <!-- Your icons: the library of pictures the user imported.            -->
+    <!-- ================================================================== -->
+
+    <!-- Segmented buttons at the top of the icon picker. -->
+    <string name="plugins_icons_tab_builtin">Built-in</string>
+    <string name="plugins_icons_tab_yours">Your icons</string>
+    <string name="plugins_icons_tab_packs">Packs</string>
+    <string name="plugins_icons_tab_installed">Installed</string>
+    <string name="plugins_icons_packs_empty">No installed pack has an icon for this.</string>
+    <string name="plugins_icons_yours_empty">Pictures you add stay here. You can put them back on any icon with one tap.</string>
+    <!-- The first cell of the grid. It opens the file picker. -->
+    <string name="plugins_icons_library_add">Add</string>
+    <string name="plugins_icons_library_title">Your icons</string>
+    <!-- %1$d is how many pictures the library holds. -->
+    <plurals name="plugins_icons_library_subtitle">
+        <item quantity="one">%1$d picture. Use it on any icon or key</item>
+        <item quantity="other">%1$d pictures. Use them on any icon or key</item>
+    </plurals>
+    <string name="plugins_icons_library_subtitle_empty">Keep your own pictures here to use on any icon or key</string>
+    <string name="plugins_icons_library_info">Every SVG, PNG, WebP, JPEG or GIF you add is kept here, also when no icon uses it. Pick it again from the Your icons tab of any icon picker, the layout editor, or the theme editor. Touch and hold a picture to rename it, set its colours, or delete it.</string>
+    <!-- %1$d is the largest number of pictures the library holds. -->
+    <plurals name="plugins_icons_library_full">
+        <item quantity="one">Your icons is full. It holds %1$d picture. Delete one to add another.</item>
+        <item quantity="other">Your icons is full. It holds %1$d pictures. Delete one to add another.</item>
+    </plurals>
+    <!-- %1$s is a comma-separated list of file names. %2$d is the size limit in kilobytes. -->
+    <string name="plugins_icons_library_rejected" tools:ignore="PluralsCandidate">The app cannot use these files: %1$s. A file must be an SVG, PNG, WebP, JPEG or GIF smaller than %2$d KB.</string>
+    <string name="plugins_icons_library_export_title">Export as an icon pack</string>
+    <string name="plugins_icons_library_export_subtitle">A .wmicons file with every icon that wears one of your pictures</string>
+    <string name="plugins_icons_library_export_empty">No icon wears one of your pictures, so there is nothing to export.</string>
+    <!-- Name of the pack that the export makes. -->
+    <string name="plugins_icons_library_pack_name">Your icons</string>
+    <!-- Long-press menu for one picture. -->
+    <string name="plugins_icons_library_rename">Rename</string>
+    <string name="plugins_icons_library_name_label">Name</string>
+    <string name="plugins_icons_library_colours_title">Colours</string>
+    <string name="plugins_icons_library_colours_auto">Automatic</string>
+    <string name="plugins_icons_library_colours_auto_body">A picture in one colour follows the theme, unless it is an SVG in a colour other than black, white or grey. A picture in more colours keeps them.</string>
+    <string name="plugins_icons_library_colours_keep">Keep its own colours</string>
+    <string name="plugins_icons_library_colours_tint">Follow the theme</string>
+    <string name="plugins_icons_library_size_title">Size</string>
+    <string name="plugins_icons_library_size_fit">Match the built-in icons</string>
+    <string name="plugins_icons_library_size_fit_body">Trims the empty space around the picture, so every picture comes out the same size.</string>
+    <string name="plugins_icons_library_size_own">As the file is</string>
+    <string name="plugins_icons_library_delete">Delete</string>
+    <!-- %1$s is the picture name. -->
+    <string name="plugins_icons_library_delete_title">Delete %1$s?</string>
+    <string name="plugins_icons_library_delete_body">This cannot be undone. Keys in your layouts that show it go back to their text.</string>
+    <!-- %1$s is a comma-separated list of icon names, such as "Enter, Delete". -->
+    <string name="plugins_icons_library_delete_used_body">These icons use it and go back to their default: %1$s. Keys in your layouts that show it go back to their text. This cannot be undone.</string>
+</resources>

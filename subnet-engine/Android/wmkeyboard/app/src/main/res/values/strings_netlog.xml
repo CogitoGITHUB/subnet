@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Settings › Privacy › Network activity: every request the keyboard makes. -->
+    <string name="netlog_title">Network activity</string>
+    <string name="netlog_subtitle">Every request the keyboard makes, and where it went</string>
+
+    <!-- The live line under the title. %1$s is a relative time, for example "4 minutes ago". -->
+    <string name="netlog_live_idle">Idle. Last request <xliff:g id="when" example="4 minutes ago">%1$s</xliff:g></string>
+    <string name="netlog_live_never">Idle</string>
+    <!-- %1$s is a feature name such as "Translate", %2$s a server name. -->
+    <string name="netlog_live_busy"><xliff:g id="feature" example="Translate">%1$s</xliff:g> is contacting <xliff:g id="host" example="translate.googleapis.com">%2$s</xliff:g></string>
+    <!-- %1$d is how many requests are under way at the same time. -->
+    <plurals name="netlog_live_busy_many">
+        <item quantity="one">%1$d request is under way</item>
+        <item quantity="other">%1$d requests are under way</item>
+    </plurals>
+
+    <string name="netlog_period_label">Period</string>
+    <string name="netlog_period_today">Today</string>
+    <string name="netlog_period_week">7 days</string>
+    <string name="netlog_period_month">30 days</string>
+
+    <!-- %1$s is the number of requests, already formatted for the language. -->
+    <plurals name="netlog_requests_count">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> request</item>
+        <item quantity="other"><xliff:g id="count" example="142">%1$s</xliff:g> requests</item>
+    </plurals>
+    <!-- %1$s is the number of failed requests, already formatted. -->
+    <plurals name="netlog_failed_count">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> failed</item>
+        <item quantity="other"><xliff:g id="count" example="2">%1$s</xliff:g> failed</item>
+    </plurals>
+    <string name="netlog_received_desc">Received</string>
+    <string name="netlog_sent_desc">Sent</string>
+    <string name="netlog_typing_offline">Typing, prediction and glide typing make no requests. They have no network code.</string>
+    <!-- Read out for the chart. %1$s names the period, %2$s the number of requests, %3$s the data size. -->
+    <string name="netlog_chart_desc">Requests for <xliff:g id="period" example="today">%1$s</xliff:g>: <xliff:g id="requests" example="142 requests">%2$s</xliff:g>, <xliff:g id="size" example="3.4 MB">%3$s</xliff:g></string>
+    <!-- The label shown while a finger is on one bar. %1$s is a time or date range, %2$s a request count, %3$s a size. -->
+    <string name="netlog_chart_bucket"><xliff:g id="range" example="14:00 to 15:00">%1$s</xliff:g>: <xliff:g id="requests" example="31 requests">%2$s</xliff:g>, <xliff:g id="size" example="1.6 MB">%3$s</xliff:g></string>
+    <!-- %1$s and %2$s are two times of day. -->
+    <string name="netlog_chart_hour_range"><xliff:g id="start" example="14:00">%1$s</xliff:g> to <xliff:g id="end" example="15:00">%2$s</xliff:g></string>
+    <string name="netlog_chart_now">Now</string>
+
+    <string name="netlog_by_feature_section">By feature</string>
+    <string name="netlog_servers_section">Servers contacted</string>
+    <!-- %1$d is how many servers the list has. -->
+    <plurals name="netlog_servers_more">
+        <item quantity="one">Show %1$d more server</item>
+        <item quantity="other">Show %1$d more servers</item>
+    </plurals>
+    <!-- %1$d is how many more features the list has. -->
+    <plurals name="netlog_features_more">
+        <item quantity="one">Show %1$d more feature</item>
+        <item quantity="other">Show %1$d more features</item>
+    </plurals>
+    <string name="netlog_servers_less">Show fewer</string>
+    <!-- %1$s is a feature name, %2$s a request count text such as "96 requests". -->
+    <string name="netlog_server_subtitle"><xliff:g id="feature" example="GIFs">%1$s</xliff:g>, <xliff:g id="requests" example="96 requests">%2$s</xliff:g></string>
+    <string name="netlog_badge_auto">Automatic</string>
+    <string name="netlog_badge_new">New</string>
+    <string name="netlog_badge_own">Your server</string>
+    <string name="netlog_badge_lan">Local network</string>
+    <string name="netlog_badge_incognito">Incognito</string>
+
+    <string name="netlog_timeline_section">Requests</string>
+    <string name="netlog_filter_all">All</string>
+    <string name="netlog_filter_background">Automatic</string>
+    <string name="netlog_filter_failed">Failed</string>
+    <string name="netlog_filter_incognito">Incognito</string>
+    <!-- A filter chip that shows only one feature or one server. %1$s is its name. -->
+    <string name="netlog_filter_only">Only <xliff:g id="name" example="GIFs">%1$s</xliff:g></string>
+    <string name="netlog_filter_remove_desc">Show everything again</string>
+    <string name="netlog_filter_empty">No requests match these filters</string>
+    <string name="netlog_day_today">Today</string>
+    <string name="netlog_day_yesterday">Yesterday</string>
+    <!-- How many identical requests one row stands for. "×" is a symbol, not a word. -->
+    <string name="netlog_row_times" tools:ignore="PluralsCandidate">×<xliff:g id="count" example="12">%1$s</xliff:g></string>
+    <string name="netlog_show_more">Show more</string>
+    <!-- Read out for one row. %1$s is the action, %2$s the request count text, %3$s the server, %4$s the size, %5$s the time. -->
+    <string name="netlog_row_desc"><xliff:g id="action" example="GIF search">%1$s</xliff:g>, <xliff:g id="requests" example="12 requests">%2$s</xliff:g> to <xliff:g id="host" example="api.klipy.com">%3$s</xliff:g>, <xliff:g id="size" example="1.4 MB">%4$s</xliff:g>, <xliff:g id="time" example="14:21">%5$s</xliff:g></string>
+
+    <!-- Why a request failed, in a few words. -->
+    <string name="netlog_error_timeout">Timed out</string>
+    <string name="netlog_error_offline">No connection</string>
+    <string name="netlog_error_refused">Refused</string>
+    <string name="netlog_error_tls">Secure connection failed</string>
+    <string name="netlog_error_cancelled">Stopped</string>
+    <string name="netlog_error_failed">Failed</string>
+    <!-- %1$d is an HTTP status code such as 404. -->
+    <string name="netlog_status_code" tools:ignore="PluralsCandidate"><xliff:g id="code" example="404">%1$d</xliff:g></string>
+
+    <!-- The sheet that opens when a request row is pressed. -->
+    <string name="netlog_sheet_server">Server</string>
+    <string name="netlog_sheet_request">Request</string>
+    <string name="netlog_sheet_result">Result</string>
+    <string name="netlog_sheet_data">Data</string>
+    <!-- Shown under Data when the keyboard compressed what it sent, today only
+         voice clips sent to a transcription server. -->
+    <string name="netlog_sheet_saved">Saved</string>
+    <string name="netlog_sheet_took">Time taken</string>
+    <string name="netlog_sheet_when">When</string>
+    <string name="netlog_sheet_count">Requests</string>
+    <!-- %1$s is the data received, %2$s the data sent. -->
+    <string name="netlog_sheet_data_value"><xliff:g id="down" example="1.4 MB">%1$s</xliff:g> received, <xliff:g id="up" example="5 KB">%2$s</xliff:g> sent</string>
+    <!-- %1$s is how much less was sent, e.g. "290 KB": the audio went compressed
+         as Opus rather than as uncompressed WAV. -->
+    <string name="netlog_sheet_saved_value"><xliff:g id="saved" example="290 KB">%1$s</xliff:g> less sent, as Opus instead of WAV</string>
+    <!-- %1$d is a duration in milliseconds. "ms" is a unit symbol. -->
+    <string name="netlog_sheet_took_value" tools:ignore="PluralsCandidate"><xliff:g id="ms" example="310">%1$d</xliff:g> ms</string>
+    <!-- %1$d is a duration in milliseconds. -->
+    <string name="netlog_sheet_took_mean" tools:ignore="PluralsCandidate"><xliff:g id="ms" example="310">%1$d</xliff:g> ms on average</string>
+    <!-- %1$s and %2$s are the times of the first and the last request of a burst. -->
+    <string name="netlog_sheet_when_range"><xliff:g id="first" example="14:02">%1$s</xliff:g> to <xliff:g id="last" example="14:21">%2$s</xliff:g></string>
+    <!-- %1$d is an HTTP status code. -->
+    <string name="netlog_result_ok" tools:ignore="PluralsCandidate">Completed (<xliff:g id="code" example="200">%1$d</xliff:g>)</string>
+    <!-- %1$d is an HTTP status code. -->
+    <string name="netlog_result_status" tools:ignore="PluralsCandidate">The server answered <xliff:g id="code" example="404">%1$d</xliff:g></string>
+    <string name="netlog_sheet_sent_title">What was sent</string>
+    <string name="netlog_sheet_why_user">You started this request</string>
+    <string name="netlog_sheet_why_auto">Automatic. Nobody pressed anything for this request.</string>
+    <string name="netlog_sheet_why_incognito">This request was made while incognito was on.</string>
+    <!-- %1$s is a feature name. -->
+    <string name="netlog_sheet_open_settings"><xliff:g id="feature" example="GIFs">%1$s</xliff:g> settings</string>
+    <string name="netlog_sheet_data_saver">Data saver</string>
+
+    <string name="netlog_invisible_title">What this screen cannot see</string>
+    <string name="netlog_invisible_body">Three Google parts of the app make their own requests, outside the code that fills this log. ML Kit (handwriting, text scan, QR scanning, sticker cut-outs and on-device translation; not in the F-Droid build) downloads its models; its usage reports and its translator\'s requests to Firebase are blocked. Play services downloads fonts by name. Play Store builds ask the Play Store about updates and on-demand parts. With Google libraries set to Off on the Privacy screen, ML Kit and Play services make none of these.</string>
+    <string name="netlog_invisible_link">Read what each one sends</string>
+
+    <string name="netlog_empty_title">Nothing has left your device</string>
+    <!-- %1$s is a date. -->
+    <string name="netlog_empty_body">The keyboard has made no requests since <xliff:g id="date" example="22 Sept 2026">%1$s</xliff:g>.</string>
+    <string name="netlog_off_body">The log is off. The keyboard does not record its requests.</string>
+
+    <string name="netlog_options_section">Log</string>
+    <string name="netlog_keep_title">Keep a network log</string>
+    <string name="netlog_keep_subtitle">Addresses and sizes only. Never what you type.</string>
+    <string name="netlog_keep_info">The log keeps up to 2,000 rows and 30 days of totals, on your device only. Each row holds the feature, the server, the address without its query, the size, the result and the time. It never holds what you typed, searched or sent, and it never holds API keys. Backups do not include it.</string>
+    <string name="netlog_keyboard_dot_title">Show activity on the keyboard</string>
+    <string name="netlog_keyboard_dot_subtitle">A small dot on the toolbar while a request is under way</string>
+    <string name="netlog_keyboard_dot_info">Shows a small dot on the keyboard\'s toolbar while the keyboard has a network request under way, so you see at once when it talks to the internet. This setting is off by default.</string>
+    <string name="netlog_export_chooser">Share the network log</string>
+    <string name="netlog_cleared">Network log cleared</string>
+
+    <!-- Feature names, one per part of the keyboard that makes requests. -->
+    <string name="netlog_source_translate">Translate</string>
+    <string name="netlog_source_deepl_write">DeepL Write</string>
+    <string name="netlog_source_languagetool" translatable="false">LanguageTool</string>
+    <string name="netlog_source_gif">GIFs</string>
+    <string name="netlog_source_sticker">Stickers</string>
+    <string name="netlog_source_image_gen">Sticker generator</string>
+    <string name="netlog_source_emoji_mix">Emoji mixes</string>
+    <string name="netlog_source_dynamic_stickers">Dynamic sticker feeds</string>
+    <string name="netlog_source_web_search">Web search</string>
+    <string name="netlog_source_image_search">Image search</string>
+    <string name="netlog_source_photo_search">Search by photo</string>
+    <string name="netlog_source_ocr_online">Scan text, online</string>
+    <string name="netlog_source_ai">AI writing</string>
+    <string name="netlog_source_ai_chat">AI chat</string>
+    <!-- A search or a page the AI tool fetched on its own, because the model
+         asked for it. Separate from "Web search" because you did not run it. -->
+    <string name="netlog_source_ai_tools">AI tool use</string>
+    <!-- A request to an MCP server you added to the AI tool. -->
+    <string name="netlog_source_ai_mcp">MCP servers</string>
+    <string name="netlog_source_transcription">Transcription server</string>
+    <string name="netlog_source_music_audd">Music ID: AudD</string>
+    <string name="netlog_source_music_acrcloud">Music ID: ACRCloud</string>
+    <string name="netlog_source_music_audiotag">Music ID: AudioTag</string>
+    <string name="netlog_source_music_rapidapi">Music ID: Shazam via RapidAPI</string>
+    <string name="netlog_source_music_server">Music ID: your server</string>
+    <string name="netlog_source_music_metadata">Music ID: cover art</string>
+    <string name="netlog_source_speed_test">Speed test</string>
+    <string name="netlog_source_wikipedia">Wikipedia</string>
+    <string name="netlog_source_notes">Notes: a shared page</string>
+    <string name="netlog_source_dictionary">Dictionary</string>
+    <string name="netlog_source_vocabulary">Vocabulary</string>
+    <string name="netlog_source_synonyms">Synonyms</string>
+    <string name="netlog_source_weather">Weather</string>
+    <string name="netlog_source_location">Location address</string>
+    <string name="netlog_source_currency">Currency rates</string>
+    <string name="netlog_source_photos">Photo backgrounds</string>
+    <string name="netlog_source_link_preview">Link previews</string>
+    <string name="netlog_source_media_images">Media previews</string>
+    <string name="netlog_source_download_wordlist">Word list downloads</string>
+    <string name="netlog_source_download_ngram">Word-pair downloads</string>
+    <string name="netlog_source_download_cjk">Conversion table downloads</string>
+    <string name="netlog_source_download_emoji">Emoji keyword downloads</string>
+    <string name="netlog_source_download_whisper">Voice model downloads</string>
+    <string name="netlog_source_download_llm">AI model downloads</string>
+    <string name="netlog_source_download_translate">Translation model downloads</string>
+    <string name="netlog_source_download_vocab">Vocabulary downloads</string>
+    <string name="netlog_source_download_dictionary">Offline dictionary downloads</string>
+    <string name="netlog_source_download_font">Font downloads</string>
+    <string name="netlog_source_download_cutout">Background remover download</string>
+    <string name="netlog_source_download_semantic">Search by meaning download</string>
+    <string name="netlog_source_download_imagegen">Sticker generator download</string>
+    <string name="netlog_source_download_upscale">Upscaler download</string>
+    <string name="netlog_source_download_xlit">Neural suggestions download</string>
+    <string name="netlog_source_download_voice_out">Offline voice downloads</string>
+    <string name="netlog_source_download_ocr">Text scanner language downloads</string>
+    <string name="netlog_source_download_handwriting">Handwriting model downloads</string>
+    <string name="netlog_source_download_glide">Glide model downloads</string>
+    <string name="netlog_source_download_native">Feature library downloads</string>
+    <string name="netlog_source_download_language">Interface language downloads</string>
+    <string name="netlog_source_download_help">Help picture downloads</string>
+    <string name="netlog_source_addons">Add-ons</string>
+    <string name="netlog_source_keyman">Keyman keyboards</string>
+    <string name="netlog_source_signal_stickers">Signal sticker packs</string>
+    <string name="netlog_source_telegram_stickers">Telegram sticker sets</string>
+    <string name="netlog_source_rboard_themes">Rboard themes</string>
+    <string name="netlog_source_link_import">Import from a link</string>
+    <string name="netlog_source_backup">Backup</string>
+    <string name="netlog_source_updates">Update check</string>
+    <string name="netlog_source_send">Send files</string>
+    <string name="netlog_source_kde_connect">KDE Connect</string>
+    <string name="netlog_source_home_assistant">Home Assistant</string>
+    <string name="netlog_source_smartthings" translatable="false">SmartThings</string>
+    <string name="netlog_source_hue">Hue bridge</string>
+    <string name="netlog_source_openhab" translatable="false">openHAB</string>
+    <string name="netlog_source_tuya">Smart Life / Tuya</string>
+    <string name="netlog_source_switchbot" translatable="false">SwitchBot</string>
+    <string name="netlog_source_immich" translatable="false">Immich</string>
+    <string name="netlog_source_paperless" translatable="false">Paperless-ngx</string>
+    <string name="netlog_source_plugins">Plugins</string>
+    <string name="netlog_source_invites">Calendar invitations</string>
+    <string name="netlog_source_on_this_day">On this day in the calendar</string>
+    <string name="netlog_source_other">Other</string>
+
+    <!-- What one feature sends with a request. Shown in the request sheet. -->
+    <string name="netlog_sent_translate">The text in the translate panel and the two languages.</string>
+    <string name="netlog_sent_deepl_write">The text you asked DeepL Write to improve, and your DeepL key.</string>
+    <string name="netlog_sent_languagetool">The text in the field the grammar tool checked, its language, and your LanguageTool username and key if you set them.</string>
+    <string name="netlog_sent_gif">Your search words and the content filter, or nothing for the trending list.</string>
+    <string name="netlog_sent_sticker">Your search words and the content filter, or nothing for the trending list.</string>
+    <string name="netlog_sent_image_gen">Your prompt in English with the style\'s words, the picture size, the seed and how many pictures, to the image service you picked. Then the pictures are fetched back.</string>
+    <string name="netlog_sent_emoji_mix">The two emoji of the mix, as its address names them. It goes only to a source you added.</string>
+    <string name="netlog_sent_dynamic_stickers">Nothing of yours: the feed’s index and the template packs it lists are downloaded from the link you added. What you type into the templates never leaves the phone.</string>
+    <string name="netlog_sent_web_search">The search you submitted.</string>
+    <string name="netlog_sent_image_search">The search you submitted.</string>
+    <string name="netlog_sent_photo_search">The photo you pressed Search on.</string>
+    <string name="netlog_sent_ocr_online">The photo you scanned, to read the text in it.</string>
+    <string name="netlog_sent_ai">The text you ran the action on, and the action\'s instructions.</string>
+    <string name="netlog_sent_ai_chat">The conversation so far, and your new message.</string>
+    <string name="netlog_sent_ai_mcp">The name of a tool and the values the model wrote for it, sent to the server you added. Also the request for the list of tools when you connect.</string>
+    <string name="netlog_sent_ai_tools">A search the model wrote, or the address of a page it asked to read. Web searches go to the same service as the search tool; questions about the keyboard go to its documentation site.</string>
+    <string name="netlog_sent_transcription">The recording of one phrase, the model name, and the language unless you turned that off.</string>
+    <string name="netlog_sent_music_clip">The clip the microphone recorded when you pressed Listen, about ten seconds, and your key for the service. Nothing else about you.</string>
+    <string name="netlog_sent_music_metadata">The title and artist of a song already recognised, to fetch its cover and a store link. Never the clip.</string>
+    <string name="netlog_sent_speed_test">Random test data, downloaded from and uploaded to the server you picked to measure the line. Nothing of yours.</string>
+    <string name="netlog_sent_wikipedia">Your search words or the title of the article.</string>
+    <string name="netlog_sent_notes">The address of the page you shared to Save to notes. Nothing of yours goes with it.</string>
+    <string name="netlog_sent_dictionary">One word: your selection, or the word at the cursor.</string>
+    <string name="netlog_sent_vocabulary">The word on the card, or the name of a word pack.</string>
+    <string name="netlog_sent_synonyms">One word: the word you held on the suggestion strip.</string>
+    <string name="netlog_sent_weather">The saved location, or the place name you searched.</string>
+    <string name="netlog_sent_location">The position at the precision you chose, to get its address. Never sent unless you located yourself or saved a place.</string>
+    <string name="netlog_sent_currency">Nothing about you. The keyboard downloads the whole rate table and converts on your device.</string>
+    <string name="netlog_sent_photos">Your search words and filters, or the name of the photo to download.</string>
+    <string name="netlog_sent_link_preview">A request for the page you copied or scanned. Nothing else.</string>
+    <string name="netlog_sent_media_images">A request for one preview picture. Nothing about you.</string>
+    <string name="netlog_sent_download">The name of the file. Nothing about you.</string>
+    <string name="netlog_sent_addons">The name of the file in the repository. Nothing about you.</string>
+    <string name="netlog_sent_keyman">The name of the Keyman keyboard.</string>
+    <string name="netlog_sent_signal_stickers">The pack\'s id. No Signal account takes part.</string>
+    <string name="netlog_sent_telegram_stickers">Your bot token and the name of the sticker set. No Telegram account takes part.</string>
+    <string name="netlog_sent_rboard_themes">A request for the list of theme packs, and for the pack you picked. Nothing about you.</string>
+    <string name="netlog_sent_link_import">A request for the link you shared, and your access token when the link needs one.</string>
+    <string name="netlog_sent_backup">Your settings file, encrypted when you set a password, to the destination you selected.</string>
+    <string name="netlog_sent_updates">The app\'s version. Nothing about you.</string>
+    <string name="netlog_sent_home_assistant">The commands you give and the states it shows, to your own Home Assistant server and nowhere else.</string>
+    <string name="netlog_sent_smartthings">The commands you give and the states it shows, to Samsung\'s SmartThings cloud with your key; the device list is asked for every few seconds while the panel is open.</string>
+    <string name="netlog_sent_hue">The commands you give and the states it shows, to the Hue bridge on your own network and nowhere else.</string>
+    <string name="netlog_sent_openhab">The commands you give and the states it shows, to your own openHAB server and nowhere else.</string>
+    <string name="netlog_sent_tuya">The commands you give and the states it shows, to the Tuya data centre your project lives in, signed with your project\'s Access ID and Secret; the device list is asked for every 30 seconds while the panel is open.</string>
+    <string name="netlog_sent_paperless">Your API token, to your own Paperless-ngx server, with each scan you send to it and the title, tags, correspondent and document type picked for it; the server\'s lists of those when the scan card or the settings page asks. Uploads can run in the background when a network is back.</string>
+    <string name="netlog_sent_plugins">Whatever a plugin you allowed to use the internet sends, only to the websites it lists, only while its panel is open, and never while data saving is on. The path names which plugin asked.</string>
+    <string name="netlog_sent_on_this_day">The month and the day that you opened, and the language to list its events in.</string>
+    <string name="netlog_sent_invites">To your own Mobilizon instance: your email and password once when you sign in from settings, then the account\'s token, your profiles and groups when you pick who posts, and the event you publish with its title, description, times and place. To your own Pretix server: your API token, and the event with its title, description, times, place, one free ticket and the number of places. Only when you press Sign in, Check or Publish.</string>
+    <string name="netlog_sent_immich">Your API key, to your own Immich server, with the albums and pictures you open in the gallery; a picture\'s original when you send or edit it, and the phone pictures you upload, as they are.</string>
+    <string name="netlog_sent_switchbot">The commands you give and the states it shows, to SwitchBot\'s cloud, signed with your token and secret key; each device\'s status is asked for once a minute while the panel is open.</string>
+    <string name="netlog_sent_send">A file you chose, encrypted on the phone before it leaves, to the Send instance you picked; and a link you opened, to fetch and decrypt its file. The server never sees the key, which stays in the link.</string>
+    <string name="netlog_sent_kde_connect">What you use the tool for, to a computer you paired on your own network.</string>
+    <string name="netlog_sent_other">A request the log could not put under a feature.</string>
+    <string name="netlog_source_supporters">Supporters list</string>
+    <string name="netlog_sent_supporters">Nothing when it asks for the public list. After a tip through Google Play, the name and message you typed and the purchase receipt, so the server can check the tip with Google and list you. Nothing at all for an anonymous tip.</string>
+</resources>

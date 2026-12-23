@@ -1,0 +1,76 @@
+version: 2
+
+updates:
+  # Rust dependencies. Only the root workspace commits a Cargo.lock; the
+  # cargo-fuzz workspaces resolve a fresh lockfile on every run, so they
+  # need no Dependabot entry.
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    labels:
+      - "dependencies"
+    ignore:
+      # serial_test 4.x raises its MSRV to rustc 1.93.1, which the pinned
+      # toolchain (rust-toolchain.toml) now meets. The 4.x major bump is still
+      # held so it lands as its own reviewed change, not in a dependabot group.
+      - dependency-name: "serial_test"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "serial_test_derive"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # RustCrypto trait family must move together: md4/sha1/sha2 internally
+      # depend on a specific digest version range, and cargo_metadata's
+      # cargo-platform transitive bumps the MSRV. Group across all update
+      # types (including major) to keep coupled crates aligned in one PR.
+      rustcrypto:
+        patterns:
+          - "digest"
+          - "md-5"
+          - "md4"
+          - "sha1"
+          - "sha2"
+          - "blake2"
+          - "blake3"
+        update-types:
+          - "major"
+          - "minor"
+          - "patch"
+      cargo-metadata:
+        patterns:
+          - "cargo_metadata"
+          - "cargo-platform"
+        update-types:
+          - "major"
+          - "minor"
+          - "patch"
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions
+  - package-ecosystem: "github-actions"
+    # "/" covers .github/workflows only; composite actions are scanned only
+    # when their directories are listed, and pins there lagged otherwise.
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "ci"
+    groups:
+      actions:
+        patterns:
+          - "*"

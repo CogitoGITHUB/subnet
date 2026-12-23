@@ -1,0 +1,206 @@
+---
+title: "File manager"
+description: "Browse files by folder or by kind, preview them, send them into the chat you are typing in, zip and unzip, rename, copy, move and delete from the keyboard, and pick a file for a tool without leaving the app."
+sidebar:
+  order: 16.6
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+
+The keyboard has its own file manager. It opens in a panel over the keys, in the keyboard's theme, so the app you are typing in stays where it is. You reach it two ways:
+
+- The **Files** tool in the toolbox, for looking through your files, sending them and changing them.
+- A tool that wants a file, such as the Gallery or Send files. The manager opens for that pick and goes back to the tool once you have picked.
+
+## Places
+
+**Places** is where the manager opens. From the top:
+
+- A card for each storage volume (the phone, an SD card, a USB drive) with a bar showing how full it is. Tap a card to open the volume.
+- Eight tiles: **Images**, **Videos**, **Audio**, **Documents**, **APKs**, **Archives**, **Downloads** and **Large files**. A tile lists every file of that kind on the phone, whatever folder it is in, from Android's media index, so it needs no walk through the storage. Large files are those over 50 MB, biggest first.
+- **Pinned** folders as chips. Pin any folder with the pin at the end of its path row, or from its Properties card. Press and hold a chip to take it off.
+- **Recent**: the newest files on the phone, and the folders you opened last.
+- **Added folders**, and **Add a folder** to add another (see below).
+- **Servers and clouds**: your own servers and cloud accounts, such as a Nextcloud, an SFTP server or a Dropbox (see below).
+
+The storage cards, the tiles and Recent need Android's **All files access**, which the Google Play build cannot ask for.
+
+### Folders from other places
+
+**Add a folder** opens Android's folder picker. Pick a folder on the phone, the top of a USB drive or SD card, or a folder that another app offers there, such as a network share or a cloud drive whose app shows up in the picker. The keyboard keeps a grant for that folder only, so it needs no All files access, and this works in every build, Play included. Press and hold an added folder to take it off the list. The folder and its files stay where they are.
+
+How fast an added folder answers depends on the app behind it. A network share or a cloud folder is read over the network, a folder at a time.
+
+### Servers and clouds
+
+Add a server or a cloud account on the tool's own page, <SettingsPath path="Tools / Files / Servers and clouds" />, or with **Add a server or cloud** under Places, which opens that page. It takes WebDAV (Nextcloud and the others), SFTP, Windows shares (SMB), FTP, S3, NFS, Google Drive, Dropbox, OneDrive, Box, pCloud, Synology, QNAP, MEGA, iCloud Drive and Proton Drive, set up with the same sheet and **Test the connection** button as a backup location. A WebDAV server with a certificate it made itself works once you have [trusted that certificate](/privacy/backup/#a-server-with-its-own-certificate) there.
+
+The page and the [backup locations](/privacy/backup/#automatic-backup) share one list. A location you set up for backups shows here with the same address and sign-in, and one you add here gets no automatic backups unless you tick it on the Automatic backup screen. Removing one from either page removes it from both; nothing on the server is deleted. Git, email, a nearby device and the other profile hold backups rather than folders, so they show only on Backup. The offline build has no internet, so it has no Servers and clouds.
+
+A server opens at the top of what its login reaches rather than at the backup's own folder: an SFTP account's home, a share's root, the whole bucket, the whole Nextcloud account. Dropbox and OneDrive give the app only a folder of its own under Apps, so that folder is what they show.
+
+Everything works there as on the phone: open, preview, send, share, search inside a folder, copy and move both ways, rename, new folder, zip and unzip, delete. A few things work differently, so that nothing gets lost on the way:
+
+- A file going to a server is copied whole to the phone first, uploaded under a hidden temporary name, and given its real name only once its size checks out. If the upload fails or you stop it, the temporary file is removed and nothing under the real name changes.
+- A name already taken is never written over. A copy gets `name (1)`, as on the phone, and **Replace** removes the old file only after the new one has arrived whole.
+- A move deletes the original only after its copy has arrived. A move inside one server is done by the server itself.
+- A file is fetched whole before it opens, since players and PDF pages need to jump around in it. The keyboard keeps up to 512 MB of fetched files and reuses one until the server reports a different size or date.
+- Folders on a server show icons rather than thumbnails, and a preview has no strip of the folder's other pictures, since each picture would be a download. **Import** reads a file on a server only when it is 8 MB or smaller.
+- A delete is permanent, as on the phone, and a folder goes one file at a time. If the server refuses one, the rest stays.
+- Google Drive and MEGA let one folder hold two things with the same name. Both show, each with its own date and size, and each row is its own file: whatever you do to one never touches the other.
+
+The connection to a server stays open while you browse and closes after about a minute and a half of quiet. Changing a location's details in settings closes it at once, so the next look signs in with the new ones.
+
+## The first time
+
+Without All files access, Places shows **Add a folder**, and in builds that can ask for it, **All of the phone's storage**, which explains the grant before it sends you to Android's switch. On Android 7 to 10 it asks for the storage permission instead. The grant reaches every file in shared storage, because Android has no narrower one for browsing. The keyboard reads only the folders you open and the names you search for. See [Permissions](/privacy/permissions/#the-ones-that-arent-permissions).
+
+A tool's pick with no grant and no added folder shows a screen of its own: **Allow**, **Android's picker** for this pick, and **Always use Android's picker**, which turns the built-in manager off for picks.
+
+## Moving around
+
+Folders show as a grid of thumbnails. Photos and videos show themselves, a PDF its first page, a song its cover art, an app package its icon, a text or code file its first lines, and a zip or comic book the first picture inside it. Every other file shows an icon in the colour of its kind with its extension as a badge. The view button in the header switches to a list, with each file's size and date. The choice is kept.
+
+The row above the files shows where you are, and any step in it is a tap away. Back returns to the place you came from (a tile, a pinned folder, the folder above), then up a folder, and out of the top back to the keys (or to the tool that asked). A folder you opened before shows at once while the keyboard reads it again. A folder with thousands of files says how many it has read so far. The expand button makes the panel nearly as tall as the screen.
+
+The ⋮ menu has **New folder**, **Properties** for the open folder, **Add a folder**, sorting by name, date, size or type (choose the same one again to reverse it) and hidden files.
+
+## Searching
+
+The search button looks through the open folder, or everywhere from **Places**, including the folders you added. Results appear while the search goes on, each with the folder it is in, and the line above them says where it is looking. Under the search box:
+
+- **Any type** narrows to images, videos, audio, documents, APKs or archives.
+- **Any size** narrows to under 1 MB, 1 to 100 MB, or over 100 MB.
+- **Any time** narrows to today, this week, this month or this year.
+- **In contents** also looks for the words inside text and code files up to 2 MB.
+
+A filter searches on its own, so you can list every PDF from this month without typing a word. While the box is empty it shows your recent searches; tap one to search again, or the cross to forget it.
+
+## Opening and previewing a file
+
+In the Files tool, a tap on a file shows it in the keyboard. **Open with** in the preview hands it to another app. To have a tap open the file in its app straight away, a photo in your gallery app or a video in your player, turn off **Tap a file to preview it** on the tool's page (<SettingsPath path="Tools / Files / Tap a file to preview it" />). The keyboard shows:
+
+- Pictures fill the panel. Pinch or double-tap to zoom in, down to the picture's full detail, and the folder's other pictures and videos run along the bottom.
+- Videos wait for a tap to play, with their first frame showing. A tap plays or pauses and brings back the controls, which fade while it plays: drag the bar to jump, and the speaker button turns the sound off or on.
+- Recordings play with their title and artist, and their bar can be tapped or dragged too.
+- Text and code show with line numbers, code in colour. Up to the first 256 KB is shown.
+- PDFs show a page at a time.
+- An app package (APK) shows its icon, name, package name, version and the oldest Android it runs on.
+- A zip shows what it holds, with **Extract here**.
+- A file WM Keyboard can import shows what it holds and what importing it does. That covers its own exports (a theme, a layout, a backup, snippets, a sticker, icon or sound pack, a plugin) and other apps' files it converts: another keyboard's backup, theme or layout, a Keyman package, a Gboard dictionary, a font, a word list.
+
+When you go back from a preview, the list is where you left it, with the last file you looked at in view.
+
+Swipe sideways for the next or previous file. **Send to chat** sits along the bottom, and **Properties** is the i button. The header's ⋮ menu has the rest: **Type the name**, **Type the path**, **Type the words** for a text file, **Copy text**, **Share**, **Open with**, **Set as wallpaper** for a picture, and **Copy path**. While a file is open, the header shows only that ⋮, since the list's own buttons would act on a list you cannot see.
+
+Tap a picture, a page of text or a PDF to fold every bar away and see it alone, at the full height of the panel. Tap again to bring them back. A video does the same by itself: the bars fade with its controls while it plays, and come back with a tap. **Set as wallpaper** opens Android's own wallpaper cropper, or, on a phone without one, its "Set as" list.
+
+A file WM Keyboard can import also has **Import**, first in the row and under its description. It opens the same import window as opening the file from a file manager, over the app you are in, which asks anything still to ask (a layout's language, a backup's password, which parts of another keyboard's backup to bring over) and then imports it. When the file has another view too, such as a theme's text, **View with** switches between **Import** and **Built-in**.
+
+With the Tap setting off, **Preview** in the selection's ⋮ menu shows the one file you picked.
+
+### Previews from plugins
+
+[Plugins](/plugins/overview/) can show more kinds of file: Word and Excel documents, e-books, calendar and contact files, subtitles, fonts and many more. Install one and its file types show in the keyboard like the ones above.
+
+- A type the keyboard has no view for, such as a `.docx`, opens in the plugin's view at once.
+- A type it does have a view for gets a **View with** row under the header: **Built-in**, and a chip for each plugin that reads it. The one you pick is remembered for files ending the same way.
+- If a plugin cannot show a file, the panel says why, with **Built-in** where there is one and **Open with**.
+- When no plugin you have shows a file but one in your [add-on repositories](/addons/overview/) does, a line above the preview names it, such as "Office Viewer can show this file". **Get** opens its page in the add-on store, which lists what it may reach before you install it. **Not now** stops offering plugins for that file type. The keyboard checks the official repository's list at most once a week, following the same refresh and data-saving settings as the Addons screen.
+
+A plugin can also draw the grid's pictures for its file types (an e-book's cover, a document's first page), and colour the text of code and config files the keyboard does not colour itself. A plugin reads only the file you open with it, never its folder or other files. Its page in <SettingsPath path="Tools / Plugins / Manage plugins" /> lists the file types it shows and colours.
+
+## Into the chat you are typing in
+
+**Send** (in a preview, or in the bar with files selected) puts the files into the field you are typing in as attachments, the way the Gallery and stickers do. This works where the app's field takes files of that kind, as most chat apps do for pictures and many do for any file. A field that takes no files says so, and **Share** is the other way.
+
+**Type** puts text into the field instead: the file's name, its path, or for a text file of up to 64 KB, the words in it. Type is not offered in a password field.
+
+The copies made for sending go in the keyboard's own cache and are deleted a day later.
+
+## Selecting and changing files
+
+Press and hold a file or folder to start a selection; taps then pick and unpick. Hold and slide to pick everything you pass, and the list scrolls when you near its edge. In the grid, picked files show a tick; in the list, a ticked tile. The header shows how many are picked and how big they are, with **Select all**, **Invert** and a ⋮ menu. The bar along the bottom offers:
+
+- **Send** and **Share**, for files.
+- **Copy** and **Move**, which carry the selection until you open a folder and press **Copy here** or **Move here**.
+- **Zip**, which asks for a name and packs the selection into one zip in the open folder.
+- **Delete**, which asks first. It is permanent: Android has no recycle bin for files. A folder goes with everything in it.
+
+The ⋮ menu has **Rename**, **Duplicate**, **Unzip** for a zip, **Convert…** when a plugin converts files, **Preview**, **Open with**, **Properties**, **Copy path** and, for a folder, **Pin to Places**.
+
+### Dragging files into a folder
+
+Files you have picked can be dragged where they should go. Press and hold one of them and slide: a label under your finger says how many you are carrying, and changes to **Move to** with the folder's name when you are over a folder. Let go there to move them in. Let go anywhere else and nothing moves. The list scrolls when you near its edge. A hold on a file that is not picked yet still picks everything you slide over, as above.
+
+With [two lists open](#two-lists-side-by-side), you can also hold a file and slide straight out of its list into the other one. Let go on a folder there, or on any other spot to use the folder that list has open. A drag always moves; use **Copy to** for a copy.
+
+When a name is already taken where you copy or move to, the keyboard asks: **Skip**, **Replace** or **Keep both** (which adds a number to the new one's name). **Same answer for all of them** is on at first; turn it off to answer for each name. Replace removes the old file only once the new one has arrived whole.
+
+Unzip makes a new folder named after the zip beside it, so nothing already there is touched. An entry in a zip that would land outside that folder is skipped.
+
+### Converting files
+
+**Convert…** turns the picked files into something else with a [plugin](/plugins/overview/): pictures into a PDF, a photo into a smaller JPEG, a CSV into a table, Markdown into HTML. The keyboard has no converters of its own, so the item shows only once a plugin that converts files is installed and turned on. It lists every converter that takes all the picked files, each with the extension it makes and the plugin it comes from. A converter with settings, such as a quality or a page size, asks them first.
+
+The new files go beside the originals, or into the open folder for files in an added folder, and never replace a file already there: a name already taken gets a number. Converting runs in the background like a copy, with **Stop**, which removes what it had made so far. A converter sees only the files you picked, and it cannot reach the internet or anything else on the phone.
+
+Copies, moves, zips and deletes work between any two places, the phone to a USB drive or a network share to Downloads among them. Between two folders of the phone's own storage a move is a rename where it can be; anywhere else a move copies first and deletes the original only once the copy is whole. They run in the background, one after another: the bar shows the bytes done, the speed and the time left, with a **Stop** button and what waits next. A copy you stop takes back the part it had made.
+
+After a copy, move, rename, duplicate, new folder, zip, unzip or convert, an **Undo** button shows for a few seconds and takes the change back. A delete has no Undo.
+
+Android keeps `Android/data` and `Android/obb` closed even with All files access, so those folders look empty.
+
+## Properties
+
+**Properties** shows what a file or folder is. For a file: where it is, its full path (with a button to copy it), when it changed, its exact size, its type, a picture's size in pixels, camera and exposure, a recording's length, artist and album, a PDF's page count, an app package's name and version, and its SHA-256 when you ask for it. Tap or press and hold the SHA-256 to copy it, or use the copy button beside it. **Compare with clipboard** checks what you copied, such as the checksum on a download page, against it and says whether they match. Spaces, line breaks and capital letters do not count.
+
+For a folder: its full path, its total size, how many files and folders are inside, and a bar for each kind of file showing what takes the space, filled in while the folder is counted. **Copy path** and **Pin to Places** sit along the bottom.
+
+Press and hold the path to select part of it. A folder added through Android's folder picker, a server or a cloud has no path on the phone, so its Properties shows only where it is, and **Copy path** copies that. While [copies are kept off the system clipboard](/privacy/incognito/#keeping-copies-off-the-system-clipboard), that covers what you copy here too, a text file's words included.
+
+## Two lists side by side
+
+The two-column button in the header splits the panel into two lists, each with its own folder and its own path row. The one with the coloured outline is the one you are working in; touch the other to switch, and the swap button trades them. With two lists, **Copy** and **Move** become **Copy to** and **Move to** the other list's folder, and do it at once. While files are picked in one list, a tap on a folder in the other opens it, so you can find the place they should go. You can also [drag them across](#dragging-files-into-a-folder). The choice is remembered.
+
+## In a floating box or full screen
+
+New in 0.6.9. Files has the pop-out button of the [tools that float](/tools/overview/#tools-in-a-floating-box): it moves the manager out of the keyboard into a box over the app, with the folder, the picked files and the preview you had open, so a video or a PDF can stay up while you type. The box's arrows bring it back into the keyboard the same way. **Open in a floating box** on the tool's page makes that its tap.
+
+**Open outside the keyboard** on the same page opens Files full screen, as an app of its own, and a home screen icon or an entry in the app list does too. The grid fits as many files in a row as there is room for. Android's Back goes up through the folders and then closes it. A file you open in its own app brings you back to the same place.
+
+Neither has a field to send into while the keyboard is down, so **Send** copies the files to the clipboard there and the names, paths and text you would type are copied as well. There is one file manager: if a tool in the keyboard asks for a file while Files is in a box, the box closes for that pick.
+
+## Picking for a tool
+
+The manager opens for these, in builds that have All files access:
+
+- **Files** and **Browse all** in the [Gallery](/tools/gallery/).
+- **Files** in [Send files](/tools/send/).
+- **An image** and **A file** in the **+** menu of the [AI chat](/tools/ai-chat/) on the keyboard. The camera option still opens the camera.
+- **Files…** in [KDE Connect](/tools/kde-connect/).
+- The picture button in the [QR scanner and the text scanner](/tools/scanner/), and in the [camera](/tools/camera/).
+
+Only files the tool can take are listed. The QR scanner shows pictures, for example. A tool that takes one file gets it at the first tap. For a tool that takes several, each tap adds a file, you can move between folders and tiles while you pick, and **Add** hands them over. Files in added folders can be picked too.
+
+For anything else, the header's file button opens Android's picker for this pick. Settings screens keep Android's picker, since you have already left the app you were in by then.
+
+The Play build has no built-in picker, so these tools open Android's picker there. The Files tool still works there, with added folders.
+
+## Settings
+
+The Files tool's page (<SettingsPath path="Tools / Files" />) has:
+
+- **Servers and clouds**, the servers and cloud accounts the tool can open (see [above](#servers-and-clouds)).
+- **Two lists side by side**, off by default.
+- **Show files as a grid**, on by default. Off shows a list.
+- **Tap a file to preview it**, on by default. Off opens a file in its app.
+- **Thumbnails**, on by default. Off shows an icon for every file, which is quicker on a slow drive or network share.
+- **Folders first**, on by default. Off sorts folders among the files.
+- **Show hidden files**, off by default: names that start with a dot.
+
+## Turning it off
+
+<SettingsPath path="Tools / Built-in file manager" /> sends every tool's pick back to Android's picker. The Files tool has its own switch on its page, like every tool. Taking away All files access in Android's settings brings back the first-time screen.
+
+Nothing opens over the lock screen. The Files tool says to unlock first, and a pick made there goes to Android's picker.

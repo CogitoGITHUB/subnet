@@ -1,0 +1,240 @@
+---
+title: "Clock"
+description: "World clocks, alarms, timers, a stopwatch, a meeting planner, date maths and a history, in one keyboard tool that also types any time in the form you need."
+sidebar:
+  order: 15.7
+---
+
+import KeyCap from '@components/KeyCap.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+
+The **Clock** tool is a full clock app that lives in the keyboard. It keeps the time in the cities you care about, rings alarms and timers, runs a stopwatch, finds a meeting time that suits people in several time zones, counts days between dates, and keeps a history of all of it. And because it sits on a keyboard, every time it shows can go into the text you are writing, in the form you pick.
+
+Open **Clock** from the toolbox, or type `clock`, `alarm`, `timer`, `stopwatch`, `countdown`, `planner` or `date` on its own and tap the chip that appears. The panel has seven tabs along the top: **Clocks**, **Alarms**, **Timers**, **Stopwatch**, **Planner**, **Dates** and **History**. A dot on a tab means something is running there, and a number counts the alarms that are on or the timers that are running. The panel opens on the tab you used last. Swipe left or right across the panel to move to the next or previous tab; the highlight slides from one tab to the next, and the row scrolls so the tab you landed on stays in view. The gear at the end of the row opens the tool's settings.
+
+Every tab is laid out the same way: what matters most is large at the top, the rest is cards and tiles, and the one thing to do is a bar along the bottom with the main action as a wide button and the other ways beside it as round ones. Hold a round button to see its name. Cards and tiles pop in one after another when a tab opens; with **Reduce motion** on they appear at once.
+
+The settings app has a **Clock** screen too, under <SettingsPath path="Tools / Clock / Open the clock" />. It works on the same alarms, timers, stopwatch, cities, countdowns and history, with a full-size time picker and a sound picker. It has the meeting planner and the date maths too, as their own sections; with no text field to type into there, their answers are copied instead (**Copy the times**, **Copy for Discord**, **Copy**). Swipe left or right anywhere below the section chips to move to the next or previous section, even on a short one like the stopwatch. A change made in one place shows in the other at once. **Add to home screen**, under **Open the clock**, puts the Clock tool on your home screen, where it opens full screen like a clock app, with Back closing it. The Clock's entry in the app list and in the [App launcher](/tools/app-launcher/) opens it the same way. While another keyboard is in use, all of them open this Clock screen instead. An icon added before 0.6.9 opened the Clock screen; since 0.6.10 the app points it at the tool like the others when it updates. If one still opens the Clock screen, remove it and add it again.
+
+## World clocks
+
+The **Clocks** tab starts with your own time, large, with the date, the city your phone's time zone is named after, and a small clock face. The face is light by day and dark by night, and under the time are today's sunrise and sunset.
+
+Under it, the cities you add ride a carousel of tiles that scrolls sideways. A tile is tinted by the daylight there: warm, in the keyboard's accent, where it is day, and dusky where it is night, with a sun or a moon in its corner and a stripe down its side in the same mood, so you can see at a glance who is awake. Each tile shows the city's name, its time, whether it is today, tomorrow or yesterday there, how many hours it is ahead of or behind you (`+5:30`, `−3`), and, on the line at the bottom, its sunrise and sunset. A place without those times, such as UTC, leaves that line empty, and every tile is the same height. The last tile is **Add a city**.
+
+**Add a city**, the last tile or the wide button at the bottom, opens a search; before you have added a city the tile is the only one, drawn twice as wide. The keyboard types into the search. Type a city (`tokyo`, `sao pa`), a country, a zone abbreviation (`ist`, `pst`) or an offset (`+5:30`, `utc-3`). Accents don't matter. The list comes from the time zone data already on your phone, about 420 places, in your language where Android has a name for them. That data names each zone after one city, so about 60 big cities that share a zone with another are added by name: Beijing, Mumbai, New Delhi, Bengaluru, Osaka, San Francisco, Washington, Mecca and the like, in English, with older spellings such as `bangalore` or `bombay` finding them too. Each one keeps its own name on its card, and its own sunrise and sunset. Nothing is looked up online unless you ask: for a town the list doesn't have, such as Sylhet or Leeds, **Search online** under the results sends what you typed to Open-Meteo's place search (the one the Weather tool uses) and lists the towns it finds, each in its own time zone and under its own name. The button is not there while the app has no internet access. Jerusalem is listed under Palestine when your phone is in a Muslim-majority country or one that sides with Palestine, judged by your SIM first, then the network, then your time zone, then your language's region; elsewhere it stays under Israel, as the time zone data has it. Tel Aviv is always under Israel. Enter adds the first match. Back closes the search and returns to the Clocks tab, as it closes any box you are typing into in this tool, an open row of time formats, an alarm you are setting or a new countdown. A label keeps what you typed; an alarm or a countdown you back out of is not saved. The next Back closes the tool.
+
+Hold a city tile to see its sunrise and sunset in words, with its own row of chips under the carousel: type its time in the default format, move it left or right (unless **Sort cities by time** is on, which keeps the carousel in order of the time there, earliest first), rename it (to `Mum` or `Office`, say), or remove it. A removed city has an **Undo** for a few seconds.
+
+### Typing a time
+
+Tap your own clock or any city tile, and a row of chips opens under it (under the carousel, for a city). Each chip shows exactly what it will type, so you pick by looking:
+
+| Format | Example |
+|---|---|
+| Time | `14:05` or `2:05 PM` |
+| Date and time | `Wed 14 Oct, 14:05` |
+| Full date | `Wednesday, 14 October 2026` |
+| Short date | `Wed, Oct 14, 2026`, the day and month abbreviated, in your language's order |
+| Hijri date | `3 Jumada I 1448 AH`, the date in the Umm al-Qura calendar most phones show |
+| Time and place (the default) | `14:05 Tokyo (UTC+9)` |
+| ISO 8601 | `2026-10-14T14:05:00+09:00` |
+| Relative | `in 3 hours`, `2 days ago` |
+| Unix time | `1791000000` |
+
+The Hijri date turns over at midnight, as the phone's calendar does, not at sunset, and its month names come in the phone's language. For another calendar, or the Hijri date in a pattern of your own, use a [snippet](/tools/snippets/#template-variables) such as `{date@hijri:d MMMM y}` or `{date@persian}`.
+
+Under those is a row for Discord timestamps. Discord turns `<t:1791000000:F>` into a time in each reader's own time zone and language, so one message works for everyone in the server. Every style Discord has gets a chip, showing roughly what readers will see:
+
+| Discord style | Typed | Readers see |
+|---|---|---|
+| Short time | `<t:…:t>` | `10:23 PM` |
+| Long time | `<t:…:T>` | `10:23:18 PM` |
+| Short date | `<t:…:d>` | `10/18/2026` |
+| Long date | `<t:…:D>` | `October 18, 2026` |
+| Date and time | `<t:…:f>` | `October 18, 2026 at 10:23 PM` |
+| Full date and time | `<t:…:F>` | `Sunday, October 18, 2026 at 10:23 PM` |
+| Relative | `<t:…:R>` | `in 2 hours`, kept current as the message ages |
+| Numeric | `<t:…:s>` | `10/18/2026, 10:23 PM` |
+| Numeric with seconds | `<t:…:S>` | `10/18/2026, 10:23:18 PM` |
+
+Every chip types the time now unless you pick another. **Another time** above the chips opens a time wheel set to the next whole hour (tap a number in the middle to type it), with arrows to step the day: tomorrow, next week, or a date you have to remember. The time is on the clock you tapped, so tapping the Kolkata card and picking 12:00 tomorrow gives 12:00 tomorrow in Kolkata, and a Discord chip then shows it to a reader in Karachi as 11:30. **Now** goes back to the current time.
+
+Hold a chip to make it the default. Holding a Discord chip makes Discord the default in that style. After that, holding your own clock types the default straight away, without opening the chips, and the default is the first chip when you hold a city. **Insert all clocks**, the round button beside **Add a city**, types one line with every clock: `14:05 London = 9:05 New York = 18:35 Kolkata`. A city whose date is different from yours gets its weekday, so nobody turns up a day early.
+
+### Formats of your own
+
+*New in 0.6.9.* When none of the formats fit, write one under <SettingsPath path="Tools / Clock / Your own formats" />. Tap **Add** and write the text, with a word in braces for each part that changes; the buttons under the field put them in for you, and the line under the field shows what the format types now. `{time} in {city}. ` gives `14:05 in Tokyo. `.
+
+| Write | And it types |
+|---|---|
+| `{time}` | The time, 12-hour or 24-hour as **Hour format** says |
+| `{time12}`, `{time24}` | The time, always 12-hour or always 24-hour |
+| `{city}` | The name on the clock, your own if you renamed it |
+| `{date}` | `Monday, December 14, 2026` |
+| `{shortdate}` | `Mon, Dec 14` |
+| `{weekday}` | `Monday` |
+| `{hijri}` | `Rajab 5, 1448 AH` |
+| `{offset}` | `UTC+9` |
+| `{relative}` | `in 3 hours`, or `now` |
+| `{iso}`, `{unix}` | As in the table above |
+| `{date:pattern}`, `{hijri:pattern}` | A date in a [pattern](/tools/snippets/#template-variables) you write, such as `{date:d MMMM yyyy}` |
+
+Type `\n` for a new line. Your formats follow the others in the row of chips, where a hold makes one the default, and they're in the **Default format** list too. Changing a format in the list changes it wherever the Clock tool uses it.
+
+**Format for all clocks** gives **Insert all clocks** and the planner's **Insert** one of your formats in place of the usual line. It's typed once for each city, so `{city}: {time}\n` writes a list with a city to a line. **How far off, at the end** adds `(in 3 hours)` after the last city when the planner types a time that isn't now.
+
+### The Timestamp tool
+
+**Timestamp** is a separate tool that types the time now in one tap, with no panel to open. It uses the default format you set by holding a chip, in your phone's own time zone, so a format you picked for logs or Discord is one tap away from the toolbar, a key or a swipe. While the default is Relative it types the date and time instead, since "now" says nothing. The first **Backspace** after it takes the whole timestamp back, the same as after a paste. It's off until you add it from **Tools**, and it lives in the Utilities group beside the Clock.
+
+In your own layout, a key or an entry of its press and hold popup can have a format to itself, so <KeyCap>d</KeyCap> can type the full date, <KeyCap>h</KeyCap> the Hijri date and <KeyCap>t</KeyCap> the 12-hour time. New in 0.6.9. In the [layout editor](/languages/custom-layouts/#editing-a-key), tap the key, then **Add an action** under **Press and hold**, search for **Timestamp**, and pick the format, or write one. Such a key writes its day and month names in the language of the layout it's on: on an Arabic layout, ت can type today's date in Arabic. The format is saved in the layout, so it goes along when you share it.
+
+The popup names each such entry by its format, which gets long with three or four of them. Tap the entry's chip under **Press and hold** and give it an **Icon in the popup** (a moon for the Hijri date, a calendar for the date, a clock for the time) or a **Label in the popup**, which can be an emoji. An icon, when there is one, is what the popup shows.
+
+To have those dates with 0-9 rather than the language's own digits, such as ١٥ in Arabic, turn on **Digits as 0-9** in **Settings → Tools → Clock**. The month and day names stay in the language. It applies to everything the Clock and Timestamp tools type, keys included.
+
+## Alarms
+
+The **Alarms** tab is a card per alarm: its time large, its label, the days it repeats as seven round pips (filled on the days it rings) and a switch. The alarm that rings next carries a line saying how long until it does ("Rings in 7 hr, 12 min"). An alarm with no days rings once, then turns itself off, like on any phone's clock. Android shows the next alarm in the notification shade; tapping it, and on many phones tapping the shade's clock too, opens the Clock tool full screen. With no alarm set, a tap on the shade's clock opens the phone's clock app. If you have removed or disabled every other clock app, it opens this one, on the **Alarms** tab. When WM Keyboard isn't your keyboard at that moment, it opens the Clock screen in the app instead. Tap a card to change it. Hold it for **Skip next**, which skips only the next ring of a repeating alarm, **Move to phone's clock**, and **Delete**, which has an **Undo**.
+
+**Move to phone's clock** hands the alarm to your phone's own clock app, with its time, days, label and vibration, and takes it off the keyboard's list (with an **Undo**, which only brings it back here). From then on it rings from the phone's clock app like any alarm you set there. **Phone's alarms**, beside **New alarm**, opens that app's list of alarms. The keyboard can't read the alarms in the phone's clock app, so they never show on this tab. Handing an alarm over uses an install-time permission Android grants without asking, and nothing reads or changes the phone's alarms otherwise.
+
+Alarms that share a label work as a group, for a reminder made of several alarms such as one every hour. When two or more alarms have the same label (capitals and spaces around it don't matter), a chip for that label sits above the cards, saying how many of them are on (**Water · 3 of 4 on**). It is lit while all of them are on; tap it to turn them all off, or, when any is off, all on. The app's Clock screen has the same thing as a switch per label under **By label**.
+
+Along the bottom, **New alarm** is the wide button, and above it a row of quick alarms for 10, 20 and 30 minutes and for one and one and a half hours from now. A quick alarm is set with one tap.
+
+The editor puts the time on drums across the top that you spin with a finger, with a small tick at each step. To type the time instead, tap the hour or the minute in the middle of its drum: the same time shows in two boxes with number keys beside them. The keys move on to the minute by themselves, so `7`, `3`, `0` is 7:30 with no leading zero, and the tick beside `0` brings the drums back. In the app's Clock screen, **Type the time** under the clock face does the same. A new alarm starts about an hour from now. Under the drums, a line says when the alarm will ring as you change it, then come the seven days, and one row with **On a date**, shortcuts for **Weekdays**, **Weekends** and **Every day**, a label, this alarm's sound, a vibration switch and its snooze length.
+
+Every alarm rings with the tool's **Alarm sound** unless you give it one of its own. Tap **Sound** in the editor and pick **Phone's sounds…** for Android's list, **A file…** for any audio file on the phone, **Silent**, or **As in settings** to go back. In the app's Clock screen, the same choices are in the **Sound** row of the alarm's dialog. The sound plays over and over until the alarm is answered, however short the file is. If the file has been deleted or moved, or the phone has been restarted and not unlocked yet, the alarm rings with the tool's sound instead. The Play Store build has no sound per alarm; see [below](#in-the-play-store-build).
+
+**On a date** rings the alarm on one day of the calendar instead of on days of the week, for the one morning you have to be up early. A date row opens under the days, starting on the day the alarm would ring next, with buttons for a day or a month back and on; tap the date for today, or press and hold it to type one, such as `23/12/2026`. Picking a weekday or a shortcut takes the date off again. The card then shows the day (**On Wed 23 Dec**), the alarm rings once on it and turns itself off, and if you switch it back on after that day it becomes an ordinary one-time alarm at its next time. In the app's Clock screen, **On a date** in the alarm's dialog opens a calendar. The days, here and in that calendar, start on the day set under <SettingsPath path="Tools / Calendar / First day of the week" />. A dated alarm can't be moved to the phone's clock, because clock apps take only a time and weekdays. **Save** is the wide button at the bottom, with **Cancel** and **Delete** as round ones beside it.
+
+### When an alarm rings
+
+The phone lights up with the ring screen, also over the lock screen. It shows the time, the alarm's label and a pulsing bell. **Snooze** is the big button, with a **−** and a **+** either side of it that change how long it snoozes for: every 5 minutes up to 30, then 40, 50, 1 hour and 2 hours. The button names the length, so it reads **Snooze for 25 minutes** before you press it. It starts at the alarm's own snooze length if it has one. Otherwise it starts at the length you last snoozed for on this screen, or at **Snooze length** if you haven't changed it there yet, and changing **Snooze length** in settings makes the setting the starting point again. To dismiss, slide the thumb across the bar at the bottom and let go near the end; the ring stops as you let go. A slide rather than a tap means a sleepy hand can't turn an alarm off by accident. If something keeps it ringing, the thumb comes back to the start after a moment so you can slide again, and the next alarm always starts with the thumb on the left. The volume keys snooze, unless you turn that off.
+
+The sound starts quietly and gets louder over 20 seconds, then plays until you answer it. If nobody answers, it stops by itself after 10 minutes, shows as missed in the history and leaves a notification saying so. With **Snooze when nobody answers** set, it snoozes instead, a few times, before it counts as missed, or every time until you answer it when the slider is at **Until answered**, so an important alarm is still ringing when you come back to the phone. The shade carries the same **Snooze** and **Dismiss** buttons. A snoozed alarm stays in the shade with the time it rings again, and its **Dismiss** ends the snooze: a one-time alarm turns off, a repeating one waits for its next day. With **Notice before an alarm** on, the next alarm appears there ahead of time too, and **Skip** skips that one ring, or turns off a one-time alarm. Set it to **Always** and the alarm that rings next is in the notifications, with its status bar icon, from the moment you set it, the way an alarm app shows one, so an alarm you set and forgot doesn't surprise you. Its day shows once it isn't today. The ringing notification can't be swiped away while the alarm rings: it comes straight back, quietly, so **Snooze**, **Dismiss** and the ring screen stay in reach. The Clock screen in the app also shows **Ringing now** at the top while something rings, and tapping it opens the ring screen. Several alarms or timers ringing at once share one ring screen: the slide dismisses them all, and each one after the first also has its own **Dismiss**.
+
+### What a reliable alarm needs
+
+Android asks for three permissions before an app can ring an alarm the way a clock app does. The Alarms tab shows a line for any of them that is missing, and the tool's settings page lists them under **For alarms you can rely on**:
+
+- **Alarms and reminders** (Android 12 and later). With it, alarms ring at the exact minute. Without it they still ring, but Android may hold one back by some minutes while the phone sleeps.
+- **Full-screen notifications** (Android 14 and later, not in the Play Store build). With it, the ring screen takes over a locked phone. Without it, a ringing alarm shows as a notification instead. Some phones, Samsung's among them, switch it off again every time the app is updated or reinstalled. If that happens while an alarm is set, a notification says so, and tapping it opens the switch.
+- **Notifications** (Android 13 and later). For the Snooze and Dismiss buttons in the shade, and for running timers. Timers, the stopwatch, upcoming alarms, snoozed alarms and missed alarms each have their own notification category in Android's settings, so each can be set apart from the others, and each bundles apart in the shade. Each has its own icon in the status bar too: a timer, a stopwatch, an alarm clock with a tick for one coming up, one with a Z while it's snoozed, and a crossed-out one for an alarm you missed.
+
+Each one opens with the keyboard's own explanation first, then Android's settings page for it. See [Permissions](/privacy/permissions/). **Don't ask again** under a line's button hides that line for good; the next missing grant, if any, takes its place. **Settings › Tools › Show permission bars again** brings them back.
+
+While something rings, the keyboard runs a short foreground service that plays the sound and keeps the phone awake. It is the only part of the app that runs that way, and it stops the moment you answer the ring or it gives up by itself.
+
+### In the Play Store build
+
+Google Play allows that kind of service, and the ring screen's full-screen permission, only for apps whose main job is an alarm clock, so the Play Store build has neither. There, an alarm or a timer rings through Android's own alarm notification instead. Snooze, Dismiss and the history work the same, and the ring still stops by itself after **Stop ringing after**. What changes:
+
+- The ring shows as a notification at the top of the screen, not as the ring screen. Tap it to open the ring screen.
+
+- The sound and the vibration are the ones set for the **Alarms ringing (backup)** notification in Android's settings. **Sound and vibration** in the tool's settings opens that page. There is no sound or vibration per alarm.
+- There is no fade-in: the alarm starts at the volume Android gives alarm notifications.
+- Timers ring with the same sound as alarms.
+
+The GitHub and F-Droid builds have the service and every option above.
+
+After you restart the phone, Android forgets every alarm an app has set. The keyboard sets them again when it next starts, which happens straight after a restart when it is your default keyboard. The app has no permission to start itself at boot.
+
+## Timers
+
+With no timer running, the **Timers** tab is a keypad. Digits fill from the right, the way a microwave's do: `1`, `3`, `0` is one minute thirty seconds. Under the reading are your presets; tap one to load it. Tap **Start**, the wide button at the bottom, and give the timer a label first with the round button beside it if you want to. The pill above the keypad switches between **Timer** and **Pomodoro**.
+
+If you would rather spin a timer than type it, tap **Set it on a dial**, the last round button at the bottom. Hours, minutes and seconds are then on drums like an alarm's, and a tap on the number in the middle types it. The panel remembers which of the two you used; **Type it** goes back to the keypad.
+
+You can run as many timers as you like. Each one is a tile with a large ring that empties as the time runs out and the time left in the middle; under the ring are its name, when it ends (or **Paused**), and round buttons for **Pause**, **+1 min** and **Stop**. One timer takes the whole width; two or more sit two to a row. A paused timer can be reset to its full length. Your presets are a row of chips above the tiles, each starting a timer with one tap, and **New timer** at the bottom goes back to the keypad.
+
+Presets start as 1, 3, 5, 10 and 25 minutes. With a time on the keypad, **Save as preset** adds it; hold a preset to delete it.
+
+Running timers also show in the shade, counting down by themselves, with **Pause**, **+1 min** and **Stop**. When a timer runs out it rings like an alarm, at full volume, and **Snooze** on its ring screen becomes **Add 1 minute**.
+
+### Pomodoro
+
+Switch the keypad side to **Pomodoro** for focus sessions: 25 minutes of focus, a 5 minute break, again, and a 15 minute long break after every fourth focus session. **Start focus** begins the run. Each phase starts the next one by itself when it ends, so you only answer the ring. Dots under the timer show how far you are into the set of four. All four numbers are in the settings.
+
+## Stopwatch
+
+The **Stopwatch** tab shows the time to the hundredth of a second in large digits across the top, with a thin line under them that fills once a minute. Along the bottom, **Start** (or **Stop** while it runs) is the wide button, and beside it **Lap**, **Reset** and a button that types the time with all the laps into the field.
+
+Laps are compact cards between the two, newest first, each with its own length, how much faster or slower it was than the lap before (`−0.31`, `+0.42`) and the total at that point. The fastest lap is green and the slowest is red.
+
+The stopwatch keeps running with the keyboard hidden, and the shade has its **Lap** and **Pause** buttons. **Reset** puts the run in the history with its laps.
+
+## Meeting planner
+
+The **Planner** tab lays the same day out for your own city and every city on your list: one strip each, 24 hours across, in half hours. Working hours are the strong colour, waking hours the faint one, and night is nearly blank. The half hours where everyone is at work are brightest, and a soft band in the accent runs down every strip through them, so the good hours read as one column. Three tiles above the strips say how long that overlap lasts, the moment picked and how many of the places are at work then.
+
+Drag along any strip, or tap it, and a cursor follows your finger with a tick at each half hour. Every city's time at that moment shows beside its name, with `+1` or `−1` where it is already tomorrow or still yesterday. Along the bottom, **Insert** is the wide button and types the moment in every city at once; **Discord** types it as one timestamp that each reader sees in their own time zone, in your default Discord style; and **Best time** jumps to the first half hour that suits the most people with nobody asleep. The arrows at the top move to other days.
+
+Working hours are 9:00 to 17:00 unless you change them in the settings. They apply to every city.
+
+## Dates
+
+The **Dates** tab does date maths with steppers, and shows each answer as tiles. **Between**, **Add** and **Countdowns** sit on one pill at the top. Each date has buttons for a month back, a day back, a day on and a month on; tap the date itself to go back to today. For a date far away, such as a birthday years back, press and hold the date and type it in the box that opens, such as `17/5/2004` or `2004-05-17`. The day comes first unless your phone is set to a country that writes the month first, like the US; a date that only makes sense the other way round is read that way, and a two-digit year up to 50 is this century.
+
+- **Between** shows three tiles: the days between the two dates (with the same span as years, months and days under it), the weeks, and the working days (Monday to Friday). The arrow between the steppers swaps the two dates.
+- **Add** moves a date by days, weeks, months, years or working days, and shows the result as a card with the date, beside tiles with its week number and its day of the year. A month added to 31 January gives the last day of February.
+- **Countdowns** is a grid of cards for the days you are counting towards (a trip, an exam), each with how many days are left, or how many have passed. Tap one to type it, such as `23 days until Exam`. Hold one for **Delete**. **New countdown**, the wide button at the bottom, asks for the date and a name; **Save** and **Cancel** take its place while you set it.
+
+**Insert**, the wide button at the bottom, types the result of the Between or Add view.
+
+## History
+
+The **History** tab is a timeline of what rang and what was timed, newest first: a rail down the left names each day (**Today**, **Yesterday**, then dates) and the day's entries are compact cards beside it, each with its kind, its name, its length, its outcome and its time. It covers alarms (dismissed, snoozed or missed), finished and stopped timers, Pomodoro sessions, and stopwatch runs. A stopwatch run opens to show its laps. Above the timeline, two tiles hold today's focus time from Pomodoro and the total time you timed. Filter by kind with the chips; the bin clears what the filter shows, with **Undo**. The button on each card types it.
+
+A timer stopped within its first five seconds, or a stopwatch reset before five seconds, is not kept. History is kept for 90 days by default, and never more than 500 entries.
+
+## Options
+
+<SettingsPath path="Tools / Clock" />
+
+| Setting | What it does | Default |
+|---|---|---|
+| **Open the clock** | The Clock screen in the settings app | |
+| **Add to home screen** | A home screen icon that opens the Clock tool full screen | |
+| **Hour format** | **Like the phone**, **12-hour** or **24-hour**, for the panel, the ring screen and what the tool types | Like the phone |
+| **Show seconds** | Seconds on the big clock and its face | On |
+| **Show local time first**, **Show UTC first** | Hold your phone's own time, UTC or both ahead of the cities | Off |
+| **Sort cities by time** | Lists the world clocks earliest time first, and the move buttons go | Off |
+| **Cities in a grid** | The city tiles two to a row under your own clock instead of on a sideways carousel. A city's chips and the ways to type its time open under its row | Off |
+| **Default format** | What a hold on your own clock types, and the first button when you hold a city | Time and place |
+| **Your own formats** | [Formats you write](#formats-of-your-own), such as `{time} in {city}` | None |
+| **Format for all clocks** *(shown once you have a format of your own)* | What **Insert all clocks** and the planner type for each city | One line |
+| **How far off, at the end** | Ends a time the planner types with how long until it | Off |
+| **Sound and vibration** | Play Store build only: opens Android's settings for the alarm notification, which plays the ring there | |
+| **Alarm sound** | Any sound from Android's picker, or silent (vibrate only). Not in the Play Store build | Default alarm sound |
+| **Timer sound** | The same, for timers. Not in the Play Store build | Same as alarms |
+| **Vibrate** | While an alarm or a timer rings. Off, no alarm vibrates, whatever its own editor says; on, an alarm can turn it off for itself. Not in the Play Store build | On |
+| **Snooze length** | 1 to 30 minutes. An alarm can keep its own. The ring screen's **−** and **+** go from 5 minutes to 2 hours, and it remembers the last length you used there | 10 minutes |
+| **Fade in** | How long an alarm takes to reach full volume, up to 60 seconds. Timers always ring at full volume. Not in the Play Store build | 20 seconds |
+| **Stop ringing after** | When an alarm nobody answers stops, 1 to 30 minutes | 10 minutes |
+| **Snooze when nobody answers** | Each alarm can override this with a number of its own, or **Until answered**: in its dialog in the app, under the time and the label (scroll down past the clock face), or with the **Unanswered** chip when you edit the alarm in the keyboard's Clock tool, which steps through the setting's count, none, a few, and until answered. Off, 1 to 5 times, or **Until answered**: an alarm that stops by itself snoozes instead, until it has been snoozed that many times, and only then counts as missed. At **Until answered** it keeps snoozing and ringing again until someone answers it | Off |
+| **Notice before an alarm** | Off, 15, 30, 60 or 120 minutes, or Always: the next alarm shows in the notifications that long before it rings, or all the time, with **Skip** | Off |
+| **Notice while snoozed** | A snoozed alarm shows in the notifications with the time it rings again and **Dismiss**, which ends the snooze | On |
+| **Notice for a missed alarm** | An alarm that rang with nobody to answer it leaves a notification | On |
+| **Volume keys snooze** | On the ring screen. When off, the volume keys do nothing there | On |
+| **Focus**, **Short break**, **Long break** | The Pomodoro lengths | 25, 5 and 15 minutes |
+| **Long break after** | How many focus sessions come before a long break | 4 |
+| **Work starts**, **Work ends** | The planner's working hours, in half hours | 9:00 and 17:00 |
+| **Keep history for** | 7, 30, 90 or 365 days, or always | 90 days |
+
+The tool's settings live in the phone's device storage rather than with the keyboard's other settings, because the alarm has to read them before you unlock the phone after a restart. A [backup](/reference/settings/backup/) carries them in its **Clock** section, together with the alarms, the presets and the countdowns.
+
+The clock and the calendar are the **Calendar and clock** bundle on [Extensions](/reference/settings/extensions/). Off there, both tools and this screen leave the keyboard and the app until the bundle is switched back on; your clocks and countdowns stay.
+
+## Details & edge cases
+
+- **Alarms ring before the first unlock.** Alarms, timers and the clock's settings are kept in the part of the phone's storage that is readable before you unlock it after a restart, so a 6:30 alarm rings even if the phone restarted overnight. The keyboard panel itself waits for the unlock, like the other tools that keep files.
+- **Daylight saving time.** An alarm set for a time that does not exist on the night the clocks go forward rings at the first minute that does, usually an hour later. On the night they go back, it rings the first time that hour comes round.
+- **Changing the clock or the time zone** moves every alarm with it: they ring at their time on the clock that is now showing.
+- **Timers follow the phone's clock.** A timer keeps running when the keyboard is closed and survives the keyboard being stopped, because its end time is stored. If you change the phone's clock by hand while one runs, it ends early or late by that much.
+- **A timer that ran out while the keyboard was not running** rings as soon as the keyboard starts again, rather than not at all.
+- **Two phones don't ring for one alarm.** [Sync](/reference/settings/backup/) leaves the Clock section out unless you add it. The world clocks are part of the Clock section, not of the keyboard's settings.
+- **Nothing goes online.** The city search, the sunrise and sunset times and every calculation run on the phone. The sunrise and sunset for a city come from the city's coordinates in the time zone data, so they are for the city the zone is named after, except for the added cities like Beijing, which carry their own.
+- **The planner's working hours are the same for every city.** A city with a different working week or hours still uses yours.

@@ -1,0 +1,125 @@
+title start
+kind: plan
+tags: plan ai acp shell editor zellij runfile runpm
+AI MODE ACROSS THE CONSOLE
+title end
+chapter start
+name: goal
+title start
+GOAL
+title end
+paragraph start
+An AI mode with a box style UI inside everything: the console shell, the runtd editor, zellij, with integrations into runfile and runpm. The input box sends the prompt, the output box shows the answer, and the answer streams in.
+paragraph end
+paragraph start
+Status: PLAN ONLY. Nothing implemented. Next decision after this plan: the exact UI elements (chapter ui-elements).
+paragraph end
+chapter end
+chapter start
+name: interface
+title start
+THE ONE INTERFACE: ACP
+title end
+paragraph start
+Verified on this phone: `opencode acp` starts an Agent Client Protocol server (`opencode acp --help`: "Start an Agent Client Protocol server", flag --login).
+paragraph end
+paragraph start
+ACP is JSON-RPC over stdio. Our UI is the client, the agent is the agent: our program owns the terminal and draws the boxes, the agent never draws. Core methods we consume: initialize, session/new, session/prompt, session/cancel, session/set_mode, and the notifications session/update (message chunks, thought chunks, tool calls and their updates, plans) plus session/request_permission, which the agent sends when it wants approval. The agent can also call client methods: fs/read_text_file, fs/write_text_file and terminal/* - we decide which to advertise.
+paragraph end
+paragraph start
+Why ACP and not the HTTP api: the api is request/response against the background server - good for durable sessions, history and one-shot prompts, but permissions and streaming structure are ours to invent. ACP is designed for exactly this embedding: our prompt box is session/prompt, our output box is the session/update stream, the approval is a box we answer. It is also agent agnostic: any ACP agent plugs into the same UI. Use the api only for the non-interactive things (list sessions, history, opencode run for one-shots).
+paragraph end
+chapter end
+chapter start
+name: shared-crate
+title start
+ONE CLIENT CRATE, EVERY UI REUSES IT
+title end
+paragraph start
+New crate: console/crates/console-ai-client (a workspace member like console-screen). It owns: spawning and killing the agent process, the JSON-RPC framing, typed ACP messages, an event queue the UIs poll, session state, the permission responder and a transcript model (turns, chunks, tool calls, approvals).
+paragraph start
+The transcript model serializes to runfile blocks, so every UI renders the same document and nothing re-implements markdown, tool calls or approvals.
+paragraph end
+paragraph end
+paragraph start
+Never implement ACP per UI: the shell, runtd and the zellij pane all link console-ai-client.
+paragraph end
+chapter end
+chapter start
+name: ui-elements
+title start
+UI ELEMENTS TO DECIDE (the next step)
+title end
+paragraph start
+Boxes: prompt box; output box (the conversation); thought box (collapsed by default); tool call box (collapsed, expandable, shows the diff for edits); permission box (the question and its options); status box (agent, mode, model, tokens, cost, elapsed); error box (red, like console's err-box).
+paragraph end
+paragraph start
+Box parts: title in the top edge (agent name, mode, model), body, footer (cost and duration). The box chrome is console-screen's (rounded when unfocused, thick when focused, from box_view.rs in runtree and box_frame.rs in console-screen).
+paragraph end
+paragraph start
+Keys: send (enter), newline (alt-enter or ctrl-j), cancel (esc while streaming), scroll the output, expand or collapse a box, approve or deny, switch mode and model, new session, session history, copy the last answer.
+paragraph end
+paragraph start
+Rendering: markdown, code blocks with the style engine's syntax colours, diffs for edits, tables. Streaming: append chunks, never redraw the whole document per chunk.
+paragraph end
+chapter end
+chapter start
+name: integrations
+title start
+WHERE IT PLUGS IN
+title end
+paragraph start
+SHELL (console-screen/console-tui): a new `ai` mode. The shell's input box becomes the prompt box; the output box sits above it; permission requests open in a box that takes the keys. The agent process runs while the mode is open, like a TUI package, and dies when the mode closes. Everything goes through console-ai-client.
+paragraph end
+paragraph start
+RUNTD (editor): an ai command that works on the current block or selection - explain, fix, rewrite, summarize - with the prompt in a box and the answer offered as a diff before it is inserted as a block. The editor already has write mode, notifications and popups, so it reuses them. No silent writes: the user approves.
+paragraph end
+paragraph start
+ZELLIJ: an ai pane that runs a small box UI (the shell ai mode as a standalone binary, or a dedicated ai-box TUI) over console-ai-client, plus a zellij keybinding that pipes the current selection into it (zellij pipe) and focuses the pane. Zellij plugins are WASM and cannot spawn the agent themselves, so the agent lives in the pane's TUI, not in a plugin.
+paragraph end
+paragraph start
+RUNFILE: new block types for an AI transcript - prompt, answer, thought, tool, permission - plus an `ai` filetype, so a conversation is a runfile document: saved, indexed, shown in the dashboard, and rendered identically by every UI. The console-ai-client transcript writes these blocks.
+paragraph end
+paragraph start
+RUNPM: commands such as `runpm ai <package>` (explain a package, its spec or its build log), `runpm ai diagnose` (read the last failed build), and a PM-level agent config. The PM already has the machine module (cargo config), so an ai module fits the same shape.
+paragraph end
+chapter end
+chapter start
+name: phases
+title start
+PHASES
+title end
+paragraph start
+1. Decide the UI elements (this plan, chapter ui-elements) with the user.
+paragraph end
+paragraph start
+2. console-ai-client: spawn `opencode acp`, initialize, session/new, a prompt, collect the session/update stream, print it as text. Prove it in a test binary before any UI.
+paragraph end
+paragraph start
+3. Transcript to runfile blocks, and the runfile ai filetype.
+paragraph end
+paragraph start
+4. Box renderer shared by the UIs (boxes, titles, streaming).
+paragraph end
+paragraph start
+5. Shell ai mode.
+paragraph end
+paragraph start
+6. runtd ai command with diff approval.
+paragraph end
+paragraph start
+7. Zellij ai pane and the pipe keybinding.
+paragraph end
+paragraph start
+8. runpm ai commands.
+paragraph end
+chapter end
+chapter start
+name: open-questions
+title start
+OPEN QUESTIONS
+title end
+paragraph start
+Which agents we register (opencode acp now; anything ACP later). Where sessions live (agent-owned; our transcript in runfile). Whether we advertise fs and terminal capabilities to the agent (safer: no terminal, fs limited to the working directory with approval). Cost and model display.
+paragraph end
+chapter end

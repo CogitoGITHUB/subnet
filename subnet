@@ -1,0 +1,81 @@
+#!/bin/sh
+# subnet - the entry point of this repository.
+#
+#   subnet install
+#
+# Builds and installs ONLY the package manager (runpm), then opens it so the
+# console (engine-console) is installed from it.
+#
+# For an AI agent installing this: do NOT open the TUI. Run it with stdin not a
+# terminal, or with SUBNET_NO_TUI=1: engine-console is applied directly and the
+# log path is printed. Read that log when something fails.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ENGINE="$ROOT/subnet-engine"
+BIN="${PREFIX:-$HOME/.local}/bin"
+TARGET="${CARGO_TARGET_DIR:-$HOME/run-cargo-target}"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/run"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+LOG="${TMPDIR:-/tmp}/subnet-install.log"
+
+usage() {
+  echo "usage: subnet install" >&2
+  exit 2
+}
+
+case "${1:-install}" in
+  install) ;;
+  -h|--help|help) usage ;;
+  *) usage ;;
+esac
+
+if ! command -v cargo >/dev/null 2>&1; then
+  echo "cargo is required; install the Rust toolchain, then rerun subnet install" >&2
+  exit 1
+fi
+
+mkdir -p "$BIN" "$CONFIG" "$TARGET"
+export CARGO_TARGET_DIR="$TARGET"
+
+echo "Building runpm (the package manager and its TUI) with cached Rust crates in $CARGO_TARGET_DIR"
+cargo build --release \
+  --manifest-path "$ENGINE/engine-console/console/Cargo.toml" \
+  --bin runpm || {
+  echo "runpm build failed" >&2
+  exit 1
+}
+
+cp "$CARGO_TARGET_DIR/release/runpm" "$BIN/runpm"
+printf '%s\n' "$ENGINE" > "$CONFIG/pm-root"
+printf 'critical\n' > "$CONFIG/pm-manifest"
+
+export CONSOLE_SOURCE_ROOT="$ENGINE"
+export PATH="$BIN:$PATH"
+
+"$BIN/runpm" __apply runpm
+export PATH="$DATA/state/prefix/runpm/current/bin:$BIN:$PATH"
+
+"$BIN/runpm" __record runpm
+
+echo "Package manager installed in $BIN."
+
+RUNPM="$DATA/state/prefix/runpm/current/bin/runpm"
+
+if [ -t 0 ] && [ -t 1 ] && [ "${SUBNET_NO_TUI:-0}" != 1 ]; then
+  echo "Opening the package manager - install engine-console (console) from it."
+  exec "$RUNPM"
+fi
+
+echo "No terminal: installing engine-console (console) directly; log: $LOG"
+if "$RUNPM" __apply console >"$LOG" 2>&1; then
+  if "$RUNPM" __record console >>"$LOG" 2>&1; then
+    echo "engine-console installed."
+  else
+    echo "engine-console record failed - read $LOG" >&2
+    exit 1
+  fi
+else
+  echo "engine-console install failed - read $LOG" >&2
+  exit 1
+fi

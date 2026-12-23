@@ -1,0 +1,113 @@
+title start
+kind: default
+tags: web-interface readme runfile wasm
+The web interface
+title end
+
+paragraph start
+The website of the console: a page that draws the mind map of one folder's
+index on a canvas, beside the terminal panel that runs the same zellij
+sessions the shell uses. The Rust bridge in this folder is compiled to wasm,
+so the browser reads .run pages with the same runfile code the editor does.
+paragraph end
+
+chapter start
+title start
+What is here
+title end
+
+paragraph start
+One folder, one job each:
+paragraph end
+
+table start
+caption: Files and what they do
+column: file text
+column: what text
+header start
+cell: file
+cell: what
+header end
+row start
+cell: index.html
+cell: the page itself: one canvas and the two scripts
+row end
+row start
+cell: loader.js
+cell: draws the mind map: fetches index.db, theme and files, puts them in the bridge, lays out blocks, handles pan and zoom
+row end
+row start
+cell: terminal.js
+cell: the terminal panel: a small terminal emulator fed over a websocket
+row end
+row start
+cell: lib.rs
+cell: the bridge: Rust exported to JavaScript, over runfile's own Store
+row end
+row start
+cell: bridge.wasm
+cell: the built bridge, committed so the site runs without a build
+row end
+row start
+cell: canary.mjs
+cell: a node check of the wasm without a browser
+row end
+row start
+cell: Cargo.toml
+cell: package web-interface-bridge, a cdylib that depends on runfile
+row end
+table end
+chapter end
+
+chapter start
+title start
+How it loads
+title end
+
+paragraph start
+console-server serves this folder, so everything is fetched from the same
+origin with relative paths: index.db for the index, theme for the colours,
+file and raw for page text, and bridge.wasm for the bridge. loader.js tries
+bridge.wasm first and target/wasm32-unknown-unknown/release/bridge.wasm
+after it, so a fresh build is picked up without copying.
+paragraph end
+
+paragraph start
+The bridge keeps the index in one Store and answers with pointers into a
+buffer: alloc copies bytes in, and the answer_ptr and answer_len pair (with
+block_count and its neighbours) reads the answer out. JavaScript never sees
+the records themselves, only the text the bridge renders.
+paragraph end
+chapter end
+
+chapter start
+title start
+The terminal panel
+title end
+
+paragraph start
+terminal.js lists the zellij sessions over api/terminal/sessions, opens one
+over the pty websocket, and draws its cells on a grid. Its bar has a refresh
+button, a zellij web button that opens the zellij web client on port 8082,
+an opencode web button that asks api/opencode for the OpenCode server's port
+and opens its web UI, and a close button.
+paragraph end
+chapter end
+
+chapter start
+title start
+Build it
+title end
+
+code start
+language: sh
+cargo build --release --target wasm32-unknown-unknown   # writes target/wasm32-unknown-unknown/release/bridge.wasm
+node canary.mjs                                         # proves the wasm without a browser
+code end
+
+paragraph start
+The canary loads the recorded index in canary/index.db and checks the
+checklist text, one compiled panel, one search and the scene text, so a
+broken bridge fails in the terminal before it fails in the browser.
+paragraph end
+chapter end

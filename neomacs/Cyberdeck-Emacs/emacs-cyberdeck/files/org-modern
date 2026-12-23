@@ -1,0 +1,55 @@
+* ORG-MODERN — Modern Org Style :EMACS_MECHANISM:S1:
+:PROPERTIES:
+:ID:       801e9335-01d2-4e6f-8d90-9870664c9737
+:MM_PARENT: none
+:MM_ORDER:  99.0
+:PACKAGE:  org-modern
+:STRAIGHT: (org-modern :type git :host github :repo "minad/org-modern")
+:CATEGORY: ui
+:END:
+
+** Config
+#+begin_src emacs-lisp
+  ;; Forward declarations first: the package loads later via
+  ;; straight; bare defvars keep the byte-compiler quiet without
+  ;; rebinding anything once it does.
+  (defvar org-modern-hide-stars)
+  (defvar org-modern-fold-stars)
+  (defvar org-modern-keyword)
+  (defvar org-modern-property-drawer)
+  (defvar org-modern-links)
+  (defvar org-modern-block-fringe)
+  (defvar org-modern-table-vertical)
+  (defvar org-modern-table-horizontal)
+  (defvar org-modern-star)
+  (setq org-modern-hide-stars "  "
+        org-modern-fold-stars
+        '(("◉" . "◯")
+          ("│" . "└")
+          (" │" . " └")
+          (" │" . " └"))
+        org-modern-keyword
+        '(("title"      . "Title")
+          ("filetags"   . "Tags")
+          ("identifier" . "ID")
+          ("date"       . "Date")
+          ("author"     . "Author")
+          ("priority"   . "Priority"))
+        org-modern-property-drawer t
+        org-modern-links t
+        )
+
+  (unless (display-graphic-p)
+    (setq org-modern-block-fringe    nil
+          org-modern-table-vertical  1
+          org-modern-table-horizontal 0
+          org-modern-star            nil))
+
+  (advice-add 'set-face-attribute :around
+              (lambda (orig face frame &rest args)
+                (condition-case nil
+                    (apply orig face frame args)
+                  (error nil))))
+
+  (global-org-modern-mode)
+#+end_src

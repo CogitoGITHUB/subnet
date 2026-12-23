@@ -1,0 +1,764 @@
+---
+title: "Importing from other keyboards"
+description: "Bring layouts, themes, dictionaries, input methods and whole settings backups over from FlorisBoard (old JSON and new CLDR keyboard3 layouts), HeliBoard, LeanType, FUTO, CleverKeys, Unexpected Keyboard, AnySoftKeyboard, Samsung Keyboard (Keys Cafe), Multiling O, Kinetica, Clink, Gboard, gcin, OpenVanilla, Rime, m17n and jquery.ime, plus layouts made for Windows, macOS and Linux: what converts, what doesn't, and why."
+sidebar:
+  order: 6
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+
+Switching keyboards usually means leaving your layouts, themes and dictionaries behind. WM Keyboard reads FlorisBoard, HeliBoard, LeanType, FUTO, Unexpected Keyboard, CleverKeys, Samsung Keyboard (Keys Cafe), Multiling O, Kinetica and Clink files directly and converts them into its own, so the grid you built, the theme you picked and the word list you collected come with you. It also reads the layout files people make for computers (Windows `.klc`, macOS `.keylayout` and Linux XKB), which is where a lot of layouts for smaller languages live, and the Unicode CLDR keyboard3 format that CLDR's own keyboards and FlorisBoard's current layouts are written in.
+
+Conversion is honest about being lossy. A layout import always ends on a confirm dialog that lists what changed and what could not be carried, and nothing is written until you accept it. A `.flex` theme opened from a file manager gets the same treatment. The **FlorisBoard** button inside Settings is the one route without a confirm step: it saves the theme straight away and then tells you what it saved. Saved is not switched on, so you still get to look first.
+
+## What can be imported
+
+| File | From | Opens as |
+|---|---|---|
+| `.json` layout | FlorisBoard, HeliBoard | A custom layout |
+| `.txt` layout | HeliBoard | A custom layout |
+| `.yaml` layout | FUTO Keyboard | A custom layout |
+| `.kcf` layout | Samsung Keyboard, shared from Keys Cafe | A custom layout, kept exactly as it was laid out |
+| DIY or DIY+ layout text, or a settings export | Multiling O Keyboard | A custom layout with its symbols and AltGr pages, or every layout in the export |
+| `.xml` layout | Unexpected Keyboard, CleverKeys | A custom layout that keeps the swipes to each key's corners |
+| `.xml` keyboard3 layout | CLDR's keyboards, FlorisBoard since it dropped its JSON layouts | A custom layout with its pages, swipes and press-and-hold letters: see [CLDR keyboard3](#cldr-keyboard3-and-florisboard-layouts) |
+| `.flex` keyboard extension | FlorisBoard | Every keyboard3 layout inside, each a custom layout |
+| `.klc` layout | Windows, made in Microsoft Keyboard Layout Creator | A custom layout, with AltGr and dead-key letters on press and hold |
+| `.keylayout` layout | macOS, made in Ukelele | A custom layout, with Option and dead-key letters on press and hold |
+| XKB `symbols` file | Linux | A custom layout for each variant in the file |
+| `.flex` theme | FlorisBoard 0.4 and later | One theme, one look per theme in the file |
+| `.zip` theme | FUTO Keyboard | One theme, with its background picture and font |
+| `.flex` language pack | FlorisBoard | A Cangjie or stroke table for Chinese |
+| `.cin` table | gcin, hime, OpenVanilla, xcin, and the shared Cangjie, Array, Boshiamy, Dayi and Wubi tables | A layout that types the table: see [Input methods](#input-methods-cin-rime-and-m17n) |
+| `.schema.yaml` with its `.dict.yaml` files | Rime (Weasel, Squirrel, Trime, fcitx5-rime) | A layout that types the schema |
+| `.mim` | m17n (ibus-m17n, fcitx5-m17n): ITRANS, InScript, Tamil99 and the other Indic methods | A layout whose rules write the text as you type |
+| jquery.ime rule file (`.js`, or Indic Keyboard's `.xml`) | Wikipedia's input methods, Indic Keyboard: several hundred methods for languages across the world | A layout whose rules write the text as you type |
+| Colour theme text | HeliBoard, LeanType | One theme, from a file or from the clipboard |
+| `OK_Settings_Begin` theme text or a theme link | Multiling O Keyboard | One theme, from a file or from the clipboard |
+| `kinetica_backup_….txt` backup | Kinetica 2.2 and later | A list of everything inside to pick from: see [Whole backups](#whole-backups). The **Kinetica** button on the themes screen takes its theme alone |
+| `.clinktheme` | Clink (iOS) | One theme, with a dark and a light look when it switched with the phone |
+| `.clinklayout` | Clink (iOS) | A custom layout of its letter rows |
+| `.zip` theme | Gboard, the Rboard community | One theme, with a look each for key borders on and off |
+| `.zip` or `.pack` theme pack | Rboard | Any or all of the themes inside, each its own theme |
+| `.keyman-touch-layout` | Keyman | A custom layout, without the keyboard's rules |
+| `.kmp` package | Keyman | A custom layout and its typing rules |
+| `.combined` word list | HeliBoard, LeanType, FUTO, any AOSP keyboard | A custom dictionary |
+| `.dict` dictionary | HeliBoard, LeanType, FUTO, OpenBoard, GApps | A custom dictionary |
+| `PersonalDictionary.zip`, or the `dictionary.txt` inside it | Gboard | Words in your personal dictionary, and shortcuts as snippets: see [Gboard's personal dictionary](#gboards-personal-dictionary) |
+| Backup `.zip` | HeliBoard, LeanType, FlorisBoard, CleverKeys | A list of everything inside to pick from: see [Whole backups](#whole-backups) |
+| Backup `.backup` | FUTO Keyboard | The same list |
+| `AnySoftKeyboardPrefs.xml`, or a CleverKeys settings `.json` | AnySoftKeyboard, CleverKeys | The same list, settings only |
+
+HeliBoard's JSON layouts use FlorisBoard's old format, so one reader handles both. FlorisBoard itself now writes its layouts in CLDR keyboard3 XML instead, which has a reader of its own; its old JSON files still import. LeanType is a HeliBoard fork, so its layouts and themes are HeliBoard's.
+
+Keyman is a different case. 862 Keyman key grids are already built into the app, so for most of them there's nothing to import. You can still open a `.keyman-touch-layout` file or a full `.kmp` package yourself, which is how you'd add a keyboard that isn't bundled or one you're writing. A `.kmp` brings its typing rules with it; a touch layout file does not. See [Keyman layouts](/languages/keyman/).
+
+## Whole backups
+
+Most keyboards can save everything to one file: their settings, your layouts, your themes and the words they learned. WM Keyboard reads that file whole and shows you what is in it, one row per item, before anything is written. Every row starts ticked. Untick what you don't want, then tap **Import**.
+
+Open the file from <SettingsPath path="Data / Backup & restore / Import from another keyboard" />, from a file manager, or from **Restore a backup** on the first page of the [setup wizard](/start/setup/#running-the-setup-wizard), where it also skips the rest of the wizard.
+
+To make the file on the other keyboard:
+
+| Keyboard | What to look for |
+|---|---|
+| HeliBoard, LeanType | **Backup and restore** in its settings, under Advanced. You get a `.zip` |
+| FUTO Keyboard | **Export settings** in its settings. You get a `.backup` file, which is a ZIP |
+| FlorisBoard | **Backup & Restore** in its settings, under Advanced. You get a `.zip` |
+| CleverKeys | Its backup screen. A full backup `.zip` or a settings `.json` both work |
+| AnySoftKeyboard | Its backup screen. You get `AnySoftKeyboardPrefs.xml` |
+| Kinetica | **Backup** in its settings, then **Export a backup**. You get `kinetica_backup_<date>.txt` |
+
+Menu names differ between versions of each keyboard; look for "backup" or "export" in its settings.
+
+### What comes across
+
+| Part | HeliBoard, LeanType | FUTO | FlorisBoard | CleverKeys, AnySoftKeyboard | Kinetica |
+|---|---|---|---|---|---|
+| Your own letter layouts | Yes | Yes | Yes | CleverKeys: yes, with the language you set for each. AnySoftKeyboard: no | None: its boards are built in |
+| Your colour themes | Yes, and the one in use is switched on | Yes, and the one in use is switched on | Yes, and the one in use is switched on | No | Its one theme, switched on, worked out as in [Kinetica themes](#kinetica-themes) |
+| Your languages | Yes, each with the closest built-in layout, or with your own layout when it is imported too | Yes | Yes | No | Yes, with the letter arrangement you picked (QWERTZ, AZERTY…) for the one in use |
+| Dictionaries you added | Yes | Yes | None in the backup | No | Named but not carried, see below |
+| Words learned from your typing | Yes, as a word list | Yes, as a word list | None in the backup | No | Yes, as a word list, with the capitals and word pairs it learned |
+| Words you added by hand | None in the backup, see the note below | Yes, as words you added here | None in the backup | No | Part of its learned words |
+| Words never suggested | Yes | Yes | No | No | Yes |
+| Text expansions | None in the backup | None in the backup | None in the backup | No | Yes, as snippets |
+| Settings | Yes | Yes | Yes | Yes | Yes |
+
+Languages are added in front of the ones you already have, and the first becomes the one you type in. The app downloads each new language's word list and prediction data in the background, the same way the setup wizard does.
+
+A layout keeps its name. HeliBoard stores the name it was given in its file name, and that is what you see. A layout made for one language is filed under that language; a layout made for a whole script (HeliBoard's "Latin" layouts) is filed under the language its letters suggest. You can change it later in the layout editor.
+
+Learned words arrive as their own list under [Custom dictionaries](/reference/settings/dictionaries/), not mixed into this keyboard's learning, so you can switch them off or delete them in one place.
+
+Kinetica keeps one list of words for each language, learned as you type, mistakes included, so they arrive as that list rather than as words you vouched for. A word Kinetica had seen only once is left out: Kinetica itself waits for a second use before it suggests one. A capital it learned (`GitHub`, `Dennis`) stays on the word, and the pairs it learned (with **Learn phrases** on) come along for next-word predictions.
+
+Kinetica's text expansions become snippets in a folder named Kinetica, so the whole set has one off switch. Kinetica swaps a trigger for its text only when you ask, from its bar, so here each one waits as a chip on the suggestion strip and never rewrites what you typed. A trigger with several texts offers them all. A trigger made only of symbols, like `^^`, is one the keyboard can't watch for, so that snippet comes without it: you can still insert it from the snippets panel, or give it a trigger of its own.
+
+### Which settings come across
+
+Only settings that mean exactly the same thing in both keyboards are offered. Each one is a row of its own, with the value it will get here.
+
+| Setting here | What the other keyboard calls it |
+|---|---|
+| Number row | Number row |
+| Key popup | Popup on key press |
+| Vibrate on key press, Vibration length | Vibration, and its length in milliseconds |
+| Sound on key press, Key sound volume | Sound, and its volume |
+| Autocorrect | Autocorrection. Kinetica's level: Off turns it off, Normal and Aggressive turn it on |
+| Automatic capitals | Auto-capitalization |
+| Double space types a period | Double-space period |
+| Suggestions, Emoji suggestions | Show suggestions, emoji suggestions |
+| Glide typing | Gesture or glide input |
+| Long press delay | Long press timeout |
+| Key height | Keyboard height, from its scale (1.25 times is 60 dp here) |
+| Split keyboard | Split keyboard. Kinetica's layout mode: Split turns it on and Full width turns it off |
+| Light or dark | The light, dark or black colour set, or following the system. Kinetica's light, dark or system brightness |
+| Press and hold on toolbar keys | HeliBoard and LeanType's toolbar key codes: the long press you set for each toolbar key |
+| Long-press hints, hints on the number row, arrow keys row | Popup hints, number row hints, the arrow row |
+| Vibrate on long press, vibration and sound while a key repeats, no vibration in Do Not Disturb | The same switches, where the other keyboard has them |
+| Swipe on the space bar, hold and swipe on the space bar | Space bar swipe actions that move the cursor, change the language or do nothing |
+| Swipe on backspace deletes whole words | Delete swipe by words or by letters |
+| Space goes back to the letters, volume keys move the cursor | The same switches |
+| Space after a picked suggestion, next-word suggestions, block offensive words, emoji search after a colon, suggest app names, password manager suggestions | The same switches |
+| Space after a glided word, glide over space for the next word, word preview while gliding | Glide auto-space, glide across the space bar, the floating glide preview |
+| Clipboard history, clear clips after, clips kept, suggest the last copied text | The clipboard history switch, how long clips are kept and how many, and the suggestion of the last copy. The clips themselves stay behind (see below) |
+
+A toolbar key's long press comes across only where you changed it in HeliBoard. The long presses HeliBoard ships with (Undo to redo, Copy to cut, Clipboard to paste and the rest) are the [pairs this app holds to already](/tools/overview/#hold-a-tool-for-a-second-action). A long press set to repeat the key is left out, since here that is the cursor tools' own setting, and so is one with no tool here, like clearing the clipboard history.
+
+Values are kept inside this app's own limits: a vibration of 100 ms becomes 60 ms, the most this app allows. AnySoftKeyboard's vibration length of 0 turns vibration off, and its volume counts only when its own custom volume switch is on. A value that only means "use the system's", like HeliBoard's default vibration length or FlorisBoard's long press delay when it follows the system, is left out, because this app already does that when nothing is set. Settings that look alike but measure something else, like each keyboard's autocorrect strength, are left out rather than guessed at. Contact-name suggestions are never imported, because they need the Contacts permission, which you grant in WM Keyboard yourself.
+
+Settings are written the way a restore of this app's own backup is: the keyboard reads its settings back afterwards, and puts everything back as it was if they no longer read.
+
+### What does not come across
+
+The list ends with what the backup holds that has nowhere to go here, so nothing disappears without a word:
+
+- **Clipboard history.** Not part of this import. It belongs to the other keyboard and is often private. To bring it over on purpose, open the same backup with [Import into a new clipboard](/tools/clipboard/#more-than-one-clipboard), which keeps it in a clipboard of its own.
+- **Symbol and number layouts.** This app draws those from its own.
+- **Theme files the app cannot read**, such as a damaged one.
+- **Custom fonts and background pictures** from HeliBoard.
+- **Language models and voice data** from FUTO, which are that keyboard's own engines.
+- **Shortcuts on FUTO's added words.** The words come across; the shortcuts on them do not.
+- **Kinetica's chords**, text typed by holding keys together. This app has no gesture for them.
+- **Word lists Kinetica had imported.** Its backup names them but leaves them out, as they are large and you still have the files. Import those files again under [Custom dictionaries](/reference/settings/dictionaries/).
+- **Kinetica's background picture**, which Kinetica keeps out of its backup on purpose.
+
+HeliBoard keeps the words you add by hand in Android's own personal dictionary, not in its backup. Bring those across from <SettingsPath path="Typing / Suggestions / Personal dictionary" /> with its import from Android.
+
+## Layouts
+
+<SettingsPath path="Layout & size / Import a layout" />
+
+Tap **Another keyboard** and pick the file. The app reads it, then puts one dialog in front of you before it saves anything. Only one thing on that dialog needs an answer: the language. Everything else tells you what the conversion did, and the Import button is your confirmation.
+
+### It asks for the language
+
+The FlorisBoard and HeliBoard formats do not record one. There a layout is a grid and the language comes from the keyboard's own settings, so the file itself cannot say whether a Cyrillic grid is Russian or Ukrainian. A FUTO layout does state its languages, and the picker starts from that instead of from a guess.
+
+That matters more here than it sounds. The language picks the dictionary, the autocorrect, the script rules, dictation, and how the shift key behaves. The app guesses from the letters on the keys and shows you the guess, and you can change it before you import. There is no silent default.
+
+### It adds the shift key and the bottom row
+
+A foreign layout file carries one grid, and the keyboard that reads it draws the symbols and number layers itself. So the app supplies those, and the imported layout uses WM Keyboard's built-in symbols and number grids.
+
+The frame around the letters gets the same treatment, so an imported layout ends the way the built-in ones do:
+
+- The last letter row gets <KeyCap>⇧</KeyCap> at the start and <KeyCap>⌫</KeyCap> at the end, both one and a half keys wide.
+- Below it goes the usual bottom row: <KeyCap>?123</KeyCap>, comma, <KeyCap>🌐</KeyCap>, a spacebar four keys wide, full stop and <KeyCap>⏎</KeyCap>.
+
+What the file says still wins where it says something:
+
+- A delete key the file placed stays where it is. The layout then gets no shift key added either, because placing the delete key yourself is how a FUTO layout says it wants no automatic shift key.
+- A bottom row the file wrote is read, not thrown away. Its comma and full stop keep their own characters and press-and-hold letters, so a Bengali `।`, an Urdu `۔` or an Arabic `،` comes across. A key the usual row has no place for, such as a tab key, keeps a place next to the spacebar. A letter on that row, such as an apostrophe or a ZWNJ key, moves up to the end of the last letter row.
+- The file's own <KeyCap>?123</KeyCap>, <KeyCap>🌐</KeyCap>, spacebar and <KeyCap>⏎</KeyCap> give their places to the usual ones, but what the file put on them comes along: swipes, a press-and-hold popup and the corner hint. A spacebar that moves the cursor on a swipe, or an enter key that types `?` on a hold, still does.
+- A key the letter rows already have is not added twice. A PC-style grid with its enter key on the home row, or its comma and full stop beside the letters, gets no second one.
+
+HeliBoard's text format and FlorisBoard's character grids have no way to write any of these keys, so those layouts always get the whole frame. A Keys Cafe layout is the opposite case and gets none of it; see [below](#samsung-keyboard-keys-cafe-layouts). A layout with a key taller than one row keeps the shape its author gave it, because moving keys would slide them under the tall one. It still gets a delete, space and enter key if it has none, and the dialog names the ones it added.
+
+### Keys that cannot come across
+
+Keys that open part of the other keyboard open the matching tool here: voice input, the clipboard, settings, one-handed mode, split and floating keyboards, resize, incognito, autocorrect, the timestamp and hiding the keyboard. HeliBoard's D-pad key opens the editing pad, and its three send-intent keys broadcast the same intent with the same number, so an automation app listening for them still hears them. Copy, cut, paste, select word, select all and the jump to the start or end of the text work through the text field, as they do over there, rather than as raw key events many editors ignore. Media, volume, Insert, Sleep and Back keys send those keys.
+
+What is left has nothing to map to: the suggestion-bar toggles, clearing the clipboard history, the next and previous field keys. Those are removed and the dialog names the codes it removed. A key that looked right and quietly did nothing would be worse.
+
+A handful of keys convert to the closest match rather than an exact one, and the dialog counts those too. Delete-word and forward delete-word come across as the keyboard's own Delete word and Delete word forward, the next and previous language keys both cycle languages, and the one-handed switch-side key toggles one-handed mode. The second symbols key opens the second symbols page, drawn `=\<` when the file gives it no label, and Shift+Enter types a line break, as it does in HeliBoard.
+
+### Keys named by a word
+
+HeliBoard's text format has one field per key, so it spells everything in the label. A key that says `delete` is the delete key, `$$$` is the local currency, `aa|bb` shows `aa` and types `bb`, and `abc|!code/-7` names a code outright. The app reads all of it:
+
+| In the file | Becomes |
+| --- | --- |
+| `delete`, `shift`, `space`, `action`, `zwnj` | That key |
+| `alpha`, `symbol`, `numpad`, `emoji`, `language_switch` | The matching layer or switch key |
+| `voice`, `clipboard`, `settings`, `undo`, `copy`, `paste`, `left`, `word_left`, `page_up`, `tab`, `esc` and HeliBoard's other toolbar words | The key or tool of that name |
+| `view_symbols`, `currency_slot_1`, `half_space` and FlorisBoard's other names | What HeliBoard turns them into |
+| `period`, `comma` | The punctuation slots, with this keyboard's own popups and its email and URI behaviour |
+| `ctrl`, `alt`, `meta`, `fn` | The modifier keys |
+| `com` | A `.com` key. The other keyboard localises this one, so it is counted as approximated |
+| `$$$`, `$$$1` to `$$$5` | Currency signs. Also localised there, also counted |
+| `aa\|bb` | A key drawn `aa` that types `bb` |
+| `x\|!code/-7`, `!code/-7`, `!code/key_delete` | Whatever that code means, here delete |
+| `\space` | A key that draws the word "space". A backslash escapes the whole label |
+
+A name this keyboard has nothing for, such as `clear_clipboard`, is removed and named on the dialog. A FlorisBoard key whose `label` is one of these names draws what the name stands for, `?123` for `view_symbols`, rather than the word. An icon name (`!icon/previous_key`) refers to the other keyboard's own drawable, so the key keeps whatever its action draws here and the dialog counts the loss.
+
+### Keys that change with the shift key or the field
+
+A JSON layout can make one key conditional: `case_selector` for the shift state, `variation_selector` for the field, `keyboard_state_selector`, `layout_direction_selector`. HeliBoard's own Dvorak layout is written this way.
+
+One slot here holds one key, so the app keeps the resting branch: unshifted, an ordinary text field, left to right. The dialog counts the keys that lost a branch.
+
+`case_selector` and `shift_state_selector` are the exceptions. A `shift_state_selector` keeps its shifted text, read the way HeliBoard reads it, and is counted only when manual shift, automatic shift and caps lock would type different things. A selector inside a popup works the same way: its shifted text becomes that entry under Shift.
+
+`case_selector` loses nothing. Its two branches are exactly this keyboard's key and shift-label pair, so both cases come across, and a shifted letter that is only the plain uppercase is left for the keyboard to produce on its own.
+
+An `auto_text_key` changes case with the shift key over there, whatever case its code is written in. The app takes the lowercase as the key's own and leaves the capital to the shift key. Some published grids write a lowercase label on the code of the capital letter (FlorisBoard's Rusyn grid does this for ї, ы and ё), and those keys would otherwise type the capital with no shift.
+
+### Press-and-hold options
+
+The other keyboard writes a popup's *options* inside the popup list, wrapped in exclamation marks. `!fixedColumnOrder!4` and `!autoColumnOrder!4` become that key's **Alternate columns**, which you can change afterwards in the layout editor. `!noPanelAutoPopupKey!` opens no popup: a long press types the first entry straight away. `!hasLabels!` and `!needsDividers!` ask for drawings this keyboard decides for itself and are dropped. None of them is a letter, so none ends up as a key you can type.
+
+A popup entry is read the way a key is. `ä|a` and `{"code": 97, "label": "ä"}` type `a` and draw `ä`; an entry that is an action, such as `!code/-7`, `{"code": -10017, "label": "esc"}` or the word `undo`, becomes an action in that key's popup, in the place the file listed it. Action keys such as enter and the arrows keep their popups too. HeliBoard's repeat code (`!code/-11000`) means no popup and a key that repeats while held, and the arrow, word and page keys repeat while held unless they have a popup, as in HeliBoard.
+
+### Widths and a two-key last row
+
+HeliBoard writes a key's width as a share of the screen, and a key with no width is a tenth of it. A file that sizes only its shift and delete keys keeps its letters at that tenth beside them; a file that writes whole numbers is using this keyboard's own units, and a key with no width there is one key wide.
+
+A last row of exactly two punctuation keys is HeliBoard's way of setting the bottom row's comma and full stop, and that is where they go here, rather than becoming a row of their own with a shift and delete key either side.
+
+### Label flags become label sizes
+
+HeliBoard keys can carry a `labelFlags` number, which is how a layout says that one key's label is a word rather than a letter and should be drawn at a different size. Layouts with unusual key captions need it to look right.
+
+The app reads it. Four of those flags set a size, and each one becomes that key's **Label size** in the layout editor, so you can see it and change it afterwards:
+
+| Flag in the file | Label size here |
+| --- | --- |
+| `followKeyLargeLetterRatio` | ×1.15 |
+| `followKeyLetterRatio` | ×1 |
+| `followKeyLabelRatio` | ×0.68 |
+| `followKeyHintLabelRatio` | ×0.44 |
+
+Two more need no size at all. `disableKeyHintLabel` turns on **Hide the corner hint** for that key, which means the same thing. `preserveCase` keeps the key as it is under Shift. `autoScale` and `autoXScale` ask for a label that shrinks to fit its key, and WM Keyboard already does that to every label on every layout.
+
+Write the number in decimal or in hex (`"labelFlags": 320` and `"labelFlags": "0x140"` are the same key). An exported file uses decimal.
+
+The rest of the flags ask for a text style this keyboard has no form of, such as a monospaced or an off-centre label. Those keys keep their size and lose the style, and the dialog counts them.
+
+### FUTO layouts
+
+FUTO Keyboard writes its layouts in YAML, and publishes its own as a repository of them. Pick one with the same **Another keyboard** row; the app tells a YAML layout from a JSON one by the document itself, not by the file name. Tapping one in a file manager works too. `.yaml` is not claimed by name, because that would offer WM Keyboard for every YAML file on your phone, but the YAML content types are, and the same `name:`-and-`rows:` test recognizes the file. Either way the language is confirmed before the layout is saved.
+
+Most of that format reads straight across, because FUTO's keyboard descends from AOSP's and so its key specs are the ones already read here: `a|b`, `!code/`, `!icon/` and the same `!autoColumnOrder!4` popup markers. A row written as `q w e r t`, as `[[a, ą], b]`, or as a list of `{type: base, spec: …}` objects all work, and so does `type: case`, which keeps both cases the way a FlorisBoard case selector does. When the key has no `shifted` branch, its `shiftedManually` one is the shifted letter. That is how a script with no capital letters writes its second layer: Korean ㅂ over ㅃ, and the Khmer, Myanmar and Bengali layouts.
+
+Four differences:
+
+- **It is the one format that states its language.** `languages: [lt]` seeds the language picker with a fact rather than a guess from the letters. A language this app does not have falls back to the guess. FUTO's own files write the list as one line (`fi sv da et nb`), and that is read too.
+- **The number row is the layout's own.** A row the file leaves to the user becomes this layout's number row, which shows while the number row is on under Layout & size, as the setting does in FUTO. A layout that sets `numberRowMode: AlwaysEnabled`, which is how the PC-style arrangements carry their backtick and bracket keys, keeps it in the grid, and one set to `AlwaysDisabled` drops it.
+- **Its bottom row becomes this app's**, as [above](#it-adds-the-shift-key-and-the-bottom-row), keeping the file's own comma and full stop. The `$action` key, which the user sets in FUTO's own settings, is dropped and named; an `actionKeySelect` key comes across as the key it is with the action key off.
+- **The alternate pages and extra alphabets come across.** `altPages` (the `$alt0` keys, an IPA layout's vowels and clicks) and the `Alphabet1` to `Alphabet3` sub-keyboards each become a page of the layout, opened by the file's own key and left by it again. The symbols and number layers are this app's own, and `layoutSetOverrides` names layouts by ids that mean nothing here.
+
+The rest of what FUTO writes on a key comes across too:
+
+- **Flick keys** keep their eight arms. An arm that draws one thing and types another keeps both, and an arm set to an action runs it.
+- **Attributes set for the whole keyboard** apply to every key, as they do in FUTO, except on the bottom row and on the shift, delete, space, enter and page keys, which keep their own width. `shiftable: false` keeps a key as it is under Shift (an IPA layout's ɐ is not the lowercase of anything), `moreKeyMode: OnlyExplicit` keeps a popup exactly as written, and `repeatableEnabled` makes a key repeat while held.
+- **Named key codes** such as `key_delete`, `action_left`, `action_undo` and `action_emoji` become the matching keys and tools, in popups too, and a numeric `code:` reads FUTO's numbering, where -5 is delete.
+- **Language letters looked up by name** (`!text/keyspec_nordic_row2_10` and the like) are filled in for the layout's first language. When the other declared languages would have had a different letter, the dialog counts the key as approximated. A whole popup kept in FUTO's own tables (`!text/morekeys_…`) is counted as missing.
+- **A popup entry written `label|output`** keeps its drawn label, and a key's `hint:` becomes its corner hint.
+
+Glide-only letters (`swipeLetter`), per-row heights and the Japanese and Chinese converter layouts are not carried over: their keys type FUTO's own converter codes.
+
+`$contextual` becomes the comma slot, which does the same job from the same signal: `/` in a web address, `@` in an email field.
+
+### Samsung Keyboard (Keys Cafe) layouts
+
+Keys Cafe is Samsung's Good Lock module for Samsung Keyboard, and its **Make your own keyboard** screen is a key-by-key editor for the whole grid. A keyboard made there is saved and shared as a `.kcf` file, which is what people trade on the Samsung community forums. Pick one with the same **Another keyboard** row, or tap it in a file manager: WM Keyboard claims the `.kcf` extension, and it also recognizes the file by its contents, so a renamed one still works.
+
+A `.kcf` is a layout and only a layout. Keys Cafe's **Style your own keyboard** colours and effects are a Samsung theme, not part of this file, and nothing of them comes across.
+
+This is the one format that carries the whole frame. Keys Cafe writes the shift and delete keys, the symbols key, the space bar, enter and the bottom row exactly where you put them, and a bottom row with a letter or two beside the space bar is often the point of the file. So the import adds nothing and moves nothing: the grid lands as laid out, and the layer is marked to keep its bottom row as drawn, so the Bottom row settings (the 🌐 key's place, comma and 🌐 swapped, the emoji key) leave it alone. Only a file whose author removed the space bar or the delete key gets WM Keyboard's frame put round what is left.
+
+- **The number row is kept** as this layout's own number row, digits and their fraction popups included. It shows while the number row is on under Layout & size, the same as any layout's.
+- **The corner symbol is the first press-and-hold entry**, so it stays the corner hint and a long press still types it, as it did on Samsung Keyboard. The key's other press-and-hold letters follow it. Samsung Keyboard keeps a second list for the shifted state; where that list is more than the capitals of the first, it becomes the key's **Alternates with Shift on**, with the corner symbol still first.
+- **A cap that draws one thing over codes that type another keeps both**, on the key, under Shift and in its popup: the key shows the file's cap and types the file's characters.
+- **The language is a fact, not a guess.** The file states a language and a country, and the picker starts from it.
+- **Widths follow the file.** A plain key is one unit, a wider shift or space bar keeps its proportion.
+- **A function key this app does not know is removed and named** by its code, the same as a HeliBoard key would be. One real export has been read, so the known codes are the delete, shift and symbols keys, space and enter. If the dialog names a code and you know what that key was, say so in an issue and it is one line to add.
+
+### Multiling O Keyboard layouts
+
+Multiling O builds its layouts out of text, and its users share them as text: in forum posts, gists and READMEs, for scripts few other keyboards ship. Copy the text into a `.txt` file and pick it with the same **Another keyboard** row, or open the file from a file manager. Three forms are read:
+
+- **A DIY layout**, a JSON object with a `title` and an `onScreen` object holding the rows of each page (`main`, `sym`, `altGr` and the rest). It is the whole keyboard, bottom row included, so it is kept as laid out, the way a Keys Cafe layout is. A layout copied out of a share link, with `%0A` and `%22` in it, reads the same.
+- **A DIY+ layout**, the block from `OK_Layout_Begin` to `OK_Layout_End`. Its rows come in blocks of four: the letters with a row of digits on top (three rows, for a layout made with no row of digits at all), the same rows shifted, then the symbols, the AltGr page, the shifted AltGr page and the shifted symbols. It has no shift, delete or bottom row of its own, so it gets this app's, as [above](#it-adds-the-shift-key-and-the-bottom-row). The row of digits becomes this layout's number row.
+- **A settings export**, the block from `OK_Settings_Begin` to `OK_Settings_End` that Multiling writes under **Misc → Import | Export**. It holds every layout you made, each filed under the language it was made for. The dialog lists them all and adds them all in one step, each with that language, or with the one its letters suggest where this app does not have the language. The colours in the export are saved as a theme beside them. Landscape copies of a layout are skipped: this app sizes one grid for both.
+
+A row is a string of keys, and each part comes across like this:
+
+- **A character is a key, and a space is a gap.** `[]` straight after a key makes it one key wider, as `[SPACE][][]` does.
+- **Named keys** (`[SHIFT]`, `[DEL]`, `[ENTER]`, the arrows, copy and paste, F1 to F12 and the rest) become the same keys here. `[WDEL]` and `[|←Del]` become a delete-word key.
+- **`[4D:…]`, `[1+4:…]` and `[3+2:…]`**, the swipe keys, keep their swipes. The first character is the tap and the rest are the eight directions, the way a MessagEase pad has them. A swipe that runs a key (a cursor move, copy, a page switch) keeps doing that. The tap can be a named key and its swipes still type: `[4D:[ENTER]?!]` is Enter with `?` and `!` on its swipes. A direction the space bar or delete key has a swipe for takes it over from that key's own swipe. A swipe written as `[MC:text:label]` shows its label.
+- **`[XK:…]`** types its first character, with the rest on its press and hold.
+- **`[MT:…]`** cycles through its characters on repeated taps.
+- **`[MC:…]`** types more than one character, under its own label when it gives one. A shortcut such as `[MC:[CTRL]z:undo]`, `[MC:[CTRL][LEFT]]` or `[MC:[SHIFT][TAB]]` becomes that key press. A run of editing keys such as `[MC:[HOME][PGUP]]` becomes one key that does each in turn, and Shift+Home or Shift+End followed by a delete becomes Delete line, which at the very start of a line also joins it to the line above. A label left blank shows the key's own text. Multiling's date and time macros are removed and named.
+- **`[U+0915]`** is the character with that code.
+- **`[SYM:.]`, `[ALTGR:,]` and `[123:…]`** type their character on a tap and open their page when you swipe from them in any direction. The page is on their press and hold too.
+
+The pages come across with the layout. `sym` and `symShifted` become this layout's two symbols pages. AltGr, 123 and Edit become pages of the layout, opened from the same keys as before; on a DIY+ layout, swipe from the comma key or hold it to open AltGr. A shifted page laid out key for key like the page it shifts becomes the shifted forms of those keys, their swipes and press-and-hold lists included. Multiling's tool key opens a menu that this app keeps on its toolbar, so it becomes <KeyCap>?123</KeyCap> on a letters page that has no other way to the symbols, and <KeyCap>ABC</KeyCap> on a page that has no other way back. A key this app has nothing for, such as `[INFO]` or `[PREDICT]`, is removed and named in the dialog.
+
+### Unexpected Keyboard and CleverKeys layouts
+
+Unexpected Keyboard has no layout editor of its own: a custom layout is a block of XML pasted into its settings, and people share them that way, in the project's community layouts repository, in gists and in issue threads. CleverKeys reads and shares the same XML. Save the XML as a `.xml` or `.txt` file and pick it with the same **Another keyboard** row, or open the file from a file manager. A CleverKeys backup brings its custom layouts with it; see [Whole backups](#whole-backups).
+
+- **The swipes stay swipes.** Each key's tap (`c`, or `key0` in older files) is the key, and the eight corner and edge swipes (`nw`, `ne`, `sw`, `se`, `n`, `s`, `e`, `w`, or `key1` to `key8`) become the key's [flick arms](/typing/gestures/#flick-keys), drawn on its face as they were. A swipe that runs a key, such as a cursor move or copy, keeps doing that. Swipes work on every key, not only the letters: Esc swiped up types `~`, Ctrl swiped up sends Menu, the space bar's corner swipes type a no-break space or a joiner, delete's `ne="delete"` deletes forward. A direction the space bar or delete key has a swipe for takes it over from that key's own swipe, and the other directions keep it. A swipe that types text on a letter or symbol key is on its press and hold too; on Shift, the space bar and the modifiers the hold keeps its own job. A key with swipes and no `c` comes over as a [swipe-only key](/typing/gestures/#flick-keys): nothing in the middle, and a tap on it types nothing.
+- **Swipes look the way they did.** An accent swipe shows its accent (`^`, `´`) rather than a bare combining mark, and an invisible character shows a sign for itself (`⍽` for a no-break space, `ZWJ`). A swipe written with a blank label, such as `" :f1"`, shows the key's own name (F1) here, because an arm with no label would draw a dot. A key's `indication`, the small legend under its label, becomes its corner hint.
+- **Swipe typing still works on the letters, and so do the corners.** A short straight swipe is the flick, even when it overshoots into the next key. A swipe that turns, or heads for a letter where no corner points, or runs further than the [flick reach](/typing/gestures/#flick-keys), is a glided word. A key with a cursor or delete swipe keeps its whole stroke, so swipe typing never starts on it. A letter reachable only through a dead key, such as â behind the French AZERTY's circumflex, isn't on the glide grid, so a word with one in it has to be tapped. The rest of the language still glides (see [when a layout can't spell the language](/typing/glide-typing/)).
+- **Named keys** (`shift`, `backspace`, `enter`, the arrows, `copy`, `paste`, `undo`, F1 to F12 and the rest) become the same keys here. `switch_numeric` (and CleverKeys' `switch_symbols`) opens the <KeyCap>?123</KeyCap> page and `switch_forward` changes language. The slider keys `cursor_left` and `cursor_right` move the caret one step per swipe and keep moving it while your finger stays out on the swipe, rather than following the finger. The accent keys (`accent_aigu`, `accent_grave` and the rest) become dead keys. `legend:'text'` types the text under that label, `legend:keyevent:85` sends that key code, and a macro of modifiers and one letter, such as `Cz:ctrl,z`, becomes that key press. A key this app has nothing for, such as `compose` or `switch_greekmath`, is removed and named in the dialog.
+- **A `loc` key is skipped.** Unexpected Keyboard shows those only when a setting adds them, so nothing is said about them.
+- **The bottom row** is this app's, as [above](#it-adds-the-shift-key-and-the-bottom-row), unless the file says `bottom_row="false"` and has its own space bar and delete key. Such a grid is kept as laid out, the way a Keys Cafe layout is.
+- **The number row** is this app's, unless the file says `embedded_number_row="true"`. Then its row of digits becomes this layout's own number row.
+- **Gaps and widths follow the file.** A key's `shift` becomes a gap to its left, and a row that starts with one stays aligned to the left, as it was. Row heights come across too.
+- **`<shift a="i" b="İ"/>`** in the `modmap` becomes that key's shifted form. The Ctrl mappings have no place here and are left out.
+- **The Fn key works.** In Unexpected Keyboard Fn changes the next key you press. Here a layout with an `fn` key gets an Fn page made from its own grid, which that key opens for one key press: every key and swipe is in its Fn form, from the file's `<fn a="…" b="…"/>` mappings first and then the ones Unexpected Keyboard applies to every layout. So `1` to `0` are F1 to F10, the arrows are Page Up, Page Down, Home and End, Esc is Insert, `e` is €, the space bar types a no-break space, and a hidden `f11_placeholder` swipe is F11.
+- **A circle drawn on a key** (`anticircle`) has no gesture here. It is removed and counted.
+- **The language** is the one a CleverKeys layout names in its `language` attribute, or in a backup the one you set for it there. Otherwise the picker starts from the letters on the keys.
+
+### CLDR keyboard3 and FlorisBoard layouts
+
+keyboard3 is the keyboard format the Unicode Consortium publishes as part of CLDR (LDML Part 7, from CLDR 45). CLDR keeps its own keyboards in it, and FlorisBoard dropped its JSON layouts for it, so a layout made for a current FlorisBoard is one of these. A file is XML whose top element is `<keyboard3>`, and that element is how the app recognizes it, whatever the file is called. Pick it with the same **Another keyboard** row, or open or share it to the app. A FlorisBoard keyboard extension, the `.flex` that holds a set of these files, opens the same way, and the dialog lists every layout in it and adds them all at once.
+
+- **The touch layers come first.** A file can hold touch layers and computer layers (`iso`, `us`, `jis` and the other hardware forms). The touch ones are read when there are any, and of several touch sets the one meant for a phone-sized screen. A file with only computer layers is folded the way a [computer layout](#layouts-made-for-a-computer-windows-macos-linux) is: Shift, AltGr and Shift with AltGr become the key's shifted form and its press and hold.
+- **Layers become pages.** The `base` layer is the letters. A layer named `shift`, or one holding the capitals of the base in the same places, becomes each key's shifted form, and the key that opened it becomes <KeyCap>⇧</KeyCap>. The first layer the base reaches becomes the symbols page, and the first one that page reaches becomes the second symbols page. Any other layer a key reaches is a page of the layout, opened by the same key. A shift layer laid out differently from the base keeps plain capitals, and the dialog counts it. Layers for Caps Lock, Ctrl and the other modifiers this keyboard has no page for are left out and counted.
+- **Keys keep their widths and gaps.** `width` is in key widths, as it is here, a `gap` is an empty slot, and a key set to `stretch` takes what its row leaves.
+- **Press and hold, multi-tap and swipes come across.** `longPressKeyIds` become the key's press-and-hold letters, with `longPressDefaultKeyId` first. `multiTapKeyIds` become [multi-tap](/languages/custom-layouts/), so a second tap types the next one. A flick with one direction becomes that key's [flick arm](/typing/gestures/#flick-keys). A flick that changes direction on the way, such as north-east then south, has no form here, so it is removed and counted. Space, enter, delete and the layer keys keep their flicks and press and hold too; on the letters page the bottom row is this app's own, so there only delete keeps them. A layer or action key listed among the press-and-hold entries becomes an action in the popup, in the place the file gave it. A key with no output but with flicks becomes a [swipe-only key](/typing/gestures/#flick-keys), and the shift layer's flicks are what the arms type with Shift on.
+- **Labels come from the file's displays.** A `display` for a key or for what a key types is that key's label, and a press-and-hold entry or flick arm draws its own key's display while it types that key's output: an accent arm shows `^`, not a bare mark.
+- **The bottom row** is this app's, as [above](#it-adds-the-shift-key-and-the-bottom-row), keeping the file's own comma and full stop.
+- **The language** is the one the file states in its `locale`, when this app has it. Otherwise the picker starts from the letters on the keys.
+
+FlorisBoard adds a few names of its own, and those are read too. `@k3:action/backspace`, `@k3:action/delete` and `@k3:action/enter` are the delete, forward delete and enter keys. Its `@fl:action/…` keys become the matching key here (the arrows, copy, cut, paste, select all, undo, redo, the clipboard, voice input, the language switch, the floating keyboard, one-handed mode, resizing and the autocorrect switch) or are removed and named when there is none. Its `fn-key` slot is left to this app's bottom row, its icon displays to this app's icons, and its number and phone pads to this app's own. A file that imports another file from the same extension gets it when you open the whole `.flex`; on its own, the dialog names the file it could not read. CLDR's own key imports (the Latin letters, the digits, punctuation and currency) are built in.
+
+#### Transforms
+
+A keyboard3 layout can carry rules that change the text before the cursor as you type: a key then a letter becomes one accented letter, or a key then a digit a superscript digit. This keyboard runs no such rules for a layout, so each rule becomes the nearest thing it has, and the dialog counts the rules under what they became:
+
+- **A dead key.** When the rules a key starts all put one accent on the next letter, as French layouts do for `à`, `ê` and the rest, that key becomes a dead key: it types nothing by itself and puts its accent on the next letter you type. Unicode composes the two, so every letter that takes the accent works, not only the ones the file listed.
+- **Press and hold.** The characters the other rules make are on press and hold of the key that starts them. A key that types nothing of its own and only starts rules, such as a "more characters" key, types the first of them and holds the rest. On a computer layout the characters go on press and hold of the letter they are built on, as a `.klc` file's dead keys do.
+- **Left out.** A rule that no key on the grid starts, or that matches more text than a key can type (`.`, `*`, `+` and counts like `{2,3}`), is left out. So is every reorder rule, which puts the marks of a syllable in their written order: here marks go in the order you type them. Rules for what delete removes are left out too, and delete works the way it does on every layout here.
+
+A rule that only removes the markers a key leaves behind needs nothing: markers never reach the text here.
+
+### Layouts made for a computer (Windows, macOS, Linux)
+
+Plenty of keyboard layouts for smaller languages were only ever made for a computer. Someone built one in Microsoft's Keyboard Layout Creator or in Ukelele, or wrote an XKB file for Linux, and put it on a university page or a forum. WM Keyboard reads all three. Pick the file with the same **Another keyboard** row, or open it from a file manager.
+
+| File | Made with | How the app knows it |
+|---|---|---|
+| `.klc` | Microsoft Keyboard Layout Creator (MSKLC), Windows | The extension, and its `KBD`, `SHIFTSTATE` and `LAYOUT` sections. MSKLC saves these files as UTF-16, and the app reads them that way |
+| `.keylayout` | Ukelele, or by hand, macOS | The extension, and its `<keyMapSet>` |
+| XKB `symbols` file | Linux, the files under `/usr/share/X11/xkb/symbols/` | Its `xkb_symbols "name" {` blocks. These files have no extension, so only the contents count |
+
+A computer keyboard has about 48 keys that type something, with four levels on each: plain, Shift, AltGr (Option on a Mac), and Shift with AltGr. A phone grid has room for about 30 keys and two levels, so the layout gets folded down:
+
+- **The 26 letter keys stay where they are**, whatever they type. The keys around them come across too when they type a letter, at the end of their row: Danish æ ø å, a Dvorak s where QWERTY has its semicolon. Keys that type only punctuation are left to this app's symbol pages.
+- **The number row** becomes a row of the grid only when five or more of its keys type letters, the way the Czech, Slovak and Lithuanian layouts are built. With fewer, each letter goes on press and hold of the letter it is built on (é on e, which is where AZERTY users reach it on a phone anyway), or onto the end of the shortest row when it is not built on one (German ß).
+- **Shift** comes across as each key's shifted form, where that is more than the capital letter.
+- **A key that types only a mark**, such as an InScript vowel sign or virama, is drawn on a dotted circle (◌ि) and types the mark alone.
+- **AltGr goes on press and hold** of the same key, first, so the corner hint shows what the key's AltGr level was.
+- **Dead keys go on press and hold too.** Every letter on the grid gets the accented letters the file's dead keys make of it, so a dead acute puts á on a and é on e. A dead key that sits on one of the letter keys keeps its place and works as a dead key here.
+- **Nothing is dropped without a word.** Characters on the left-out keys that are not plain ASCII or digits, such as Armenian ՝ or Ethiopic ።, go on press and hold of the full stop. The dialog says how many.
+- **Shift, delete and the bottom row** are this app's, as [above](#it-adds-the-shift-key-and-the-bottom-row).
+
+A `.klc` names its language (`LOCALENAME`), and the picker starts from it. The other two do not, so the app guesses from the letters as usual.
+
+An XKB file usually holds several variants. The import offers each one that is a whole layout, the default first, and adds them all at once; parts that only set up modifier keys are skipped. A variant often builds on another with `include "us(basic)"`. An include of a variant in the same file is followed, and so are the plain US and Latin bases, which are built in. An include of any other file cannot be, since you opened only the one file, so the dialog names it and you know which keys may be missing. Includes that only set up modifiers, such as `level3(ralt_switch)`, carry no characters and are not mentioned. An XKB dead key (`dead_acute`) puts its accent on a letter the way Unicode composes them, because the real tables live in your Linux system's Compose file, not in the layout.
+
+### Letters are rewritten to one spelling
+
+Some letters can be written two ways in Unicode: a base letter plus a mark, or a single character that means the same thing. Bengali, Devanagari, Gurmukhi and Oriya all have letters like this. WM Keyboard's cluster shaping and its backspace rules use the single-character spelling, so the app rewrites the other one on the way in. Without it a key looks correct and then deletes half a letter at a time.
+
+## Dictionaries
+
+<SettingsPath path="Typing / Suggestions / Custom dictionaries / Import word list" />
+
+Every AOSP-derived keyboard shares one dictionary ecosystem, and for most languages a compiled `.dict` is the only form the word list exists in. All of it imports here as it is: the `.combined` source lists a dictionary repository publishes, the compiled `.dict` files HeliBoard, LeanType and FUTO download (including the ones pulled out of a GApps package), and the version 4 dictionaries those keyboards write on the device.
+
+### What each part becomes
+
+An AOSP dictionary holds three things, and each goes where this app keeps that kind of thing:
+
+| In the dictionary | Here |
+|---|---|
+| Words and their frequencies | An ordinary text word list |
+| Word pairs (bigrams), and word triples in a version 4 file | Next-word predictions, like a downloaded **Word pairs** pack |
+| Shortcuts, such as `omw` for "on my way" | The first suggestion when you type the short form in full, and a trigger for glide typing |
+
+When the file has more than words, a dialog asks which of the three to import. The pairs and shortcuts are stored beside the word list and follow it: switch the list off and they stop, delete it and they go. A list imported for its pairs alone still shows on the Custom dictionaries screen, with no words in it, so there is something to switch and delete.
+
+A `.dict` is unpacked into an ordinary text list at import, so everything the Custom dictionaries screen does to a list you wrote yourself works on it too: the word count, the switch, the trash icon, and taking a single word out from the suggestion strip.
+
+Frequencies are 0 to 255 over there and 0 to 10000 here, so they are scaled rather than copied. Copying them would drop every imported word below every bundled one. A pair's strength is scaled onto the counts of a downloaded pack, where the strongest pairs weigh about as much as a pair you typed a few dozen times yourself.
+
+A shortcut the source keyboard applied on its own (a "whitelist" shortcut) is offered here, never applied. A file built with a `codePointTable`, which spells the most common letters of a language in one byte each, is read through that table.
+
+### Your learned words from HeliBoard or LeanType
+
+Those keyboards keep what they learned from your typing in a user history dictionary, in the version 4 format. That format is a folder of two files, `NAME.header` and `NAME.body`, so there are two ways in:
+
+- Make a backup in HeliBoard or LeanType and import the `.zip`. The app takes out every dictionary in it, one list each, and ignores the layouts, blacklists and images a backup also holds. Each dictionary shows the language code it was written for, so you can leave out the ones for another language.
+- Or select the `.header` and the `.body` together in the file picker.
+
+A user history keeps counts rather than frequencies, so a word you typed often there arrives ranked higher, and a pair you typed twelve times weighs twelve times the pair typed once. Words that keyboard had blacklisted do not come across.
+
+Only one shape is refused: revision 402 of version 4, which no current keyboard writes.
+
+See [Dictionaries & words](/reference/settings/dictionaries/) for the screen itself.
+
+### Gboard's personal dictionary
+
+<SettingsPath path="Typing / Suggestions / Personal dictionary / Import a Gboard dictionary" />
+
+In Gboard, open **Settings**, then **Dictionary**, then **Personal dictionary**, and choose **Export** from the menu. You get a `PersonalDictionary.zip`. Open it from the row above, from a file manager, or share it to WM Keyboard. The file can also be the `dictionary.txt` inside the zip, which is the shape community packs of LaTeX symbols and emoji codes ship in.
+
+Each entry in the file is a word, a shortcut for it, or both, and they go to different places:
+
+- **A word with no shortcut** goes into your [personal dictionary](/smart/personal-dictionary/) as a word you added by hand, capitals kept. A phrase such as "New York City" comes in as its separate words, the way an entry from Android's dictionary does.
+- **A shortcut** becomes a [snippet](/tools/snippets/) in a folder called **Gboard**, so you can switch the whole set off at once. Gboard never types a shortcut out by itself: it shows the word as a suggestion. The snippet does the same, because each one is set to ask first. A shortcut Gboard maps to several words becomes one snippet that offers all of them.
+- **A Japanese word under a kana reading**, such as `よろ` for よろしくお願いします, is what Gboard's Japanese keyboard offers as a conversion candidate, so it becomes one here too, and not a snippet. These entries go into a Japanese word list called `Gboard.txt` under [your own word lists](/languages/cjk/#your-own-word-lists), where you can switch them off or delete them with the rest. Type the reading and the word is among the candidates, with the built-in engine or [Mozc](/languages/cjk/#the-mozc-engine). It counts as one when the shortcut is all kana, Gboard filed it under Japanese or under all languages, and the word has no spaces and isn't plain ASCII; anything else stays a snippet. Importing the same file again adds only the readings the list doesn't have yet.
+
+The dialog counts each part before anything is written. The locale Gboard saved with each entry is not used, since the personal dictionary here is shared by every language. Picking the same file from the Text expansion import adds the shortcuts only, and says how many words it left for this screen.
+
+## Chinese code tables
+
+<SettingsPath path="Languages & layouts / Chinese / Chinese options / Import from FlorisBoard" />
+
+FlorisBoard's other kind of `.flex` is a language pack: an SQLite database of the shape-based Chinese tables, where a code spells a character by how it looks rather than how it sounds. Those are the same tables this app's own **Cangjie** and **Stroke** packs hold, so a pack you already have fills one without a download.
+
+The rows are written exactly where a download would have put them, so everything else on that screen keeps working on it: the row says Downloaded, the keyboard picks the table up at the next field you tap, and the trash icon removes it.
+
+Three things to know:
+
+- **Only Cangjie, stroke and Wubi 86 land.** A pack often holds Wubi 98, Zhengma, Boshiamy and others as well, and this keyboard has no way to type those, so a table for one would be a large file that changed nothing. The app names the tables it found back to you instead. Cangjie Quick needs no table of its own: it is the same codes queried differently.
+- **How common each character is survives the import.** The pack FlorisBoard ships stores that as a fraction between 0 and 1, in a column its own converter labels as a whole number, so it is read by what the file actually holds rather than by what the column claims. Without that every character imported as equally common, and which one a code offers first is decided by exactly this number.
+- **A stroke table is rewritten as it is read.** Those tables spell the five strokes as the letters `h s p n z`; a stored code here is always 1 to 5. Without that translation every row would be dropped for having a code no key can produce.
+
+Pick the wrong `.flex` and the app says so rather than failing: a theme file is named as a theme, with Themes as the place to take it.
+
+## Input methods: .cin, Rime and m17n
+
+<SettingsPath path="Layout & size / Import a layout" />
+
+Tap **Input method** in that sheet. Many input methods are shared as data files rather than as apps: a `.cin` table for gcin or OpenVanilla, a Rime schema and its dictionaries, an m17n `.mim` file for ibus, a jquery.ime rule file from Wikipedia's input tools. WM Keyboard reads all four and makes each one a keyboard layout of its own. The method's data is kept with the app, and the layout types through it.
+
+Pick every file the method needs at the same time. The picker takes several files at once, and the app works out which file is which from what is inside them, so the order does not matter.
+
+- **A `.cin` table** is one file. Each code types the entries listed for it, and the suggestion strip offers them as you type, an exact code first and then the codes that start with what you typed. The keys show the caps the table names in `%keyname`, so a Cangjie table puts 日月金 on the keys and an Array table its 1- 2⇡ positions. A table that names a cap for a capital letter shows it on the key with Shift on. Keys the table uses besides letters, such as Array's `, . / ;` or Boshiamy's `[ ] '`, get a key each.
+- **A Rime schema** needs the `.schema.yaml`, the `.dict.yaml` it names, every table that dictionary imports, any shared file its rules come from, such as `pinyin.yaml` or `zhuyin.yaml`, and the word list the dictionary ranks by: `essay.txt` from rime-essay, or the file its `vocabulary:` line names (`essay-cantonese.txt` for rime-cantonese). Without the word list the import still works, but most dictionaries state no counts of their own, so every character ranks the same, and a pinyin dictionary has few phrases: Rime builds them from that list, and so does this app. The confirm dialog names any of these files that were not picked. A schema that converts syllables (Rime's `script_translator`: pinyin, Jyutping, Wugniu, Zhuyin on terra_pinyin) converts whole phrases with the same decoder as the built-in Chinese layouts, prefix commit and learned picks included. A code schema (`table_translator`: Cangjie 5, Array 30, Wubi 86) works like a `.cin` table. Its dictionary's `encoder` rules are applied as Rime's own compiler applies them: a phrase the dictionary lists without a code, and every phrase of the word list it names, gets the code its formula spells from its characters' codes (Wubi 86 types 中国 as `khlg`, the first two letters of each), skipping the codes its `exclude_patterns` rule out. The schema's spelling rules (`speller/algebra`) are applied when you import, so tone-free and abbreviated spellings and the schema's own keys for Zhuyin work as they do in Rime. A dictionary picked without a schema works too, with no spelling rules.
+- **An m17n `.mim`** is a program of rules, not a table. The app runs those rules itself, so a key can change the letter before it the way it does in ibus: in Hindi ITRANS `k` shows क्, `ka` gives क, and a space after `k` leaves क. The keys are the ordinary QWERTY keys, with Shift where the method uses capitals, and the corner of each key shows what it will write next. Turn the hints on under <SettingsPath path="Languages & layouts / Hindi / Key hints / Show the letter each key types" /> (or the same row on your method's language) to see them. A method that `include`s another needs that file picked too. Where a method offers a list of choices for a key (`candidates`, moved through with `select`), the list goes on the strip with the method's own choice first, and tapping another writes it in place; the space bar takes the method's choice. A list the method settles at once, in its first state, has nothing left to choose.
+- **A jquery.ime rule file** is the format of Wikipedia's input tools (`rules/<language>/<method>.js` in the [jquery.ime](https://github.com/wikimedia/jquery.ime) repository), and Indic Keyboard ships the same methods as `.xml`. Each is a list of rules that rewrite the text just before the cursor, and the app runs them the way jquery.ime does, rule order included, so a method types here as it types on Wikipedia. The file is read as data: nothing in it runs. A file that declares less history than its own rules need (Nepali transliteration's does) gets the history the rules need, so it types as its author meant. Fifteen of these methods for South Asian languages [ship with the app](/languages/phonetic/#exact-transliteration-schemes).
+
+The import ends on a confirm dialog that says what was read, how many entries or rules came across, and what was left out. It has a **Language** row: an m17n file names its language, and for the others the app guesses from the text the table writes (Chinese for Han characters, Cantonese for a table whose name says Jyutping). Set it before you import. The dialog offers **Import** and **Import and turn on**.
+
+What does not come across:
+
+- **The space bar in a code table.** A reading schema that types the first tone with the space bar (Rime's Bopomofo schemas) takes the space as a key while a syllable is being spelled: `ㄅㄚ` then space is the first-tone syllable, and a second space commits, as on the computer. A code table (`table_translator`) that uses the space inside its codes is stored without it, so there the space bar types a space; the confirm dialog says so.
+- **m17n plug-ins.** A method that calls a compiled module (Anthy, ispell) or hands keys to another input method keeps the rest of its rules, and those keys do nothing. The confirm dialog says so.
+- **Text before the word.** An m17n rule can look at, and delete, text you typed earlier in the same word. It cannot reach text from before the word started.
+
+Deleting the layout deletes the method's data with it, unless a copy of the layout still uses it. An exported layout file names the method but does not carry its data, so on another phone it types its own key caps until you import the method there too.
+
+## Themes
+
+<SettingsPath path="Appearance / Keyboard themes / FlorisBoard" />
+
+A `.flex` file is FlorisBoard's theme package. Pick one and the app converts every theme inside it. You can also open a `.flex` straight from a file manager.
+
+A FlorisBoard extension that holds both a day and a night version becomes one theme with two looks, not two separate entries, and an extension with more themes than that becomes one theme with that many looks. The first look heads the family and the rest become variants of it. The family takes the title the extension declares for itself, or the first look's own name when it declares none. Auto theme addresses the looks individually, so you can still put the day one in one slot and the night one in the other under <SettingsPath path="Appearance / Keyboard themes / Theme modes / Auto theme" />. The result message says so too: "The app saved *name* with 2 looks."
+
+Converted themes are saved but not turned on. They go into your themes list for you to look at first, and the theme editor is where you finish the parts that did not carry over.
+
+### How much comes across
+
+Open the `.flex` from a file manager and the dialog puts a number on it: *"The app can use 34 of the 52 style rules in this file."* That number counts the rules that changed something the app draws, not the rules it merely recognised. A rule that only sets text wrapping names a part this app has and still changes nothing, so it does not count. That dialog is also where the list below shows up, one line per thing that had nowhere to go.
+
+Colours mostly land. These all have somewhere to go:
+
+- The board, the keys, the pressed key, the enter key, the function keys, borders and per-key colours.
+- The key popup and its border, and the corner hint. A theme that styles only the emoji popup gets that bubble for both.
+- The toolbar: the tool icons, the circle behind them, the active toggle and the glyph on it.
+- The suggestion strip: the suggestion text, the quieter second line, the dividers, the clip chip, and a chip's selected colours.
+- The panel cards, the bottom sheets, the navigation bar band and the glide trail.
+- Key and hint text sizes, bold labels, and the corner shape of keys, popups, chips, cards and menus.
+- **The shape of a single key.** A theme that makes only the enter key round keeps it round here.
+- **Shadows.** The lift under the keys, the popup, the panel cards and the toolbar tools. Nearly every bordered theme raises its keys 2 dp, and without this they came across flat. The keys' `shadow-color` comes across too, as **Key shadow colour**.
+- **The selected highlight** in a popup: the colour behind the letter your finger is on when you hold a key, and behind the selected row of the language list.
+- **The one-handed rail** beside the keyboard, which had no way to differ from the board before.
+- The floating keyboard's handle, which takes the toolbar's own colours here.
+- **The panels.** A clipboard notice's heading and body, the buttons inside a panel, the icon buttons on a panel's header, the rows of the language list, the emoji keys, and the clipboard's dialogs. None of these is a separate colour here, so each lands on the one the keyboard already draws it with.
+- A board background image and a key texture, and how the texture is told to fit its key.
+- **Keys named the 0.5 way.** A newer stylesheet names a key by what it types (`key[output=\`@k3:action/enter\`]`) rather than by its key code, and FlorisBoard's own themes write both. A theme written only the newer way used to come across with no enter key colour at all.
+- **Pictures.** A 0.5 theme points at its pictures as `uri(\`flex:/images/…\`)`, and those come across: the board background, the key texture, and the pictures on the held key, on the long-press bubble and on single keys.
+- **A single key's own look**: its held colours (FlorisBoard's default theme gives enter one), its corner radius, its hint and its bubble colours. Two rules that name the same key are merged rather than one replacing the other.
+- **The held key's label colour**, kept only while it stays readable.
+- **Font weights from thin to black.** 600 and heavier turn bold on; a lighter weight other than 400 becomes the font's weight setting. The hint's weight comes across too.
+- **A font the theme ships with itself.** A `.flex` can carry its own typeface, declared as `@font \`ndot\`` and pointed at with `font-family`. Two of the six themes on the FlorisBoard addon store do exactly that, and for one of them the dot-matrix face *is* the theme. The file is installed as a font add-on of its own, under the name the stylesheet gave it, and the converted theme is set to use it. It then appears in <SettingsPath path="Appearance / Keyboard font" /> like any other installed font, and other themes can use it too.
+
+Colours that follow the wallpaper are read too. A FlorisBoard theme may name a Material You role, such as `dynamic-dark-color(surfaceContainerLow)`, instead of a fixed colour. On Android 12 and later the app resolves those against the same system palette FlorisBoard reads, so a theme written that way arrives with its colours rather than empty. Two of the most-used theme packs are written entirely this way.
+
+On a phone below Android 12 there is no such palette, so those colours resolve against stock Material instead and the dialog says that rather than claiming your wallpaper was read.
+
+And they keep following it. The converted theme remembers which Material You colour each part came from, so when you change your wallpaper the keyboard moves those parts onto the new colours, the same as FlorisBoard does. The theme's **Follow wallpaper colors** switch in the [theme editor](/themes/editor/#following-your-wallpaper) is on after the import; turn it off to keep the colours you have today. A colour you change in the editor stays as you set it. A theme imported before version 0.5.13 has no such record: import it again to get this.
+
+Themes from other keyboards, and FlorisBoard themes written in fixed colours, can follow the wallpaper as well. They start with the switch off, and when you turn it on each colour keeps its lightness and takes your wallpaper's hue.
+
+FlorisBoard styles a much larger set of keyboard parts than this app draws, so the rest is reported rather than approximated:
+
+- **Per-corner radii.** Keys here have a single corner size.
+- **Spacing on single elements.** The key gap is set for the whole keyboard.
+- **A font the theme only names.** Some themes name a font family without shipping it. There is nothing to install in that case, so install the font yourself and pick it in the theme editor. A theme that sets `font-family: inherit`, which is what both of the big theme packs do on every rule, is asking for no font change at all, so nothing is reported for it.
+- **Text wrapping and alignment.** How many lines a label may take, where it is cut and how it is aligned are set by this app, not by the theme.
+- **The landscape text editor.** When a field fills the screen in landscape, Android draws that editor, not this app, so a theme cannot colour it here. The dialog names the parts it could not use rather than saying only that there were some, and for the usual theme packs this editor is most of that list.
+
+If a key's text colour would be unreadable on what sits behind it, the app drops the imported colour and picks a readable one, and says so. The test is made against what you see: a borderless theme's keys are transparent, so its labels are judged against the board showing through rather than against the empty key.
+
+### HeliBoard and LeanType themes
+
+<SettingsPath path="Appearance / Keyboard themes / HeliBoard" />
+
+Those keyboards have no theme file. A theme is a line of JSON that you copy out of the menu at the top of their colour screen, which is why their theme collections and their whole sharing culture live in forum posts rather than in downloads. So the **HeliBoard** button asks where the theme is: **Paste** takes it off the clipboard, **Open a file** takes a `.json` somebody saved it into. LeanType is a HeliBoard fork whose colour screen is unchanged, so its themes are the same thing.
+
+Both of that keyboard's export shapes are read:
+
+- **The ten named colours**, which is what its *few colours* and *more colours* modes export. The board, keys, functional keys, spacebar, key text, hint text, suggestion text, spacebar text, accent and glide trail.
+- **Every internal colour role**, which is what its *all colours* mode exports: forty-odd values covering the popups, the suggestion strip, the toolbar, the emoji board, the clipboard chips and the navigation bar. This is the richer of the two and is what a carefully built theme is usually in.
+
+A colour that keyboard worked out for itself stays worked out. Its export marks each of the ten as chosen or derived, and a derived one is left unset here so this app derives it in turn. Freezing it in would leave you unable to tell a colour you picked from one that was guessed.
+
+From the *all colours* export the accent comes from the roles that keyboard paints in its accent (the active tool, the selected emoji tab, the clipboard pin, then enter), not from the autocorrect suggestion, which it draws in the suggestion colour. The suggestion text is the full-strength autocorrect word, the other suggestions get the quieter colour, the clipboard pin keeps its colour, and enter's long-press sheet keeps its own colour where it differs from the other popups.
+
+Two colours land on single keys rather than on the board: the spacebar's own background and label, and the shift key's icon colour, all of which become per-key styles you can see and change in the theme editor.
+
+The emoji board's own colours land too. That keyboard's *all colours* mode states seven values this app used to read and then drop: the emoji search field's fill and text, the emoji glyphs, the category tabs, the remove-suggestion icon, the second row of suggestions and the enter key's long-press sheet. Each of them now reaches the surface this keyboard draws the same thing with.
+
+The result message counts what landed: *"The app saved Midnight and used 19 of its 19 colours."* That count is the roles that actually reached a field, not the roles the app recognises. Two of its roles may answer the same question here, and only the first one present is read. Under the count is the same list of what did not come across that the other two imports show: colours the file left for the keyboard to work out, colours stated for parts this keyboard has not got, and text that had to be replaced to stay readable.
+
+A theme is saved rather than switched on, the same as a FlorisBoard one, so you get to look at it first. Day or night is decided from the board colour, since neither shape records it.
+
+### Multiling O themes
+
+<SettingsPath path="Appearance / Keyboard themes / Multiling O" />
+
+Multiling O has no theme file either. A theme is the colours part of its settings export, a block of lines from `OK_Settings_Begin` to `OK_Settings_End`, and themes are shared as that block or as a link to a page with the block in it. The **Multiling O** button asks where yours is: **Paste** takes the block or the link off the clipboard, **Open a file** reads a text file you saved it in. A whole settings export works too, and so does opening it from a file manager.
+
+The nineteen colours on Multiling's **Color** screen land like this:
+
+| Multiling | Here |
+|---|---|
+| Background | The board |
+| Key1, Text1 | The letter keys and their labels |
+| Key2, Text2 | The other keys (punctuation, shift, delete) and enter |
+| Highlight | A pressed key |
+| Key1 shadow | The key shadow colour, with a small lift |
+| Popup, Popup text | The key popup |
+| Suggestion bar, Suggestion bar text | The suggestion strip |
+| Sub-text1 (or Sub-text2) | The corner hint |
+| Space bar, Space bar text | The space bar's own style |
+| Suggestion highlight | The accent |
+
+A colour of `0` is how that screen says "none", so it stays unset here and this app works it out. The key corner radius, the label size and bold labels come across too. A shadow behind the key labels has no place here, and a wallpaper is only a switch in the text, never the picture; the result message says so when a theme has either.
+
+### Kinetica themes
+
+<SettingsPath path="Appearance / Keyboard themes / Kinetica" />
+
+Kinetica has no theme file and no named themes. Its look is a few settings, and they travel in its backup: in Kinetica, open **Backup** in its settings and tap **Export a backup**, which saves a `kinetica_backup_<date>.txt`. The **Kinetica** button reads that file and takes only the theme. To bring the rest across too (the learned and blocked words, the expansions, the languages and settings), open the file from a file manager or from <SettingsPath path="Data / Backup & restore / Import from another keyboard" />: that shows the whole list, theme included. See [Whole backups](#whole-backups).
+
+Kinetica stores where its colours come from and whether they are light or dark, not the colours themselves, and works them out each time it draws. This app works them out the same way:
+
+| Kinetica | Here |
+|---|---|
+| Default, dark or light | Kinetica's own grey palette with its blue accent |
+| Custom colour (`#RRGGBB`) | The colour spread over the keys, the board, the suggestion bar and the popups by Kinetica's own rules, so a dark colour dims the board as it did there |
+| Material You | Kinetica's grey palette with the theme's **Follow wallpaper colors** switch on, so it takes the wallpaper's colours from Android 12 on |
+| Light or dark: follow the system | One theme with a dark look and a light look, ready for the two slots of <SettingsPath path="Appearance / Keyboard themes / Theme modes / Auto theme" /> |
+| Key borders and their width | A border in the hint colour, 1 to 4 dp |
+| Swipe trail: theme, a preset or a typed colour | The glide trail colour |
+
+Letter keys keep Kinetica's key colour and every other key, enter included, takes its function-key colour, the way Kinetica paints them. The corner hint is drawn at the 40% Kinetica draws it at, and keys keep its 7 dp corners.
+
+Some of it does not come across, and the **Kinetica** button's result message says which. A rainbow trail takes the theme's colour instead, and keys lit up as a swipe crosses them aren't drawn here. Kinetica's background picture never reaches the backup in the first place: Kinetica keeps the picture on the phone on purpose, so add it again in the [theme editor](/themes/editor/).
+
+Kinetica has no layouts to bring across. Its boards are built into the app, one per language, and nothing in Kinetica lets you make or share your own.
+
+### Clink themes
+
+<SettingsPath path="Appearance / Keyboard themes / Clink" />
+
+Clink is a keyboard for iPhone and iPad. A theme from it is a `.clinktheme` file: what **Export** in its theme menu saves, and what its theme repositories publish. The **Clink** button reads one, and so does opening it from a file manager. A whole Clink theme repository can be added under Addons as well; see [Clink repositories](/addons/installing/#clink-repositories). Newer versions of Clink wrap what **Export** saves in an encrypted package that only Clink opens. WM Keyboard recognises one and says so instead of importing it; the plain files Clink's theme repositories publish still import.
+
+| Clink | Here |
+|---|---|
+| Background, and its gradient | The board, and its gradient. A radial gradient stays radial; an angular one becomes a sweep |
+| Key fill, key text, key gradient | The letter keys |
+| Special key fill and text | Shift, delete, the mode keys, and enter unless the theme paints enter itself |
+| Accent | The accent |
+| Paint for a group: letters, modifiers, return | The letter, modifier and enter colours, the letters' pressed colour and corner radius |
+| Paint for space, backspace or shift, or one key | That key's own colours |
+| Outer stroke, or else the inner one | The key border, up to 4 dp |
+| Key shadow, when on | The key's lift and its shadow colour |
+| Capsule or square keys | Pill or square key shape |
+| Semibold, bold, heavy or black labels | Bold key labels |
+| Font design (serif, monospaced, rounded, typewriter, marker and the rest) | The Google font nearest to that iOS face |
+| Liquid glass, liquid ice | Frosted glass, which keeps their see-through boards readable |
+| Material: metal, stitched, 3D (retro, mechanical, modern, brick, berry), cartoon, wood, stone, ceramic, resin, candy, letterpress, paper craft, art glass, holo, neon, terminal, typewriter, arcade, gamepad, instrument, molten | The [key material](/themes/editor/#key-material) that draws it, with the 3D depth and the cartoon's flat or raised look |
+| Inner shadow, on a plain key | A pressed-in top edge |
+| (Clink has no popup colours of its own) | The key preview grows out of the key in the letter keys' colours, shape and outline, the way Clink's callout does |
+| Moving background: snow, rain, bokeh, starfield, warp speed, fireflies, embers, bubbles, confetti, fireworks, aurora, nebula, lava, waves | The [moving background](/themes/editor/#moving-background) of the same name, with its colours, amount, speed, brightness, size and how much it reacts to typing. Rain on a terminal or monospaced theme is code rain |
+| A light and a dark look that switch with the phone | One theme with a dark look and a light look, ready for the two slots of <SettingsPath path="Appearance / Keyboard themes / Theme modes / Auto theme" /> |
+
+The finer touches of a Clink finish (its painted edges, the glitch of a terminal theme) are drawn the way the nearest preset draws them, and the material's controls in the editor can take a converted theme further. A material or a moving background that a later Clink adds, and that this version has no preset for, comes across as plain keys or a still board, and the result message says so. It also says when a key outline was dashed or dotted, which becomes a solid one. A Clink theme file never carries pictures, so a theme that used one needs it added again in the [theme editor](/themes/editor/).
+
+A `.clinklayout` is a name and rows of letters. It comes across like any other foreign grid: the letters in their rows, with this keyboard's own shift, delete and bottom row round them, and the language guessed from the letters for you to confirm.
+
+#### Clink actions
+
+A Clink action is a `.clinkext` file: a short Python function, `transform(text)`, that turns some text into other text, such as Reverse, Title Case or Word Count. Open one from a file manager, import it under <SettingsPath path="Tools / Plugins / Manage plugins" />, or add a whole actions repository such as [`anti-ltd/clink-actions`](https://github.com/anti-ltd/clink-actions) under Addons. Each action becomes a plugin with one button on the [selection bar](/smart/selection-actions/#from-plugins), so plugins have to be turned on first, and the install screen says what it asks for before anything is saved.
+
+Every plugin here is written in Python and runs on a port of [PyMini](https://github.com/anti-ltd/PyMini), the interpreter Clink itself uses, so a Clink action runs on the same interpreter as every other plugin and behaves as it does in Clink: the same language subset, and the modules `math`, `re`, `json`, `time`, `random` and `sys`. It gets the same sandbox too, with no files and no network, and a step budget that stops a runaway loop. The converted plugin is an ordinary one, so you can open it in the plugin editor and change it.
+
+Clink runs an action on the word before the cursor, the text before it, or nothing, as the action says. Here every action works on the selection instead: select the text and tap the button. An action that asks for nothing, such as Shrug, puts its text in place of the selection. One that keeps its input, such as Word Count, leaves the selection and adds its result after it.
+
+#### Open in Clink links
+
+Every item on [Clink's community page](https://www.anti.ltd/store/clink/community) has an **Open in Clink** button, a `clink://community/…` link. Clink has no Android app, so on an Android phone WM Keyboard answers it. The link opens a preview with the item's picture, name, author, kind and description, looked up in the page's public list.
+
+The file itself is not part of that list. Clink hands community items only to a signed-in Clink app, so WM Keyboard cannot download one. Export the theme or layout from Clink (or ask whoever shared it for the file), then press **Import a Clink file** on the preview. It goes through the same import as opening the file from a file manager. An exported action (`.clinkext`) imports the same way, as a plugin. Plugins, sounds and Clink's other kinds have nothing to become here, and the preview says so.
+
+### FUTO Keyboard themes
+
+<SettingsPath path="Appearance / Keyboard themes / FUTO" />
+
+A FUTO theme is a `.zip`: a settings file and the pictures it names. Pick one with the **FUTO** button, open it from a file manager, or bring all of them at once with a FUTO backup (see [Whole backups](#whole-backups)). Both of FUTO's settings files are read: `theme.txt`, the hand-written format themes are shared in, and `config.json`, what FUTO's own theme editor saves.
+
+FUTO paints its keyboard from a handful of its colour roles, and those are the ones that come across:
+
+| FUTO role | Here |
+|---|---|
+| `keyboard_surface` | The board, and the suggestion strip |
+| `keyboard_container`, `on_keyboard_container` | The letter keys and their labels |
+| `keyboard_container_variant` | The other keys (shift, delete, symbols) |
+| `keyboard_container_pressed`, `on_keyboard_container_pressed` | A pressed key and its label |
+| `primary`, `on_primary` | The enter key, the accent and the swipe trail |
+| `secondary_container`, `on_secondary_container` | The enter key while held |
+| `keyboard_press` | The long-press popup |
+| `on_background` | The suggestion text |
+| `hintColor` (editor themes only) | The corner hint; otherwise the label colour at half strength, as FUTO draws it |
+| `navigationBarColor` (editor themes only) | The navigation bar |
+
+The other thirty-odd roles colour FUTO's own menus and have nothing to fill here. **Key borders off** becomes the **None** key shape, labels on the bare board. A theme that draws its keys from pictures (below) keeps them with borders off, as FUTO does, and only a key with no picture loses its face. The key roundness becomes the corner radius (FUTO's 9 dp a step). The enter key is the rounded pill FUTO always draws, and the space bar looks as it does there: coloured like a letter key with borders on, and with a face and corner of its own with borders off. The label size and the label and hint weights come across from a `theme.txt`; a JSON theme gets FUTO's default weights. A background picture comes across with its opacity, the suggestion bar over it stays see-through at the theme's bar opacity (half, unless it says otherwise), and a font in the file is installed and used.
+
+#### Key pictures and icons
+
+An advanced FUTO theme draws its keys from pictures, picked by `matchrules`: each rule has a selector such as `normal`, `action pressed` or `label q`, and the first rule that fits a key is the one drawn on it. Those rules come across:
+
+| FUTO selector | Here |
+|---|---|
+| `normal`, `functional`, `action`, `spacebar` | The key picture for letters, the other keys, enter and the space bar |
+| `pressed` with any of those | The picture a key shows while held, for the board or for one key |
+| `popup` | The key preview bubble |
+| `label q`, or a single key whose rule differs from its class | That key's own style, as if set in [Single-key styles](/themes/editor/#single-key-styles) |
+| `icon shift_key`, `icon shift_key_shifted`, `icon delete_key`, `icon enter_key`, `icon action_emoji` | The shift (off and on), delete, enter and emoji icons |
+
+Each picture is cut nine-slice where its asset entry gives a `slicing`: the corners keep the size the theme drew them at (`target_density`), and only the edges and middle stretch, so one frame fits both a letter key and the space bar. A picture with no `target_density` is read at 640 dpi, as FUTO reads it. A picture's `foreground_tint` becomes the label colour on it (FUTO's grey `#777777` when it gives none), the hint takes that colour at 80%, and a `background_tint` other than white is multiplied in. The key colour under a picture is cleared, because FUTO draws the picture instead of the key face.
+
+#### Wallpaper colours
+
+A colour written as `system_…` comes from the phone's wallpaper. All three spellings FUTO themes use are read: a role with its scheme (`system_primary_dark`, `system_on_surface_light`), Android's tonal shades (`system_accent1_200`), and FUTO's shorter ones (`system_neutralVariant60`). Each is taken from your wallpaper when you import, and the theme then keeps following it the way a [wallpaper-following theme](/themes/editor/) does: change the wallpaper and those parts change with it. A phone below Android 12 has no wallpaper colours, so the standard Material colours stand in, and the dialog says so.
+
+#### What does not come across
+
+The dialog lists whichever applies:
+
+- **Pictures picked by row and column** (`row 2 col 8`, `rowmod`, `layer`). This app's layouts do not share FUTO's grid, so those keys show the picture of their key type.
+- **Pictures for states this app draws without a picture**: a shift key that is on (`stickyon`), an icon while it is held, and the long-press popup (`morekey`, `morekeysbox`).
+- **Pictures missing from the file**, or a picture for a key with no icon slot here.
+- **Colours from the wallpaper under a name this app does not know.**
+- **An animated background shader.**
+
+Like the other converted themes, a FUTO theme is saved but not turned on.
+
+### FlorisBoard 0.4 themes
+
+Both style formats are read. FlorisBoard renamed several parts in 0.5 (the board went from `keyboard` to `window`, the popup from `key-popup` to `key-popup-box`), but the colours and the way they are written did not change, so a 0.4 theme converts as well as a 0.5 one. Most themes still in circulation are the older format.
+
+FlorisBoard's style rules also work by hand. A theme here can keep a [rule sheet](/themes/editor/#rule-sheet) of its own in the same language, so a `key[code=10]` rule copied out of a FlorisBoard theme styles the enter key without converting the whole theme.
+
+### Gboard themes and Rboard packs
+
+<SettingsPath path="Appearance / Keyboard themes / Gboard" />
+
+A Gboard theme is a `.zip` holding a `metadata.json`, one or more `.css` style sheets in Gboard's own dialect, and the pictures they name. It is what Gboard exports and imports, and the format the Rboard community has shared several hundred themes in. An Rboard *pack* is a ZIP of those ZIPs, with a picture of each theme beside it.
+
+The **Gboard** button offers two ways in:
+
+- **Open a file** reads a theme or a pack you already have. A pack lists its themes first: press one to see it, or **Add all** to save every theme in it as its own entry.
+- **Browse Rboard** opens a list of the packs in the Rboard repository (`GboardThemes/PackRepoBeta` on GitHub). The app asks GitHub for the list only when you open that screen, and for a pack only when you press it. Each pack is checked against the SHA-256 the list gives for it before it is opened, and kept in the cache so a second look costs nothing. While [Data saver](/privacy/data-saver/) is on, the screen asks before its first request, and the answer covers the packs you open from it. If the Rboard list ever changes shape, the screen says it cannot read it rather than showing a half list; a theme ZIP from anywhere still imports through **Open a file**. The Google Play build leaves Browse Rboard out, and its **Gboard** button goes straight to Open a file; the GitHub and F-Droid builds have both.
+
+Either way, each theme ends on a dialog with a preview of it, a count (*"The app can use 29 of the 139 style rules in this theme"*), and a line for each loss below. Import saves it; nothing is switched on.
+
+Key borders become two looks. Gboard draws a theme with or without key borders by a setting of its own, and a theme ships a separate style sheet for the bordered version. Both come across, as two looks of one theme, the one the theme prefers first. A theme whose border sheet changes nothing this app draws comes across with one look.
+
+What lands:
+
+- The board colour, the bar above the keys, and the navigation bar band.
+- The keys, the pressed key, the function keys and the enter key, including the round badge Gboard draws behind the enter icon in a borderless theme. The enter colour is the one Gboard gives the plain enter key, not the Search or Send one, and an enter key the theme leaves see-through stays see-through. The space bar's own colour and label become a per-key style.
+- Key outlines and their width, the corner size (a large one becomes a pill, and an empty shape means no key face at all), and the lift under the keys with the colour of its shadow. A coloured lift is drawn the way Gboard draws it, as a hard band under each key rather than a soft shadow, which is the whole look of the Rboard 3D packs.
+- Key text, the corner hint, the suggestion text and its dividers, the toolbar icons, the popup and its selected highlight, the glide trail and the accent. The face Gboard draws behind a suggestion becomes a chip colour here.
+- The background photo, and a separate landscape photo when the theme has one. A picture on the keys becomes a key texture.
+- **The theme's own key glyphs.** More than half the themes in the Rboard repository replace the delete, shift and enter pictures with PNGs of their own, and for those themes the glyphs *are* the theme. They arrive as part of the theme and draw on the keys the moment you wear it: delete, shift in each of its three states, the emoji key, the globe, and enter in each of its wordings. A glyph drawn in a single colour on a transparent background (three quarters of them are) follows your theme's colour the way a built-in icon does; one with real artwork in it draws as its author painted it. Each glyph is trimmed to what it actually draws and sized like the built-in icons, so a picture cropped tight to its edges no longer comes out bigger than the icon it replaces. See [the note on icon packs](#theme-glyphs-and-icon-packs) below.
+- **How faded a part is.** Gboard sets an element's opacity separately from its colour, and nearly every theme uses it to quiet the function keys' glyphs. Read without it they came across at full strength, which was the most visible difference between a converted theme and the original.
+- Light or dark, from the theme's own flag.
+
+Gboard styles far more than this app has, so most of a theme's rules name things with nowhere to go here: GIF and sticker search, the translate bar, Gboard's access points. Those are counted, not listed. What a person would notice is named on the dialog instead:
+
+- **Compiled or missing style sheets.** Gboard can compile a sheet to a binary form (`.binarypb`) whose format is not published. The readable sheets are used; a theme that is compiled through and through is refused with a message that says so. Gboard's own stock themes are all of this kind.
+- **A glyph for a key this keyboard has not got.** The space bar's branding and Gboard's own logo key are the two of these; the rest of a theme's glyphs now come across. A theme whose glyphs all land is not told anything was dropped.
+- **The space inside each key.** Gboard pads each key separately; here one gap is set for the whole keyboard.
+- **Fonts.** A Gboard theme names a font and never carries the file.
+- **Corners rounded one at a time**, usually the top of the keyboard.
+- **Pictures on other parts** of the keyboard, such as the bar's tabs.
+- **Unreadable text.** A key, function-key or popup text colour too close to what sits behind it is replaced with a readable one, and the dialog says so. The enter icon and the space bar label are exempt from the line: most community themes draw the first as a picture and hide the second on purpose, so a colour there is often the key's own and was never meant to be read.
+
+A sheet that breaks the rules is read as far as it goes. A stray `;`, a nine-digit colour, a comment that never closes, a variable used before it is defined, a picture named without its extension, and a `metadata.json` with junk after it all happen in real themes, and none of them stops the import. Eight hex digits are read as Gboard writes them, alpha last (`#FFFFFF33` is a faint white).
+
+### Theme glyphs and icon packs
+
+A theme's own key glyphs sit *underneath* your [icon pack](/themes/icon-packs/) and underneath any single icon you picked by hand. That ordering is deliberate: an icon pack is a standing choice about the whole keyboard, and a theme should not quietly undo one. So with no pack installed a Gboard theme's glyphs show straight away; with a pack installed the pack keeps the slots it fills, and the theme dresses nothing.
+
+They also travel with the theme rather than with the keyboard. Switch theme and the glyphs switch with it; export the theme and they go in the file. This is why importing a twenty-theme Rboard pack gives you twenty themes and not twenty icon packs.
+
+## Details & edge cases
+
+- **Almost nothing is decided by the file extension.** A file is read and then judged by the format tag inside it. The one exception is this app's own theme file, which carries no tag, so a `.wmtheme.json` name is the only evidence a file was meant to be a theme. Tagged formats are checked first, so a layout from another keyboard renamed `.wmtheme.json` is still refused rather than imported as an empty theme.
+- **Opening a `.flex` from a file manager** works because the app registers that extension. If FlorisBoard is installed too, Android asks which app should open it.
+- **A Gboard `.zip` opens from a file manager by what is inside it.** `.zip` is far too common to claim by name, but the app is offered for ZIP files by type, and one with a Gboard `metadata.json` or an Rboard `pack.meta` at its root is recognised. A pack opened that way has no list to pick from, so Import adds every theme in it.
+- **Size caps.** A theme or pack is read up to 48 MB inflated, 4 MB per picture, 128 themes per pack; a downloaded Rboard pack is refused past 32 MB. Entry names are only ever looked up, never used as paths.
+- **A whole backup opens from a file manager by what is inside it.** HeliBoard, LeanType, FlorisBoard and CleverKeys backups are `.zip` files and FUTO's is a ZIP named `.backup`. Neither extension is claimed, but a ZIP holding one of their settings files is recognised however it is named. Each part is read up to 32 MB, and a backup is refused past 128 MB of the parts the app keeps; FUTO's language models are counted and skipped, never read into memory.
+- **Foreign layout files are not auto-detected from a file manager.** They carry no marker that identifies them, so they go through **Another keyboard** in <SettingsPath path="Layout & size / Import a layout" />, where you have already said what the file is. This app's own `.wmlayout.json` files do open from a file manager, because they carry a format tag.
+- **A foreign layout over 4 MB is refused.** The whole file is decoded as one string, so there is a cap, and the cap is 4 MB. Past it you get the same "The app cannot read that file as a layout" message an unreadable file gets, with nothing to say the size was the problem. No real grid is anywhere near it, so in practice this only catches a file that is not a layout at all.
+- **Input method files are capped** at 48 MB each and 128 MB together, and a table is cut at 500,000 rows for a `.cin` and 1,500,000 across a Rime dictionary and its imports. The confirm dialog says when a table was cut. `.cin` files in Big5 or GB18030 are read as well as UTF-8.
+- **Add-on repositories stay native.** Repository payloads are always WM Keyboard's own formats; conversion applies to files you pick yourself.
+- **Nothing is sent anywhere.** Conversion runs on the phone. There is no upload and no server. **Browse Rboard** is the exception to "no server": it downloads from GitHub, and sends nothing about you.
+
+## Licences
+
+WM Keyboard reads these formats from their published descriptions. No code from either project is used: FlorisBoard is Apache-2.0 and HeliBoard is GPL-3.0, while WM Keyboard is MIT.
+
+The `.cin`, Rime and m17n readers, and the m17n rule engine, were written from those formats' documentation and from what their published files do. No code from gcin, OpenVanilla, librime or m17n-lib is used, and no table or rule file ships with the app. A table you import keeps its own licence: many `.cin` and Rime tables are free to share, and some, such as Boshiamy's, are for personal use only.
+
+Gboard's theme format has no published description, so its reader was written from the themes in the Rboard repository rather than from any Gboard or Rboard code. Rboard themes state no licence. A theme you import stays the work of whoever made it, and a pack's author is named on the dialog; ask before you publish one.
+
+A `.flex` records its author and its licence, and the confirm dialog reads both out when you open one from a file manager. A theme here has no field to hold them in, so that dialog is where they stop. Write them down while they are in front of you. If you publish a converted theme in an [add-on repository](/development/addon-repos/repo-format/), keep them with it.

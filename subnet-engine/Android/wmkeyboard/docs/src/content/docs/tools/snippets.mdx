@@ -1,0 +1,466 @@
+---
+title: "Snippets & text expansion"
+description: "Reusable text blocks with variables, inserted from a panel or expanded by keyword."
+sidebar:
+  order: 13
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+Snippets are reusable pieces of text (a mailing address, a canned reply, a sign-off) that you save once and reuse everywhere you type. Insert one with a tap from the panel, or type its trigger word and let it expand on its own as you finish typing.
+
+<PhoneFrame caption="The snippets panel: saved snippets as two-column cards, ready to insert with a tap.">
+  <Shot id="tools/snippets-panel" alt="The snippets panel: saved snippets as two-column cards, ready to insert with a tap." />
+</PhoneFrame>
+
+## Opening the panel
+
+Open **Snippets** from the toolbar if you've pinned it there, or from the toolbox. Snippets isn't pinned by default on any device. A phone starts with Emoji, Clipboard and Settings, and a tablet starts with five or seven pins, none of them Snippets. So the first few times you'll likely reach it through the toolbox, or by typing its [keyword](#options). On a hardware keyboard, double-tap <KeyCap>Ctrl</KeyCap> to arm the leader key, then press <KeyCap>S</KeyCap> (see [hardware shortcuts](/reference/shortcuts/) for the full letter-to-tool map).
+
+Each snippet shows as a card in a two-column grid: its label in bold on top, the snippet text underneath. With **Show triggers** under [Options](#options) on, a line between the two says what you type to expand it. That text is the raw template rather than an expanded preview, so a card containing `{date}` shows the literal token instead of today's date. Tap a card to insert it. A card with more than one thing to insert shows a count in a filled circle beside its name, so it can't be mistaken for part of a name like `2`: press and hold it and the panel lists everything it offers, its own expansions first and then the snippets it links to, with a **›** on any of those that has more behind it. Anything you were mid-typing gets committed first, so a half-finished word can't get swallowed into the snippet. With nothing saved yet, the panel shows the same variable hint plus a shortcut straight to Snippets settings.
+
+If you've made any [folders](#folders), the panel opens on them instead: folder tiles first, then whatever you've filed in no folder at all, in the same grid. Tap a folder to go inside it, and the header takes the folder's name while you're there. Back (the header arrow, the system Back gesture, or Esc on a hardware keyboard) climbs out of the folder before it closes the panel. Press and hold a folder tile to switch its automatic expansion on or off without leaving the app. With no folders anywhere the panel is exactly the flat grid it always was.
+
+The panel re-reads the snippet file every time you open it. Settings and the keyboard share that file, so an edit you make in Settings shows up the next time you switch to this panel, not while it's already open.
+
+The magnifier in the panel's header opens a search. The keys come back under a shorter panel that keeps a couple of rows of matches in view, with a bar on top that [drags it taller](/tools/overview/#making-a-panel-over-the-keys-taller) so more matches show, and as you type the grid narrows to the snippets whose label, text or trigger contains what you typed, from every folder at once, followed by the ones holding [another form of its words](/tools/overview/#other-forms-of-a-word). With [Search by meaning](/smart/search-by-meaning/) on, the snippets that mean what you typed follow them. The × in the search, or Back, closes it and brings the full list and the folders back. **Panel columns** under [Options](#options) sets how many tiles sit side by side, two unless you change it.
+
+## Auto-expanding as you type
+
+Give a snippet a trigger and it expands on its own. Type the trigger by itself, then finish it with a space, punctuation or Enter. What you typed is replaced with the expanded snippet instead of being committed literally. Matching is case-insensitive and exact: `omw` matches `OMW` but not `omww`, with no partial or prefix matching. One backspace straight after that puts back what you typed, with its capitals and the space or mark you ended it with, and the trigger won't expand again until you type something else. That works for expansions of up to 256 characters that don't leave the cursor inside them. You can also glide a trigger: swipe `omw` and the snippet is typed as soon as you lift your finger, and one backspace puts the trigger back. While you swipe, the floating word, the suggestion strip and the words offered when you hold still all show the trigger with its expansion beside it, like `omw = on my way`. That works for a one-word trigger that doesn't [ask first](#ask-before-it-expands); a trigger with punctuation or a space in it still has to be typed. The same triggers expand inside a phrase you dictate with [voice typing](/tools/voice/#your-own-spellings), which is how a word the model spells its own way becomes yours. To match something that varies, like a name or a time or a phrase, use a [pattern trigger](#pattern-triggers) instead. To skip the space altogether, set the snippet to [expand immediately](#expanding-immediately). Since 0.6.9 triggers also expand in the keyboard's own boxes that hold sentences, such as the AI chat, a note or a task; see [A captured box is a real text field](/tools/overview/#a-captured-box-is-a-real-text-field).
+
+### Triggers with punctuation or spaces in them
+
+A trigger doesn't have to be a single bare word. It can lead with punctuation, as in `:shrug`, `;ty` or `//date`. It can hold spaces, as in `gr db` or `on my way`. It can do both, as in `:gr db`. Type the whole thing, finish it the usual way, and it expands like any other trigger.
+
+The punctuation form is the convention almost every [Espanso](/reference/importing-from-espanso/) package uses. The spaces form is what makes a trigger a phrase rather than a code you have to memorise: `gr db` for `./gradlew assembledebug` reads like the command it stands for.
+
+Both work the same way under the hood, and that explains the one rule below. The keyboard's word buffer only ever holds letters, digits, apostrophes and a hyphen inside a word (as in `e-mail`), so by the time you finish typing `:shrug` the colon has already gone into the field, and by the time you finish `gr db` so has "gr ". Only the last word is in the buffer. So the keyboard looks that word up, and only when it could finish some trigger does it read the short run of characters in front of it to check the rest. A snippet list with no trigger of this kind in it costs nothing at all.
+
+A trigger can also **end in a symbol**: `js:`, `->`, `gr db:`. Those fire the moment the symbol is typed, with no space or Enter after it, because the symbol itself is the cue: the keyboard checks whether a trigger ends in that symbol at all, and only then reads the short run in front of it off the field to confirm the rest. `js:` typed as `JS:` still matches, and a trigger that starts with a letter needs a word boundary in front of it, as every trigger does, so `xjs:` leaves `js:` alone. Punctuation in the middle is fine too, so `a-b`, `m:f-u` and `:a.b` all work, whether or not the hyphen joined the word you were typing. The one shape that can't be watched for is a trigger ending in a space.
+
+Two smaller ones:
+
+- The longest match wins. `::x` beats `:x` if you have both, and `gr db` beats a plain `db`.
+- A trigger that starts with a letter or a digit needs a word boundary in front of it, the same as a plain trigger does. `gr db` fires after a space or a punctuation mark, but not in the middle of "xgr db". A trigger that starts with punctuation doesn't need one, because the punctuation is the boundary.
+
+Everything in front of the last word can run to 32 characters. That's room for a couple of words, not a sentence.
+
+### Expanding immediately
+
+A word trigger can also fire the moment you type its last character, with no space, punctuation or Enter after it. Turn on **Expand immediately** on the snippet's editor screen and `btw` becomes "by the way" as the `w` lands. It works for every shape of word trigger: `:sig`, `;;addr` and `gr db` fire on their last letter too. This is how [Espanso](/reference/importing-from-espanso/#when-a-trigger-fires) fires a match unless told otherwise, and an imported package keeps that.
+
+By default the trigger still needs a word boundary in front of it, so `btw` leaves "subtweet" alone. Turn on **Also inside words**, under it, and it fires wherever the text ends with the trigger, even partway through a word. A trigger that starts with punctuation never needed the boundary.
+
+Two ways to keep the trigger as you typed it:
+
+- **Backspace once** straight after it expands. The trigger comes back, and it stays: a trigger set to expand immediately isn't looked at again when the word ends, so the space after it leaves it alone.
+- **Type the escape character first.** A backslash in front of the trigger, as in `\btw`, stops it firing, and the backslash itself is taken out, leaving `btw`. Choose a different character, or turn the escape off, with **Escape character** under [Options](#options).
+
+The rest works as it does for any trigger: capitals carry over with **Match the trigger's capitals**, a [glide](#auto-expanding-as-you-type) of a one-word trigger expands when you lift, and [several expansions](#several-expansions) put their chips on the bar. On Korean, Vietnamese Telex and VNI and the like, the trigger is matched against the letters the keys build, so ㅎㅅ fires as the ㅅ lands. Nothing fires at once on a layout that guesses the word as you type (Avro and the other phonetic layouts, Khipro, Pinyin and the other conversion layouts, keypads with several letters to a key), or in a password field unless you've turned on **Expand in password fields**. A snippet set to [ask first](#ask-before-it-expands) has nothing to fire, so the switch is hidden for it, and [patterns](#pattern-triggers) always wait for the space.
+
+A trigger that [ends in a symbol](#triggers-with-punctuation-or-spaces-in-them), like `js:`, already fires the moment that symbol is typed, with or without this switch.
+
+### Several triggers
+
+One snippet can answer to as many triggers as you like. The **Triggers** field on the editor screen takes one at a time: type a trigger, press the **+** button at the end of the box, and it becomes a small chip you can tap to edit or press the ✕ to remove. Enter does the same thing, and so does a comma, so pasting "brb, omw, ttyl" gives you three chips. You never have to save and reopen the snippet between triggers: add all four, then press Save once. Spaces don't split any more, since a trigger is allowed to contain them, and any run of whitespace inside one is saved as a single space. Each trigger fires the same snippet in exactly the same way. A spelling that repeats another is quietly dropped, and the app keeps the first 256.
+
+### Matching capitals
+
+**Match the trigger's capitals** carries how you typed the trigger into what comes out. Off (the default), `omw` and `OMW` both expand to whatever the snippet says. On:
+
+- typing it in **capitals** gives you the expansion in capitals: `ALH` gives "ALTHOUGH"
+- typing it with **one leading capital** gives you the style you picked: **First letter** (`Alh` gives "Although"), **Every word**, or **All capitals**
+- typing it in **lower case** changes nothing
+
+It matters for snippets that fix ordinary words rather than expand codes. A pack that turns "a bas" into "à bas" would otherwise mangle "A Bas" at the start of a sentence. Espanso calls this `propagate_case`, and packages that correct spellings lean on it heavily.
+
+On a layout that builds its letters out of the keys, the trigger is the word you see in the field, not the keys you pressed. That covers Korean, Vietnamese Telex and VNI, Avro and the other phonetic layouts, imported input methods, and keypads with several letters to a key: set the trigger to ㅎㅅ and it expands when you type ㅎㅅ and a space. Up to 0.6.7 nothing expanded on these layouts. On Pinyin, Japanese and the other layouts that convert a reading, triggers don't expand, since the reading isn't the text it will become. On Pinyin and the other conversion layouts a reading that spells a trigger offers the snippet as a chip at the end of the strip instead, and a tap on it drops the reading. **Shortcuts while converting** turns that off.
+
+This is a different mechanism from the **Keyword shortcut** field on the Snippets settings screen (see [Options](#options)), which is a [smart chip](/smart/chips/) that offers to *open the Snippets panel* when you type "snippet" or "snippets." It has nothing to do with any individual snippet's own trigger word.
+
+### Pattern triggers
+
+A word trigger matches one fixed word. A **pattern** trigger matches the last few words before the cursor with a regular expression, and hands whatever it captured to the snippet's text. One snippet then covers every name, every time, every phrase:
+
+| Pattern | Snippet text | You type | You get |
+|---|---|---|---|
+| `^hello (.+)$` | `Hello, $1! Nice to meet you.` | `hello John` + space | Hello, John! Nice to meet you. |
+| `^thanks (.+)$` | `Dear $1,`<br/>`Thank you for your message…` | `thanks Sarah` + space | The whole letter, addressed to Sarah |
+| `^/gh (\S+)$` | `https://github.com/$1` | `/gh wasi-master` + space | https://github.com/wasi-master |
+| `\s+([.,?!:;])` | `$1` | `hi` + space + `.` | hi. |
+
+Each pair of brackets in the pattern is a capture, and `$1` to `$9` put those captures into the text. `$0` is everything the pattern matched. Four transforms are available when you want the capture reshaped: `${1:upper}`, `${1:lower}`, `${1:title}` and `${1:trim}`. A literal dollar sign is `$$`.
+
+#### Sums
+
+`{= … }` works out a sum when the snippet expands, and captures can go into it. Put `: N` before the closing brace to round to N decimal places:
+
+| Pattern | Snippet text | You type | You get |
+|---|---|---|---|
+| `^ate (\d+(?:\.\d+)?) g of peanuts$` | `{= 0.2365 * $1 : 2} g protein` | `ate 125 g of peanuts` + space | 29.56 g protein |
+| `^tip (\d+(?:\.\d+)?)$` | `Tip: {= $1 * 0.15 : 2}` | `tip 40` + space | Tip: 6.00 |
+| `^(\d+) ?km$` | `$1 km is {= $1 / 1.609 : 1} miles` | `10 km` + space | 10 km is 6.2 miles |
+
+The sum is read by the same engine as the [calculator](/tools/utilities/#doing-the-math): `+`, `-`, `*`, `/`, `^`, `%`, brackets, decimals and its functions such as `sqrt(…)` or `round(…)`. It runs on the phone and never needs the internet. With `: 2` the result always has two places (`47.30`); without a count it is written as short as it can be (`47.3`). The decimal mark in the result is always a full stop.
+
+Inside the braces a capture only ever stands for a number. It may have a sign and one decimal mark, a full stop or a comma (`12,5` counts as twelve and a half). Since 0.6.10 it may also have thousands separators where they can't be anything else: `1,000.50`, `1.000,50`, `1 000`, `1'000`, `1,000,000` and the lakh grouping `1,00,000` all read as you'd expect. A single comma before exactly three digits, `1,000`, is a thousand unless your phone's region writes a decimal comma, as German or French do, where it stays one. A single full stop is always a decimal mark, so `1.000` is one. If a capture holds anything else, or the sum can't be worked out (a division by zero, a typo), the placeholder is left in the text as you wrote it so the mistake is easy to spot. Tapping such a snippet in the panel leaves a blank where the sum would go, the same as a bare `$1`. A sum also works in a snippet with no pattern at all: `{= 365 * 24}` gives 8760.
+
+Remember **Words to match** (below) when you type it: `ate 125 g of peanuts` is five words, so typed, that snippet needs the cap raised to at least five. Said with [voice typing](/tools/voice/) it works as it is, as the next part explains.
+
+Some details:
+
+- **Matching is case-insensitive** by default, so `HELLO John` works too. Start the pattern with `(?-i)` if you want it to care.
+- **`^` and `$` are optional.** The pattern always has to fill the whole span it's matched against, so `hello (.+)` behaves exactly like `^hello (.+)$`. Most people write the anchors anyway, and the examples here follow suit.
+- **Words to match** is how many of the words you typed, counted back from the cursor, the pattern may read: three by default, up to eight. It counts what you type, never what the snippet puts in. `^/gh (\S+)$` reads two words, `/gh` and `wasi-master`, so it fits the default, however long the link it writes. `^hello (.+)$` with a cap of three can greet "hello John Smith" (three words) but leaves "hello John Smith from accounts" alone, because its five words are more than it may read. Raise it for a pattern whose captured part runs to more words, such as a whole sentence.
+- **A capture can insist on a name.** Write it as `(?<name>.+)` instead of `(.+)` and the pattern only fits when every word it caught reads as a name: typed with a capital, one of your contacts, a word the dictionary only knows with a capital ("John"), or one it doesn't know at all. `^hello (?<name>.+)$` greets "hello John" and "hello Priya", and leaves "hello am" and "hello there" as you typed them. It is still `$1` in the text. A group called `name2`, `name3` and so on works the same way. The tester on the editor screen has no dictionary to ask, so it lets any word through.
+- **A repeated group can't hold another repeat.** A pattern like `(a+)+` is refused. An optional group may hold one: `(?:\.\d+)?` is how the sums above read the decimals of a number. Up to 0.6.8rc1 that was refused too, and the pattern never expanded. So was a plain repeated group written with `?:`, as in `(?:abc)+`, which is fine now.
+- **A pattern never reaches across a line break**, so a snippet can't swallow the paragraph above the one you're writing.
+- **The shortest match wins.** If two patterns both fit, the one that eats fewer of your words is the one that runs. A plain word trigger always beats a pattern.
+- **A pattern can start on the space in front of a word.** `\s+([.,?!:;])` with the text `$1` pulls a stray space back out from in front of a full stop or a comma. The space and the word after it count as one word for the words-to-match cap.
+- **Dictation counts too.** A phrase you dictate is tried against your patterns the moment it lands. First the whole phrase, whatever **Words to match** says, since it is one thing you said: `^ate (\d+) g of peanuts$` fits "ate 125 g of peanuts" as a phrase, and a full stop the recognizer put at its end is taken with it. Then the words at its end, as when you type them. The space dictation leaves after a phrase stays after what the snippet writes.
+- **Backspace takes it back.** One press right after an expansion restores exactly what you typed, spacing and capitals included, and the pattern won't fire again on that same text.
+
+Patterns run on every space you type, so the keyboard is careful about what they cost. Start a pattern with a plain word (`^hello `, `^/gh `) and it can be skipped entirely unless that word is actually behind your cursor, which is nearly always. A pattern that starts with something variable instead, like `^(.+)$` or `^\d+`, has to be tried after every word. The editor says so when you write one.
+
+Some regular expressions have a huge number of ways to fit the same text: `^(a|a)*b$` on a long run of the letter a, for instance. Up to 0.6.8rc1 the limit on how long one could take did not work on a phone. Now the keyboard never goes back to a dead end it has already tried, so a pattern like that runs normally. Each check of a pattern is also limited to 100,000 steps, and all the checks after one word to 200,000. A pattern that uses up its own limit is stopped until your snippets change or the keyboard restarts. Very few can: it takes a lot of lookarounds (`(?=…)`) or atomic groups (`(?>…)`), large repeat counts, or dozens of repeated letters such as σ that have more than one form. If the text in the tester stops a pattern, the editor tells you. A pattern that is simply too big, such as `x{0,250}` written 20 times over, can't be saved, and the editor shows the same message.
+
+Everything else about word triggers applies here too: patterns read the word in the field on layouts that build their letters out of the keys, are skipped on layouts that convert a reading, and never run in password fields. In a field that asks for no suggestions they run only where nothing is being composed. A browser's address bar is the exception that matters: there `^/gh (\S+)$` is read off the field when you press space or Enter, whether or not the suggestion bar is showing over it.
+
+A pattern either expands on its own or asks first, never both. Which one it is decides when it's looked for at all: the expanding kind is checked on the space, Enter or punctuation that ends a word, the asking kind on every keystroke (see below). Punctuation gets a second look once the mark itself is in the field, so a pattern about the mark (the space fixer above) sees it. That second look is skipped when the first one already expanded something.
+
+### Ask before it expands
+
+Every snippet has an **Ask before it expands** switch on its editor screen. Turn it on and the trigger stops rewriting your text. Instead, the moment it matches, the snippet appears as a chip on the suggestion bar showing the text it would insert, and nothing goes into the field until you tap it. Keep typing and the chip goes away, leaving what you typed exactly as you typed it.
+
+The chip arrives as soon as the trigger is typed. There's no need to press space first, and that goes for both kinds of trigger:
+
+- A **word** trigger offers itself while you're still typing the word. Type `brb` and the chip is there before you reach the space bar. Press space instead of tapping and you get a literal "brb."
+- A **pattern** offers itself mid-phrase, and keeps up as you type. With `^hello (.+)$`, typing "hello Jo" already shows a chip reading "Hello, Jo!". With `(?<name>.+)` in its place, "hello am" shows no chip, since "am" is no name. The next letter re-reads it as "Hello, Jon!", and so on. The offer survives the space that ends the word, so you can finish the phrase and then decide.
+
+Tapping the chip swaps the words it matched for the expansion and keeps any trailing space. What the chip shows is exactly what goes in.
+
+The chip shares the suggestion bar with your word candidates, so turning an offer down never costs you the predictions you were about to use. Backspace takes an accepted expansion back the same way it does an automatic one. The offer isn't remembered anywhere. It's worked out fresh from the text in front of the cursor, so moving the cursor, editing from elsewhere, or carrying on typing all stop it matching, and the chip goes.
+
+The keyboard's own boxes that hold prose offer the chip too, such as the clip editor, on their own strip. Since 0.6.10 that includes a box whose strip has no words, and a box with **Suggestions** turned off, where the chip is all the strip shows. It also comes while a tool's box has handed the keys to the app's field with the focus switch; before 0.6.10 no chip came there at all.
+
+One cost: an asking *pattern* is checked on every keystroke rather than once a word, so it reads a little of the text in front of your cursor each time you type. The check is debounced and runs off the typing path, and it doesn't happen at all unless you have an asking pattern installed. Plain word triggers are free either way, because matching one is a dictionary lookup on the word you're typing, with nothing to read.
+
+This is what the **Pattern Replies** pack in the [addon repository](/addons/overview/) uses. Canned replies written by somebody else are exactly the case where silent rewriting is unwelcome: "hello John" turning itself into a paragraph you didn't ask for is a worse outcome than one extra tap. Every pack's preview says which way each of its snippets goes, so you can see it before installing.
+
+## Several expansions
+
+A snippet doesn't have to say one thing. Add a second expansion and typing its trigger offers you both, as chips on the suggestion bar, and you pick the one you meant.
+
+The **Expansions** section on the editor screen is a list. The first row is the default, marked with a star: it's what a tap in the snippets panel inserts, and what any export that has no way to say "several" carries. The arrows move a row up or down, so promoting an expansion to the top is how you change the default. There's no separate button for it.
+
+What happens when the trigger fires is up to you, in **Settings → Text expansion → When a snippet has several expansions**:
+
+- **Chips only** (the default) inserts nothing. Every expansion sits on the suggestion bar and the text stays exactly as you typed it until you press one. Your word candidates keep working beside them, so ignoring the offer costs nothing.
+- **Insert first** puts the default in straight away, the way a one-expansion snippet always has, and offers the rest as chips. Pressing one swaps what was just inserted for it, and you can keep swapping. Backspace still takes the whole thing back to the trigger you typed.
+
+Any one snippet can overrule that. Once it has more than one expansion, its editor grows a row of its own with the same two choices plus **App setting**, which is what it starts on.
+
+Each expansion is a row of its own in the editor, under **Expansions**. Press the row, or its pencil, to open the text for editing; the arrows move it up and down the list, where the top one is the default, and the bin removes it (a snippet keeps at least one). **Add expansion** opens a fresh row.
+
+The bar scrolls sideways when there are more chips than fit. Nothing is hidden behind a "more" button, because reaching for one would mean leaving the bar and losing the text you were in the middle of.
+
+## Offering a snippet as you type its start
+
+A snippet can also come up without a trigger, from the first few characters of what it inserts. In its editor, under **Behaviour**, set **Offer it as you type its start** to how many characters you type before it shows: from 1 to 6, or **Off** (the default). It works beside the snippet's trigger, not instead of it.
+
+Give a snippet holding your phone number `9876 543 210` the value 3, and typing `987` puts the number on the suggestion bar. It stays there while you type `9876` and `98765`, and a tap puts the whole number in place of the digits you typed. In a number, spaces, dashes, dots and brackets don't count when matching, so `98765` still finds it. This works in number and phone fields too, where the chip replaces the other snippets offered there. A trigger like `987` works as well, in every field, but it can only expand once you've typed exactly that.
+
+The same works as one trigger with a list that narrows. Give one snippet the [expansions](#several-expansions) `#learning`, `#todo`, `#timely` and `#tomorrow` and the value 1: typing `#` offers all four, `#t` the last three, and `#to` only `#todo` and `#tomorrow`. Matching ignores capitals. An expansion you've already typed in full isn't offered, and neither are picture snippets or expansions with a [template variable](#template-variables) in them.
+
+## Linked snippets
+
+A snippet can also point at other snippets, and typing its trigger offers those too.
+
+This is the part that turns a snippet list into something closer to a map of the words you use. Give "continent" the links Asia, Africa and Europe, and typing "continent" offers all three. Give "address" the links Home, Work and Email, and one trigger covers all the addresses you own.
+
+Add them under **Linked snippets** in the editor. The picker searches by name, trigger or tag, other forms of a word included, and you can pick several at once. The editor also tells you which snippets point *at* the one you're editing, under "Linked from", because a snippet can sit under more than one parent and there's otherwise no way to see it: Tehran belongs under Iran, under Capitals and under Cities all at once.
+
+On the suggestion bar, a linked snippet shows as one chip carrying its default expansion. If that snippet has more of its own, whether other expansions or links, the chip grows a **›** on the end. Press the chip to insert what it says; press the **›** (or hold the chip) to go one level in, and the bar fills with what *that* snippet offers, with a back arrow to climb out. So "continent" → Asia → Iran → Tehran walks down as far as you've built it.
+
+Links are a graph rather than a tree, so two snippets can share a child and a pair can point at each other without any harm: a walk never re-enters somewhere it has already been, it just stops offering the way back.
+
+## Tags
+
+Tags are free words you file a snippet under so you can find it again. Add them in the editor the same way you add triggers: type one, press enter, it becomes a chip. They do nothing while you type; they're for searching in the snippet picker when a list has grown past the point of scrolling it.
+
+## Picture snippets
+
+A snippet can insert a picture instead of text: a sticker you send a lot, a signature scan, a QR code for your payment details. In the snippet editor, **Picture** → **Choose a picture** copies one into the keyboard's own storage (PNG, JPEG, GIF or WebP, up to 8&nbsp;MB), so the snippet keeps working after the original is moved or deleted. **Change** swaps it and **Remove** turns the snippet back into a text one. A picture snippet has no expansions to edit, since the picture is what it inserts.
+
+It fires the way any snippet does. Tap its card in the panel, where the card shows the picture under the name, or type its trigger. With [ask first](#ask-before-it-expands) on, the trigger puts a chip on the suggestion bar showing a thumbnail of the picture. The trigger you typed is taken out, and the picture goes to the app the way a picture from the [clipboard](/tools/clipboard/) does. Apps that take pictures from the keyboard, which covers most chat apps, get it straight away in a format they accept. Anywhere else the keyboard puts the picture on the clipboard and asks the field to paste it, which works in apps that take a pasted picture without saying so, and shows a short note when it doesn't.
+
+Pictures travel with the snippets section of a [config backup](#snippet-packs-and-backups) and with settings sync, and a `.wmsnippets.json` export carries them inside the file, up to 12&nbsp;MB of them each time. Past that, the remaining picture snippets arrive as their text, and one with no text is left out. If the picture file goes missing on this phone, the snippet inserts its text instead (often nothing).
+
+## Template variables
+
+A snippet's text can include any of these tokens. They're substituted the moment the snippet is inserted, not when you save it, so `{date}` always reflects the day you actually type it:
+
+| Token | Expands to |
+|---|---|
+| `{date}` | Today's date, e.g. 19 Jul 2026 |
+| `{time}` | Current time, 24-hour, e.g. 16:45 |
+| `{time12}` | Current time, 12-hour, e.g. 4:45 PM |
+| `{datetime}` | Date and time together |
+| `{isodate}` | ISO date, e.g. 2026-07-19 |
+| `{isotime}` | ISO timestamp with a UTC offset |
+| `{weekday}` | Day name, e.g. Sunday |
+| `{day}` | Day of month |
+| `{month}` | Month name |
+| `{year}` | Four-digit year |
+| `{timezone}` | Your time zone's full name, e.g. Bangladesh Standard Time |
+| `{timestamp}` | Unix time in seconds |
+| `{clip}` | Your latest clipboard entry |
+| `{selection}` | Text currently selected in the field, which the snippet then replaces |
+| `{app}` | Name of the app you're typing into |
+| `{package}` | That app's package name |
+| `{uuid}` | A fresh random UUID, different every time it's used |
+| `{greeting}` | Good morning, Good afternoon or Good evening by the time of day, in the keyboard language; see below |
+| `{battery}` | The battery charge, e.g. 85% |
+| `{language}` | The keyboard language you're typing in, by the name the language picker shows |
+| `{tab}` | A tab character |
+| `{bullets:3}` | Three lines that each start with a bullet, the cursor after the first. Any number from 1 to 50; `{bullets}` alone writes three |
+| `{list:3}` | The same with numbers: `1.`, `2.`, `3.` |
+| `{cursor}` | Not text; marks where the cursor lands after insertion |
+| `{random:a\|b\|c}` | One of the alternatives, picked fresh each insertion |
+| `{ask:Name}` | Whatever you type for it when the snippet expands; see [Fill-in fields](#fill-in-fields). `{ask:Name:Sam}` fills in Sam unless you type something else |
+| `{location}` | Where you are, from the [Location tool](/tools/location/#in-snippets), in its default format. `{location:link}`, `{location:address}`, `{location:coordinates}`, `{location:dms}`, `{location:plus_code}`, `{location:message}` or `{location:custom}` pick one |
+| `{place:Home}` | A place you saved in the Location tool, by its name in any case. A format can follow: `{place:Home:address}` |
+| `{ha:sensor.outside_temperature}` | A [smart home](/tools/home-assistant/) entity's state with its unit, as the keyboard last saw it, looked for in every home on the list; `{ha:home_key\|sensor.x}` names one. An attribute can follow: `{ha:light.kitchen:brightness}`. Empty when the tool is off |
+
+`{greeting}` says good morning from 04:00 until noon and good afternoon until 18:00, and good evening the rest of the night, since "good night" is a goodbye. It's in the language of the keyboard you're typing on for about thirty languages, among them Spanish, French, German, Portuguese, Russian, Arabic, Bengali, Hindi, Japanese, Korean and Chinese, and in English for the rest. A romanized keyboard such as Hinglish gets English rather than words in a script it doesn't type.
+
+`{bullets:N}` and `{list:N}` put the cursor in the first line so you can start typing at once. If the snippet has a `{cursor}` of its own, that one wins and the list is written out empty. Only the first list in a snippet takes the cursor. The two don't overlap with the `{clip:…}` modifiers or `{ask:…}` fields, so all of them can sit in one snippet.
+
+`{timezone}` is the one worth a second look. It writes the zone's long name, not an offset, so you get "Bangladesh Standard Time" or "Central European Summer Time" rather than GMT+06:00. An offset only shows up for a zone with no name of its own. The settings screen's reference card gives GMT+06:00 as its example, which is the fallback rather than the usual case, but the live preview next to it always shows what you'd actually get. If you want the offset itself, `{date:XXX}` or `{date:ZZZZ}` will give you one.
+
+### Reshaping the clipboard and the selection
+
+`{clip}` and `{selection}` can take modifiers after a colon, applied left to right, so `{clip:clean:singleline}` strips the reference marks first and then joins the lines:
+
+| Modifier | Does |
+|---|---|
+| `clean` | Takes out Wikipedia-style reference marks such as `[1]`, `[a]`, `[note 2]` and `[citation needed]`, and tidies the spaces they leave |
+| `singleline` | Joins all the lines into one, dropping blank lines |
+| `trim` | Removes spaces and line breaks from both ends |
+| `upper`, `lower`, `title` | UPPER CASE, lower case, Title Case |
+| `camel`, `snake`, `kebab`, `constant` | `helloWorld`, `hello_world`, `hello-world`, `HELLO_WORLD` |
+| `slug` | The same as `kebab`, for a URL or a file name |
+| `unquote` | Takes off one pair of quotes around the whole text, straight or curly |
+| `nourl` | Removes web addresses |
+| `replace(old,new)` | Swaps every `old` for `new`. Plain text, not a pattern, and a colon inside the brackets is fine: `{clip:replace(:,h)}` |
+
+A modifier the keyboard doesn't know is skipped, so a typo leaves the text as it was instead of breaking the snippet.
+
+`{date:pattern}` takes any date pattern you like, for example `` {date:EEEE 'week' w} `` or `` {date:dd/MM/yy} ``. A `+` or `-` and a number of seconds before the colon shifts it: `{date+86400:dd/MM/yy}` is tomorrow, `{date-86400}` was yesterday, and a bare `{date+3600}` is an hour from now in the usual format. A letter after the number counts in calendar units instead of seconds: `m` minutes, `h` hours, `d` days, `w` weeks, `M` months and `y` years. So `{date-1M:MMMM yyyy}` is last month, "October 2026" all through November, however many days the month has. It's checked before the plain `{date}` token, so a literal pattern can't be partly swallowed by it. A malformed pattern quietly expands to nothing instead of breaking the rest of the snippet. Tokens the expander doesn't recognize, like `{nope}`, are left untouched. A variable with nothing to draw on expands to an empty string rather than leaving the raw token behind, which is what you get from `{app}` outside the keyboard or `{clip}` with an empty clipboard.
+
+The pattern letters are case-sensitive, and a doubled letter pads with a zero. For "21/11/2026 03:17 PM" write `{date:dd/MM/yyyy hh:mm a}`: `dd`, `MM`, `hh` and `mm` always give two digits, `a` adds AM or PM, and `HH` gives the 24-hour clock instead. Three letters catch people out. A capital `Y` is the year of the week, which differs from the calendar year in the last days of December and the first of January, so use a small `y`. A capital `D` is the day of the year (353 in mid-December), so use a small `d`. A small `m` is minutes and a capital `M` is the month. So the year-month-day form, 2026-12-19, is `{date:yyyy-MM-dd}` (or simply `{isodate}`), not `{date:YYYY-MM-DD}`, and the editor puts a warning under a snippet's text when a date pattern in it has a capital `Y` or `D`. A space after the colon goes into the text as well.
+
+A date can also be written in another calendar. Put `@` and the calendar's name after `date` and any shift, before the colon: `{date@hijri:d MMMM y}` gives today's Hijri date, the day, the month's name and a year like 1448, and `{date+1d@hijri}` is tomorrow's in the usual format. The same pattern letters work, and `y`, `M` and `d` count in that calendar. So does a shift: `{date+1M@hijri:MMMM}` is next Hijri month. `hijri` is the Umm al-Qura calendar most phones show; `islamic` (the astronomical one), `islamic-civil` and `islamic-tbla` follow other rules and can differ from it by a day. Other names are `persian` (or `jalali`), `hebrew`, `buddhist`, `chinese`, `coptic`, `ethiopic`, `indian`, `japanese`, `dangi`, `roc` and `gregorian`. A name the keyboard doesn't know expands to nothing. The month names come in the phone's language.
+
+### Fill-in fields
+
+`{ask:Name}` turns part of a snippet into a question you answer each time it expands. With the text `Dear {ask:Name}, thanks for the {ask:Item}.` and the trigger `ty`, typing `ty` and a space opens a row above the keys in place of the suggestion bar. It names the field, **Name 1/2**, and the keys type into its box rather than into the app. Enter, or the arrow at the end of the row, keeps the answer and moves on to **Item**. On the last field the arrow becomes a tick, and Enter or the tick puts the whole snippet in with both answers filled in.
+
+- A default goes after a second colon: `{ask:Day:Friday}`. It's already in the box, selected, so typing replaces it and Enter on its own keeps it. A field left empty uses its default, or nothing if it has none. The default can hold colons, as in `{ask:Time:9:30}`.
+- The same name twice asks once, whatever the capitals: `{ask:name}` and `{ask:Name}` are one field, and the answer goes in both places.
+- The × at the start of the row, or Back, cancels. Nothing is inserted, and the trigger you typed goes back where it was. Tapping a snippet in the panel and cancelling leaves the field untouched.
+- The space or punctuation that fired the trigger is used up, so nothing lands in front of the snippet while you're answering. One backspace after it goes in puts the trigger back, the same as any expansion.
+- An answer goes in exactly as typed. Typing `{clip}` into a field gives the six characters, never your clipboard, and an answer is never asked about again.
+- A snippet asks at most 12 questions. Tokens past the twelfth are left as written.
+- `{ask:` doesn't overlap with anything else the expander reads: `{random:…}`, `{date:…}`, the `{clip:…}` modifiers and a pattern's `$1` all work alongside it, and a field can sit inside a pattern snippet's text.
+- A [sum](#sums) can read a field, and the answer goes into it as a number: `Tip: {= {ask:Bill} * 0.15 : 2}` asks for the bill and puts in the tip. An answer that isn't a number leaves the sum as written, with the answer in it, and an empty one leaves a blank.
+- Two places have no row to ask in, so their fields take their defaults instead: swapping one expansion for another with a chip after [Insert first](#several-expansions) has already typed one, and inserting into a note or task open in the [floating box](/tools/overview/#tools-in-a-floating-box).
+- Moving to another text field while the row is up drops it, and nothing is inserted anywhere.
+
+### Saved values
+
+Since 0.6.10 a snippet can keep a value for next time. `{set:name=value}` saves a value under a name and puts nothing in the text, and `{get:name}` puts the saved value in. The value can be anything the snippet can write: a sum, a capture from a pattern, `{clip}`, a date or another saved value. Saved values stay on the phone and survive a restart, and nothing goes online.
+
+A running balance for expenses, with a pattern trigger:
+
+| Pattern | Text | You type | You get |
+|---|---|---|---|
+| `^spent (\d+(?:\.\d+)?)$` | `{set:balance={= {get:balance} - $1}}Spent $1, {get:balance} left` | `spent 20` + space | Spent 20, 980 left |
+
+The sum reads the balance before the change, and the `{get:balance}` after the set reads the new one, because a snippet is worked out from left to right. A counter is `{set:n={= {get:n} + 1}}Ticket {get:n}`. A name that was never saved is nothing in the text and 0 in a sum, so a total can start from nothing. Names are a letter or `_` followed by letters, digits and `_`, and capitals don't count: `{get:Balance}` and `{get:balance}` are the same value.
+
+- A value is saved only when the snippet's text goes into the field: typed by its trigger, tapped in the panel or on a chip. The previews in the panel, in the strip and in Settings read the saved values and change nothing.
+- One backspace that puts the trigger back takes the change back too, and so does swapping the expansion for another with a chip after [Insert first](#several-expansions).
+- A value can come from a [fill-in field](#fill-in-fields). `{set:balance={= {get:balance} - {ask:Amount}}}Spent {ask:Amount}, {get:balance} left` asks for the amount, takes it off the balance and says what's left. The field is asked even when it appears only inside the set, and a `{get:}` after such a set puts in what the answer makes it. The value is saved once you finish the row; cancelling it saves nothing. Where no row can ask, the field's default is saved.
+- A value that comes out empty isn't saved, and nor is one that still holds a `{`, such as a sum that can't be worked out. Tapping a pattern snippet in the panel leaves its captures blank, so a sum over them saves nothing there either.
+- A sum reads a saved value the way it reads a capture: a number with a sign, one decimal mark and the thousands separators described under [Sums](#sums), so a balance you start off as `1,000` reads as a thousand.
+- A value holds up to 2,000 characters, and up to 200 values are kept.
+
+The **Saved values** group on the Text expansion screen lists every value, once a snippet uses one. Tap a value to change it, rename it or forget it. **Add a value** starts one off, such as the balance you begin with, and **Forget all values** deletes them all. Since 0.6.10 the values go with the Snippets section of a [config backup](/privacy/backup/), the automatic backup and settings sync. Restoring a backup made before then leaves the values on the phone alone, and adding a backup to what is here keeps the value here for a name both have. A `.wmsnippets.json` export and a pack never carry them, since those are made to be shared.
+
+## Managing snippets
+
+Find the list under Settings → Text expansion (see [Options](#options) below for the exact path). The Snippets tool page has one row that opens the same screen.
+
+<PhoneFrame side caption="Snippets settings: the variable reference card, saved snippets with live insert previews, and Add / Import / Export.">
+  <Shot id="tools/snippets-settings" alt="Snippets settings: the variable reference card, saved snippets with live insert previews, and Add / Import / Export." />
+</PhoneFrame>
+
+The settings screen opens with a reference card listing all 18 variables plus `{date:pattern}`, each with a live example. Below it:
+
+<PhoneFrame side caption="Adding a snippet: label, text with variables, and an optional trigger word.">
+  <Shot id="tools/snippets-add-dialog" alt="Adding a snippet: label, text with variables, and a Word or Pattern trigger." />
+</PhoneFrame>
+
+- **Add snippet** opens the editor screen: a label, an optional folder, an optional [picture](#picture-snippets), the [expansions](#several-expansions) it can insert, and a Word / Pattern switch for how it expands as you type.
+- The section that holds both is called **Trigger**. Choosing **Word** gives you the [Triggers](#several-triggers) chip field and a **Match the trigger's capitals** switch that reveals its style choice when you turn it on. Choosing **Pattern** gives you the pattern itself, chips that write `(.+)`, `$1`, `^` and `$` at the cursor, a words-to-match picker, and a **Try it** box. Type into **Try it** what you'd type on the keyboard, and the result appears underneath. A pattern that won't compile is flagged as you type, with the regular-expression engine's own complaint under it. Save stays disabled until you fix it.
+- Under both is **Ask before it expands**, which turns the trigger into a suggestion-bar offer instead of an automatic rewrite (see [Ask before it expands](#ask-before-it-expands)). With it off, a word trigger also gets **Expand immediately**, and once that's on, **Also inside words** (see [Expanding immediately](#expanding-immediately)).
+- Below that come [Linked snippets](#linked-snippets) and [Tags](#tags).
+- Pressing a saved snippet reopens the same screen, filled in, to edit it. Nothing is saved until you press **Save**, the button that floats at the bottom corner of the screen so it's always in reach. It's greyed out until the snippet has a label and some text, or a label and a picture. Leaving with changes you haven't saved, by the back arrow or the back gesture, asks first: save them, discard them, or go back to editing.
+- The trash icon at the end of the row deletes it immediately. Swiping the row to the left shows the same delete button behind it, and a long swipe past about half the row deletes it outright. There is no confirmation prompt. Instead a bar appears at the foot of the screen naming what went, with **Undo** on it for a few seconds; undo puts the snippet back with its own id, its place in the list, and the links any other snippet had to it. Once that bar goes, the delete stands, so keep an [export](#import-and-export) around for anything that took a while to write. Deleting a second snippet replaces the bar rather than queueing behind it, so only the last delete can be undone.
+- Press and hold a snippet to start picking, as in the theme gallery: a tick box takes the place of its icon, and taps tick or untick snippets instead of opening them. The bar at the foot counts them, picks every snippet in that list at once, **exports** the ticked ones to a `.wmsnippets.json` file (with their folders and pictures, so they land where they were), or **deletes** them all with one **Undo**. Back or the ✕ stops picking.
+- Every row also shows a live "Inserts as: …" preview whenever the expanded text would differ from what you typed, and "Expands by itself from: …" if you've set a trigger (or the pattern itself, if you set one of those). A snippet set to ask first says "Offers itself after: …" instead. A snippet with more than one expansion, or with links, counts them on a line of its own.
+
+The search field at the top of the screen stays put while the list scrolls under it. Type in it and the screen becomes a list of the snippets that have every word of what you typed somewhere in their trigger, name, text, pattern or tags, from every folder at once, with the folder each one is in under it. Capitals, accents and punctuation don't count, and a trigger that is nothing but punctuation, like `;;`, is found as you type it. A trigger that is exactly what you typed comes first, then triggers that start with it, then names that have it, then the rest. The words are marked in bold where they are in each row's text and trigger, and a row whose first match is further into the text starts there, with "…" for what it skipped. The same field on a folder's page searches only that folder. Tapping, swiping and picking work as in the full list; dragging into order waits until the search is cleared.
+
+Snippets have a stored order. New ones append to the end, and the pencil button on the heading above a list of them turns that list into one you drag into order, so the ones you use daily can go back to the top. Press the tick to leave. That matters because the snippets panel draws in the same order, so the top of the list is what you see without searching. Each list is ordered on its own: the snippets inside a folder, and the ones in no folder at all.
+
+### Folders
+
+Folders group snippets that belong together: a set of work replies, a pack you installed, the handful of things you only use for one project. They're one level deep, and a snippet is in at most one of them.
+
+The **Folders** section on the Text expansion screen is where you make them, and **New folder** asks for a name. Pressing a folder opens it, the same way the keyboard's snippet panel does, and inside you get the folder's own page: its name, its icon, its switch, and the snippets filed in it. So the main screen lists folders and then whatever is in no folder at all under "Not in a folder", instead of repeating every folder's contents down the page.
+
+A folder can wear an icon of its own, picked from the same set a [keyboard mode](/typing/modes/) picks from. It's on the folder's page under **Icon**, and it shows up on the folder row in Settings and on the folder tile in the snippets panel. **Plain folder** in that picker puts the ordinary folder drawing back.
+
+The pencil button on the **Folders** heading is where the rest lives. Press it and each folder's switch is replaced by a drag handle and a trash icon: drag to set the order they're drawn in everywhere, or delete one. Deleting asks first. By default the snippets inside survive and become ungrouped, and a switch in that same question deletes them along with the folder if that's what you meant. An empty folder goes without being asked about. Press the tick on the heading to go back to the normal view. The editor grows a **Folder** picker once at least one folder exists, and the **+** button on a folder's own page writes a new snippet straight into that folder.
+
+Each folder row carries a switch, and that switch is the point of the whole feature. (It's also on the folder's own page, as **Expand while you type**.)
+
+- **On** is the normal state. Everything about the folder's snippets works the way it always has.
+- **Off** stops the folder's snippets expanding while you type. Their word triggers and pattern triggers don't fire, and their ask-first chips don't appear. Nothing else changes: the snippets are still there, still listed in the panel, and still insert when you tap them. It's the difference between a set of canned work replies that must not fire in the middle of a personal message, and having to delete them.
+
+Because switching a folder off is exactly the kind of thing you realise mid-message, you can also do it from the keyboard: press and hold a folder tile in the snippets panel. The tile dims and says "Off" while it's disarmed. The change is written straight to the shared file, so Settings shows it too.
+
+A folder switched off costs nothing at all while you type. Its snippets are left out of the trigger index entirely, so the keyboard's "could anything match here?" checks answer no without doing any work.
+
+**Change all snippets here**, on a folder's page, sets options on every snippet in the folder at once, so a folder of forty corrections doesn't need forty trips to the editor. For each of **Match the trigger's capitals**, **Which letters to make capitals**, **Ask before it expands** and **Expand immediately**, pick **On**, **Off** or a style, or keep **Leave as is**, which is where each one starts. **Apply** changes only what you picked. The editor's own rules still hold: a snippet with a pattern trigger keeps its own capitals and expansion, and a snippet that asks before it expands never expands immediately. A message at the bottom of the screen offers **Undo** for a few seconds.
+
+### Import and export
+
+**Import** and **Export** each start by asking which format you mean. This app's own is one of three; the other two are [Espanso](/reference/importing-from-espanso/)'s, which is what lets a package from the [Espanso Hub](https://hub.espanso.org/search) work here and your own snippets work on a desktop. Importing from Espanso can also fetch straight from a pasted web address, and always shows what conversion costs before it writes anything.
+
+Import takes two more formats that nothing exports to:
+
+- **A table (CSV).** A `.csv` or `.tsv` file, with commas, tabs or semicolons between the columns. This is what most other text expanders and every spreadsheet can write. With a header row, the columns are found by name in any order: `trigger`, `shortcut` or `abbreviation` for the trigger; `text`, `expansion`, `phrase` or `content` for what it types; and, if you want them, `label` or `name`, `folder` or `group`, and `tags`. Without a header the columns are read in order: trigger, text, then an optional label, which is how TextExpander, aText and Texpand export. A cell in double quotes can hold commas and line breaks. A row with no text is dropped, and a trigger the keyboard cannot watch for is taken off while the snippet stays.
+- **Gboard's dictionary.** The `PersonalDictionary.zip` that Gboard exports. Its shortcuts become snippets that ask first, the way Gboard shows them as suggestions. A Japanese word under a kana reading becomes a [conversion candidate](/languages/cjk/#your-own-word-lists) rather than a snippet. Its plain words are left out here; import the same file from the [personal dictionary](/smart/personal-dictionary/#androids-dictionary) to add both at once. See [Gboard's personal dictionary](/reference/importing-other-keyboards/#gboards-personal-dictionary).
+
+Both show the same confirm dialog as an Espanso file, with a folder name to put the snippets in.
+
+**Export** writes every current snippet to a `.wmsnippets.json` file (see [file formats](/reference/file-formats/)), along with the folders they're filed in. A folder with nothing in it isn't written, so exporting doesn't carry empty shelves along. **Import** always adds alongside what's already there rather than replacing it, so importing the same file twice leaves you with two copies. The file's folders come back as new folders of the same name, and a snippet that was in none stays in none.
+
+**A text file** is the fourth choice under **Export** and the fifth under **Import**: every snippet as `=== trigger ===` blocks in one `.txt`, the same text [Edit all as text](#edit-all-as-text) shows. A text file can't hold a picture, so picture snippets keep only the picture's file name. Importing one from another phone brings those in as their words, or leaves out the ones that have none, and says how many. A block with a mistake in it is skipped and named by its line.
+
+The last choice under **Export**, **Share with everyone**, sends one folder of snippets, or all of them, to the [community repository](/addons/community/) for anyone to install. It asks which folder, and reminds you to check there's nothing personal in them first.
+
+Rows are repaired rather than rejected when something's off. A snippet with no text is dropped. Text over 20,000 characters is trimmed. A blank label is filled in from the snippet's own first line. A trigger pattern that won't compile, or that runs past 200 characters, is removed while the snippet itself is kept. Only the first 500 snippets of an oversized file are kept, and the first 100 folders. A folder with no name, or one repeating another's ID, is dropped and its snippets arrive ungrouped. Once the import finishes you get a summary of everything that changed.
+
+### Edit all as text
+
+**Edit as text**, beside Import and Export, opens every snippet as one plain-text document in the code editor. It's the quick way to fix a typo in forty snippets, move a dozen into a folder, or paste in a list written somewhere else. Each snippet is a block that starts with its trigger between `===` marks. Settings follow on lines that start with `@`, then the text:
+
+```text
+=== omw ===
+On my way!
+
+=== addr ===
+@label: Home address
+@folder: Personal
+@flags: confirm
+12 Example Road
+---
+PO Box 7
+```
+
+A line of exactly `---` starts another [expansion](#several-expansions) of the same snippet. A snippet with no trigger has nothing between the marks (`=== ===`) and needs an `@label` or an `@pattern`. The settings a block can carry:
+
+| Line | Means |
+|---|---|
+| `@label: Home address` | The name on its card. Without one, the trigger is the name |
+| `@alias: adr` | Another way to type it; one line each |
+| `@pattern: (\w+) x2` | A [pattern trigger](#pattern-triggers); `@words: 3` says how many words back it looks |
+| `@case: capitalize` | [Matching capitals](#matching-capitals): `capitalize`, `capitalize_words` or `uppercase` |
+| `@flags: confirm, immediate, inside-words` | Ask before it expands, expand immediately, and inside words |
+| `@several: chips` | What a match with several expansions does: `chips` or `insert` |
+| `@folder: Personal` | The folder, by name. A name that doesn't exist yet makes a new folder |
+| `@tag: post` | A [tag](#tags); one line each |
+| `@link: brb` | A [linked snippet](#linked-snippets), by its trigger; one line each |
+| `@picture: s_1a2b.png` | The picture of a [picture snippet](#picture-snippets) |
+| `@offer: 3` | [Offer it as you type its start](#offering-a-snippet-as-you-type-its-start), after this many characters |
+
+Lines that start with `#` above the first block are comments. Inside a snippet, a line of text that would read as markup gets a backslash in front: `\@john` for text that starts with `@`, `\===` and `\---` likewise, and a lone `\` for a blank line at the very start or end of a text. The editor writes these for you, so they only matter when you type one.
+
+Mistakes show as you type: the line number turns red and the line is underlined, and the first one is named under the editor. Tap it to jump there. **Save** refuses while any are left and lists them by line. With none, it shows what saving would do, by snippet: how many it adds, changes and deletes, plus any new folders, and nothing is written until you confirm. A block is matched to the snippet it was by its trigger, or by its text when the trigger changed, so renaming a trigger is a change rather than a delete and an add.
+
+After a save, **Undo** on the message puts the whole list back as it was, and so does **Undo last save** in the ⋮ menu for as long as the app stays open. Only the latest save is kept. The ⋮ menu also copies and pastes the whole text, opens a `.txt` file into the editor without saving it, and exports what's in the editor.
+
+Two things the text can't do. Pictures are added in a snippet's own editor, so an `@picture` line must name a picture one of your snippets already uses; typing a new file name is refused. And folders are only ever made, never deleted: a folder left with nothing in it stays, switched on or off as it was, until you delete it. Leaving with unsaved edits asks first.
+
+## Options
+
+<SettingsPath path="Text expansion" />
+
+Everything about the snippets themselves lives here, under Features on the settings home screen, rather than on the tool page: the list, the two reference cards, folders, Add, Import and Export. Snippets expand while you type whether or not the tool sits on the toolbar, so they aren't really the tool's settings.
+
+<SettingsPath path="Tools / Snippets" />
+
+The tool page carries only what belongs to the button:
+
+- **All Text Expander settings**: opens the screen above.
+- **Panel columns** (1 to 6, default 2): how many snippet tiles the keyboard's panel draws side by side. Folders use the same grid. The gear in the panel's header opens this page, so the setting is one tap away from the panel.
+- **Names only** (off): each tile shows the snippet's name alone, without its text, so a tile is one line tall and a long list fits more to a screen.
+- **Show triggers** (off): each tile also shows what you type to expand it, its trigger and any other spellings, in a line under its name. With many snippets that turns the panel into the list of your triggers: open it from the toolbar, search it by trigger, and tap one to insert it. A trigger that is already the snippet's name isn't repeated, and a pattern snippet shows its pattern whether this is on or off. Together with **Names only** a tile is just the name and the trigger.
+- **Stay open after inserting** (off): tapping a snippet inserts it and leaves the panel open, for several in a row. Off, the panel closes after each one.
+- **Enabled**: which way this starts depends on how you answered the setup wizard. Snippets is in the "recommended" and "show me everything" starter sets, so only the simplest answer leaves it switched off. Turning it off removes Snippets from both the toolbar and the toolbox.
+- **Icon colour**: only shown if [colorful tool icons](/tools/overview/) is turned on globally. Overrides just this tool's icon color.
+- **Keyword shortcut**: the words that make the [Smart chips](/smart/chips/) suggestion offer to open this panel. "Snippet" and "snippets" out of the box, editable or clearable here. This only controls opening the panel, and it's unrelated to a snippet's own trigger word (above).
+
+The same **Panel columns**, **Names only**, **Show triggers** and **Stay open after inserting** settings also sit on the Text expansion screen, under **Behaviour**. It only changes the panel's grid, not the chips a trigger offers in the suggestion bar.
+
+**Expand in password fields** (default **off**), in that **Behaviour** group, lets a word trigger or a trigger ending in a symbol expand inside a password box, for a Wi-Fi key or a long passphrase you keep as a snippet. With it on, pressing space or Enter there, or typing the symbol a trigger ends in, makes the keyboard read back the few characters before the cursor and check them against your triggers. Nothing it reads is learned, kept or sent. The space that ends a trigger is spent on the expansion rather than typed into the password, and Enter still does what the field asks, so `wifi` then Enter fills the box and submits it. Patterns, chips that ask first, and apps typing snippets through [automation](/reference/automation/) stay off in password fields either way. Number-only PIN fields aren't covered; tap the snippet in the panel there instead. A box the app names a password, PIN, passcode, CVV or one-time code counts as a password field here even when it doesn't say so in its input type, and snippet chips never show over it ([which fields](/typing/field-adaptation/)).
+
+**Escape character** (default **backslash**), in the same group, is what you type just before a trigger set to [expand immediately](#expanding-immediately) to keep the trigger as text. The character is removed when it does its job, so `\btw` leaves `btw`. The choices are a backslash, a backtick, or **Off**, for when you write that character in front of words for its own sake.
+
+Beyond that, there's nothing global to configure about expansion. There's no on/off switch separate from the tool. How matching works is set per snippet instead, on the editor screen: word or pattern, how far back a pattern may reach, whether it expands on its own or asks first, and whether it waits for the space or expands immediately. The nearest thing to a group switch is a [folder](#folders), which arms and disarms everything filed in it together. Having no pattern snippets at all is what keeps the matching machinery out of the typing path entirely.
+
+## Asking the AI about them
+
+The [AI chat](/tools/ai/) can look through your snippets with **Read your snippets**, one of the [keyboard's own tools](/tools/ai/#the-keyboards-own-tools): ask it for "my bank details snippet" or "what do I type for my address?" and it reads back the matching snippets' names, triggers and text. A template is read as you wrote it, so the model sees `{date}` rather than today's date, and `{clip}` never hands it your clipboard. With [Search by meaning](/smart/search-by-meaning/) on, it also finds snippets that say the same thing in other words. Like the other tools that read your things, it asks you first each time unless you set it to **Run**.
+
+## Snippet packs and backups
+
+Someone can package a set of snippets as an installable addon: a `.wmsnippets.json` file up to 4&nbsp;MB. You can preview it before installing, so you see the actual snippets it contains rather than installing blind. Installing a pack adds its snippets alongside anything you already have, in a [folder](#folders) of its own named after the pack. That's what lets you silence a whole pack with one switch, find it again in six months, and see at a glance which snippets are yours. If the pack file declares folders of its own they're flattened into the pack's folder, since folders are one level deep.
+
+Uninstalling a pack removes exactly the snippets that pack added and leaves your own snippets and any other installed pack untouched. Its folder goes with it, unless you've moved something else into that folder, in which case the folder is yours now and stays. Packs you installed before folders existed are filed into one the next time you open the Addons screen, using the name the pack was installed under. If you've already sorted a pack's snippets by hand, that arrangement is left exactly as you made it. See [installing addons](/addons/installing/) for the general install/preview/uninstall flow.
+
+That's a different mechanism from the whole-app [config backup](/privacy/backup/) (`.wmconfig.json`). That backup has its own optional Snippets section you can include or leave out when backing up everything at once, alongside themes, dictionary, clipboard, stickers and your settings. It carries the snippets' pictures and their [saved values](#saved-values) too. The plain settings backup (`.wmsettings.json`) is different again: it deliberately leaves snippets out, since these two flows already cover them.
+
+## Details & edge cases
+
+- Snippets aren't available before you've unlocked your device once after a restart. The snippet file lives in credential-encrypted storage, so this tool sits out any lock-screen or pre-unlock typing until then.
+- Ships the same way in every build: there's no build gating on this tool.
+- The 500-snippet and 20,000-character limits above are enforced only on import. Adding snippets one at a time from the editor screen has no equivalent cap.
+- Because the panel re-reads the snippet file only when you open it, a snippet you just added in Settings won't appear if you already had the panel open. Close and reopen the panel (or switch to another panel and back) to pick it up. Triggers themselves are refreshed whenever you tap into a text field, so a snippet you just saved starts expanding straight away even if you never open the panel.
+- `{uuid}` generates a new value on every insertion, including inserting the same snippet twice in a row. It isn't fixed per snippet.
+- A tap in the snippets panel always inserts the default expansion, never a picker: one tile, one insertion. Hold it if you want the choice.
+- Chips on the suggestion bar go the moment the text they were talking about changes: a keystroke, a backspace, moving the cursor, opening a panel. A swap chip verifies the text is still there before it replaces anything, so a press that lands late does nothing rather than eating the wrong words.
+- Every expansion of a pattern snippet sees the same captures, so `$1` means the same thing in the second one as in the first.
+- Tapping a **pattern** snippet in the panel inserts its text with the captures left blank and puts the cursor in the first gap, since a tap has no words to capture. `Hello, $1! Nice to meet you.` goes in as "Hello, ! Nice to meet you." with the cursor after "Hello, ". A plain snippet is unaffected: a `$1` in its text is a dollar sign and a one.
+- Capture text is spliced in exactly as you typed it. A template variable that lands inside a capture stays literal rather than expanding. Type "note remember `{clip}`" into a `^note (.+)$` pattern and the token goes in as written, so text in the field you're typing into can never pull your clipboard in behind you.
+- Put `{cursor}` in a snippet's text where you want to keep typing after it goes in. `Dear {cursor},` with the trigger `dear` inserts "Dear ," and leaves the cursor before the comma, ready for the name. The space you pressed to expand the trigger is used up by the expansion rather than typed, so it doesn't land in front of the name. With `{cursor}` at the very end, or with no `{cursor}` at all, the cursor ends up after the snippet and the space goes in as usual. Some editors, mostly code editors and a few note apps, ignore where the keyboard asks the cursor to go and leave it at the end of the inserted text; the keyboard checks for that and moves the cursor back to the marker itself.
+- Word triggers work in every field except password fields (unless you turn on **Expand in password fields** under [Options](#options)), including a browser's address bar, which asks the keyboard for no suggestions. There the trigger is read back from the box when you press space or Enter, and it replaces the browser's own inline completion. Chrome, Brave and the other Chromium browsers treat a block of text landing at the start of an empty address bar as a paste and strip `javascript:` out of it, so the keyboard puts an expansion there the way typing would, and a snippet that expands to a `javascript:` bookmarklet arrives whole. A trigger set to [ask first](#ask-before-it-expands) offers its chip in the address bar too, as long as the suggestion bar is showing there (**Suggestions in every field**, on by default). A trigger that starts with a digit, like `123`, is read back the same way in every field, since a number at the start of a word goes straight into the field instead of the word buffer. E-mail fields work the same way: nothing is composed there, so a trigger like `e2p` is read back off the field when you press space or Enter (or on its last letter, if it [expands immediately](#expanding-immediately)), a comma or semicolon in front of it counts as the end of the previous address, and a trigger that [asks first](#ask-before-it-expands) or has [several expansions](#several-expansions) puts its chips on the bar next to the addresses. Up to 0.6.7 those chips never appeared in an e-mail field. Patterns are stricter: apart from a browser's address bar, they stay out of fields that ask for no suggestions, and out of every field when you've turned suggestions off entirely.
+- Swiping a word with gesture typing, or tapping one from the suggestion strip, doesn't fire a pattern. The next word you type by hand does.

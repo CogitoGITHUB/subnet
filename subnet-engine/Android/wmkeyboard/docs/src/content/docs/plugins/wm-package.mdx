@@ -1,0 +1,788 @@
+---
+title: "API reference"
+description: "Everything in the wm package for API 5 plugins: the manifest, the Python you get, plugin, ui and every host module, with their arguments, results and errors."
+sidebar:
+  label: "API reference"
+  order: 6
+---
+
+This page lists everything an API 5 plugin can use. It is for looking things
+up. To learn, start with the [Quickstart](/plugins/quickstart/), the
+[tutorial](/plugins/tutorial/) or the guides.
+
+Import what you use from the `wm` package:
+
+```python
+from wm import plugin, ui, http, storage
+```
+
+The editors complete these names as you type and show what each one does.
+
+**On this page:** [manifest](#the-manifest) ·
+[Python](#the-python-you-get) · [`plugin`](#plugin) · [`ui`](#ui) ·
+[`storage`](#storage) · [`secrets`](#secrets) · [`http`](#http) ·
+[`ai`](#ai) · [`field`](#field) · [`clipboard`](#clipboard) ·
+[`device`](#device) · [`share`](#share) · [`notify`](#notify) ·
+[`reminders`](#reminders) · [`clock`](#clock) · [`scan`](#scan) · [`sensors`](#sensors) ·
+[`location`](#location) · [`files`](#files) · [`preview`](#preview) ·
+[`formats`](#formats) · [`calendar`](#calendar) ·
+[`todo`](#todo) · [`keyboard`](#keyboard) · [translations](#translations) ·
+[`wm` itself](#wm-itself) · [errors](#errors) · [limits](#limits)
+
+## The manifest
+
+`plugin.json`, at the top of the archive.
+
+```json title="plugin.json"
+{
+  "format": "wmkeyboard-plugin",
+  "id": "com.example.weather",
+  "name": "Weather",
+  "pluginVersion": "1.0.0",
+  "author": "Your Name",
+  "description": "Today's forecast.",
+  "apiVersion": 5,
+  "permissions": ["network", "storage"],
+  "hosts": ["api.open-meteo.com"],
+  "tool": {"icon": "cloud", "tile": true, "float": true, "keyword": "weather", "chip": true},
+  "settings": [
+    {"key": "units", "type": "choice", "label": "Units", "default": "metric", "options": ["metric", "imperial"]}
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `format` | yes | Always `"wmkeyboard-plugin"`. |
+| `id` | yes | Unique. 3 to 64 characters of `a-z 0-9 . _ -`, starting with a letter or digit. Reverse domain by custom: `com.yourname.tool`. |
+| `name` | yes | Shown everywhere. Up to 40 characters. |
+| `pluginVersion` | yes | Your version, such as `"1.2.0"`. |
+| `apiVersion` | yes | `5`. |
+| `author`, `description` | no | Shown on the install screen. |
+| `entry` | no | The script to run. `main.py` by default. |
+| `permissions` | no | See [Permissions](/plugins/permissions/). |
+| `hosts` | with `network` | Websites `http` may reach, up to 16. [More](/plugins/guides/internet-and-ai/#asking-for-the-internet). |
+| `tool` | no | Where the plugin opens from: `icon` (a Material Symbols name or `"assets/icon.svg"`, [more](/plugins/guides/pages-and-timers/#your-icon)), `color` (`"#RRGGBB"`), `tile`, `float`, `keyword`, `chip`, `height`, `fullBleed`. [More](/plugins/guides/pages-and-timers/#where-a-plugin-opens-from). |
+| `settings` | no | Rows on the plugin's settings page, up to 24. A `host` setting adds the server the user types to `hosts`. [More](/plugins/guides/saving-and-settings/#a-settings-page). |
+| `actions` | with `selection` | Buttons over selected text, up to 16. [More](/plugins/guides/text-and-selection/#buttons-over-selected-text). |
+| `providers` | no | Rows for the keyboard's provider lists, such as web search or translate, up to 8. [More](/plugins/guides/providers/). With `"tool": "convert"`, a file converter for the file manager's **Convert…** instead. [More](/plugins/guides/converters/). |
+| `previews` | with `previews` | File types the plugin shows in the file manager, up to 16: `id`, `name`, `extensions`, `names`, `mimes`, `maxBytes`, `thumbnails`. [More](/plugins/guides/file-previews/). |
+| `syntax` | no | Grammars that colour file types, up to 16: `id`, `name`, `extensions`, `names`, `grammar` (inline, or `"assets/name.json"`). [More](/plugins/guides/file-previews/#syntax-colours). |
+| `panel` | no | `false` for a plugin made only of selection actions, providers, previews or grammars. |
+
+A manifest the app does not fully understand, such as one with an unknown
+permission, is refused at install rather than half-installed.
+
+## The Python you get
+
+A Python 3 interpreter built into the keyboard. It covers what everyday code
+needs:
+
+- functions with defaults, `*args`, `**kwargs` and keyword-only parameters,
+  `lambda`, decorators
+- `class` with one base or several (in Python's method order), `super()`,
+  `@property`, `@staticmethod`, `@classmethod`, the usual `__dunder__`
+  methods, metaclasses, and class keywords such as
+  `class Tool(Plugin, name="ocr")` for `__init_subclass__`
+- `if`, `for`, `while`, `try`/`except`/`finally`, `raise`, `with`, `assert`,
+  `global`, `nonlocal`, `del`, and `match`/`case` with Python's patterns
+- generators: `yield`, `yield from`, `send`, `throw` and `close`, and generator
+  expressions, which run only as far as something asks
+- the walrus `:=`, `...`, `eval`, `exec` and `compile`, `from module import *`,
+  and `from __future__ import annotations`, which keeps annotations as their
+  text
+- `async def`, `await`, `async for` and `async with`, which `asyncio` runs one
+  coroutine at a time (see below), and `async for` in a comprehension
+- list, dict and set comprehensions, f-strings (`{x=}` too, and a field that
+  runs over several lines of a triple-quoted f-string), slicing, slice
+  assignment, and unpacking with a starred target (`first, *rest = items`)
+- type annotations: a class's and a module's are evaluated into
+  `__annotations__` where they stand, a function's the first time its
+  `__annotations__` is read, and one naming something not defined yet is kept
+  as its text
+- your own exceptions: `class NotFound(Exception): pass`, and every builtin
+  exception class Python has, `ExceptionGroup` and `BaseExceptionGroup`
+  included, with `split`, `subgroup` and `add_note` (there is no `except*`)
+- subclasses of `dict`, `list`, `str`, `int`, `float`, `tuple`, `set` and
+  `bytes`, with `super()` reaching the type's methods and `__missing__` for a
+  dict subclass, and of `property`, `classmethod` and `staticmethod`, whose
+  instances work as the decorator does unless the class gives its own
+  `__get__`
+- integers of any size, as Python's are, with `<<`, `>>` and the other bit
+  operators, and `int.from_bytes` and `n.to_bytes` for binary formats
+- complex numbers: `1 + 2j`, `complex("1+2j")`, `z.real`, `z.imag`,
+  `abs(z)`, and `cmath` for their square roots, logarithms and the rest
+- Python's string escapes, `\x41`, `\u00e9`, `\U0001F600` and `\N{BULLET}`
+  included
+- Python's sorting (stable, with `key` and `reverse`), dict keys (`1` and
+  `1.0` are one key; `__hash__` and `__eq__` decide for your classes),
+  `frozenset`, `bytearray`, and `re.compile` with lookahead, lookbehind and
+  backreferences
+- `type(x)` answers with the type (`type(1) is int`), and `d.keys()`,
+  `d.values()` and `d.items()` are live views of the dict, as in Python
+- descriptors (`__get__`, `__set__`, `__set_name__`), `__getattribute__`, a
+  live `obj.__dict__`, in-place methods such as `__iadd__`, and the number
+  hooks (`__index__`, `__int__`, `__float__`, `__abs__`, `__round__` and the
+  rest) that the builtins and `math` ask
+- what packages use to look at code: a class's `__dict__` and `vars(cls)` are
+  read-only views, `__mro_entries__` and `__orig_bases__`, a module's own
+  `__getattr__`, `__spec__` on every module, and finders in `sys.meta_path`
+- exceptions that take attributes (`err.hint = "..."`) and keep them through
+  `raise`, `ImportError(msg, name=..., path=...)`, and a
+  `UnicodeDecodeError` or `UnicodeEncodeError` with its `encoding`,
+  `object`, `start`, `end` and `reason`
+- a name in `__slots__` is a member descriptor on its class, as
+  `attrs` and `dataclasses` read it
+
+`hash()` of a number or a tuple is CPython's, so `hash(2)` is 2 and
+`hash(2.5)` is the same on the phone as on a computer.
+
+`open` raises `PermissionError` and `input` raises `EOFError`, as there are
+no files and no console to read. A module still has a `__file__`, so
+packages can work out paths when they load: `/plugin/` and the module's
+path in your plugin, such as `/plugin/helpers.py`, or `/lib/python3.13/`
+for the standard library. A package's `__path__` is its folder. The one
+thing `open` reads is the data files that came with a package `wmpy pip`
+installed: `open(os.path.join(os.path.dirname(__file__), "words.txt"))` in
+that package works, for reading (see
+[package data](/plugins/guides/python-packages/#data-files)). Bytes take
+`%` formatting as well as text does: `b"%s=%d" % (key, n)` gives bytes.
+Strings cannot hold a lone surrogate such as `"\ud800"`, which stays as its
+six characters of escape, so `surrogateescape` and `surrogatepass` work as
+`strict`.
+
+`json` reads and writes 1,000 levels of nesting. `re` scans a string of any
+length, but a group repeated more than 2,000 times in one match, such as
+`(ab)*` over a long text, goes too deep for it. Past these limits, and past
+the recursion limit, they raise `RecursionError`, which a plugin can catch.
+
+**Modules you can import:**
+
+| | |
+|---|---|
+| Built in | `math`, `random`, `time`, `json`, `re`, `sys` |
+| Python's own | `abc`, `argparse`, `array`, `ast`, `asyncio` and its modules, `atexit`, `base64`, `binascii`, `bisect`, `builtins`, `calendar`, `cmath`, `codecs`, `collections`, `collections.abc`, `colorsys`, `cProfile`, `concurrent.futures`, `configparser`, `contextlib`, `contextvars`, `copy`, `copyreg`, `csv`, `dataclasses`, `datetime`, `decimal`, `difflib`, `dis` and `opcode`, `email` and its modules, `encodings` with `encodings.aliases` and the codec modules, `enum`, `errno`, `fcntl`, `fnmatch`, `fractions`, `functools`, `gc`, `getopt`, `getpass`, `gettext`, `glob`, `graphlib`, `gzip`, `hashlib`, `heapq`, `hmac`, `html` with `html.entities` and `html.parser`, `http` with `http.client`, `http.cookies`, `http.cookiejar` and `http.server`, `importlib` (with `.util`, `.machinery`, `.abc`, `.metadata`, `.resources`), `inspect`, `io`, `ipaddress`, `itertools`, `keyword`, `linecache`, `locale`, `marshal`, `logging` with `logging.config` and `logging.handlers`, `mimetypes`, `mmap`, `multiprocessing` (with `.managers`, `.pool`), `netrc`, `ntpath`, `numbers`, `operator`, `optparse`, `os.path` (and `posixpath`), `pathlib`, `pickle`, `pkgutil`, `platform`, `pprint`, `profile`, `pstats`, `queue`, `reprlib`, `runpy`, `secrets`, `select`, `selectors`, `shlex`, `shutil`, `signal`, `site`, `socket`, `socketserver`, `ssl`, `sre_parse` and `sre_constants` (also as `re._parser` and `re._constants`), `stat`, `statistics`, `string`, `stringprep`, `struct`, `subprocess`, `sysconfig`, `tarfile`, `tempfile`, `textwrap`, `threading` and `_thread`, `timeit`, `token`, `tokenize`, `tomllib`, `traceback`, `types`, `typing`, `unicodedata`, `unittest` with `unittest.case` and `unittest.mock`, `urllib.parse`, `uuid`, `warnings`, `wave`, `weakref`, `webbrowser`, `wsgiref`, `xml.dom.minidom`, `xml.etree.ElementTree`, `xml.sax`, `xml.parsers.expat`, `zipfile`, `zipimport`, `zlib`, `zoneinfo` |
+| The keyboard's | `wm` and its modules on this page |
+| Yours | every other `.py` file in your plugin: `import helpers` |
+
+`time` has `time()`, `monotonic()`, `parts(seconds)` (a dict of `year`,
+`month`, `day`, `hour`, `minute`, `second`, `weekday`, `yearday`) and
+`format(pattern, seconds)` with Java date patterns such as
+`"EEE d MMM yyyy"`, and Python's own `localtime`, `gmtime`, `strftime`,
+`strptime`, `mktime`, `asctime`, `perf_counter` and `time_ns`. `sleep(0)`
+returns, but a longer `sleep` raises `RuntimeError`, as the keyboard has to
+keep answering keys: a plugin waits with `plugin.after(seconds, fn)`. `sys`
+has `version_info` (3.13),
+`platform` (`"android"`), `maxsize`, `argv`, `exit`, `getrecursionlimit`,
+`setrecursionlimit`, `float_info`, `int_info`, `hash_info`,
+`set_int_max_str_digits`, `getsizeof` (CPython's sizes), `flags` (none set),
+`implementation` (named `"cpython"`), empty `prefix`, `base_prefix` and
+`warnoptions`, `exception()`, `stdlib_module_names` (CPython 3.13's, some of
+which plugins go without), `excepthook`, which nothing calls when a plugin
+replaces it, and `modules` and `meta_path`, which imports read: a finder put in `meta_path`
+supplies modules nothing else has, as with CPython's importlib.
+`sys.stdout.write`, `print(..., file=sys.stderr)`,
+`logging` and `warnings` all write to the plugin's log, where `print` goes.
+`os` has its path functions, an empty `environ` and what a program asks about
+itself: `getcwd()` is `"/"` and `getuid()` is 0. Its file functions, such as
+`listdir`, `stat` and `rename`, are there for code that names them and raise
+`PermissionError` when called: files go through [`wm.storage`](#storage) and
+[`wm.files`](#files). `stat`, `listdir`, `scandir`, `walk` and `os.path`'s
+`exists`, `isfile` and `isdir` do find a package's data files, under
+`/plugin/<package>/`.
+
+Some modules stand in for what plugins go without, so packages that import
+them still load:
+
+- `threading`, `_thread` and `queue` have one thread. A lock is never held by
+  anyone else, and a `Thread` runs its target when `start()` is called. What
+  would wait for another thread raises `RuntimeError` instead of hanging: a
+  blocking `acquire` of a held lock, or `wait()` with no timeout on an unset
+  event or a condition. A `Timer` never fires.
+- `pathlib` paths join, split and match as on Linux. Asking about the disk
+  answers as for a path that is not there: `exists()` is false and `iterdir()`
+  finds nothing. Reading or writing raises `PermissionError`. A package's
+  data files are there to list, glob and read.
+- `subprocess` has its constants, exceptions and `CompletedProcess`. Starting
+  a program raises `PermissionError`.
+- `shutil` has `get_terminal_size` (80 by 24 unless `COLUMNS` and `LINES` in
+  `os.environ` say otherwise), `copyfileobj` and `ignore_patterns`. Copying,
+  moving and deleting files raise `PermissionError`, and `which` finds
+  nothing.
+- `platform` says Android on a 64-bit ARM phone, running the Python version
+  `sys.version_info` gives. It leaves out who the phone is, so `node()` and
+  `release()` are empty.
+- `zoneinfo` knows only UTC and its aliases. A naive `datetime` is already in
+  the phone's time zone.
+- `gettext` finds no `.mo` files, so `translation(..., fallback=True)` gives
+  the untranslated text; for your own plugin's languages use
+  [`_()`](#translations). `locale` is the C locale.
+- `xml.etree.ElementTree`, `xml.sax` and `xml.parsers.expat` read and write
+  XML, with namespaces. The parser is written in Python, so it hands over a
+  document once all of it has been fed in.
+- `socket`, `ssl`, `select`, `selectors` and `socketserver` have their
+  constants, exceptions and classes, and `socket`'s address helpers
+  (`inet_aton`, `inet_pton`, `htons`) work. Opening a connection or asking
+  the network anything raises `PermissionError`: web requests go through
+  [`wm.http`](#http), or the keyboard's `requests` and `httpx`. `ssl`'s
+  `SSLContext` keeps the settings it is given.
+- `http.client` reads an HTTP response from any file object, and
+  `http.cookies`, `http.cookiejar` and `http.server`'s request handlers work.
+  Their connections and servers raise `PermissionError` when they would
+  open a socket.
+- `concurrent.futures` executors run each call when it is submitted and
+  hand back a finished `Future`, so `map`, `as_completed` and `wait` work.
+  `multiprocessing` has `cpu_count`, locks and queues, and a `Pool` that runs
+  tasks in the plugin. Starting a `Process` or a manager raises
+  `PermissionError`; types can be registered with a manager class.
+- `tempfile.TemporaryFile` and `SpooledTemporaryFile` are held in memory.
+  Anything that needs a name on disk raises `PermissionError`.
+- `zipfile` and `tarfile` read and write archives in memory, such as in a
+  `BytesIO` or a file from [`wm.files`](#files).
+- `signal` keeps the handlers it is given, but no signal ever arrives.
+  `glob` finds no files, `gc.collect()` frees nothing more, and `sysconfig`
+  describes an empty installation. `getpass.getpass()` raises `EOFError`,
+  `webbrowser.open()` answers `False`, and `mmap` and `fcntl` raise
+  `PermissionError`.
+- `atexit` keeps its functions, but a plugin never exits the way a program
+  does, so nothing runs them. `linecache` has no lines to give.
+- `runpy.run_module()` raises `ImportError` and `run_path()` raises
+  `PermissionError`: a plugin is already the program, with no files to run.
+  `_interpreters` and `_interpqueues`, which anyio checks for, name only the
+  plugin's own interpreter; creating another raises `InterpreterError`.
+- `wave` reads and writes WAV audio in memory, such as in a `BytesIO`.
+- `sre_parse` reads a pattern into CPython's parse tree, as lark does to
+  measure one. `re` does not use it.
+- `ast` has the node classes and `literal_eval()`. `parse()`, `unparse()` and
+  the rest raise `NotImplementedError`, since the interpreter keeps no such
+  tree.
+- `asyncio` has CPython's protocol, transport and stream classes to
+  subclass, and the submodules packages import them from (`asyncio.events`,
+  `asyncio.protocols`). Opening a connection or a server, or starting a
+  subprocess, raises `PermissionError`.
+- `logging.handlers`' file handlers raise `PermissionError` as they open
+  their file, and its socket, HTTP and mail handlers fail when they reach
+  for the network. `MemoryHandler`, `QueueHandler` and `BufferingHandler` work.
+- `profile` and `cProfile` run what they are given but record no calls, so
+  `pstats` prints empty statistics. `wmpy profile` shows where the time goes
+  on a computer.
+
+`hashlib` has MD5, SHA-1, SHA-2, SHA-3, SHAKE and BLAKE2. `unicodedata` has
+normal forms, categories, bidirectional classes, digit values and character
+names. `codecs.encode(name, "idna")` turns a domain name such as
+`বাংলা.com` into the `xn--` form, and `codecs.decode` turns it back; they
+take `"punycode"` too, but `str.encode` takes neither. Everything in
+`itertools` hands out one item at a time, as in Python: `count`, `cycle` and
+`repeat` go on without end, and `chain`, `groupby` and `tee` read their input
+only as far as you take from them. `collections.Counter`, `defaultdict` and `OrderedDict` are dict
+subclasses and `namedtuple` and `typing.NamedTuple` make tuple subclasses, as
+in Python, so they go into `json.dumps` and pass `isinstance(x, dict)` or
+`isinstance(p, tuple)`. `ChainMap`, `UserDict`, `UserList` and `UserString`
+are CPython's. So is `functools`: `lru_cache` keeps the most recently used
+calls (with `cache_info()`), and `partialmethod`, `singledispatch`,
+`singledispatchmethod` and `cached_property` are there. `abc` marks methods
+with `abstractmethod`, or the older `abstractproperty`,
+`abstractclassmethod` and `abstractstaticmethod`, and a class that leaves
+one unwritten can't be instantiated. In `enum`, an `IntEnum`, `StrEnum` or `IntFlag`
+member, or one of `class Color(str, Enum)`, is a value of that type:
+`Color.RED == "red"`, and `json.dumps` writes its value. `Flag` members
+combine with `|`, `&`, `^` and `~`, and `Enum("Animal", "ANT BEE")` makes an
+enum from names.
+
+`asyncio` has no event loop. Awaiting a coroutine runs it to its end there and
+then, so `create_task` starts one at once, `gather` awaits each in turn and
+`sleep` returns without waiting; waiting on something only another task could
+finish, such as an empty `Queue`, raises `RuntimeError`. `unittest` runs
+`TestCase` classes with Python's assertion messages, and `unittest.mock` has
+`Mock`, `MagicMock`, `AsyncMock`, `PropertyMock`, `patch` (with `.object`,
+`.dict` and `.multiple`), `call`, `ANY`, `mock_open`, `create_autospec` and
+`seal`. `zlib`, `gzip`, `struct`, `array`, `binascii` and `base64` work on bytes
+in memory. `str.encode`, `bytes.decode` and `codecs` know UTF-8 (with or without
+a signature), UTF-16, UTF-32, ASCII, Latin-1, Windows-1252, `unicode_escape`,
+`rot13` and `hex`. `dataclasses` has `field`,
+`InitVar`, `KW_ONLY`, `ClassVar` attributes (which are not fields),
+`replace` and `make_dataclass`. `traceback` formats an exception and its
+cause, but frames are not kept, so a traceback shows no call stack and a
+stack summary is empty. `argparse` parses the list you give it; on bad input it
+writes the usage to the log and raises `SystemExit`. `inspect` reads
+signatures (the builtins' too, where CPython has one, such as `len` and
+`sorted`) and kinds of object but has no source to show, `ast` has only
+`literal_eval`, `importlib.import_module` imports by name,
+`importlib.machinery`'s path finders find nothing and its file loaders
+can't read (`EXTENSION_SUFFIXES` is empty), and `importlib.metadata` finds
+no installed packages. `pkgutil.iter_modules` and `walk_packages` list
+your plugin's modules and the interpreter's. `pkgutil.get_data` and
+`importlib.resources` (`files()`, which gives a `pathlib.Path`, `read_text`,
+`open_binary`, `as_file`) read a package's data files, and raise
+`FileNotFoundError` for a file it did not come with. A function has no bytecode, so `dis` finds no
+instructions, though `opcode` has CPython's tables; `marshal` reads and
+writes CPython's format for everything but code objects, a `zipimporter`
+refuses every path, and `site` lists no site-packages. A `weakref` keeps its object
+alive, since there is no garbage collector to watch it go. `secrets` draws on
+a seed taken once from the system's random source. `uuid` has `uuid1`,
+`uuid3`, `uuid4` and `uuid5`; with no hardware address to read, `uuid1` uses
+a random node, as CPython does when it finds none. `io.TextIOWrapper` reads
+and writes text over a `BytesIO`.
+
+`decimal`, `pickle`, `ipaddress`, `random`, `typing`, `tokenize`, `logging`,
+`urllib.parse`, `tomllib`, `graphlib`, `getopt` and `wsgiref` are CPython's
+own modules, run as they are. With no frames to look up, a log record names
+no file or line: `%(filename)s` gives `(unknown file)`. `random` draws from CPython's Mersenne
+Twister, so `random.seed(5)` gives the numbers CPython gives, and has
+`Random`, `gauss` and the other distributions. `typing` is CPython 3.13's, with
+the part CPython writes in C (`TypeVar`, `ParamSpec`, `TypeVarTuple`,
+`Generic`, `TypeAliasType`) written in Python beside it; `typing_extensions`
+and `attrs` run on it. A class's `__bases__` cannot be changed after it is
+made, so a `NamedTuple` that is also `Generic` cannot be subscripted.
+`decimal` is the pure-Python one CPython keeps beside its C
+copy: exact and complete, but slower. A `Decimal` hashes like the int it
+equals, though it is a different dict key from that int. `pickle` turns
+values to bytes and back with `dumps` and `loads`, protocols 0 to 5, and
+reads pickles CPython wrote; with no files, `dump` and `load` take a
+`BytesIO`. `tokenize` is Python 3.11's tokenizer, the last one written in
+Python, so an f-string comes out as one `STRING` token rather than 3.12's
+`FSTRING_START` and the rest, and a `\r\n` line end comes out as `\n`.
+
+The [classic reference](/plugins/api-reference/#the-python-you-get) has more
+detail on the built-in modules, strings and dicts.
+
+## plugin
+
+`from wm import plugin`. The plugin itself.
+
+### State
+
+| | |
+|---|---|
+| `plugin.state(persist=False, key="state", **fields)` | An object holding `fields` with their starting values. Read and write them as attributes. With `persist=True` (needs `storage`), saved after every event and loaded again on the next open. Two saved states need different `key`s. |
+| `state.update(**fields)` | Change several values. |
+| `state.as_dict()` | The values as a dict. |
+| `state.save()` | Save now instead of after the event. |
+| `state["name"]`, `"name" in state` | Dict-style access. |
+
+### Settings and context
+
+| | |
+|---|---|
+| `plugin.settings.key` | The value of a manifest setting. `switch` gives `True`/`False`, `number` a number, `secret` the saved text or `None`, the rest text. An undeclared key raises `AttributeError`. |
+| `plugin.settings.get(key, default=None)` | The same, with a default. |
+| `plugin.settings.set(key, value)` | Change one of your settings; saved at once and shown on the page. A value that does not fit the row raises `ValueError`, a `host` setting `PermissionError`. |
+| `plugin.settings.reset(key)` | Back to the manifest's default; a `secret` is forgotten. |
+| `plugin.id`, `plugin.version` | From the manifest. |
+| `plugin.permissions` | The declared permissions, as a tuple. |
+| `plugin.locale` | The user's language, such as `"bn-BD"`. |
+| `plugin.dark` | `True` in a dark theme. |
+| `plugin.surface` | `"panel"` in the keyboard, `"float"` in the floating box, `"preview"` while showing a file. |
+
+### Decorators
+
+| | Called |
+|---|---|
+| `@plugin.on_open` | each time the panel opens, before the first draw |
+| `@plugin.on_close` | when the panel closes |
+| `@plugin.every(seconds=0, minutes=0, hours=0, name=None)` | again and again while the panel is open, at least one second apart |
+| `@plugin.action(id)` | for the selection action `id` with the selected text; returns the replacement, or `None` |
+| `@plugin.keyword(word)` | with the text after `@word` when the user presses your chip |
+| `@plugin.provider(tool, id=None)` | when a provider list the user added you to asks; gets the request as a dict and returns the reply. [More](/plugins/guides/providers/) With `"convert"`, when the user converts files with it; gets the files and returns the new file. [More](/plugins/guides/converters/) |
+| `@plugin.preview(id)` | when the file manager shows a file the preview `id` reads; gets a [`PreviewFile`](#preview) and draws it with widgets. [More](/plugins/guides/file-previews/) |
+| `@plugin.thumbnail(id)` | for the grid's picture of such a file; gets the same `PreviewFile` and returns PNG, JPEG or WebP bytes, or `None` |
+| `@plugin.command(label, icon=None, id=None)` | when the user presses this button in the panel's header (three at most) |
+| `@plugin.setting_changed(key)` | with the new value when the user changes that setting |
+
+### Functions
+
+| | |
+|---|---|
+| `plugin.after(seconds, fn, name=None)` | Call `fn` once, later, if the panel is still open. Returns the timer's name. |
+| `plugin.cancel(name)` | Stop a timer. `True` if there was one. |
+| `plugin.push(render_fn, title=None)` | Show another page; Back returns. |
+| `plugin.back()` | Close the top page. `False` if there was none. |
+| `plugin.set_title(text)` | The header text, instead of the plugin's name. |
+| `plugin.close()` | Close the panel. |
+| `plugin.open_settings()` | Open the plugin's page in Settings, where its settings are. Only in answer to something the user did in the panel. |
+| `plugin.refresh()` | Draw again after this call. Events and timers already do. |
+
+A function named `on_event(e)` gets every event no callback took, as a dict.
+
+## ui
+
+`from wm import ui`. Every widget can be used in a `with` block (containers)
+or nested as arguments. [Drawing the panel](/plugins/guides/drawing/) explains
+how.
+
+Most widgets take `key=`, a stable id for when two widgets would look alike.
+
+### Containers
+
+| Widget | |
+|---|---|
+| `ui.column(*children, gap=None, align=None)` | top to bottom |
+| `ui.row(*children, weights=None, gap=None, align=None)` | side by side. Buttons alone split the width evenly; beside a box or text they keep their own width and the rest share what is left. `weights=[2, 1]` sets the shares |
+| `ui.grid(*children, columns=3)` | equal cells |
+| `ui.card(*children, title=None, on_click=None, on_hold=None)` | a group; `on_click()`, and `on_hold()` on a long press |
+| `ui.section(title, *children, collapsible=False, open=True)` | a titled part |
+| `ui.scroll(*children, height=None)` | scrolls on its own |
+| `ui.tabs(*pages, on_change=None)` with `ui.page(title, *children)` | `on_change(index)`; up to four tabs share the width, more scroll sideways |
+| `ui.spacer(height=8)`, `ui.divider()` | |
+
+### Text
+
+| Widget | |
+|---|---|
+| `ui.label(text, style=None, color=None)`, `ui.text(...)` | a line of text |
+| `ui.title(text)`, `ui.caption(text)` | big, and small |
+| `ui.markdown(text)` | `#` headings, `-` bullets, `**bold**`, `*italic*`, `` `code` `` |
+| `ui.output(text, mono=False, insertable=True, copyable=True)` | a result with **Insert** and **Copy** |
+
+### Controls
+
+| Widget | Callback gets |
+|---|---|
+| `ui.button(text, on_click=None, primary=False, enabled=True, icon=None, color=None, on_hold=None)` | nothing; `on_hold` hears a long press |
+| `ui.icon_button(icon, on_click=None, label=None, enabled=True, on_hold=None)` | nothing |
+| `ui.input(label=None, value=None, on_change=None, on_submit=None, placeholder=None, multiline=False, kind="text")` | the text; `kind` is `text`, `number`, `email`, `url` or `password` |
+| `ui.search(placeholder=None, value=None, on_change=None, on_submit=None)` | the text |
+| `ui.toggle(label, value=False, on_change=None)`, `ui.checkbox(...)` | `True`/`False` |
+| `ui.slider(value, min=0, max=100, step=1, on_change=None, label=None)` | the number |
+| `ui.stepper(value, min=None, max=None, step=1, on_change=None, label=None)` | the number |
+| `ui.select(options, value=None, on_change=None, label=None, style="dropdown")` | the value; `style="segmented"` puts them side by side |
+| `ui.chips(options, value=None, on_change=None, multi=False)` | the value, or a list with `multi` |
+| `ui.date(label=None, value=None, time=False, step=15, on_change=None)` | seconds since 1970, or `None` |
+| `ui.keys(rows, on_press=None)` | the key's label |
+
+`options` is a list of values, or of `(value, label)` pairs.
+
+### Lists
+
+| Widget | |
+|---|---|
+| `ui.list(items, on_select=None, empty=None)` | rows; `on_select(index)` for rows without their own `on_click`; `empty` is shown when there are none |
+| `ui.item(title, subtitle=None, icon=None, trailing=None, on_click=None, actions=None, selected=False)` | one row; `actions={"Delete": fn}` shows under the row's **⋯** chip |
+
+### Pictures, numbers and drawing
+
+| Widget | |
+|---|---|
+| `ui.image(src, alt=None, height=None, insertable=False, on_click=None)` | `src` is `"assets/name.png"`, a `data:` address, or bytes up to 512 KB. A web address shows the `alt` text. |
+| `ui.table(rows, header=None, align=None)` | a grid of text, scrolled sideways when wide; `align` per column is `"start"`, `"center"` or `"end"`. 500 rows of 30 columns |
+| `ui.code(text, language=None, line_numbers=True)` | source in a fixed-width font, coloured for `language` (an extension); holding it copies |
+| `ui.font_sample(text=None, sizes=None)` | in a [file preview](/plugins/guides/file-previews/#widgets-for-previews) of a font, sample text in that font |
+| `ui.icon(name, size=None, color=None)` | a [Material Symbols](https://fonts.google.com/icons) icon |
+| `ui.qr(text, size=None)` | a QR code |
+| `ui.stat(label, value, caption=None)` | one big number |
+| `ui.ring(value, label=None, caption=None)` | a share from 0 to 1 as a ring |
+| `ui.progress(value=None)` | a bar from 0 to 1; `None` only says "working" |
+| `ui.chart(data, kind="line", labels=None, height=None)` | `kind` is `line`, `bar` or `spark`; `data` is a list, or a dict of series |
+| `ui.empty(text, icon=None, action=None, on_click=None)` | an empty screen's message and button |
+| `ui.canvas(width, height, shapes, on_tap=None, on_drag=None, on_hold=None, drag_after_hold=False)` | `on_tap(x, y)`; `on_drag({"x", "y", "dx", "dy", "phase"})`; `on_hold(x, y)` on a long press. With `drag_after_hold=True` a drag starts only after a long press, so a plain swipe scrolls the panel |
+| `ui.rect(x, y, w, h, color="primary", radius=0, fill=True)` | a shape for the canvas |
+| `ui.circle(x, y, r, color="primary", fill=True)` | |
+| `ui.line(x1, y1, x2, y2, color="primary", width=1)` | |
+| `ui.text_at(x, y, text, color="primary", size=12)` | `x, y` is the text's top-left corner; `size` is in the canvas's units, from 4 to 96 |
+
+### Messages
+
+| | |
+|---|---|
+| `ui.toast(text)` | a short message over the panel |
+| `ui.dialog(title, text=None, buttons=("OK",), on_result=None)` | `on_result` gets the label pressed, or `None` |
+
+### Colours
+
+A colour is a role: `primary`, `secondary`, `muted`, `danger`, `success`,
+`warning` or `accent`. Anything else raises `ValueError`.
+
+## storage
+
+`from wm import storage`. Needs `storage`. A dict of JSON values kept on the
+phone: `storage[key]`, `storage[key] = value`, `del storage[key]`,
+`key in storage`, `len(storage)`, `for key in storage`, and `get`, `set`,
+`remove`, `setdefault`, `pop`, `update`, `keys`, `values`, `items`, `clear`.
+`storage.used()` and `storage.quota` give bytes used and allowed. Over the
+limit raises `ValueError`. [Guide](/plugins/guides/saving-and-settings/#storage).
+
+## secrets
+
+`from wm import secrets`. Needs `storage`. Text values for API keys, kept apart from `storage`, out of backups and the storage inspector:
+`secrets.get(name, default=None)`, `secrets.set(name, value)`,
+`secrets.remove(name)`.
+
+## http
+
+`from wm import http`. Needs the risky `network`, and the host in `hosts`.
+
+| | |
+|---|---|
+| `http.get(url, params=None, **options)` | |
+| `http.post(url, data=None, json=None, **options)` | also `put`, `patch` |
+| `http.delete(url, **options)` | |
+| `http.request(method, url, params=None, data=None, json=None, headers=None, timeout=15, binary=False, then=None, on_error=None, files=None)` | |
+
+`data` is text, bytes, or a dict sent as a form. `json` is any value sent as
+JSON. `files` sends a multipart upload form: `{"field": (name, bytes, type)}`,
+`(name, bytes)`, plain bytes, or what `files.pick` and `files.photo` give,
+with a `data` dict as its text fields. Your own `Content-Type` header wins
+over the one the keyboard would pick. With `then=fn` the call returns at once
+and `fn` gets the `Response`; `on_error=fn` gets any failure.
+
+A `Response` has `status_code`, `ok`, `text`, `json()`, `content` (bytes),
+`headers` (lowercase names), `url`, `reason` and `raise_for_status()`, which
+raises `http.HTTPError` (an `OSError`, with `.response`) for 400 and up.
+
+https only, 15 seconds, 1 MB, 60 requests a minute, nothing while Data saver
+is on. Requests carry the User-Agent
+`WMKeyboard-Plugin <id>/<pluginVersion> (+https://wmkeyboard.pages.dev)`. With the risky `network.local`, the server the user typed into a `host`
+setting may also be on the local network, over http or https
+([Permissions](/plugins/permissions/#networklocal)). The keyboard brings that
+server's cookies back to it while the panel is open; `headers` never has its
+`set-cookie`, and no other host is sent a cookie.
+[Guide](/plugins/guides/internet-and-ai/).
+
+## ai
+
+`from wm import ai`. Needs the risky `ai`.
+
+| | |
+|---|---|
+| `ai.ask(prompt, system=None, max_tokens=None, then=None, on_error=None)` | the reply as text, or later to `then` |
+| `ai.stream(prompt, on_chunk, system=None, max_tokens=None, then=None, on_error=None)` | each piece to `on_chunk`, the whole reply to `then` |
+| `ai.available()` | whether the user has a model set up |
+
+Raises `RuntimeError` with no model set up, `ConnectionError` with Data saver
+on.
+
+## field
+
+`from wm import field`. The text field the user is typing in. Neither part
+works in password fields or incognito.
+
+| Needs `field.write` | |
+|---|---|
+| `field.insert(text)` | type at the cursor, replacing any selection |
+| `field.replace_selection(text)` | |
+| `field.delete(before=1, after=0)` | counts as `len()` does, so 😀 is one |
+| `field.move_cursor(by)` | counts the same way |
+| `field.send()` | press the action key |
+| `field.insert_image(data, mime="image/png")` | |
+
+| Needs the risky `field.read`, inside a user's action only | |
+|---|---|
+| `field.selection()` | the selected text, or `""` |
+| `field.text_before(n=1000)`, `field.text_after(n=1000)` | |
+| `field.info()` | `{"app", "kind", "hint", "multiline"}` |
+
+## clipboard
+
+`from wm import clipboard`. `clipboard.set(text)` (also `copy`) needs
+`clipboard.write`. `clipboard.get()` (also `paste`) needs the risky
+`clipboard.read`, works inside a user's action only, and never sees a private
+clip.
+
+## device
+
+`from wm import device`. Needs `device`. `vibrate(ms=30)`, `flashlight(on=True)`,
+`speak(text, language=None)`, `battery()` → `{"level", "charging"}`.
+
+## share
+
+`from wm import share`. Needs `share`. `share.text(text, title=None)`,
+`share.open(url)` for an https link. The keyboard shows what goes where first.
+`share.open(url, ask=False)` opens an http or https link straight in the app
+the phone uses for it, and only in answer to something the user did in the
+panel ([more](/plugins/guides/phone-features/#share)).
+
+## notify
+
+`from wm import notify`. Needs `notifications`. `notify.show(text, title=None, id=None)`,
+`notify.cancel(id)`. Titled with your plugin's name; see
+[Phone features](/plugins/guides/phone-features/#notify).
+
+## reminders
+
+`from wm import reminders`. Needs `reminders`. `reminders.set(id, seconds, text)`
+where `seconds` is a time since 1970 such as `time.time() + 3600`;
+`reminders.cancel(id)`; `reminders.list()`. Up to 64. Setting an id again
+moves that reminder.
+
+## clock
+
+`from wm import clock`. Needs `clock`. Rings in the keyboard's own Clock,
+even with the keyboard closed. `clock.alarm(seconds, label=None)` sets a
+one-off alarm at that time since 1970, to the minute, from one minute to 24
+hours ahead. `clock.timer(seconds, label=None)` starts a timer that rings
+after `seconds`, 1 second to 24 hours. Both raise `ValueError` outside those
+bounds, or when called again within 3 seconds. The keyboard shows a message
+naming your plugin each time; after that the alarm or timer belongs to the
+user, who changes or deletes it in Clock. A plugin cannot read the user's
+alarms. [Guide](/plugins/guides/phone-features/#clock).
+
+## scan
+
+`from wm import scan`. Needs `scan`. `scan.qr(then, on_error=None)` (also
+`barcode`) and `scan.text(then, on_error=None)` give text, or `None` when the
+user closes the scanner.
+
+## sensors
+
+`from wm import sensors`. Needs `sensors`.
+`sensors.subscribe(kind, on_reading, hz=5)` returns a token;
+`sensors.unsubscribe(token)`; `sensors.available()`. Kinds: `accelerometer`,
+`gyroscope`, `magnetometer` (`{"x", "y", "z"}`), `light`, `steps`,
+`proximity`, `pressure` (`{"value"}`). `hz` from 1 to 30. Readings stop when
+the panel closes.
+
+## location
+
+`from wm import location`. Needs the risky `location`.
+`location.get(accuracy="coarse", then=None, on_error=None)` →
+`{"lat", "lon", "accuracy", "time"}`. `accuracy` may be `"fine"`. The first
+call without Android's location permission asks for it and raises
+`PermissionError`.
+
+## files
+
+`from wm import files`. Needs the risky `files`.
+`files.pick(kind="any", then=None, on_error=None)` gives
+`{"name", "mime", "data"}` with `data` as bytes; `kind` is `any`, `image`,
+`text`, `audio`, `video` or a MIME type. `files.photo(then=None, on_error=None)`
+opens the keyboard's camera and gives the picture the user keeps in the same
+shape, as a JPEG. `files.save(name, data, mime=None, then=None, on_error=None)`
+lets the user pick where, and `then` gets the name saved under. Both give `None`
+when the user backs out; files are up to 4 MB.
+
+## preview
+
+`from wm.preview import PreviewFile, xml, inflate, zip_list, zip_read`. What a
+[file preview](/plugins/guides/file-previews/) gets, and readers for the
+containers most formats come in. Reading the previewed file past its first
+`maxBytes` needs `previews`; everything else works in any plugin, on bytes it
+already holds.
+
+| | |
+|---|---|
+| `file.name`, `file.extension`, `file.mime`, `file.size`, `file.modified` | the file's facts; `extension` is lower case without the dot |
+| `file.data`, `file.truncated` | the first `maxBytes` bytes, and whether there is more |
+| `file.text(encoding=None)`, `file.lines(limit=None)`, `file.json()` | the bytes as text: a byte-order mark first, then UTF-8, UTF-16 or Windows-1252 |
+| `file.read(offset, length)` | bytes from anywhere in the file, 1 MB a call |
+| `file.zip()`, `file.zip_names()`, `file.zip_read(name, max=4194304)`, `file.zip_text(name)` | a zip's entries and one entry's bytes or text |
+| `file.xml()` | the file parsed as XML |
+| `xml(source, max_nodes=20000)` | XML or XHTML into an `Element`: `tag`, `name`, `attrs`, `text`, `children`, `nodes`, `find`, `findall`, `first`, `iter`, `get`, `all_text` |
+| `zip_list(data)`, `zip_read(data, name, max=4194304)` | the same on bytes you hold |
+| `inflate(data, raw=False, max=16777216)` | gzip, zlib, or bare deflate |
+
+## formats
+
+`from wm import formats`. Readers that need no permission.
+
+| | |
+|---|---|
+| `formats.csv(text, delimiter=None, max_rows=None)` | rows of strings; the delimiter is guessed from the first line |
+| `formats.guess_delimiter(text)` | the delimiter `csv` would pick |
+| `formats.unpack(fmt, data, offset=0)`, `formats.calcsize(fmt)` | `struct.unpack_from` for `x c b B ? h H i I l L q Q e f d s` |
+| `formats.ini(text)` | `{section: {key: value}}` |
+| `formats.bencode(data)` | a `.torrent`'s values |
+| `formats.tar(data)` | a tar's entries, `[{"name", "size", "offset", "folder", "modified"}]` |
+
+## calendar
+
+`from wm import calendar`. Needs the risky `calendar`. The first call without
+Android's calendar permission asks for it and raises `PermissionError`. It
+asks at most once a day per plugin; other calls without the permission just
+raise.
+
+| | |
+|---|---|
+| `calendar.events(start, end, then=None, on_error=None)` | events from `start` to `end` (seconds since 1970, at most 62 days apart), soonest first: `{"id", "title", "start", "end", "all_day", "location", "calendar", "recurring"}`. A repeating event comes once per occurrence; an all-day one runs from local midnight to local midnight |
+| `calendar.calendars()` | the calendars an event can go in: `{"id", "name", "account", "primary"}`, primary ones first |
+| `calendar.add(title, start, end, all_day=False, calendar=None, location=None, notes=None)` | adds an event and returns its id. `calendar` is an id from `calendars()`; `None` is the first one listed |
+
+## todo
+
+`from wm import todo`. Needs the risky `todo`. The keyboard's own
+[To-do list](/tools/todo/), the one its To-do tool shows.
+
+| | |
+|---|---|
+| `todo.list(done=True)` | the tasks in the list's order: `{"id", "text", "done", "due", "all_day", "steps"}`, where `steps` holds the task's steps in the same shape. `due` is seconds since 1970 or `None`. `done=False` leaves out finished tasks |
+| `todo.add(text, parent=None, due=None, all_day=False)` | adds a task, or a step of the task `parent`, and returns it |
+| `todo.update(id, text=None, done=None, due=..., all_day=False)` | changes the text, the tick or the date; `due=None` clears the date and leaving it out keeps it. Returns the task, or `None` when there is none. Ticking a task ticks its steps |
+| `todo.remove(id)` | deletes the task and its steps; `True` when there was one |
+
+## keyboard
+
+`from wm import keyboard`. Needs no permission. The keys under your panel,
+for drills and tools that want the user to type in another language.
+
+| | |
+|---|---|
+| `keyboard.use_language(language)` | shows the keys of `language`, a tag such as `"ja"`, `"ko"` or `"pt-BR"`: the user's own layout for that language when they added one, else the keyboard's default for it. Returns the layout's name, or `None` when the keyboard has no layout for that language |
+| `keyboard.restore()` | back to the user's own layout |
+
+The user's layout comes back by itself when your panel closes, another plugin
+opens or the text field changes. If the user picks a layout themselves in the
+meantime, theirs stays. Works from the keyboard's panel only: in the floating
+box and in a selection action it raises `RuntimeError`.
+
+## Translations
+
+`from wm import _, gettext, ngettext`, and `from wm import i18n`.
+
+| | |
+|---|---|
+| `_(text, **values)`, `gettext(...)` | `text` in the user's language, with `{name}` filled from `values` |
+| `ngettext(singular, plural, n, **values)` | the right plural for `n`; `{n}` is filled |
+| `i18n.language` | the tag of the translation in use, or `None` for English |
+| `i18n.locale` | the user's first language |
+
+Files go in `locales/<tag>.json`. [Guide](/plugins/guides/translations/).
+
+## wm itself
+
+`import wm` gives `wm.log(*values)` (a line in the plugin's log, like
+`print`), `wm.timestamp(year, month, day, hour=12, minute=0, second=0)` (that
+moment in the phone's time zone, in seconds since 1970),
+`wm.zone_offset(zone=None, seconds=None)` (the UTC offset in seconds of a
+time zone such as `"Asia/Tokyo"` at that moment, now by default, summer time
+included; `None` is the phone's own zone; `ValueError` for a zone the keyboard
+does not know), `wm.plugin_id`, `wm.plugin_version` and `wm.api_version`.
+
+`zone_offset` is for showing a time where it happens: a train in Tokyo leaves
+at Tokyo's 08:00 even when the phone is set to Dhaka.
+
+```python
+import wm
+
+local = departure + wm.zone_offset("Asia/Tokyo", departure)
+print(f"{local // 3600 % 24:02d}:{local // 60 % 60:02d}")
+```
+
+## Errors
+
+Host calls raise ordinary Python exceptions:
+
+| | |
+|---|---|
+| `PermissionError` | a permission is missing, not turned on, or the call is not allowed here |
+| `ConnectionError` | no connection, Data saver on, or too many requests |
+| `TimeoutError` | no answer in time |
+| `http.HTTPError` | from `raise_for_status()` |
+| `ValueError` | a bad argument, a colour that is not a role, storage over quota |
+| `NotImplementedError` | a call this keyboard or the web preview does not answer |
+
+With `then=`, every failure goes to `on_error` instead, if you gave one.
+[Help](/plugins/help/#error-messages) lists the messages.
+
+## Limits
+
+| | |
+|---|---|
+| Archive | 64 files, 4 MB; `.py` files 1 MB each, at most eight parts deep (`a/b/c/d/e/f/g/h.py`); assets 512 KB each |
+| Widgets | 1,024 per draw, 128K characters of text |
+| Storage | 512 keys, 64 KB a value, 1 MB in all |
+| Network | 1 MB a reply, 15 seconds, 60 requests a minute, 16 hosts |
+| Settings, actions, header buttons | 24, 16, 3 |
+| Steps | 9M to load, 6M an event, 1.2M a draw, 9M a selection action |
+| Time | 3 s to load, 2 s an event, 0.5 s a draw; waiting on the keyboard does not count |
+| Lists, strings, recursion | 10,000 items, 100,000 characters, 300 calls deep |
+| File converters | 20M steps and 5 s a call; files of 32 KB or less arrive whole, and a reply is 100,000 characters at most. [More](/plugins/guides/converters/#limits) |
+| File previews | 20M steps and 5 s a preview, 3M and 1.5 s a thumbnail; 4,096 widgets and 1M characters; strings of 16M characters and lists of 200,000 items. [More](/plugins/guides/file-previews/#limits) |

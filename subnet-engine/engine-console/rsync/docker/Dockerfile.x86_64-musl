@@ -1,0 +1,23 @@
+# Custom cross image for x86_64-unknown-linux-musl with ACL and xattr support
+# Installs musl-native static libacl and libattr from Alpine packages, verified
+# against tools/ci/musl-libacl.sha256 (the same list the musl CI jobs use)
+# The base image is pinned by index digest; the weekly cross-image-refresh
+# workflow moves it with `python3 tools/ci/cross_images.py refresh`.
+
+FROM ghcr.io/cross-rs/x86_64-unknown-linux-musl:main@sha256:793f4e51a12e5cf2513000b16c39c0665cc9c1db23d82ddf2e4cf3e6a3a86376
+
+RUN apt-get update && apt-get install -y curl ca-certificates && rm -rf /var/lib/apt/lists/*
+
+COPY tools/ci/install_musl_libacl.sh tools/ci/musl-libacl.sha256 /tmp/libacl/
+
+RUN bash /tmp/libacl/install_musl_libacl.sh x86_64 /tmp/libacl/musl-libacl.sha256 /usr/local/x86_64-linux-musl && \
+    rm -r /tmp/libacl
+
+# Verify the installation
+RUN echo "=== Verifying installation ===" && \
+    ls -la /usr/local/x86_64-linux-musl/include/sys/acl.h && \
+    ls -la /usr/local/x86_64-linux-musl/include/attr/attributes.h && \
+    ls -la /usr/local/x86_64-linux-musl/lib/libacl.a && \
+    ls -la /usr/local/x86_64-linux-musl/lib/libattr.a
+
+WORKDIR /

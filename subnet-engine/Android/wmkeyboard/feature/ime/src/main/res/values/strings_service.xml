@@ -1,0 +1,479 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Grammar panel: the offline grammar strip above the key rows. -->
+    <string name="ime_grammar_title">Grammar</string>
+    <!-- The panel's title while a LanguageTool server checks the text. %1$s is the server's name, "LanguageTool" unless the user named it. -->
+    <string name="ime_grammar_title_via">Grammar · <xliff:g id="server" example="LanguageTool">%1$s</xliff:g></string>
+    <!-- Content description of the chip that opens the list of English dialects. -->
+    <string name="ime_grammar_dialect_desc">Select the dialect</string>
+    <!-- How many issues the grammar check found in the text. %1$d is the count. -->
+    <plurals name="ime_grammar_issue_count">
+        <item quantity="one">%1$d issue</item>
+        <item quantity="other">%1$d issues</item>
+    </plurals>
+    <!-- Category header of one issue card. %1$s is the category, %2$s the kind of issue. -->
+    <string name="ime_grammar_category_kind_label">%1$s • %2$s</string>
+    <string name="ime_grammar_empty_hint">Type text, or open a field that has text. The issues show here. The checks run offline.</string>
+    <string name="ime_grammar_no_issues_empty">No issues found</string>
+    <string name="ime_grammar_all_filtered_empty">Every issue found is hidden by the filter</string>
+    <string name="ime_grammar_filter_desc">Filter which issues are shown</string>
+    <string name="ime_grammar_filter_expand_desc">Show the kinds in this category</string>
+    <string name="ime_grammar_filter_show_all_action">Show every kind</string>
+    <!-- Button that applies the first suggestion of every issue. %1$d is how many issues have one. -->
+    <string name="ime_grammar_fix_all_action">Fix all (%1$d)</string>
+    <!-- Label of a chip that applies a fix which has no text of its own. -->
+    <string name="ime_grammar_fix_action">Fix</string>
+    <!-- Content description of the button that hides one issue card. -->
+    <string name="ime_grammar_dismiss_desc">Hide this issue</string>
+    <!-- Shown when the native grammar library is not part of this build. The file name must stay as it is. -->
+    <!-- DeepL Write in the grammar panel (issue #331). Only shown after the user adds a DeepL key and turns Write on. -->
+    <string name="ime_grammar_deepl_action_desc">Improve the text with DeepL Write</string>
+    <string name="ime_grammar_deepl_title">DeepL Write</string>
+    <string name="ime_grammar_deepl_replace_action">Replace</string>
+    <string name="ime_grammar_deepl_dismiss_desc">Close the DeepL Write result</string>
+    <string name="ime_grammar_deepl_unchanged">DeepL Write has nothing to change</string>
+    <string name="ime_grammar_deepl_error">DeepL Write did not answer</string>
+    <string name="ime_grammar_deepl_replace_failed_toast">The text in this field cannot be replaced</string>
+    <!-- Small label beside a translation that DeepL made. DeepL is a brand name. -->
+    <string name="ime_translate_deepl_label">DeepL</string>
+    <!-- Beside the translate panel's engine chip when the user's own translation server made the translation on screen. -->
+    <string name="ime_translate_server_label">Your server</string>
+    <string name="ime_translate_offline_standin_label">On device, offline</string>
+    <string name="ime_offline_fallback_toast">No connection. The on-device model answers instead.</string>
+    <!-- Voice typing, with Stay on the phone in incognito on and incognito running. -->
+    <string name="ime_voice_incognito_fallback_toast">Incognito is on. Voice typing stays on the phone.</string>
+    <string name="ime_grammar_unavailable_info">This build of the app does not include the grammar engine. The file <xliff:g id="library_file" example="libharper_jni.so">libharper_jni.so</xliff:g> is missing.</string>
+    <string name="ime_grammar_module_installing_info">The grammar checker is an extra part of the keyboard, and it is downloading…</string>
+    <string name="ime_grammar_module_failed_info">The grammar checker did not download. Check the connection, then open this panel again.</string>
+    <string name="ime_grammar_module_data_saver_info">The grammar checker is an extra part of the keyboard that downloads separately, and data saving is holding downloads.</string>
+    <!-- Name of GiellaLT, whose grammar checkers (Sámi languages, Faroese) the tool runs on the phone. -->
+    <string name="ime_grammar_giella_name" translatable="false">GiellaLT</string>
+    <string name="ime_grammar_languagetool_private_info">LanguageTool is never sent a password field or text typed in incognito, so nothing checks this field. Harper checks English here when it is on the list.</string>
+    <string name="ime_grammar_languagetool_data_saver_info">Data saving is holding online grammar checks, so LanguageTool is not asked. Harper checks English when it is on the list.</string>
+    <string name="ime_grammar_nothing_on_info">Every grammar checker is off. Switch one on in the Grammar check settings.</string>
+    <string name="ime_grammar_module_installing_toast">The grammar checker is downloading. Try again in a moment.</string>
+
+    <!-- AI panel: one tap actions that run on the text in the field. -->
+    <string name="ime_symbols_unicode_label">Unicode</string>
+    <string name="ime_symbols_unicode_search">Search</string>
+    <string name="ime_symbols_unicode_search_hint">A name or a code: arrow, U+2192</string>
+    <string name="ime_symbols_unicode_search_close">Close search</string>
+    <string name="ime_ai_model_label">Model:</string>
+    <!-- AI panel: the row that picks the language the Translate action writes in. -->
+    <string name="ime_ai_translate_to_label">Translate into:</string>
+    <string name="ime_ai_setup_body">Set up an AI provider in the settings of the tool to use AI.</string>
+    <string name="ime_ai_setup_local_body">Set up an AI provider, or download a model to your device. Both are in the settings of the tool.</string>
+    <string name="ime_ai_need_model_body">To use AI on your device, download a model in the settings of the tool first.</string>
+    <!-- Shown on the AI panel while a model downloads. %1$s is the name of the
+         model, for example "Gemma 4 E2B". -->
+    <string name="ime_ai_downloading_model">%1$s is downloading…</string>
+    <!-- Progress under the bar. %1$s is the part that is downloaded and %2$s is
+         the whole size, both already with their units, for example "1.2 GB". -->
+    <string name="ime_ai_download_bytes">%1$s of %2$s</string>
+    <!-- Shown when a download stopped and the user can start it again in the app. -->
+    <string name="ime_ai_download_paused">The download stopped. Start it again in the settings of the tool.</string>
+    <!-- Shown under the action chips. %1$s is the name of the AI provider. -->
+    <string name="ime_ai_idle_body">The actions run on the selected text, or on the whole field. They use %1$s.</string>
+    <!-- Shown when the field is empty and the actions are off. %1$s is the name
+         of an action that writes new text, usually Custom. -->
+    <string name="ime_ai_idle_empty_body">Type or select some text to use these actions. Press %1$s to write new text.</string>
+    <!-- The same, but no action can write new text: the user turned them off. -->
+    <string name="ime_ai_idle_empty_no_writer_body">Type or select some text to use these actions.</string>
+    <string name="ime_ai_custom_hint_text">Type an instruction. For example: “make this a haiku”</string>
+    <string name="ime_ai_custom_hint_empty">Type an instruction. For example: “write a haiku about rain”</string>
+    <!-- Shown beside the Run button. %1$s is the name of the AI provider. -->
+    <string name="ime_ai_custom_body">This runs on the selected text, or on the whole field. It uses %1$s.</string>
+    <!-- Shown beside the Run button when the field is empty. %1$s is the name of the AI provider. -->
+    <string name="ime_ai_custom_empty_body">The field is empty. This writes new text with %1$s.</string>
+    <string name="ime_ai_open_settings_action">Open settings</string>
+    <string name="ime_ai_download_model_action">Download a model</string>
+    <string name="ime_ai_run_action">Run</string>
+    <!-- Chip shown after an AI result replaced the user's text. Puts the user's own text back. -->
+    <string name="ime_ai_undo_rewrite">Undo rewrite</string>
+    <!-- Chip next to Run that opens a list of the instructions typed before. -->
+    <string name="ime_ai_recent_action">Recent</string>
+    <!-- Chip shown while that list is open: empties it. -->
+    <string name="ime_ai_recent_clear">Clear list</string>
+    <!-- Read out for the cross on one line of that list. -->
+    <string name="ime_ai_recent_forget">Remove from the list</string>
+    <string name="ime_ai_report_action">Report</string>
+    <!-- Checkbox that takes the markdown marks out of the result. -->
+    <string name="ime_ai_strip_markdown_label">Delete markdown</string>
+    <!-- Shown with a result that the model stopped in the middle, because it
+         used all of the tokens that it was given. -->
+    <!-- Shown under a result from the model on the phone that is exactly the
+         text it was given. Small models often miss mistakes. -->
+    <string name="ime_ai_on_device_unchanged">The model on your phone changed nothing. A small model can miss mistakes, so try a bigger one if you expected a change.</string>
+    <string name="ime_ai_truncated_notice">The model stopped early. Increase “Maximum response length” in the settings of the tool.</string>
+
+    <!-- AI panel: the two views of a result. -->
+    <!-- Chip that shows the text of the answer. -->
+    <string name="ime_ai_view_result">Result</string>
+    <!-- Chip that shows what the model added and deleted. -->
+    <string name="ime_ai_view_changes">Changes</string>
+    <!-- Count under the comparison: the two halves below, joined. Two counts
+         inflect separately and a plural can only carry one, so each half is its
+         own plural and this only puts them together. %1$s is the added half,
+         %2$s the deleted half. -->
+    <string name="ime_ai_diff_summary">%1$s, %2$s</string>
+    <!-- %1$d is the number of parts that the model added. A part is a word, or
+         one character in a language that does not put spaces between words. -->
+    <plurals name="ime_ai_diff_added">
+        <item quantity="one">%1$d added</item>
+        <item quantity="other">%1$d added</item>
+    </plurals>
+    <!-- %1$d is the number of parts that the model deleted. -->
+    <plurals name="ime_ai_diff_deleted">
+        <item quantity="one">%1$d deleted</item>
+        <item quantity="other">%1$d deleted</item>
+    </plurals>
+    <string name="ime_ai_diff_identical">No changes</string>
+    <string name="ime_ai_diff_too_long">The text is too long to compare. This shows the result.</string>
+
+    <!-- AI panel: what the request is doing while the user waits. -->
+    <string name="ime_ai_progress_thinking">Reasoning… The answer appears when the model is finished.</string>
+    <!-- %1$s is the name of the action, for example Rewrite. -->
+    <string name="ime_ai_progress_on_device">%1$s on your device… The first run also loads the model.</string>
+    <!-- %1$s is the name of the action, for example Rewrite. -->
+    <string name="ime_ai_progress_waiting">%1$s… Waiting for the first words.</string>
+    <!-- %1$s is the name of the action, for example Rewrite. -->
+    <string name="ime_ai_progress_running">%1$s…</string>
+    <!-- %1$d is the number of seconds since the request started. -->
+    <string name="ime_ai_progress_elapsed">%1$ds elapsed</string>
+    <!-- How much reasoning text arrived so far. %1$d is the number of characters. -->
+    <plurals name="ime_ai_progress_reasoning_chars">
+        <item quantity="one">%1$d character of reasoning</item>
+        <item quantity="other">%1$d characters of reasoning</item>
+    </plurals>
+    <!-- Joins the reasoning size (%1$s) and the elapsed time (%2$s) on one line. -->
+    <string name="ime_ai_progress_detail">%1$s · %2$s</string>
+
+    <!-- AI panel: what the keyboard says when a request cannot run. -->
+    <!-- Over the AI tool's hold menu of actions (#1890). -->
+    <string name="ime_ai_hold_menu_title">Run an AI action</string>
+    <string name="ime_ai_error_no_text">There is nothing to work on. Type some text first.</string>
+    <string name="ime_ai_error_empty_result">The model returned nothing.</string>
+    <!-- The keyboard stayed closed while the on-device or online model was still answering, so the answer was stopped to save battery. -->
+    <string name="ime_ai_error_stopped_hidden">Stopped because the keyboard was closed. Retry to run it again.</string>
+    <!-- Data saver held an AI request back. Retry is the panel's own action, and it means yes. -->
+    <string name="ime_ai_error_metered_ask">Data saver is on. Retry to send this over mobile data.</string>
+    <string name="ime_ai_error_metered_blocked">AI is turned off while you are on mobile data. You can change this in Settings, under Data saver.</string>
+    <string name="ime_voice_gemini_needs_key">Gemini voice typing needs a Gemini API key. Add one to its row on the voice list, or to Gemini on the AI list.</string>
+    <string name="ime_voice_server_metered_ask">Data saver is on. Press the microphone again to send your voice over mobile data.</string>
+    <string name="ime_voice_server_metered_blocked">The transcription server is turned off while you are on mobile data. You can change this in Settings, under Data saver.</string>
+    <string name="ime_ai_error_only_reasoning">The model used the whole response to reason. Try again, or turn on “Show reasoning” in the settings.</string>
+    <string name="ime_ai_error_request_failed">The request did not work</string>
+    <string name="ime_ai_error_model_missing">The selected model is gone. Download it again in the settings.</string>
+
+    <!-- Voice typing, from the keyboard service. -->
+    <string name="ime_service_voice_secure_field_toast">You cannot use voice typing in a password field</string>
+    <string name="ime_service_voice_error_busy">The microphone is busy. Close the other apps that use it and try again.</string>
+    <string name="ime_service_voice_error_language">Speech recognition does not support this language on your device.</string>
+    <string name="ime_service_voice_error_other">Speech recognition did not work. Try again.</string>
+    <!-- %1$d is the error number Android's speech recognizer gave, for example 5. -->
+    <string name="ime_service_voice_error_code">Speech recognition did not work (error %1$d). Try again, or choose a different voice engine.</string>
+    <!-- The keyboard has the microphone permission; the app that does the recognising does not. -->
+    <string name="ime_service_voice_error_recognizer_permission">The speech recognizer of your phone is not allowed to use the microphone. Allow it in the settings of your phone, or choose a different voice engine.</string>
+    <string name="ime_service_voice_mic_error">The keyboard cannot start the microphone. Close the other apps that use it and try again.</string>
+    <string name="ime_service_voice_transcribe_error">The transcription did not work. Try again.</string>
+    <string name="ime_service_voice_model_download_error">The download of the offline model did not work. Try again later.</string>
+
+    <!-- Handwriting on the keys, from the keyboard service. -->
+    <string name="ime_service_handwriting_need_model_toast">Download a handwriting model to write on the keyboard. The download is in Settings, under Handwriting.</string>
+    <string name="ime_service_handwriting_download_error">The download did not work. Check your connection and try again.</string>
+    <!-- The model is on the phone, but the recogniser failed to read the ink (it did not start, or a library would not load). -->
+    <string name="ime_service_handwriting_recognize_error">The handwriting recogniser did not start on this phone. Try again.</string>
+
+    <!-- Said once per layout, when a layout that keeps its own bottom row (a Japanese flick pad, a row edited in the layout editor) first shows its 🌐 key as the emoji key. %1$s is the layout's name. The quoted setting is "Emoji key instead of 🌐" under Layout & size > Bottom row keys. -->
+    <string name="ime_service_globe_opens_emoji_toast">On %1$s, the 🌐 key now opens emoji, as on your other layouts. To keep the 🌐 key, turn off “Emoji key instead of 🌐” in Layout &amp; size › Bottom row keys.</string>
+
+    <!-- Toolbar switches: what the keyboard says after a tap. -->
+    <string name="ime_service_incognito_field_toast">This field is always incognito</string>
+    <string name="ime_service_incognito_field_app_toast">Incognito: %1$s asked for it in this field, so nothing typed here is learned</string>
+    <string name="ime_service_incognito_switch_toast">Incognito is on. Tap the Incognito tool to turn it off</string>
+    <string name="ime_service_incognito_on_toast">Incognito is on. The keyboard does not learn what you type.</string>
+    <string name="ime_service_incognito_off_toast">Incognito is off</string>
+    <string name="ime_service_power_saving_on_toast">Power saving is on</string>
+    <string name="ime_service_resize_floating_toast">Dock the keyboard to resize it</string>
+    <!-- The One-handed tool was pressed with the phone sideways while the "Portrait only" setting holds the mode off there. -->
+    <string name="ime_service_one_handed_portrait_only_toast">One-handed mode is set to portrait only</string>
+    <!-- The One-handed tool was pressed on a screen shape (such as unfolded portrait) whose per-screen setting holds the mode off. -->
+    <string name="ime_service_one_handed_screen_off_toast">One-handed mode is off for this screen</string>
+    <string name="ime_service_power_saving_on_empty_toast">Power saving is on. No feature is set to stop yet.</string>
+    <string name="ime_service_power_saving_still_on_toast">Power saving stays on. The battery trigger is on.</string>
+    <string name="ime_service_power_saving_off_toast">Power saving is off</string>
+    <string name="ime_service_autocorrect_on_toast">Autocorrect is on</string>
+    <string name="ime_service_autocorrect_off_toast">Autocorrect is off</string>
+    <string name="ime_service_phonetic_english_on_toast">English words stay English</string>
+    <string name="ime_service_phonetic_english_off_toast">English words are only suggested</string>
+    <string name="ime_service_phonetic_english_needs_secondary_toast">Turn on English under Languages, %1$s, Also suggest from</string>
+    <string name="ime_service_phonetic_english_needs_layout_toast">Only for Avro and Hindi phonetic</string>
+    <string name="ime_service_ansi_on_toast">Bengali is written as ANSI, version %1$d</string>
+    <string name="ime_service_ansi_off_toast">Bengali is written as Unicode</string>
+    <string name="ime_service_legacy_font_on_toast">Writing for the %1$s font</string>
+    <string name="ime_service_legacy_font_off_toast">Writing Unicode</string>
+    <string name="ime_service_zawgyi_on_toast">Burmese is written as Zawgyi</string>
+    <string name="ime_service_zawgyi_off_toast">Burmese is written as Unicode</string>
+    <string name="ime_service_traditional_on_toast">Chinese is written in Traditional characters (繁體)</string>
+    <string name="ime_service_traditional_off_toast">Chinese is written in Simplified characters (简体)</string>
+    <!-- Dictation last resorts, on the voice panel under an error when the phone's recognizer would not start. %1$s is another keyboard's name, such as Gboard. -->
+    <string name="ime_voice_last_resort_keyboard">Use %1$s voice typing</string>
+    <string name="ime_voice_last_resort_window">Open the phone\'s voice window</string>
+    <string name="ime_service_kyujitai_on_toast">Japanese is written in the old character forms (舊字體)</string>
+    <string name="ime_service_kyujitai_off_toast">Japanese is written in the new character forms (新字体)</string>
+    <string name="ime_zawgyi_field_toast">Writing Zawgyi in this text box</string>
+    <string name="ime_zawgyi_paste_moved_toast">The pasted text is no longer before the cursor, so it was left as it is</string>
+    <string name="ime_service_selection_actions_on_toast">Selection actions are on</string>
+    <string name="ime_service_selection_actions_off_toast">Selection actions are off</string>
+    <!-- Shown when the Fancy text tool turns the fancy keyboard on. %1$s is the style name, such as Bold. -->
+    <string name="ime_service_fancy_on_style_toast">Fancy text is on: %1$s</string>
+    <string name="ime_service_fancy_on_toast">Fancy text is on</string>
+    <string name="ime_service_fancy_off_toast">Fancy text is off</string>
+    <string name="ime_service_flashlight_missing_toast">Your device has no flashlight</string>
+    <string name="khipro_glide_preparing_title">Khipro swipe typing</string>
+    <string name="khipro_glide_preparing_progress">Spelling your Bangla words for swiping: <xliff:g id="done" example="120000">%1$d</xliff:g> of <xliff:g id="total" example="451348">%2$d</xliff:g></string>
+    <string name="ime_service_already_in_settings_toast">You are already in the settings</string>
+    <!-- Shown the first time a tool order is saved for one keyboard mode. %1$s is the name of the mode. -->
+    <string name="ime_service_mode_tool_order_toast">The keyboard saved the tool order only for the %1$s mode. Other apps keep their own order.</string>
+
+    <!-- Tools: search, articles, exchange rates, QR codes. -->
+    <string name="ime_service_search_error">The search did not work</string>
+    <string name="ime_service_search_more_metered">Data saving is on, so no more results are fetched on mobile data</string>
+    <!-- Search by photo (#349): the camera tool's Search button. -->
+    <string name="ime_service_photo_search_no_app">No app on this phone can search with a photo</string>
+    <string name="ime_service_photo_search_no_browser">No browser on this phone can open the results</string>
+    <string name="ime_service_photo_search_sending">Sending the photo to the search site</string>
+    <string name="ime_service_photo_search_metered_ask">This connection is metered. To send the photo, press Search again.</string>
+    <string name="ime_service_photo_search_blocked">Data saver does not let web searches use this connection</string>
+    <string name="ime_service_wiki_article_error">The keyboard cannot load the article</string>
+    <string name="ime_service_currency_error">The keyboard cannot get the exchange rates. Check your connection.</string>
+    <string name="ime_service_translate_error">The translation did not work</string>
+    <string name="ime_service_qr_error">The keyboard cannot make the QR code</string>
+    <string name="ime_service_gallery_save_error">The keyboard cannot save to the gallery</string>
+    <!-- Shown when the device has no mail app for a report. %1$s is the support email address. -->
+    <string name="ime_service_no_email_app_toast">This device has no email app. Send reports to <xliff:g id="email" example="support@example.com">%1$s</xliff:g>.</string>
+    <!-- The line the typing test writes into the field. %1$d is words per minute, %2$d the accuracy in percent, %3$s the test settings. -->
+    <!-- "WPM" is a unit symbol and the second number is followed by the percent sign: neither
+         number is followed by a countable noun, so no plural. -->
+    <string name="ime_service_typing_result_text" tools:ignore="PluralsCandidate">%1$d WPM · %2$d%% accuracy (%3$s)</string>
+    <!-- The test's config label with its language, e.g. "30s, বাংলা"; English goes unnamed. -->
+    <string name="ime_service_typing_config_language">%1$s, %2$s</string>
+
+    <!-- Plugins panel, from the keyboard service. -->
+    <string name="ime_service_plugins_off_notice">Plugins are turned off. Turn them on in Settings to install and run them.</string>
+    <string name="ime_service_plugins_all_off_notice">Every plugin you installed is turned off. Turn one on under Manage plugins.</string>
+    <!-- %1$s is a comma-separated list of plugin names. -->
+    <string name="ime_service_plugins_retired_notice">Plugins are now written in Python, so these Lua plugins were removed: %1$s. Settings › Plugins keeps their data.</string>
+
+    <!-- GIFs, stickers and images the keyboard sends or saves. -->
+    <string name="ime_service_sticker_pack_default_name">My stickers</string>
+    <string name="ime_service_sticker_saved_toast">Saved to your stickers</string>
+    <string name="ime_service_gif_favourite_added_toast">Added to favourites</string>
+    <string name="ime_service_gif_favourite_removed_toast">Removed from favourites</string>
+    <!-- The offline GIF pack that GIFs saved from the GIF panel go into. -->
+    <string name="ime_service_gif_offline_pack_name">Saved GIFs</string>
+    <string name="ime_service_gif_offline_added_toast">Added to offline GIFs</string>
+    <!-- Saved, but the user has the offline GIFs turned off in the GIF tool's provider list. -->
+    <string name="ime_service_gif_offline_added_hidden_toast">Added to offline GIFs. To see them, turn on Offline GIF packs in the GIF providers.</string>
+    <string name="ime_service_gif_offline_already_toast">This GIF is already in offline GIFs</string>
+    <string name="ime_service_gif_offline_removed_toast">Removed from offline GIFs</string>
+    <string name="ime_service_gif_offline_remove_failed_toast">The keyboard cannot remove this GIF</string>
+    <string name="ime_service_gif_offline_no_space_toast">Not enough free space to add this GIF to offline GIFs</string>
+    <!-- The file that came back is not a GIF or a WebP picture. -->
+    <string name="ime_service_gif_offline_not_gif_toast">This file is not a GIF, so it cannot be added</string>
+    <string name="ime_service_gif_offline_failed_toast">The keyboard cannot add this GIF. Check your connection, then try again.</string>
+    <string name="ime_service_sticker_pack_full_toast">That pack is full</string>
+    <string name="ime_service_sticker_pack_missing_toast">That pack is gone</string>
+    <string name="ime_service_sticker_save_error_toast">The keyboard cannot save that sticker</string>
+    <string name="ime_service_sticker_save_not_allowed_toast">KLIPY and GIPHY stickers can\'t be saved to your packs. Their rules don\'t allow apps to keep copies.</string>
+    <string name="ime_service_sticker_missing_toast">The file of that sticker is gone</string>
+    <string name="ime_service_media_fetch_error">The keyboard cannot get results</string>
+    <string name="ime_service_media_download_error_toast">The download did not work. Check your connection.</string>
+
+    <!-- Clipboard: what the keyboard says when it copies or pastes for you. -->
+    <string name="ime_service_null_field_copy_toast">This app keeps its text from the keyboard. Use its own Copy.</string>
+    <string name="ime_service_copied_toast">Copied</string>
+    <string name="ime_service_copied_paste_toast">Copied. You can paste it anywhere.</string>
+    <string name="ime_service_file_copy_error_toast">The keyboard cannot copy that file</string>
+    <string name="ime_service_file_not_accepted_toast">This app does not accept files here. The keyboard copied the file. Paste it instead.</string>
+    <!-- GIF is an image format. Keep it as it is. The keyboard shows this
+         while it changes an animated sticker to a GIF file. It does that for
+         an app that does not play an animated sticker as it is. -->
+    <string name="ime_service_converting_to_sticker_toast">The keyboard makes this into a sticker WhatsApp can take…</string>
+    <string name="ime_service_converting_to_gif_toast">The keyboard sends this animated sticker as a GIF, so that it moves in this app…</string>
+    <string name="ime_service_image_not_accepted_toast">This app does not accept images here. The keyboard copied the image. Paste it instead.</string>
+    <string name="ime_service_folder_insert_toast">The keyboard cannot insert a folder. It typed the name and copied the folder for you to paste.</string>
+    <!-- Stands in for the name of a copied file when the file has no name. -->
+    <string name="ime_service_clip_file_unnamed_label">Unnamed</string>
+
+    <!-- The optional keyboard controls in the notification shade: a way back to
+         the keyboard from a window that has no text field in it. -->
+    <string name="ime_controls_title">Keyboard controls</string>
+    <string name="ime_controls_body">Tap to bring the keyboard back</string>
+    <string name="ime_controls_pinned_body">Kept on screen. Tap to bring it back.</string>
+    <string name="ime_controls_show">Show</string>
+    <string name="ime_controls_unpin">Unpin</string>
+    <string name="ime_controls_switch">Switch keyboard</string>
+
+    <!-- The floating button over other apps (#374, #697, #755). The labels
+         name its actions: what a screen reader says for the button, and the
+         names in its quick menu and on its settings page. -->
+    <string name="ime_summon_button_label">Show keyboard</string>
+    <string name="ime_summon_button_hide_label">Hide keyboard</string>
+    <string name="ime_ai_button_label">Ask AI about this screen</string>
+    <string name="ime_floating_menu_label">Quick menu</string>
+    <string name="ime_floating_lookup_label">Look up a word</string>
+    <string name="ime_floating_translate_screen_label">Translate the screen</string>
+    <!-- Translate the screen (#1592): the bar over the app, and the translations over its text. -->
+    <string name="ime_screen_translate_reading">Reading the screen…</string>
+    <string name="ime_screen_translate_working">Translating…</string>
+    <string name="ime_screen_translate_nothing">There is no text here that the keyboard can read. Games, pictures, video and apps that hide their text cannot be translated.</string>
+    <!-- %1$s is the language the Translate tool translates into. -->
+    <string name="ime_screen_translate_same">There is nothing here to translate into %1$s</string>
+    <string name="ime_screen_translate_partly">Some of the text was not translated</string>
+    <string name="ime_screen_translate_models">The translator on this phone needs a download for this text. Open the Translate settings to get it.</string>
+    <string name="ime_screen_translate_settings">Open the Translate settings</string>
+    <string name="ime_screen_translate_original">Show the original</string>
+    <string name="ime_screen_translate_show">Show the translation</string>
+    <string name="ime_screen_translate_copy">Copy the translation</string>
+    <!-- The language chip on the Translate the screen bar. %1$s is the language it translates into. -->
+    <string name="ime_screen_translate_language_desc">Translating into %1$s. Tap to pick another language</string>
+    <string name="ime_screen_translate_language_title">Translate into</string>
+    <!-- What a tap, and a press and hold, on one translation do, for a screen reader. -->
+    <string name="ime_screen_translate_whole">Show all of it</string>
+    <string name="ime_screen_translate_with_original">Show it with the original</string>
+    <string name="ime_screen_translate_unavailable">This version of WM Keyboard cannot read the screen</string>
+    <string name="ime_floating_write_clip_label">Write a clip</string>
+    <string name="ime_floating_pick_hint">Tap a word to look it up</string>
+    <string name="ime_floating_pick_nothing">There is no text there to look up</string>
+    <string name="ime_screenshot_failed">Android did not take the screenshot</string>
+    <string name="ime_floating_hide_label">Hide the button</string>
+    <string name="ime_floating_none_label">Nothing</string>
+    <string name="ime_floating_close_menu">Close menu</string>
+    <string name="ime_floating_dismiss_target">Drop here to hide the button</string>
+    <string name="ime_floating_menu_empty">The quick menu is empty. Add actions to it in the floating button settings.</string>
+    <string name="ime_floating_button_hidden_toast">Floating button hidden until the keyboard next opens</string>
+    <!-- The button while another keyboard is in use (Stay with other keyboards). -->
+    <string name="ime_floating_away_hidden">Floating button hidden until you switch keyboards again</string>
+    <string name="ime_floating_away_failed">Android did not switch to WM Keyboard. Pick it in Android\'s keyboard list and try again.</string>
+    <string name="ime_floating_button_hidden_open_toast">Floating button hidden until the keyboard closes</string>
+    <!-- Dropping on the cross set to a time (Telegram 17339). -->
+    <plurals name="ime_floating_button_hidden_seconds_toast">
+        <item quantity="one">Floating button hidden for %1$d second</item>
+        <item quantity="other">Floating button hidden for %1$d seconds</item>
+    </plurals>
+    <plurals name="ime_floating_button_hidden_minutes_toast">
+        <item quantity="one">Floating button hidden for %1$d minute</item>
+        <item quantity="other">Floating button hidden for %1$d minutes</item>
+    </plurals>
+    <!-- Dropping on the cross set to Turn it off. -->
+    <string name="ime_floating_button_off_toast">Floating button turned off. Turn it back on in the keyboard\'s settings, under Floating button</string>
+    <!-- A slot that opens an app (#922), named here only when the app is gone. -->
+    <string name="ime_floating_app_label">Open an app</string>
+    <string name="ime_floating_app_missing">That app is no longer installed</string>
+    <string name="ime_floating_pair_label">Open an app pair</string>
+    <string name="ime_floating_applet_name">%1$s in a box</string>
+    <string name="ime_floating_system_back">Back</string>
+    <string name="ime_floating_system_recents">Recent apps</string>
+    <string name="ime_floating_system_app_drawer">App drawer</string>
+    <string name="ime_floating_system_notifications">Notifications</string>
+    <string name="ime_floating_system_quick_settings">Quick settings</string>
+    <string name="ime_floating_system_home">Home</string>
+    <string name="ime_floating_system_lock_screen">Lock screen</string>
+    <string name="ime_floating_system_power_dialog">Power menu</string>
+    <string name="ime_floating_system_failed">Android did not press that button</string>
+    <!-- The floating button's phone controls (#1326). -->
+    <string name="ime_floating_device_ringer">Ringer mode</string>
+    <string name="ime_floating_device_volume">Volume panel</string>
+    <string name="ime_floating_device_wifi">Wi-Fi</string>
+    <string name="ime_floating_device_data">Mobile data</string>
+    <string name="ime_floating_device_bluetooth">Bluetooth</string>
+    <string name="ime_floating_device_hotspot">Hotspot</string>
+    <string name="ime_floating_device_ringer_desc">Ring, vibrate and silent, in turn</string>
+    <string name="ime_floating_device_volume_desc">Opens Android\'s volume panel, with every volume slider</string>
+    <string name="ime_floating_device_wifi_desc">Turns Wi-Fi on or off</string>
+    <string name="ime_floating_device_wifi_panel_desc">Opens Android\'s Wi-Fi panel</string>
+    <string name="ime_floating_device_data_desc">Turns mobile data on or off</string>
+    <string name="ime_floating_device_data_panel_desc">Opens Android\'s internet panel</string>
+    <string name="ime_floating_device_bluetooth_desc">Turns Bluetooth on or off</string>
+    <string name="ime_floating_device_bluetooth_page_desc">Opens Android\'s Bluetooth page</string>
+    <string name="ime_floating_device_hotspot_desc">Opens Android\'s hotspot page</string>
+    <string name="ime_floating_device_play_pause">Play or pause</string>
+    <string name="ime_floating_device_previous_track">Previous track</string>
+    <string name="ime_floating_device_next_track">Next track</string>
+    <string name="ime_floating_device_play_pause_desc">Plays or pauses the music or video that is playing, or last played</string>
+    <string name="ime_floating_device_previous_track_desc">Goes back a track in the music that is playing</string>
+    <string name="ime_floating_device_next_track_desc">Skips to the next track in the music that is playing</string>
+    <!-- After a page or panel description above, in builds with Shizuku or root support. -->
+    <string name="ime_floating_device_shell_hint">%1$s. Allow the keyboard in Shizuku, or turn on Use root, and it switches it itself</string>
+    <!-- Toasts: "Wi-Fi on", "Bluetooth off". %1$s is the control's name above. -->
+    <string name="ime_floating_device_on">%1$s on</string>
+    <string name="ime_floating_device_off">%1$s off</string>
+    <string name="ime_floating_ringer_ring">Ring</string>
+    <string name="ime_floating_ringer_vibrate">Vibrate</string>
+    <string name="ime_floating_ringer_silent">Silent</string>
+    <string name="ime_floating_device_failed">Android did not allow that</string>
+    <string name="ime_applet_back">Back</string>
+    <string name="ime_applet_close">Close the box</string>
+    <string name="ime_applet_open_in_keyboard">Open in the keyboard</string>
+    <string name="ime_applet_pop_out">Open in a floating box</string>
+    <string name="ime_applet_resize">Drag to resize</string>
+    <string name="ime_applet_roll_up">Roll up to the title bar</string>
+    <string name="ime_applet_roll_down">Roll back down</string>
+    <string name="ime_applet_see_through">See through: taps reach the app under the box</string>
+    <string name="ime_applet_solid">Make <xliff:g id="tool" example="Notes">%1$s</xliff:g> solid again</string>
+    <string name="ime_applet_tuck">Tuck into the edge</string>
+    <!-- The tab a floating box leaves on the screen's edge. %1$s is the tool's name, for example Calculator. -->
+    <string name="ime_applet_untuck">Bring back <xliff:g id="tool" example="Calculator">%1$s</xliff:g></string>
+    <string name="ime_applet_copied">Copied</string>
+    <!-- A key, paste or dictated phrase that does not fit a text box of the keyboard's own. %1$d is how many characters the box can have. -->
+    <string name="ime_capture_full_toast">There\'s no room for that. This box holds <xliff:g id="limit" example="20,000">%1$,d</xliff:g> characters, so nothing was changed.</string>
+    <!-- An edited or combined clip is longer than the clipboard history keeps. Longest clip kept is the name of a setting. -->
+    <string name="ime_clip_too_long_toast">This is longer than the <xliff:g id="limit" example="4,000">%1$,d</xliff:g> characters the clipboard keeps in one clip, so nothing was saved. You can shorten it, or check Longest clip kept in the Clipboard settings.</string>
+    <!-- The keyboard could not send the text to the app. -->
+    <string name="ime_paste_failed_toast">This text couldn\'t be sent to the app, so nothing was pasted. It may be too long to paste in one go.</string>
+    <!-- A Copy, a Cut, or a note made from the field's text, in an app that is too slow to answer the keyboard. -->
+    <string name="ime_field_busy_toast">This app isn\'t answering the keyboard, so nothing was done. Try again in a moment.</string>
+    <!-- While the keyboard keeps its copies private. The app's own Copy puts the text on Android's clipboard. -->
+    <string name="ime_private_copy_part">The keyboard can\'t be sure it has all of the text, so nothing was copied or cut. The app\'s own Copy can still copy it, but to Android\'s clipboard.</string>
+    <string name="ime_private_copy_unreadable">This app doesn\'t let the keyboard read what\'s selected, so nothing was copied. Turn off Keep the keyboard\'s copies private to copy here.</string>
+    <string name="ime_floating_pair_name">%1$s + %2$s</string>
+    <string name="ime_floating_pair_missing">One of the two apps is no longer installed</string>
+    <!-- A slot that opens a ring of its own (#923), named here only when it has no name. -->
+    <string name="ime_floating_category_label">Category</string>
+    <!-- A floating button slot that opens one of the installed plugins, named by the plugin once it is installed. -->
+    <string name="ime_floating_plugin_label">Plugin</string>
+    <string name="ime_floating_category_empty">This category is empty. Add actions to it in the floating button settings.</string>
+    <string name="ime_floating_back_menu">Back to the quick menu</string>
+
+    <!-- Toasts when the user presses their pick-mode key on a physical keyboard. In pick mode the number keys select suggestions. -->
+    <string name="ime_hw_pick_mode_on_toast">Pick mode on: number keys select suggestions, Shift types the number</string>
+    <string name="ime_hw_pick_mode_off_toast">Pick mode off</string>
+
+    <!-- What holding a greyed-out button on the keyboard says: why it cannot
+         be pressed yet. Short sentences, read in a small bubble. -->
+    <string name="ime_disabled_no_more_words">The strip already has every word there is for this.</string>
+    <string name="ime_disabled_translate_nothing">Nothing is translated yet. Type or paste the text to translate first.</string>
+    <string name="ime_disabled_translate_empty_box">The box is empty, or its translation is still on its way.</string>
+    <string name="ime_disabled_translate_same_language">The text is already in the language you translate to.</string>
+    <string name="ime_disabled_media_app_blocks">The app that is playing does not allow this.</string>
+    <string name="ime_disabled_media_seek">The app that is playing does not let other apps move to a point in this track.</string>
+    <!-- KDE Connect panel: why a way to reach the computer is greyed out. "KDE Connect" and the plugin names are as KDE Connect's own settings show them. -->
+    <string name="ime_disabled_kde_keys">The computer does not take typing from the phone right now. Turn on Remote keyboard in KDE Connect on the computer.</string>
+    <string name="ime_disabled_kde_clipboard">The computer does not take the clipboard. Turn on Clipboard sync in KDE Connect on the computer.</string>
+    <string name="ime_disabled_kde_share">The computer does not take text or files. Turn on Share and receive in KDE Connect on the computer.</string>
+    <string name="ime_disabled_voice_undo">Nothing to undo yet. Undo takes back the last phrase you spoke.</string>
+    <string name="ime_disabled_correction_invalid">Type a different word to correct to. The word being corrected needs at least 3 letters, and the fix can be one word, or two for a missed space.</string>
+    <string name="ime_word_correct_saved">\"<xliff:g id="typed" example="kagay">%1$s</xliff:g>\" will be corrected to \"<xliff:g id="fixed" example="lagay">%2$s</xliff:g>\"</string>
+    <string name="ime_disabled_spell_unchanged">Change the spelling first. An empty or unchanged spelling has nothing to apply.</string>
+    <string name="ime_disabled_clip_tidy">Select a text clip first. Tidy works on text, not on images.</string>
+    <string name="ime_disabled_clip_combine">Select two or more text clips to combine them.</string>
+    <string name="ime_disabled_clip_ask_ai">Select a text clip first. Ask AI sends text, and not clips marked sensitive.</string>
+    <string name="ime_disabled_clip_share">Select a text clip or a picture to share it. Clips marked sensitive are not shared.</string>
+    <string name="ime_service_privacy_shade_floating_toast">The privacy shade works with the docked keyboard. Dock the keyboard first.</string>
+    <string name="ime_privacy_shade_hint">Drag the handle up to see the last lines</string>
+    <string name="ime_two_thumb_retype_refused">Couldn\'t retype: the word before the caret couldn\'t be read back, so Backspace deleted a character</string>
+    <string name="ime_retype_last_finished_unavailable">Can\'t find the last finished word right before this one. Move the cursor to the end of the word to retype it.</string>
+    <string name="ime_two_thumb_undo_changed">The word changed after it was typed, so Backspace deleted a character instead of undoing a gesture</string>
+</resources>

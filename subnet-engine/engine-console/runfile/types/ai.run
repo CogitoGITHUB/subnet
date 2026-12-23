@@ -1,0 +1,36 @@
+title start
+kind: ai
+AI conversation: write hello.txt
+title end
+
+prompt start
+name: prompt-write-hello
+write hello.txt with the word hi
+prompt end
+
+thought start
+name: thought-plan
+I will write the file first, then check that it is there.
+thought end
+
+tool start
+name: tool-write
+tool: write
+kind: edit
+status: completed
+locations: hello.txt
+args: {"path":"hello.txt","content":"hi"}
+Created hello.txt
+tool end
+
+permission start
+name: permission-write
+request: write hello.txt
+options: allow_once=Allow once; reject_once=Reject
+decision: allow_once
+permission end
+
+answer start
+name: answer-done
+done
+answer end

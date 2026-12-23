@@ -1,0 +1,209 @@
+#![deny(unsafe_code)]
+#![deny(missing_docs)]
+#![deny(rustdoc::broken_intra_doc_links)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+#![cfg_attr(not(test), warn(clippy::unwrap_used))]
+
+//! # Overview
+//!
+//! `daemon` implements the rsync daemon mode (`--daemon`), providing a TCP
+//! listener that accepts rsync protocol connections, performs `@RSYNCD:`
+//! greeting negotiation with protocol `33`, serves `#list` module listings,
+//! authenticates `auth users` via challenge/response backed by a secrets
+//! file (with strict-modes permission enforcement), and executes file
+//! transfers natively using the Rust transfer engine.
+//!
+//! Both legacy ASCII and modern binary protocol negotiation (protocols ≥ 30)
+//! are supported. The daemon handles per-module access control, chroot,
+//! uid/gid mapping, and configuration via `oc-rsyncd.conf`.
+//!
+//! # Design
+//!
+//! - [`run`] mirrors upstream `rsyncd` by accepting argument iterators together
+//!   with writable handles for standard output and error streams.
+//! - [`DaemonConfig`] stores the caller-provided daemon arguments. A
+//!   [`DaemonConfigBuilder`] provides a fluent API for assembling the
+//!   configuration with branding, arguments, and default-path control.
+//! - The runtime honours the branded `OC_RSYNC_CONFIG` and
+//!   `OC_RSYNC_SECRETS` environment variables and falls back to the legacy
+//!   `RSYNCD_CONFIG`/`RSYNCD_SECRETS` overrides when the branded values are
+//!   unset. When no explicit configuration path is provided via CLI or
+//!   environment variables, the daemon attempts to load
+//!   `/etc/oc-rsync/oc-rsyncd.conf` so packaged defaults align with production
+//!   deployments. If that path is absent the daemon also checks the legacy
+//!   `/etc/rsyncd.conf` so existing installations continue to work during the
+//!   transition to the prefixed configuration layout.
+//! - [`run_daemon`] parses command-line arguments, binds a TCP listener, and
+//!   serves one or more connections. It recognises both the legacy ASCII
+//!   prologue and the binary negotiation used by modern clients, ensuring
+//!   graceful diagnostics regardless of the handshake style. Requests for
+//!   `#list` reuse the configured module table, and module transfers are
+//!   executed natively via the Rust transfer engine.
+//! - Authentication mirrors upstream rsync: the daemon issues a base64-encoded
+//!   challenge, verifies the client's response against the configured secrets
+//!   file, and supports SHA-512, SHA-256, SHA-1, MD5, and MD4 digest
+//!   algorithms negotiated via the greeting line.
+//! - A dedicated help renderer returns a description of supported daemon
+//!   capabilities, adjusting branding based on the invoked binary name.
+//!
+//! # Process Model
+//!
+//! Upstream rsync forks a child process per connection
+//! (`socket.c:start_accept_loop()`), so a crash in one transfer only kills
+//! that child while the parent continues accepting connections. The TCP
+//! daemon forks per connection on Unix as well.
+//!
+//! Deviation from upstream: Windows has no `fork`, and the opt-in async
+//! listener (`run_async_daemon`) runs sessions inside the daemon process.
+//! There each session handler is wrapped in `std::panic::catch_unwind`: a
+//! panic in one connection is caught, logged to the daemon log file, and the
+//! thread exits while the daemon keeps serving other connections. A second
+//! layer in `join_worker` catches any panic that escapes `catch_unwind` via
+//! `JoinHandle::join`.
+//!
+//! See `docs/DAEMON_PROCESS_MODEL.md` for a full comparison including
+//! operational recommendations.
+//!
+//! # Invariants
+//!
+//! - Diagnostics are routed through [`core::message`] so trailers and
+//!   source locations follow workspace conventions.
+//! - `run` never panics. I/O failures propagate as exit code `1` with the
+//!   original error rendered verbatim.
+//! - [`DaemonError::exit_code`] always matches the exit code embedded within the
+//!   associated [`core::message::Message`].
+//! - `run_daemon` configures read and write timeouts on accepted sockets so
+//!   handshake deadlocks are avoided, mirroring upstream rsync's timeout
+//!   handling expectations.
+//!
+//! # Errors
+//!
+//! Parsing failures surface as exit code `1` and emit the `clap`-generated
+//! diagnostic. Transfer errors use the exit code matching the upstream rsync
+//! error category (e.g., `10` for socket I/O, `2` for protocol errors).
+//!
+//! # Examples
+//!
+//! Render the `--version` banner into an in-memory buffer.
+//!
+//! ```
+//! use daemon::run;
+//!
+//! let mut stdout = Vec::new();
+//! let mut stderr = Vec::new();
+//! let status = run(
+//!     [
+//!         core::branding::daemon_program_name(),
+//!         "--version",
+//!     ],
+//!     &mut stdout,
+//!     &mut stderr,
+//! );
+//!
+//! assert_eq!(status, 0);
+//! assert!(stderr.is_empty());
+//! assert!(!stdout.is_empty());
+//! ```
+//!
+//! Launching the daemon binds a TCP listener (defaulting to `0.0.0.0:873`),
+//! accepts a legacy connection, and responds with an explanatory error.
+//! `run_daemon` forks a child per connection, so it must run on the process's
+//! only thread. The client therefore connects and queues its lines before the
+//! daemon starts, and reads the replies once `--once` has served it.
+//!
+//! ```
+//! use daemon::{run_daemon, DaemonConfig};
+//! use std::io::{BufRead, BufReader, Write};
+//! use std::net::{TcpListener, TcpStream};
+//!
+//! # fn demo() -> Result<(), Box<dyn std::error::Error>> {
+//! # unsafe {
+//! #     std::env::set_var("OC_RSYNC_DAEMON_FALLBACK", "0");
+//! #     std::env::set_var("OC_RSYNC_FALLBACK", "0");
+//! # }
+//!
+//! let listener = TcpListener::bind("127.0.0.1:0")?;
+//! let port = listener.local_addr()?.port();
+//!
+//! let mut stream = TcpStream::connect(("127.0.0.1", port))?;
+//! stream.write_all(b"@RSYNCD: 33.0 sha512 sha256 sha1 md5 md4\n")?;
+//! // Send a non-existent module name
+//! stream.write_all(b"module\n")?;
+//!
+//! let config = DaemonConfig::builder()
+//!     .disable_default_paths()
+//!     .arguments(["--port", &port.to_string(), "--once", "--no-detach"])
+//!     .pre_bound_listener(listener)
+//!     .build();
+//! run_daemon(config).expect("daemon run succeeds");
+//!
+//! let mut reader = BufReader::new(stream);
+//! let mut line = String::new();
+//! reader.read_line(&mut line)?;
+//! assert_eq!(line, "@RSYNCD: 33.0 sha512 sha256 sha1 md5 md4\n");
+//! // For unknown modules, daemon sends @ERROR directly (no OK for unknown modules)
+//! line.clear();
+//! reader.read_line(&mut line)?;
+//! assert!(line.starts_with("@ERROR:"));
+//! // Upstream never follows @ERROR with @RSYNCD: EXIT: the client treats
+//! // @ERROR as fatal (clientserver.c:424-430), so the socket just closes.
+//! line.clear();
+//! assert_eq!(reader.read_line(&mut line)?, 0);
+//! # Ok(())
+//! # }
+//! # demo().unwrap();
+//! ```
+
+#[cfg(feature = "async-daemon")]
+#[cfg_attr(docsrs, doc(cfg(feature = "async-daemon")))]
+pub mod async_listener;
+/// Daemon mode challenge-response authentication matching upstream rsync 3.5.1.
+pub mod auth;
+mod cli;
+mod config;
+/// Typed daemon connection lifecycle state machine.
+pub mod connection;
+/// Parent-to-child hand-off of one accepted connection on Windows.
+pub mod connection_handoff;
+mod daemon;
+/// Unified stream abstraction for plain TCP and stdio connections.
+pub mod daemon_stream;
+mod error;
+mod posix_path;
+mod systemd;
+
+/// Test-only accessors for the LSM-SECCOMP worker filter.
+///
+/// Exposes [`apply_worker_seccomp_filter`], [`worker_seccomp_allowlist`],
+/// and [`SeccompOutcome`] so the daemon integration tests can install the
+/// production filter inside a forked child without duplicating its
+/// rule set. Public, but gated on `daemon-seccomp`; not part of the
+/// crate's stable surface.
+///
+/// [`apply_worker_seccomp_filter`]: seccomp_test_support::apply_worker_seccomp_filter
+/// [`worker_seccomp_allowlist`]: seccomp_test_support::worker_seccomp_allowlist
+/// [`SeccompOutcome`]: seccomp_test_support::SeccompOutcome
+#[cfg(all(target_os = "linux", feature = "daemon-seccomp"))]
+#[cfg_attr(docsrs, doc(cfg(all(target_os = "linux", feature = "daemon-seccomp"))))]
+pub mod seccomp_test_support {
+    pub use crate::daemon::{
+        SeccompOutcome, apply_worker_seccomp_filter, worker_seccomp_allowlist,
+    };
+}
+
+#[cfg(test)]
+mod test_env;
+
+#[cfg(test)]
+mod tests;
+
+pub use cli::{exit_code_from, run};
+pub use config::{DaemonConfig, DaemonConfigBuilder};
+#[cfg(feature = "async-daemon")]
+#[cfg_attr(docsrs, doc(cfg(feature = "async-daemon")))]
+pub use daemon::run_async_daemon;
+#[cfg(windows)]
+pub use daemon::run_daemon_session_child;
+pub use daemon::{is_daemon_parameter, run_daemon, run_daemon_stdio};
+pub use daemon_stream::{DaemonStream, StdioPair};
+pub use error::DaemonError;

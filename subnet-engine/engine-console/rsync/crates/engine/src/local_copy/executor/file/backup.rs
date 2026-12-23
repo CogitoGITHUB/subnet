@@ -1,0 +1,1056 @@
+//! Backup file creation for `--backup` and `--backup-dir`.
+//!
+//! Computes backup paths (with optional suffix and directory prefix) and
+//! creates the backup copy or symlink before the destination is overwritten.
+//!
+//! upstream: backup.c:make_backup() - backup path computation and creation
+
+use std::ffi::{OsStr, OsString};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use crate::local_copy::LocalCopyError;
+use crate::local_copy::context::BackupStrategy;
+#[cfg(not(unix))]
+use crate::local_copy::create_symlink;
+
+/// Duplicates a destination's pre-transfer bytes into the operator-named
+/// backup path, resolving that path with the ownership walk and confining the
+/// result to the session's confinement root.
+///
+/// Used by the `--inplace --backup` paths, where the destination inode is
+/// rewritten in place rather than replaced, so the pre-image must be COPIED
+/// aside instead of renamed.
+///
+/// upstream: generator.c:2323-2344 and generator.c:2371-2400 - the in-place
+/// backup BYPASSES `make_backup()`, so the generator raises
+/// `operator_path_resolve` around `get_backup_name()` and the `copy_file()` /
+/// `do_open_at()` that follow, clearing it again on every exit path. Without
+/// it the open of `backupptr` resolves with libc and FOLLOWS a symlink planted
+/// at the `--backup-dir` leaf. `std::fs::copy` has exactly that behaviour,
+/// which is what upstream's `operator-path-inplace-backup-dir` cell observes as
+/// an escape out of the transfer tree.
+///
+/// `operator_path_resolve` is BOTH halves of upstream's rule, so the open is
+/// the confined one: the ownership walk follows a trusted-owned symlink by
+/// design, and a non-chrooted daemon's own `--backup-dir` entries are
+/// trusted-owned by construction, so ownership alone would let a backup entry
+/// pointing outside the module carry an in-module file's contents out of it
+/// (syscall.c:245-291 `abspath_outside_confinement()`). A session with no
+/// confinement root - every plain local client - is unaffected: there is
+/// nothing to be outside of.
+///
+/// Permissions are taken from the source and applied through the open
+/// descriptor, matching `fs::copy` (and upstream's
+/// `copy_file(..., back_file->mode)`) without ever re-resolving the path the
+/// walk has already vetted.
+///
+/// The source is read beneath the pinned destination, as upstream's
+/// `copy_file()` opens it by a name relative to the destination it entered
+/// (util1.c:411-412), so a destination swapped after the walk cannot hand
+/// another directory's file to the backup. Its metadata comes from the open
+/// descriptor before the copy, so it describes the bytes that were copied,
+/// and is returned for the caller's `set_file_attrs()` on the backup.
+///
+/// Any previous backup at `backup_path` is unlinked first and the new one is
+/// created exclusively, as upstream does (generator.c:2383-2396,
+/// util1.c:347-376 `unlink_and_reopen()`): a name that is not a removable file
+/// - a directory, say - fails the unlink instead of being written through.
+///
+/// The error names the step that failed, so a caller can print upstream's
+/// `unlink %s` or `open %s` line. A vanished source fails the
+/// [`BackupCopyStep::Source`] step with [`io::ErrorKind::NotFound`], so callers
+/// keep their "nothing to back up" arm.
+pub fn copy_pre_image_to_backup(
+    source: &Path,
+    backup_path: &Path,
+) -> Result<fs::Metadata, BackupCopyError> {
+    let failed = |step| move |error| BackupCopyError { step, error };
+    let mut reader =
+        fast_io::destination_at::open_read(source).map_err(failed(BackupCopyStep::Source))?;
+    let source_meta = reader.metadata().map_err(failed(BackupCopyStep::Source))?;
+    let permissions = source_meta.permissions();
+
+    remove_previous_backup(backup_path).map_err(failed(BackupCopyStep::Unlink))?;
+
+    #[cfg(unix)]
+    let mut writer = {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        // Mask to the permission bits: `mode()` carries the file-type bits too,
+        // and only the low 12 are meaningful as an `O_CREAT` mode.
+        fast_io::operator_open_create_new_confined(backup_path, permissions.mode() & 0o7777)
+            .map_err(failed(BackupCopyStep::Create))?
+    };
+    // Non-Unix has no ownership walk to run; degrade to a plain create, as the
+    // other operator-path helpers do.
+    #[cfg(not(unix))]
+    let mut writer = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(backup_path)
+        .map_err(failed(BackupCopyStep::Create))?;
+
+    io::copy(&mut reader, &mut writer).map_err(failed(BackupCopyStep::Copy))?;
+    writer
+        .set_permissions(permissions)
+        .map_err(failed(BackupCopyStep::Copy))?;
+    Ok(source_meta)
+}
+
+/// The step of [`copy_pre_image_to_backup`] that failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupCopyStep {
+    /// Opening or stating the pre-image.
+    Source,
+    /// Removing the previous backup (upstream's `unlink %s`).
+    Unlink,
+    /// Creating the new backup (upstream's `open %s`).
+    Create,
+    /// Copying the bytes or applying the mode.
+    Copy,
+}
+
+/// A failed [`copy_pre_image_to_backup`]: the step and its I/O error.
+#[derive(Debug)]
+pub struct BackupCopyError {
+    /// The step that failed.
+    pub step: BackupCopyStep,
+    /// The error that step returned.
+    pub error: io::Error,
+}
+
+impl From<BackupCopyError> for io::Error {
+    fn from(failure: BackupCopyError) -> Self {
+        failure.error
+    }
+}
+
+/// Removes the backup a previous run left at `path`; a missing one is not an
+/// error. upstream: util1.c:351 `robust_unlink(dest) && errno != ENOENT`.
+fn remove_previous_backup(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    let removed = fast_io::operator_remove_file_confined(path);
+    #[cfg(not(unix))]
+    let removed = fs::remove_file(path);
+    match removed {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+/// Computes the backup file path for a destination file.
+///
+/// When `backup_dir` is `Some`, the backup is placed under that directory
+/// preserving the relative path structure. Otherwise, the backup is placed
+/// alongside the destination with the given `suffix` appended.
+///
+/// # Upstream Reference
+///
+/// - `backup.c:get_backup_name()` - path computation for backup files
+#[must_use]
+pub fn compute_backup_path(
+    destination_root: &Path,
+    destination: &Path,
+    relative: Option<&Path>,
+    backup_dir: Option<&Path>,
+    suffix: &OsStr,
+) -> PathBuf {
+    let relative_path = if let Some(rel) = relative {
+        rel.to_path_buf()
+    } else if let Ok(stripped) = destination.strip_prefix(destination_root) {
+        if stripped.as_os_str().is_empty() {
+            destination
+                .file_name()
+                .map_or_else(|| PathBuf::from(destination), PathBuf::from)
+        } else {
+            stripped.to_path_buf()
+        }
+    } else if let Some(name) = destination.file_name() {
+        PathBuf::from(name)
+    } else {
+        PathBuf::from(destination)
+    };
+
+    let mut backup_name = relative_path
+        .file_name()
+        .map_or_else(|| OsString::from("backup"), std::ffi::OsStr::to_os_string);
+    if !suffix.is_empty() {
+        backup_name.push(suffix);
+    }
+
+    let mut base = if let Some(dir) = backup_dir {
+        let mut base = if dir.is_absolute() {
+            dir.to_path_buf()
+        } else {
+            destination_root.join(dir)
+        };
+        if let Some(parent) = relative_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            base = base.join(parent);
+        }
+        base
+    } else {
+        destination
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    };
+
+    base.push(backup_name);
+    base
+}
+
+/// Creates the intermediate directories leading to a backup path, mirroring
+/// upstream's `copy_valid_path` (backup.c:88-190).
+///
+/// For each path element that does not yet exist, a directory is created and -
+/// when `--backup-dir` is in use - the corresponding destination directory's
+/// mode/owner/mtime is copied onto it, exactly as upstream does after each
+/// `do_mkdir_at` via `x_stat` + `make_file` + `set_file_attrs`
+/// (backup.c:125-178). Pre-existing directories are left untouched, matching
+/// upstream's `EEXIST`/`validate_backup_dir` skip (backup.c:128-132).
+///
+/// A path element that exists but is not a directory is cleared before the
+/// directory is created, mirroring `validate_backup_dir` (backup.c:75-79),
+/// where a non-directory triggers `delete_item(...DEL_FOR_BACKUP|DEL_RECURSE)`
+/// so the element can be recreated as a directory.
+///
+/// When `--backup-dir` is not set the backup lands alongside the destination
+/// and every element already exists, so no directory is created and no
+/// attribute copy is performed (upstream only runs `copy_valid_path` when
+/// `backup_dir` is set - backup.c:195).
+pub(crate) fn create_backup_parents(
+    destination_root: &Path,
+    backup_dir: Option<&Path>,
+    parent: &Path,
+    metadata_options: &::metadata::MetadataOptions,
+    cache: &BackupDirCache,
+) -> Result<(), BackupFailure> {
+    if parent.as_os_str().is_empty() {
+        return Ok(());
+    }
+
+    // Without --backup-dir the backup lands alongside the destination and its
+    // parent already exists; upstream runs no copy_valid_path here (backup.c:195
+    // vs :218), so a plain create_dir_all suffices with no attribute copy.
+    let Some(backup_dir) = backup_dir else {
+        return fs::create_dir_all(parent).map_err(|error| {
+            BackupFailure::Other(LocalCopyError::io("create backup directory", parent, error))
+        });
+    };
+
+    // Delegate the `--backup-dir` subtree to the shared helper. The local path
+    // has no receiver sandbox to anchor against, so each element is created
+    // through the ownership walk bound to the session's confinement root -
+    // upstream's `do_mkdir_at()` under `make_backup()`'s `operator_path_resolve`
+    // (backup.c:128, backup.c:445-447). `ACCESSPERMS` is upstream's mode and
+    // 0o777 is what `create_dir_all` passed before, so the umask still decides
+    // the bits.
+    //
+    // The root is the one element `get_backup_name()` makes itself, so its
+    // failure is told apart from a failure below it.
+    let backup_root = backup_dir_root(destination_root, backup_dir);
+    let mut root_failed = false;
+    create_backup_dir_parents(
+        destination_root,
+        backup_dir,
+        parent,
+        metadata_options,
+        cache,
+        |path| {
+            let created = create_backup_dir_confined(path);
+            root_failed |= created.is_err() && path == backup_root.as_path();
+            created
+        },
+    )
+    .map_err(|error| {
+        let error = LocalCopyError::io("create backup directory", parent, error);
+        if root_failed {
+            BackupFailure::Root(error)
+        } else {
+            BackupFailure::Other(error)
+        }
+    })
+}
+
+/// Why an existing destination entry could not be backed up.
+///
+/// Every caller but one treats the two alike; `finish_transfer()` is where
+/// upstream ends the run on a backup directory it cannot create.
+#[derive(Debug)]
+pub(crate) enum BackupFailure {
+    /// The `--backup-dir` itself could not be created.
+    ///
+    /// upstream: backup.c:206-208 `get_backup_name()` returns NULL when
+    /// `make_path()` fails, and prints nothing.
+    Root(LocalCopyError),
+    /// Any other step of the backup failed.
+    Other(LocalCopyError),
+}
+
+impl From<LocalCopyError> for BackupFailure {
+    fn from(error: LocalCopyError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl From<BackupFailure> for LocalCopyError {
+    fn from(failure: BackupFailure) -> Self {
+        match failure {
+            BackupFailure::Root(error) | BackupFailure::Other(error) => error,
+        }
+    }
+}
+
+/// The directory a `--backup-dir` value names: itself when absolute, else
+/// resolved against the destination the receiver entered.
+fn backup_dir_root(destination_root: &Path, backup_dir: &Path) -> PathBuf {
+    if backup_dir.is_absolute() {
+        backup_dir.to_path_buf()
+    } else {
+        destination_root.join(backup_dir)
+    }
+}
+
+/// Creates one element of a local `--backup-dir` chain through the ownership
+/// walk, bound to the session's confinement root.
+///
+/// upstream: `make_backup()` raises `operator_path_resolve` around the whole
+/// backup (backup.c:445-447). Both `make_path()` (backup.c:206) and
+/// `do_mkdir_at(backup_dir_buf, ACCESSPERMS)` (backup.c:128) run inside it.
+#[cfg(unix)]
+fn create_backup_dir_confined(path: &Path) -> io::Result<()> {
+    fast_io::operator_create_dir_all_confined(path, 0o777)
+}
+
+/// Non-Unix has no ownership walk to run; degrade to a plain recursive create,
+/// as the other operator-path helpers on this file do.
+#[cfg(not(unix))]
+fn create_backup_dir_confined(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
+}
+
+/// The `--backup-dir` subdirectory chain a transfer session validated last.
+///
+/// One instance lives for a whole session and is shared by every backup it
+/// makes, so a chain component is checked (and a non-directory in its place
+/// removed) only when it first appears, not again for every file backed up
+/// beneath it.
+///
+/// upstream: backup.c:88-99 `copy_valid_path()` - the static `backup_dir_buf`
+/// keeps the previous backup path and the components the next path shares with
+/// it are skipped. A later swap of such a component is refused by the confined
+/// link, rename or symlink of the backup itself.
+#[derive(Debug, Default)]
+pub struct BackupDirCache {
+    validated: Mutex<Option<PathBuf>>,
+}
+/// Creates the `--backup-dir` parent tree for a backup path.
+///
+/// Each freshly-created subdirectory inherits the attributes of the
+/// corresponding destination directory, and any non-directory obstruction is
+/// cleared.
+///
+/// Mirrors upstream `copy_valid_path` (backup.c:88-190) plus
+/// `validate_backup_dir` (backup.c:65-82): the backup root is ensured first
+/// (backup.c:206 `make_path`), then only the relative portion *below* the root
+/// is validated element-by-element (backup.c:94 walks
+/// `rel = backup_dir_buf + backup_dir_len`, never re-validating the path above
+/// `backup_dir`). Pre-existing directories are skipped (backup.c:128-132
+/// `EEXIST`/`validate_backup_dir`); a non-directory obstruction (including a
+/// symlink) is removed so the element can be recreated as a directory
+/// (backup.c:75-79 `delete_item(...DEL_FOR_BACKUP|DEL_RECURSE)`); and each new
+/// directory inherits the corresponding destination directory's attributes
+/// (backup.c:142-175 `x_stat` + `make_file` + `set_file_attrs`).
+///
+/// Directory creation is delegated to `mkdir` so the network receiver commit
+/// path can anchor the leaf `mkdir` through its destination sandbox dirfd
+/// while the local path uses a plain `create_dir_all`. `mkdir` must
+/// be idempotent for an already-existing directory, matching upstream's
+/// `EEXIST` skip. Shared by the local-copy executor and the network receiver
+/// so a `--backup-dir` subtree gets identical attribute inheritance and
+/// obstruction handling regardless of transport.
+///
+/// Walking from `backup_dir` (rather than the filesystem root) avoids
+/// misreading symlinked ancestors (e.g. macOS `/var` -> `/private/var`) as
+/// obstructions.
+pub fn create_backup_dir_parents<F>(
+    destination_root: &Path,
+    backup_dir: &Path,
+    parent: &Path,
+    metadata_options: &::metadata::MetadataOptions,
+    cache: &BackupDirCache,
+    mut mkdir: F,
+) -> io::Result<()>
+where
+    F: FnMut(&Path) -> io::Result<()>,
+{
+    let backup_root = backup_dir_root(destination_root, backup_dir);
+    let mut validated = cache
+        .validated
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    // upstream: backup.c:195-210 get_backup_name() - make_path(backup_dir_buf, 0)
+    // ensures the backup directory root once, behind a static flag.
+    if validated.is_none() {
+        mkdir(&backup_root)?;
+    }
+    let Ok(rel) = parent.strip_prefix(&backup_root) else {
+        // parent is not under backup_root (unexpected path shape); fall back to
+        // a plain create so the backup still lands somewhere valid.
+        return mkdir(parent);
+    };
+    // upstream: backup.c:94-99 copy_valid_path() - the leading components this
+    // path shares with the previous backup path were validated by that call
+    // and are not looked at again; only the new ones are.
+    let shared = validated.as_deref().map_or(0, |previous: &Path| {
+        previous
+            .components()
+            .zip(rel.components())
+            .take_while(|(a, b)| a == b)
+            .count()
+    });
+    let mut current = backup_root.clone();
+    for (index, component) in rel.components().enumerate() {
+        current.push(component.as_os_str());
+        if index < shared {
+            continue;
+        }
+        if let Err(error) = ensure_backup_dir_element(
+            destination_root,
+            &backup_root,
+            &current,
+            metadata_options,
+            &mut mkdir,
+        ) {
+            // upstream: backup.c:116,137 - `*name = '\0'` truncates the kept
+            // path at the failing component, so the next call validates it again.
+            *validated = Some(rel.components().take(index).collect());
+            return Err(error);
+        }
+    }
+    *validated = Some(rel.to_path_buf());
+    Ok(())
+}
+/// Validates one new element of a `--backup-dir` chain and creates it as a
+/// directory carrying the corresponding destination directory's attributes.
+fn ensure_backup_dir_element<F>(
+    destination_root: &Path,
+    backup_root: &Path,
+    current: &Path,
+    metadata_options: &::metadata::MetadataOptions,
+    mkdir: &mut F,
+) -> io::Result<()>
+where
+    F: FnMut(&Path) -> io::Result<()>,
+{
+    match backup_dir_element_metadata(current) {
+        Ok(meta) if meta.is_dir() => return Ok(()),
+        // upstream: backup.c:75-79 - a non-directory (including a symlink) in
+        // the way is removed so it can be recreated as a directory. A
+        // non-directory is never a recursive tree, so a plain unlink mirrors
+        // `delete_item` for this case (backup.c:77); the unlink drops a
+        // symlink without following it, matching the `lstat`-based check.
+        Ok(_) => remove_backup_dir_obstruction(current)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    mkdir(current)?;
+    apply_backup_dir_attrs(destination_root, backup_root, current, metadata_options);
+    Ok(())
+}
+/// Stats one element of a `--backup-dir` chain without following it, through
+/// the ownership walk bound to the session's confinement root.
+///
+/// upstream: `backup.c:69` `validate_backup_dir()` calls `do_lstat_at()`, whose
+/// `operator_path_resolve` arm (`syscall.c:2347`, inside the shared
+/// `do_xstat_at()`) resolves the parent with `owner_walk_parent()` and
+/// `fstatat`s the leaf through it. The decision this stat feeds is "delete
+/// whatever is here", so resolving it by path is what lets a flipped component
+/// aim that deletion outside the tree.
+#[cfg(unix)]
+fn backup_dir_element_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    fast_io::operator_symlink_metadata_confined(path)
+}
+
+/// Non-Unix has no ownership walk to run; degrade to a plain `lstat`.
+#[cfg(not(unix))]
+fn backup_dir_element_metadata(path: &Path) -> io::Result<fs::Metadata> {
+    fs::symlink_metadata(path)
+}
+
+/// Removes a non-directory obstruction from a `--backup-dir` chain through the
+/// ownership walk bound to the session's confinement root.
+///
+/// The confined stat above does not cover this: the component can be flipped
+/// between the two, which is upstream's `backup-dir-symlink-race` shape, so the
+/// unlink resolves its own parent chain.
+///
+/// upstream: `backup.c:75-79` `validate_backup_dir()` -
+/// `delete_item(..., DEL_FOR_BACKUP | DEL_RECURSE)`, reaching `do_unlink_at()`
+/// (`syscall.c:812`) inside `make_backup()`'s `operator_path_resolve` window.
+#[cfg(unix)]
+fn remove_backup_dir_obstruction(path: &Path) -> io::Result<()> {
+    fast_io::operator_remove_file_confined(path)
+}
+
+/// Non-Unix has no ownership walk to run; degrade to a plain unlink.
+#[cfg(not(unix))]
+fn remove_backup_dir_obstruction(path: &Path) -> io::Result<()> {
+    fs::remove_file(path)
+}
+
+/// Copies a freshly-created backup subdirectory's attributes from the
+/// corresponding destination directory, mirroring backup.c:142-175.
+///
+/// The backup subdirectory at `<backup_root>/<rel>` inherits from the
+/// destination directory at `<destination_root>/<rel>`, matching upstream's
+/// `x_stat(rel, ...)` where `rel` is the relative path under the transfer's
+/// destination cwd (backup.c:94,144).
+///
+/// Best-effort: upstream logs and continues when the source stat or attribute
+/// application fails (backup.c:144-145, 148-149), so a missing or unreadable
+/// destination directory simply leaves the backup subdirectory with default
+/// permissions rather than aborting the transfer.
+fn apply_backup_dir_attrs(
+    destination_root: &Path,
+    backup_root: &Path,
+    created: &Path,
+    metadata_options: &::metadata::MetadataOptions,
+) {
+    let Ok(rel) = created.strip_prefix(backup_root) else {
+        return;
+    };
+    if rel.as_os_str().is_empty() {
+        return;
+    }
+
+    let source_dir = destination_root.join(rel);
+    if let Ok(meta) = fs::symlink_metadata(&source_dir)
+        && meta.is_dir()
+    {
+        // upstream: backup.c:173 set_file_attrs(backup_dir_buf, file, NULL,
+        // NULL, 0) - the synthesized file_struct carries the destination
+        // directory's stat mode VERBATIM and set_file_attrs chmods to
+        // `file->mode` with no `dest_mode()` collapse: dest_mode() runs only
+        // at generator.c:1856/1939 and receiver.c:1208, none of which sit on
+        // the backup path. A `!preserve_perms` run therefore still copies the
+        // destination directory's exact permission bits onto the backup
+        // subdirectory (measured against rsync 3.5.1: dest dir 0707, -r
+        // without -p, umask 022 -> backup dir 0707), so force the permission
+        // leg on for this one apply while every other leg keeps the caller's
+        // options.
+        let attrs_options = metadata_options.clone().preserve_permissions(true);
+        let _ = ::metadata::apply_file_metadata_with_options(created, &meta, &attrs_options);
+    }
+}
+
+/// Copies a regular file, recreates a symlink, or re-materialises a
+/// device/FIFO/socket node at the backup path.
+///
+/// Returns the [`BackupStrategy`] that placed the backup, or `None` when the
+/// entry is a non-regular file that upstream declines to back up (mirrors
+/// `backup.c:386-397`, where `make_backup` returns 3 and leaves no backup:
+/// a device without `am_root && --devices`, or a special without
+/// `--specials`).
+/// upstream: backup.c:make_backup() - copy-tree fallback (COPY / SYMLINK /
+/// DEVICE branches). Device and special nodes are recreated via do_mknod_at
+/// (backup.c:358-365), gated on am_root+preserve_devices / preserve_specials.
+pub(crate) fn copy_entry_to_backup(
+    source: &Path,
+    backup_path: &Path,
+    file_type: impl Into<fast_io::EntryFileType>,
+    devices_enabled: bool,
+    specials_enabled: bool,
+    fake_super: bool,
+) -> Result<Option<BackupStrategy>, LocalCopyError> {
+    let file_type: fast_io::EntryFileType = file_type.into();
+    if file_type.is_file() {
+        // upstream: backup.c:401 `copy_file(fname, buf, -1, file->mode)`, whose
+        // destination open is `do_open_at()` via `unlink_and_reopen()`
+        // (util1.c:369) and therefore takes the confined ownership walk inside
+        // `make_backup()`'s `operator_path_resolve` window. `fs::copy` resolves
+        // `backup_path` by path instead, so a symlink at the leaf - or at a
+        // component flipped since the parent chain was validated - redirects
+        // the pre-image out of the tree. Shared with the `--inplace` tier: it
+        // is the same upstream `copy_file()` call with the same destination
+        // policy.
+        copy_pre_image_to_backup(source, backup_path)
+            .map_err(|failure| LocalCopyError::io("create backup", backup_path, failure.error))?;
+        return Ok(Some(BackupStrategy::Copy));
+    }
+    if file_type.is_symlink() {
+        let target = fs::read_link(source)
+            .map_err(|error| LocalCopyError::io("read symbolic link", source, error))?;
+        create_backup_symlink(&target, source, backup_path)
+            .map_err(|error| LocalCopyError::io("create symbolic link", backup_path, error))?;
+        return Ok(Some(BackupStrategy::Symlink));
+    }
+    #[cfg(unix)]
+    {
+        copy_special_to_backup(
+            source,
+            backup_path,
+            devices_enabled,
+            specials_enabled,
+            fake_super,
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        // Native Windows has no device/FIFO/socket nodes to back up; upstream's
+        // do_mknod path is Unix-only, so there is nothing to recreate here.
+        let _ = (
+            source,
+            backup_path,
+            devices_enabled,
+            specials_enabled,
+            fake_super,
+        );
+        Ok(None)
+    }
+}
+
+/// Recreates the pre-image symlink in the backup area with its parent chain
+/// resolved by the ownership walk, bound to the session's confinement root.
+///
+/// Deliberately not folded into `create_symlink`: that one also materialises
+/// the transfer's own symlinks, which are receiver paths and take the confined
+/// beneath-walk rather than the ownership one.
+///
+/// upstream: `backup.c:377` `do_symlink_at(sl, buf)` inside `make_backup()`'s
+/// `operator_path_resolve = 1` window (backup.c:445-447); `syscall.c:919`
+/// `do_symlink_at()` resolves the parent with `owner_walk_parent()` and creates
+/// the leaf with `symlinkat`.
+#[cfg(unix)]
+fn create_backup_symlink(target: &Path, _source: &Path, backup_path: &Path) -> io::Result<()> {
+    fast_io::operator_symlink_confined(target, backup_path)
+}
+
+/// Non-Unix has no ownership walk to run; degrade to the platform symlink
+/// creation the transfer path uses.
+#[cfg(not(unix))]
+fn create_backup_symlink(target: &Path, source: &Path, backup_path: &Path) -> io::Result<()> {
+    create_symlink(target, source, backup_path)
+}
+
+/// Re-materialises a device, FIFO, or socket node at `backup_path` from the
+/// existing destination node at `source`, mirroring upstream
+/// `backup.c:358-365`.
+///
+/// Returns `Some(BackupStrategy::Device)` once the node is recreated (upstream
+/// emits `make_backup: DEVICE` for both devices and specials), or `None` when
+/// the preserve gates decline it (upstream `make_backup` returns 3 without
+/// placing a backup). Under `--fake-super` the node is virtualised as a `0600`
+/// placeholder carrying the `%stat` xattr, matching `syscall.c:do_mknod_at()`'s
+/// `am_root < 0` branch.
+///
+/// `backup_path` is operator-named - it is `--backup-dir` plus the transfer's
+/// relative path - so the node is created through the ownership walk bound to
+/// the session's confinement root rather than by a path-based `mknod(2)`. A
+/// trusted-owned directory symlink standing where the operator named the backup
+/// area is followed by the ownership half by design (a non-chrooted daemon owns
+/// everything it creates), so without the root check this tier would
+/// re-materialise the destination's pre-transfer node - and, through the
+/// metadata reapply the caller performs afterwards, its mode, owner and times -
+/// outside the module being served.
+/// upstream: backup.c:358 - `(am_root && preserve_devices && IS_DEVICE(mode))
+/// || (preserve_specials && IS_SPECIAL(mode))` gates `do_mknod_at`. am_root is
+/// non-zero for real root, --super, and --fake-super (options.c:95).
+#[cfg(unix)]
+fn copy_special_to_backup(
+    source: &Path,
+    backup_path: &Path,
+    devices_enabled: bool,
+    specials_enabled: bool,
+    fake_super: bool,
+) -> Result<Option<BackupStrategy>, LocalCopyError> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+
+    let source_meta = fs::symlink_metadata(source)
+        .map_err(|error| LocalCopyError::io("stat backup source", source, error))?;
+    let source_type = source_meta.file_type();
+    let is_device = source_type.is_char_device() || source_type.is_block_device();
+
+    let should_backup = if is_device {
+        (::metadata::am_root() || fake_super) && devices_enabled
+    } else if source_type.is_fifo() || source_type.is_socket() {
+        specials_enabled
+    } else {
+        false
+    };
+    if !should_backup {
+        return Ok(None);
+    }
+
+    // upstream: backup.c:360 `do_mknod_at(buf, file->mode, sx.st.st_rdev)` -
+    // one call for devices and specials alike, handed the source node's FULL
+    // mode (file-type bits included) and its rdev word, which `mknodat` ignores
+    // for a FIFO or socket.
+    fast_io::operator_mknod_confined(
+        backup_path,
+        source_meta.mode(),
+        source_meta.rdev(),
+        fake_super,
+    )
+    .map_err(|error| LocalCopyError::io("create backup", backup_path, error))?;
+    Ok(Some(BackupStrategy::Device))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    /// `copy_pre_image_to_backup` replaced a `std::fs::copy`, which carries the
+    /// permission bits as well as the bytes. Dropping that second half would
+    /// silently re-mode every `--inplace` backup.
+    ///
+    /// The backup is pre-created with a DIFFERENT mode on purpose: that is the
+    /// only shape that discriminates. `O_CREAT` applies its mode argument to a
+    /// NEW file only, so against a fresh path the open alone already produces
+    /// the right bits and the test would pass whether or not the permissions
+    /// are carried. The receiver path (`disk_commit`) has no metadata apply
+    /// after the copy, so on a re-run over an existing backup this is the only
+    /// thing setting its mode.
+    #[test]
+    fn copy_pre_image_to_backup_carries_content_and_permissions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("dest");
+        let backup = dir.path().join("dest~");
+        fs::write(&source, b"PRE-IMAGE").expect("write source");
+        fs::write(&backup, b"stale").expect("write pre-existing backup");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            fs::set_permissions(&source, fs::Permissions::from_mode(0o640)).expect("chmod source");
+            fs::set_permissions(&backup, fs::Permissions::from_mode(0o600)).expect("chmod backup");
+        }
+
+        copy_pre_image_to_backup(&source, &backup).expect("copy the pre-image aside");
+
+        assert_eq!(fs::read(&backup).expect("read backup"), b"PRE-IMAGE");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+
+            let mode = fs::metadata(&backup)
+                .expect("stat backup")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o640, "backup must inherit the source mode");
+        }
+    }
+
+    /// The pre-image is read beneath the pinned destination, as upstream's
+    /// `copy_file()` opens it by a name relative to the destination it
+    /// entered (util1.c:411-412). A destination swapped for a symlink after
+    /// the walk must not hand the backup another directory's file - here the
+    /// swapped-in directory has no such file at all, so a by-path read fails.
+    #[cfg(unix)]
+    #[test]
+    fn copy_pre_image_to_backup_reads_the_pinned_destination_after_a_swap() {
+        struct PinGuard;
+        impl Drop for PinGuard {
+            fn drop(&mut self) {
+                fast_io::confinement::clear_destination_root();
+            }
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let base = fs::canonicalize(dir.path()).expect("canonicalize");
+        let dest = base.join("dest");
+        fs::create_dir(&dest).expect("mkdir dest");
+        fs::create_dir(base.join("outside")).expect("mkdir outside");
+        fs::write(dest.join("f"), b"PRE-IMAGE").expect("write pre-image");
+        let anchor = fast_io::operator_open_destination(&dest).expect("walk dest");
+        fast_io::confinement::pin_destination_root(&dest, anchor).expect("pin dest");
+        let _guard = PinGuard;
+        fs::rename(&dest, base.join("entered")).expect("move dest aside");
+        std::os::unix::fs::symlink(base.join("outside"), &dest).expect("plant symlink");
+        let backup = base.join("f~");
+
+        copy_pre_image_to_backup(&dest.join("f"), &backup).expect("copy the pre-image aside");
+
+        assert_eq!(fs::read(&backup).expect("read backup"), b"PRE-IMAGE");
+    }
+
+    /// upstream `robust_unlink`s an existing backup before creating the new one
+    /// exclusively (`generator.c:2383-2391`), so a shorter pre-image never
+    /// keeps the previous backup's tail.
+    #[test]
+    fn copy_pre_image_to_backup_truncates_a_longer_pre_existing_backup() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("dest");
+        let backup = dir.path().join("dest~");
+        fs::write(&source, b"short").expect("write source");
+        fs::write(&backup, b"a much longer previous backup").expect("write stale backup");
+
+        copy_pre_image_to_backup(&source, &backup).expect("copy the pre-image aside");
+
+        assert_eq!(fs::read(&backup).expect("read backup"), b"short");
+    }
+
+    /// Both call sites branch on this errno for their "nothing to back up" arm,
+    /// mirroring `backup.c:make_backup` returning 3 for a vanished entry. It is
+    /// the one part of `fs::copy`'s contract they actually depend on.
+    #[test]
+    fn copy_pre_image_to_backup_reports_notfound_for_a_vanished_source() {
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        let error = copy_pre_image_to_backup(&dir.path().join("gone"), &dir.path().join("gone~"))
+            .expect_err("a missing source cannot be backed up");
+
+        assert_eq!(error.step, BackupCopyStep::Source);
+        assert_eq!(error.error.kind(), io::ErrorKind::NotFound);
+    }
+
+    /// upstream's `robust_unlink()` fails on a directory at the backup name,
+    /// and generator.c:2383-2389 reports `unlink %s` and skips the file. The
+    /// directory must survive, and the failure must name the unlink step.
+    #[cfg(unix)]
+    #[test]
+    fn copy_pre_image_to_backup_refuses_a_directory_at_the_backup_name() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("dest");
+        let backup = dir.path().join("dest~");
+        fs::write(&source, b"PRE-IMAGE").expect("write source");
+        fs::create_dir_all(backup.join("inside")).expect("mkdir backup name");
+
+        let error = copy_pre_image_to_backup(&source, &backup)
+            .expect_err("a directory at the backup name cannot be replaced");
+
+        assert_eq!(error.step, BackupCopyStep::Unlink);
+        assert!(
+            backup.join("inside").is_dir(),
+            "the directory is left alone"
+        );
+    }
+
+    /// generator.c:2391-2396 reports `open %s` when the exclusive create of
+    /// the backup fails. A backup directory that does not exist makes the
+    /// unlink a harmless ENOENT and the create the failing step.
+    #[test]
+    fn copy_pre_image_to_backup_reports_the_create_step() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("dest");
+        fs::write(&source, b"PRE-IMAGE").expect("write source");
+
+        let error = copy_pre_image_to_backup(&source, &dir.path().join("missing").join("dest"))
+            .expect_err("a backup in a missing directory cannot be created");
+
+        assert_eq!(error.step, BackupCopyStep::Create);
+        assert_eq!(error.error.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn compute_backup_path_with_suffix_only() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/file.txt"),
+            None,
+            None,
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/dest/file.txt~"));
+    }
+
+    #[test]
+    fn compute_backup_path_with_empty_suffix() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/file.txt"),
+            None,
+            None,
+            OsStr::new(""),
+        );
+        assert_eq!(result, PathBuf::from("/dest/file.txt"));
+    }
+
+    #[test]
+    fn compute_backup_path_with_relative_path() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/subdir/file.txt"),
+            Some(Path::new("subdir/file.txt")),
+            None,
+            OsStr::new(".bak"),
+        );
+        assert_eq!(result, PathBuf::from("/dest/subdir/file.txt.bak"));
+    }
+
+    #[test]
+    fn compute_backup_path_with_absolute_backup_dir() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/file.txt"),
+            None,
+            Some(Path::new("/backup")),
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/backup/file.txt~"));
+    }
+
+    #[test]
+    fn compute_backup_path_with_relative_backup_dir() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/file.txt"),
+            None,
+            Some(Path::new(".backups")),
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/dest/.backups/file.txt~"));
+    }
+
+    #[test]
+    fn compute_backup_path_preserves_directory_structure_in_backup_dir() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/subdir/deep/file.txt"),
+            Some(Path::new("subdir/deep/file.txt")),
+            Some(Path::new("/backup")),
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/backup/subdir/deep/file.txt~"));
+    }
+
+    #[test]
+    fn compute_backup_path_destination_is_root() {
+        // When destination matches destination_root exactly
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest"),
+            None,
+            None,
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/dest~"));
+    }
+
+    #[test]
+    fn compute_backup_path_destination_not_under_root() {
+        // When destination is not under destination_root
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/other/file.txt"),
+            None,
+            None,
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/other/file.txt~"));
+    }
+
+    #[test]
+    fn compute_backup_path_no_file_name() {
+        // When destination has no file name (e.g., root path)
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/"),
+            None,
+            None,
+            OsStr::new("~"),
+        );
+        // Should use "backup" as default name
+        assert!(result.to_string_lossy().contains("backup"));
+    }
+
+    #[test]
+    fn compute_backup_path_nested_with_backup_dir_and_relative() {
+        let result = compute_backup_path(
+            Path::new("/dest"),
+            Path::new("/dest/a/b/c.txt"),
+            Some(Path::new("a/b/c.txt")),
+            Some(Path::new("/backups")),
+            OsStr::new(".old"),
+        );
+        assert_eq!(result, PathBuf::from("/backups/a/b/c.txt.old"));
+    }
+
+    #[test]
+    fn compute_backup_path_relative_backup_dir_with_subdirectory() {
+        let result = compute_backup_path(
+            Path::new("/project"),
+            Path::new("/project/src/main.rs"),
+            Some(Path::new("src/main.rs")),
+            Some(Path::new("backup")),
+            OsStr::new("~"),
+        );
+        assert_eq!(result, PathBuf::from("/project/backup/src/main.rs~"));
+    }
+    /// Runs [`create_backup_dir_parents`] with a plain recursive `mkdir`.
+    fn ensure_parents(
+        dest: &Path,
+        backup: &Path,
+        parent: &Path,
+        cache: &BackupDirCache,
+    ) -> io::Result<()> {
+        create_backup_dir_parents(
+            dest,
+            backup,
+            parent,
+            &::metadata::MetadataOptions::default(),
+            cache,
+            |path| fs::create_dir_all(path),
+        )
+    }
+    /// upstream: backup.c:94-99 `copy_valid_path()` validates a `--backup-dir`
+    /// component only when it first appears in the backup path, not again for
+    /// every later file beneath it. A symlink swapped into a validated
+    /// component's place is therefore left for the confined backup operation
+    /// to refuse; deleting it instead hides the swap from the transfer, which
+    /// then reports success where upstream reports the refused backups.
+    #[cfg(unix)]
+    #[test]
+    fn validated_backup_subdir_is_not_revalidated_for_later_files() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("dest");
+        let backup = dir.path().join("backup");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(dest.join("sub")).expect("dest/sub");
+        fs::create_dir(&outside).expect("outside");
+        let sub = backup.join("sub");
+        let session = BackupDirCache::default();
+        ensure_parents(&dest, &backup, &sub, &session).expect("first backup");
+        assert!(sub.is_dir(), "the first backup creates backup/sub");
+        fs::remove_dir(&sub).expect("remove backup/sub");
+        std::os::unix::fs::symlink(&outside, &sub).expect("swap in symlink");
+        ensure_parents(&dest, &backup, &sub, &session).expect("second backup");
+        assert!(
+            fs::symlink_metadata(&sub)
+                .expect("backup/sub")
+                .file_type()
+                .is_symlink(),
+            "a component validated earlier in the session must not be re-checked"
+        );
+        // A component the session has not validated yet is still cleared.
+        ensure_parents(&dest, &backup, &sub, &BackupDirCache::default()).expect("new session");
+        assert!(
+            fs::symlink_metadata(&sub).expect("backup/sub").is_dir(),
+            "a fresh session validates backup/sub and replaces the symlink"
+        );
+    }
+    /// The components after the prefix shared with the previous backup path
+    /// are new to the session and are validated and created as usual.
+    #[test]
+    fn backup_subdir_new_to_the_session_is_created() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let dest = dir.path().join("dest");
+        let backup = dir.path().join("backup");
+        fs::create_dir_all(dest.join("a/b")).expect("dest/a/b");
+        fs::create_dir_all(dest.join("a/c")).expect("dest/a/c");
+        let session = BackupDirCache::default();
+        ensure_parents(&dest, &backup, &backup.join("a/b"), &session).expect("a/b");
+        fs::write(backup.join("a/c"), b"obstruction").expect("plant obstruction");
+        ensure_parents(&dest, &backup, &backup.join("a/c"), &session).expect("a/c");
+        assert!(backup.join("a/b").is_dir());
+        assert!(
+            backup.join("a/c").is_dir(),
+            "a/c is new to the session, so its obstruction is cleared"
+        );
+    }
+}

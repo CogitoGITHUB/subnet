@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   What Android's backup may copy, on API 31+. Whether it copies anything at
+   all is a separate, user-facing question: WMBackupAgent declines the whole
+   backup unless "Back up with Android" is on under Settings → Privacy, and it
+   is off by default. These rules only decide the shape of a backup the user
+   has already asked for.
+
+   Everything is included by default, so the entries below are the exceptions.
+   Most are size, not secrecy: Auto Backup's per-app quota is a few tens of
+   megabytes, and a backup that goes over it is dropped whole. So anything the
+   app can fetch again on its own — speech and language models, downloaded
+   dictionaries, emoji keyword packs — stays out, along with the scratch
+   directories the camera and document scanner write into. The clipboard
+   history is the secrecy exception (#1215): it is what was copied, passwords
+   and codes included, and it stays on the phone. The settings backup's own
+   Clipboard section is the way to carry text clips over, without the secrets.
+   What is left is the
+   part that cannot be recovered from anywhere: settings, themes, layouts,
+   snippets, learned words, sticker and icon packs, plugins, fonts, and the
+   word lists the user imported themselves (files/dictionaries, which is not
+   the same thing as the downloaded files/dict).
+
+   cloud-backup additionally requires client-side encryption: with
+   disableIfNoEncryptionCapabilities set, a device that cannot encrypt the
+   backup under the user's own screen lock does not make one.
+-->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <!-- On-device speech and LLM weights: hundreds of MB, re-downloadable. -->
+        <exclude domain="file" path="models" />
+        <exclude domain="file" path="next_word" />
+        <exclude domain="file" path="whisper" />
+        <!-- The sticker editor's background remover: small, but the same kind of thing. -->
+        <exclude domain="file" path="cutout" />
+        <!-- Compiled and downloaded word lists, likewise. -->
+        <exclude domain="file" path="dict" />
+        <exclude domain="file" path="cjk_dicts" />
+        <exclude domain="file" path="emoji_dict" />
+        <exclude domain="file" path="emoji_keywords" />
+        <!-- Scratch space for the camera and document scanner. -->
+        <exclude domain="file" path="camera" />
+        <exclude domain="file" path="docscan" />
+        <!-- Clipboard history, its images and its write sidecars: what was
+             copied stays on the phone (#1215). -->
+        <exclude domain="file" path="clipboard" />
+        <!-- Keys and tokens plugins keep with wm.secrets: never in a backup. -->
+        <exclude domain="file" path="plugin_secrets" />
+        <!--
+           The photos stickers were cut out of. The stickers themselves are
+           backed up; these are the uncropped originals behind them, they are
+           the largest thing in files/stickers, and they only buy a future
+           edit. A sticker pack the user exports never carries them either.
+        -->
+        <exclude domain="file" path="stickers/.originals" />
+        <!--
+           The KDE Connect identity: this device's private key and certificate,
+           and the certificates of paired computers. Restored onto another
+           phone they would put two devices on the network under one identity,
+           and hand the second one every pairing the first ever made.
+        -->
+        <!-- The Send files tool's uploads: each link carries the file's secret and
+             the owner token that can delete it. One device's business. -->
+        <exclude domain="file" path="send" />
+        <exclude domain="file" path="kdeconnect" />
+        <!-- The Home Assistant tool's cached states: this house's, read back from the server anyway. -->
+        <exclude domain="file" path="homeassistant" />
+        <!--
+           The network activity log. A record of this device's requests, not a
+           setting: restored onto another phone it would describe traffic that
+           phone never made.
+        -->
+        <exclude domain="file" path="netlog" />
+        <!-- The Browser tool's history and open tabs, and what the WebView keeps of sites: cookies, logins, site data. -->
+        <exclude domain="file" path="browser" />
+        <exclude domain="root" path="app_webview" />
+        <!-- The learned shapes' previous generation, a damaged copy and a cut-short
+             write (#1130): recovery files for this phone, which would double the
+             shapes' share of the backup quota. The live file is still backed up. -->
+        <exclude domain="file" path="learning/glide_shapes.bin.bak" />
+        <exclude domain="file" path="learning/glide_shapes.bin.corrupt" />
+        <exclude domain="file" path="learning/glide_shapes.bin.part" />
+        <!-- Whether WM Translate may read the translate setup, keys included: this
+             phone's choice. Restored elsewhere it would start handing keys to another app. -->
+        <exclude domain="sharedpref" path="wm_translate_link.xml" />
+        <!-- Whether WM Calendar may read the AI setup, keys included: this phone's choice. -->
+        <exclude domain="sharedpref" path="wm_calendar_link.xml" />
+        <!-- Whether WM Notes may read and change the notes: this phone's choice. -->
+        <exclude domain="sharedpref" path="wm_notes_link.xml" />
+        <!-- Which sections of which notes are folded: this phone's view of them. -->
+        <exclude domain="sharedpref" path="note_folds.xml" />
+        <!-- The Wikipedia tool's offline files: where they are on this phone. -->
+        <exclude domain="sharedpref" path="zim_library.xml" />
+    </cloud-backup>
+
+    <device-transfer>
+        <exclude domain="file" path="models" />
+        <exclude domain="file" path="next_word" />
+        <exclude domain="file" path="whisper" />
+        <exclude domain="file" path="cutout" />
+        <exclude domain="file" path="dict" />
+        <exclude domain="file" path="cjk_dicts" />
+        <exclude domain="file" path="emoji_dict" />
+        <exclude domain="file" path="emoji_keywords" />
+        <exclude domain="file" path="camera" />
+        <exclude domain="file" path="docscan" />
+        <exclude domain="file" path="clipboard" />
+        <!-- Keys and tokens plugins keep with wm.secrets: never in a backup. -->
+        <exclude domain="file" path="plugin_secrets" />
+        <exclude domain="file" path="stickers/.originals" />
+        <!-- The Send files tool's uploads: each link carries the file's secret and
+             the owner token that can delete it. One device's business. -->
+        <exclude domain="file" path="send" />
+        <exclude domain="file" path="kdeconnect" />
+        <!-- The Home Assistant tool's cached states: this house's, read back from the server anyway. -->
+        <exclude domain="file" path="homeassistant" />
+        <!--
+           The network activity log. A record of this device's requests, not a
+           setting: restored onto another phone it would describe traffic that
+           phone never made.
+        -->
+        <exclude domain="file" path="netlog" />
+        <!-- The Browser tool's history and open tabs, and what the WebView keeps of sites: cookies, logins, site data. -->
+        <exclude domain="file" path="browser" />
+        <exclude domain="root" path="app_webview" />
+        <!-- The learned shapes' previous generation, a damaged copy and a cut-short
+             write (#1130): recovery files for this phone, which would double the
+             shapes' share of the backup quota. The live file is still backed up. -->
+        <exclude domain="file" path="learning/glide_shapes.bin.bak" />
+        <exclude domain="file" path="learning/glide_shapes.bin.corrupt" />
+        <exclude domain="file" path="learning/glide_shapes.bin.part" />
+        <!-- Whether WM Translate may read the translate setup, keys included: this phone's choice. -->
+        <exclude domain="sharedpref" path="wm_translate_link.xml" />
+        <!-- Whether WM Calendar may read the AI setup, keys included: this phone's choice. -->
+        <exclude domain="sharedpref" path="wm_calendar_link.xml" />
+        <!-- Whether WM Notes may read and change the notes: this phone's choice. -->
+        <exclude domain="sharedpref" path="wm_notes_link.xml" />
+        <!-- Which sections of which notes are folded: this phone's view of them. -->
+        <exclude domain="sharedpref" path="note_folds.xml" />
+        <!-- The Wikipedia tool's offline files: where they are on this phone. -->
+        <exclude domain="sharedpref" path="zim_library.xml" />
+    </device-transfer>
+</data-extraction-rules>

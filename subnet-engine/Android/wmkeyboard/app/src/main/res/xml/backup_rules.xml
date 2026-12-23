@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   The pre-API-31 half of the same policy as data_extraction_rules.xml — see
+   there for why each of these is excluded. Devices on API 31 and up ignore
+   this file. As there, a backup only happens at all if the user has turned it
+   on; WMBackupAgent enforces that.
+-->
+<full-backup-content>
+    <exclude domain="file" path="models" />
+    <exclude domain="file" path="next_word" />
+    <exclude domain="file" path="whisper" />
+    <exclude domain="file" path="cutout" />
+    <exclude domain="file" path="dict" />
+    <exclude domain="file" path="cjk_dicts" />
+    <exclude domain="file" path="emoji_dict" />
+    <exclude domain="file" path="emoji_keywords" />
+    <exclude domain="file" path="camera" />
+    <exclude domain="file" path="docscan" />
+    <exclude domain="file" path="clipboard" />
+    <!-- Keys and tokens plugins keep with wm.secrets: never in a backup. -->
+    <exclude domain="file" path="plugin_secrets" />
+    <exclude domain="file" path="stickers/.originals" />
+    <exclude domain="file" path="send" />
+    <exclude domain="file" path="kdeconnect" />
+    <exclude domain="file" path="homeassistant" />
+    <exclude domain="file" path="netlog" />
+    <!-- The Browser tool's history and open tabs, and what the WebView keeps of sites: cookies, logins, site data. -->
+    <exclude domain="file" path="browser" />
+    <exclude domain="root" path="app_webview" />
+    <!-- The learned shapes' previous generation, a damaged copy and a cut-short
+         write (#1130): recovery files for this phone, which would double the
+         shapes' share of the backup quota. The live file is still backed up. -->
+    <exclude domain="file" path="learning/glide_shapes.bin.bak" />
+    <exclude domain="file" path="learning/glide_shapes.bin.corrupt" />
+    <exclude domain="file" path="learning/glide_shapes.bin.part" />
+    <!-- Whether WM Translate may read the translate setup, keys included: this phone's choice. -->
+    <exclude domain="sharedpref" path="wm_translate_link.xml" />
+    <!-- Whether WM Calendar may read the AI setup, keys included, and which calendar the tool uses: this phone's choice. -->
+    <exclude domain="sharedpref" path="wm_calendar_link.xml" />
+    <!-- Whether WM Notes may read and change the notes: this phone's choice. -->
+    <exclude domain="sharedpref" path="wm_notes_link.xml" />
+    <!-- Which sections of which notes are folded: this phone's view of them. -->
+    <exclude domain="sharedpref" path="note_folds.xml" />
+    <!-- The Wikipedia tool's offline files: where they are on this phone. -->
+    <exclude domain="sharedpref" path="zim_library.xml" />
+</full-backup-content>

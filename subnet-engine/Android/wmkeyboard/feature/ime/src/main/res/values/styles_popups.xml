@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        A window animation with nothing in it, for the keyboard's timed popups
+        (see PopupWindowExit.kt). Naming one explicitly, rather than leaving
+        windowAnimations at 0, is what stops some OEM builds from filling in a
+        fade of their own on the way out.
+    -->
+    <style name="WmPopupNoAnimation">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@null</item>
+    </style>
+
+    <!--
+        Laid over the keyboard's window theme and the service's own, so the
+        system never force-darkens the keyboard, its popups or its floating
+        windows (#1762). The keyboard's theme already decides light or dark;
+        a phone that forced dark on it (MIUI on Android 10) turned some key
+        labels and tool names white over light keys.
+    -->
+    <style name="WmNoForceDark">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+</resources>

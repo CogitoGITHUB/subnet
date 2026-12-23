@@ -1,0 +1,331 @@
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use crate::client::{DirMergeEnforcedKind, DirMergeOptions, FilterRuleSpec};
+use crate::message::Message;
+use crate::rsync_error;
+use filters::{CvsSession, RuleSource};
+
+use super::FilterFileSource;
+use super::cvs::cvs_default_exclude_rules;
+use super::directive::{
+    FilterDirective, MergeDirective, merge_directive_options, os_string_to_pattern,
+};
+use super::parsing::parse_filter_directive;
+use super::sources::read_merge_file;
+
+/// The merge-file name to put in diagnostics, which is not the path we open.
+///
+/// Upstream keeps the two apart: `parse_filter_file` opens `open_path` but
+/// reports `src_name`, a verbatim copy of the name it was handed
+/// (exclude.c:1727). That name comes from `parse_merge_name`, which "return\[s\]
+/// the name unchanged \[if\] it doesn't have any slashes" (exclude.c:704-715)
+/// and otherwise cleans it and joins it onto `dirbuf` (exclude.c:732-745).
+/// Filter arguments are parsed before set_filter_dir() fills `dirbuf`, so
+/// `--filter='. src/../f.rules'` reports `f.rules`, never an absolute path.
+fn reported_merge_name(source: &OsStr) -> String {
+    filters::collapse_dot_dot_dirs(Path::new(source))
+        .display()
+        .to_string()
+}
+
+/// Loads a merge file referenced by `directive`, parsing each of its lines and
+/// appending the resulting rules to `destination`. `visited` guards against
+/// recursive merge cycles; stdin (`-`) is read once.
+///
+/// `source` says who named this merge file: the operator (`--filter='. FILE'`,
+/// `RuleSource::Argument`) or another filter file's contents (a nested `. FILE`
+/// line). Upstream keys its open-failure diagnostic on exactly that distinction
+/// (exclude.c:1703-1720), so it has to travel with the directive rather than be
+/// re-derived at the open.
+pub(crate) fn apply_merge_directive(
+    directive: MergeDirective,
+    base_dir: &Path,
+    destination: &mut Vec<FilterRuleSpec>,
+    visited: &mut Vec<PathBuf>,
+    source: RuleSource<'_>,
+    cvs: &CvsSession,
+    files: &dyn FilterFileSource,
+) -> Result<(), Message> {
+    let options = directive.options().clone();
+    let original_source_text = os_string_to_pattern(directive.source().to_os_string());
+    let is_stdin = directive.source() == OsStr::new("-");
+
+    let (resolved_path, display, canonical_path) = if is_stdin {
+        (PathBuf::from("-"), String::from("-"), None)
+    } else {
+        let resolved = files.merge_path(Path::new(directive.source()), base_dir);
+        let display = reported_merge_name(directive.source());
+        let canonical = std::fs::canonicalize(&resolved).ok();
+        (resolved, display, canonical)
+    };
+
+    let guard_key = if is_stdin {
+        PathBuf::from("-")
+    } else if let Some(canonical) = &canonical_path {
+        canonical.clone()
+    } else {
+        resolved_path.clone()
+    };
+
+    // upstream: exclude.c:1619-1627 parse_filter_file() bounds the nesting DEPTH
+    // at MAX_MERGE_DEPTH (exclude.c:168) instead of detecting a cycle, and under
+    // XFLG_FATAL_ERRORS - which every operator-supplied merge carries - reports
+    // the limit and exits RERR_FILEIO.
+    //
+    // `visited` is the enclosing merge chain, so its length is that depth. It is
+    // a stack rather than a set precisely because the depth is what is bounded:
+    // a set cannot count a self-including file, whose second insert would not
+    // grow it.
+    if visited.len() >= filters::MAX_MERGE_DEPTH {
+        // upstream renders the offending directive with rule_text() and prefixes
+        // who_am_i() (exclude.c:1619-1623).
+        let text = filters::depth_limit_exceeded(files.who().as_str(), &display);
+        return Err(rsync_error!(11, text));
+    }
+    visited.push(guard_key);
+
+    // upstream: exclude.c:696-745 parse_merge_name() joins a nested merge name
+    // onto `dirbuf`, which set_filter_dir() has not filled while the options
+    // are parsed, so a merge named inside a merge file opens from the current
+    // directory - not the naming file's own.
+    // upstream: exclude.c:1587 parse_filter_file() parses a merge file into
+    // the naming rule's own list, so a `!` inside it empties every rule ahead
+    // of it too (`pop_filter_list(listp); listp->head = NULL`,
+    // exclude.c:1542-1551).
+    // upstream: exclude.c:1735-1755 - `named_by_file = TEXT_FROM_FILE(template)`.
+    // When a rule we READ named this file, the file's OWN path is file content
+    // too, so upstream clears `rule_src_file` and reports only the LOCATION that
+    // named it (`rule_src_named_at`), snapshotted once for the whole file. An
+    // argument-named file keeps its own name, because the operator typed it.
+    let named_at = source.describe().map(std::borrow::Cow::into_owned);
+
+    // upstream: exclude.c:1558-1572 parse_filter_str() - `e` adds an exclude of
+    // the merge file's BASENAME, with none of the merge rule's modifiers, to
+    // the list BEFORE the file is parsed, so the merged rules come after it.
+    if options.excludes_self() {
+        destination.push(FilterRuleSpec::exclude(
+            filters::merge_file_basename(&original_source_text).to_owned(),
+        ));
+    }
+
+    let result = (|| -> Result<(), Message> {
+        // upstream: exclude.c:1711,1716 - the include/exclude wording of a
+        // failed open follows FILTRULE_INCLUDE, which a `+` modifier on the
+        // merge rule (`.+ FILE`, `merge,+ FILE`) sets.
+        let contents = read_merge_file(
+            &resolved_path,
+            options.enforced_kind() == Some(DirMergeEnforcedKind::Include),
+            source,
+            files,
+            destination,
+        )?;
+
+        parse_merge_contents(
+            &contents,
+            &options,
+            base_dir,
+            &display,
+            named_at.as_deref(),
+            destination,
+            visited,
+            cvs,
+            files,
+        )
+    })();
+    visited.pop();
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_merge_contents(
+    contents: &str,
+    options: &DirMergeOptions,
+    base_dir: &Path,
+    display: &str,
+    named_at: Option<&str>,
+    destination: &mut Vec<FilterRuleSpec>,
+    visited: &mut Vec<PathBuf>,
+    cvs: &CvsSession,
+    files: &dyn FilterFileSource,
+) -> Result<(), Message> {
+    if options.uses_whitespace() {
+        for token in filters::split_c_whitespace(contents) {
+            if let Some(kind) = options.enforced_kind() {
+                // upstream: exclude.c:1273-1275 - a no-prefix token is a
+                // literal pattern unless the `C` template makes a bare `!`
+                // clear the list; `clear` is never a keyword here.
+                if filters::no_prefixes_record_clears(token, options.is_cvs_mode()) {
+                    destination.clear();
+                    continue;
+                }
+                let mut rule = match kind {
+                    DirMergeEnforcedKind::Include => FilterRuleSpec::include(token.to_owned()),
+                    DirMergeEnforcedKind::Exclude => FilterRuleSpec::exclude(token.to_owned()),
+                };
+                rule.apply_dir_merge_overrides(options);
+                destination.push(rule);
+                continue;
+            }
+
+            // upstream: exclude.c:1772 - a word-split file ends every rule at
+            // whitespace, so `exclude foo` is a bare `exclude` (an unexpected
+            // end of filter rule) followed by `foo`.
+            // upstream: rule_src_line = word_split ? -1 : 0 (exclude.c:1754) -
+            // a word-split merge file yields tokens, not lines, so there is no
+            // line number to report and rule_src_where returns the name alone.
+            process_merge_directive(
+                token,
+                options,
+                base_dir,
+                match named_at {
+                    None => RuleSource::FileWordSplit { name: display },
+                    Some(location) => RuleSource::FileNamedAt { location },
+                },
+                destination,
+                visited,
+                cvs,
+                files,
+            )?;
+        }
+        return Ok(());
+    }
+
+    // upstream counts PHYSICAL lines: rule_src_line increments once per read
+    // iteration (exclude.c:1759-1760), before the comment and empty-token
+    // filter at :1806, so comments and blank lines advance the count.
+    // Records split via the single owner `filters::filter_file_records`
+    // (exclude.c:1774-1793): a lone `\r` ends a record and CRLF ends exactly
+    // one, which `str::lines` gets wrong for the former.
+    for (index, line) in filters::filter_file_records(contents).enumerate() {
+        let line_number = index + 1;
+        // upstream: exclude.c:1806 parse_filter_file. `filter_file_line_is_rule`
+        // is the single owner of that test: whitespace is never stripped, so
+        // leading whitespace and whitespace-only lines fall through to the rule
+        // parser and error, while trailing whitespace stays part of the pattern
+        // verbatim (exclude.c:1465, strlen length).
+        if !filters::filter_file_line_is_rule(line, options.allows_comments()) {
+            continue;
+        }
+
+        if let Some(kind) = options.enforced_kind() {
+            if filters::no_prefixes_record_clears(line, options.is_cvs_mode()) {
+                destination.clear();
+                continue;
+            }
+            // upstream: FILTRULE_NO_PREFIXES takes the whole line as the pattern
+            // verbatim (exclude.c:1273-1275,1465), so no whitespace is trimmed.
+            let mut rule = match kind {
+                DirMergeEnforcedKind::Include => FilterRuleSpec::include(line.to_owned()),
+                DirMergeEnforcedKind::Exclude => FilterRuleSpec::exclude(line.to_owned()),
+            };
+            rule.apply_dir_merge_overrides(options);
+            destination.push(rule);
+            continue;
+        }
+
+        process_merge_directive(
+            line,
+            options,
+            base_dir,
+            match named_at {
+                None => RuleSource::File {
+                    name: display,
+                    line: line_number,
+                },
+                Some(location) => RuleSource::FileNamedAt { location },
+            },
+            destination,
+            visited,
+            cvs,
+            files,
+        )?;
+    }
+
+    Ok(())
+}
+
+/// Parses a single line from a merge file and appends its rule to
+/// `destination`, applying the enclosing merge `options` and recursing into any
+/// nested merge directive the line introduces.
+pub(crate) fn process_merge_directive(
+    directive: &str,
+    options: &DirMergeOptions,
+    base_dir: &Path,
+    source: RuleSource<'_>,
+    destination: &mut Vec<FilterRuleSpec>,
+    visited: &mut Vec<PathBuf>,
+    cvs: &CvsSession,
+    files: &dyn FilterFileSource,
+) -> Result<(), Message> {
+    // `source` says where this line came from, and every diagnostic the parser
+    // builds from it now crosses `rule_text`/`rule_detail` (exclude.c:88-131).
+    // This is a line out of a merge file whose name the PEER can choose, so an
+    // unparsable line must be described, never echoed.
+    match parse_filter_directive(OsStr::new(directive), source) {
+        Ok(FilterDirective::Rule(mut rule)) => {
+            // upstream: exclude.c:1447-1456 - when the merge directive named a
+            // side and the rule inside the file names one too, the inherit is
+            // "dodgy (and won't work correctly if the template is a one-sided
+            // per-dir merge rule)", so upstream refuses the whole run via
+            // filter_rule_err -> exit_cleanup(RERR_SYNTAX). The check sits
+            // ABOVE the `rule->rflags |= template->rflags & FILTRULES_SIDES`
+            // inherit, so the conflicting side is never applied.
+            if options.specifies_side() && rule.specifies_side() {
+                // Exit 1 is upstream's RERR_SYNTAX, the code filter_rule_err
+                // passes to exit_cleanup (exclude.c:133-137).
+                //
+                // The rule text goes through RuleSource because filter_rule_err
+                // renders it with rule_text (exclude.c:135), and this guard can
+                // only fire on a rule read out of a merge file - the peer picks
+                // which file that is. See
+                // docs/design/upstream-filter-rule-text-provenance.md.
+                return Err(rsync_error!(
+                    1,
+                    format!(
+                        "specified-side merge file contains specified-side filter: {}",
+                        source.rule_text(directive)
+                    )
+                ));
+            }
+            rule.apply_dir_merge_overrides(options);
+            destination.push(rule);
+        }
+        Ok(FilterDirective::Merge(nested)) => {
+            let effective_options = merge_directive_options(options, &nested);
+            let nested = nested.with_options(effective_options);
+            // This merge file was named by ANOTHER filter file's contents, so
+            // `source` travels down: it selects upstream's redacted open-failure
+            // arm (exclude.c:1708-1712) for the nested file.
+            //
+            // The nested failure is reported as the inner site raised it, code
+            // and text: upstream's open failure (exclude.c:1708-1719) and
+            // filter_rule_err() (exclude.c:133-137) exit straight away, with no
+            // word from the file that named the nested one.
+            apply_merge_directive(nested, base_dir, destination, visited, source, cvs, files)?;
+        }
+        Ok(FilterDirective::Clear) => destination.clear(),
+        // A blank line inside a merge file contributes no rule.
+        Ok(FilterDirective::Noop) => {}
+        // upstream: exclude.c:1595-1597 a non-merge FILTRULE_CVS_IGNORE rule
+        // (`-C`) inside a merge file expands to the global CVS list at this
+        // position in the chain.
+        Ok(FilterDirective::CvsDefaults(template)) => {
+            destination.extend(cvs_default_exclude_rules(template, cvs));
+        }
+        Err(error) => {
+            // upstream reports a syntax failure ONCE, from `filter_rule_err`
+            // (exclude.c:133-137), which renders the rule through `rule_text`
+            // and exits RERR_SYNTAX. There is no enclosing wrapper, and adding
+            // one here re-echoed both the rule text the funnel had just replaced
+            // and the merge file's name - which for a nested merge is a path the
+            // peer chose. That is precisely the failure mode upstream's own
+            // comment names: "a message added later cannot reintroduce the leak
+            // by forgetting to check" (exclude.c:97-98). The inner error already
+            // names the rule's provenance, so it is propagated unchanged.
+            return Err(error);
+        }
+    }
+
+    Ok(())
+}

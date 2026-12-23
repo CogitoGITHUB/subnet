@@ -1,0 +1,62 @@
+---
+title: "Easter eggs"
+description: "Every hidden surprise in the keyboard, spoiled in one place: the birthday card, the secret mini game, the achievements, and the rest."
+sidebar:
+  order: 10
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+
+WM Keyboard hides a few small surprises. This page spoils all of them, so turn back now if you'd rather stumble into them yourself.
+
+None of them ever touch the text you're typing: every egg is a card, a caption, or a badge that sits *beside* your typing, never inside it. They all run entirely on the device, and none of them phones home about being found.
+
+## Celebrate your keyboard's birthday
+
+On the anniversary of the day you installed the app, the settings home screen grows a **Keyboard birthday** card under the "Your active keyboard" heading, telling you how many years it's been. The first time you open settings that day you also get a toast and a shower of confetti. The card then stays for the rest of the day and is gone by midnight, with no dismissing needed.
+
+The date comes from Android's own record of when the app was installed, so a full uninstall and reinstall starts the count over. The confetti respects **Reduce motion** (<SettingsPath path="Accessibility" />): with it on, you get the card and the toast, and nothing moves.
+
+## Find the hidden mini game
+
+Tap the version row in <SettingsPath path="About" /> seven times in a row, with no more than two seconds between taps. It's the same ritual Android's own developer options use. One tap on its own copies the version details. From the fourth tap a toast counts you down. The seventh opens **Keycap catcher**, a small arcade game that takes over the whole screen, system bars and all. The start card holds off for a moment before its Play button answers, so the taps that opened the game can't start a round by accident.
+
+A word sits at the top of the screen, and one key in the air is always its next letter, drawn with an outline. Steer the spacebar at the bottom under it to type it. That spacebar is your keyboard theme's own, with its colour, shape, border, texture and any style the theme gives the space key, so it changes when you change themes. It heads for wherever your finger is, but at a set speed, so a key on the far side is a race. A key only counts if it lands on top of the bar, and sliding into one from the side does nothing. Spell the whole word for a bonus, then a longer one comes. Letting the outlined letter hit the floor costs a life. Every other letter is a decoy that you can let fall, though catching one breaks your combo.
+
+Correct letters in a row build a multiplier, up to ×5. A few special keys fall too. The gold ↵ is worth five letters, ♥ gives a life back (five at most), and ␣ widens your spacebar for six seconds. ⌫ is the one to dodge, since catching it costs a life. You start with three lives.
+
+The game gets harder on the clock rather than with your score: every 20 seconds is a new level. Each one makes keys fall faster and closer together and adds more ⌫. Words get longer and decoys start dropping in pairs. From level 3 some keys weave from side to side, and your spacebar slowly narrows.
+
+Leaving the app or pressing Back pauses the round, and the pause card can resume, restart or quit. Your best score is remembered on the device, and nowhere else.
+
+Once you've opened the game, <SettingsPath path="Statistics" /> gains a **Keycap catcher** section near the bottom: best score, best level, rounds played, time playing, keys caught and words spelled, plus a row to jump back in. It stays hidden until then, so the screen gives nothing away. These figures are kept apart from your typing statistics, which means turning the counting off or deleting statistics leaves them alone.
+
+## Read your password generator's mind
+
+Roughly one generation in five hundred, the [password generator](/tools/utilities/#generating-a-password) adds a second caption under its entropy estimate. The caption quotes *"correct horse battery staple"*, then credits xkcd 936 for the point that length beats symbols. That's a citation of the famous comic rather than a suggestion. The quoted words are never part of the generated output, and the generator itself is untouched.
+
+## Scan the inevitable QR code
+
+Sooner or later every QR scanner meets *that* link. The [QR & barcode scanner](/tools/scanner/#scanning-qr-codes-and-barcodes) <Flavor edition="google" /> knows Rick Astley's "Never Gonna Give You Up" in any of YouTube's usual link shapes. Decode one and the result card adds a line above the payload: **🎵 Rickroll detected. Never gonna scan you up.** The code still scans, copies, and opens like any other. You just walk in warned.
+
+## Earn typing test achievements
+
+The [typing speed test](/tools/utilities/#testing-your-typing-speed) quietly hands out four badges:
+
+| Badge | How to earn it |
+| --- | --- |
+| **100 wpm club** | Finish a run at 100 words per minute or faster |
+| **Flawless run** | No wrong, extra, or missed characters in a full run (short runs don't count) |
+| **Quick brown fox** | Finish a quote that uses every letter of the alphabet |
+| **50 runs** | Finish fifty typing tests |
+
+Earned badges appear on the results screen, with a **New** accent on the run that unlocks them. The full list lives in <SettingsPath path="Tools / Typing speed test / Achievements" />, locked ones included, so you know what to chase. **Clear records** on the same screen wipes the badges along with the bests and history.
+
+:::tip
+Badges survive app updates, but like everything else the keyboard stores, they don't survive uninstalling the app.
+:::
+
+## Send an SOS
+
+On the [Morse code layout](/languages/notation/#morse-code), key **S**, **O**, **S** as three consecutive letters and the suggestion strip briefly acknowledges: *··· −−− ··· received. Help is not on the way.* It fires once for as long as the keyboard is running, and it retires by itself after five seconds. The live sequence readout outranks it the whole time, so the note only surfaces in the pauses between letters, and switching field or language clears it early. Either way, the letters commit to your field exactly as typed.

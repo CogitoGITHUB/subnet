@@ -1,0 +1,215 @@
+---
+title: "Troubleshooting"
+description: "When something misbehaves: fixes for the usual suspects."
+sidebar:
+  order: 8
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+Most keyboard problems trace back to one of a handful of causes: a permission Android never granted, a dictionary that never downloaded, or a tool panel doing exactly what it's supposed to. This page walks through the usual suspects and where to go next when the fix isn't here.
+
+## The keyboard doesn't appear, or won't stay selected
+
+The setup card on the app's Home screen covers this fully. It polls Android's own input-method state and tells you which of three situations you're in: not enabled, enabled but not selected, or active. See [Enable the keyboard](/start/setup/) for the exact steps. Only two buttons are involved, **Turn on keyboard** and **Switch keyboard**, and the card comes back whenever you need it rather than only on first run. Once WM Keyboard is the active keyboard the card shrinks to a one-line "WM Keyboard is your active keyboard" with no buttons at all, since there is nothing left to press.
+
+If WM Keyboard was selected and something knocked you back to a different keyboard on its own, look for a crash rather than a setting. Android quietly swaps in another input method when an IME's process dies, with no visible error. Open [the Diagnostics screen](#the-diagnostics-screen) below and check the Crashes section.
+
+## A language's suggestions look empty
+
+<PhoneFrame side caption="A language with no built-in or downloaded dictionary yet. Suggestions come only from what you've typed.">
+  <Shot id="reference/troubleshooting-empty-dictionary-state" alt="A language with no built-in or downloaded dictionary yet. Suggestions come only from what you've typed." />
+</PhoneFrame>
+
+This is almost always dictionary state. A language hasn't gone missing, because WM Keyboard can't drop your last enabled layout entirely from the [language settings](/languages/overview/). If suggestions vanish, look at the dictionary first.
+
+Only English and Bangla ship a built-in dictionary. Every other language starts with nothing but what you've typed yourself, until you download a wordlist or import your own. See [Downloadable dictionaries](/languages/dictionaries/) for the four states a language's Dictionary section can be in, the three size tiers, and why a failed download shows **Retry** instead of leaving you guessing.
+
+One setting can also hide suggestions everywhere at once, which is worth ruling out before you suspect a single language:
+
+<SettingsPath path="Typing / Suggestions" />
+
+- **Suggestions**, on by default. This is the master switch for the whole strip. Turning it off stops completions, correction candidates and next-word prediction. [Autocorrect](/smart/autocorrect/) has its own toggle and keeps correcting with the strip off, so turning off Suggestions alone doesn't stop words being replaced. Turn off Autocorrect too for letters that go into the field exactly as typed. A phonetic layout such as Avro still transliterates either way, since its composing buffer is how it types at all. See [Suggestions & prediction](/smart/suggestions/) for the rest of that screen.
+
+Password fields and structured keypads (number, phone, and similar) never show suggestions, regardless of this setting.
+
+## Typing feels slow, or keystrokes arrive late
+
+Every letter you type kicks off one suggestion pass: a fuzzy walk over your dictionaries, the next-word context, emoji prediction, and a precomputed answer for what the space bar would commit. The keyboard measures how long that takes on your device and runs at most one pass at a time, so a fast burst of typing no longer leaves half a dozen of them running at once. It also waits a little longer for a burst to settle on a device where a pass is expensive, which is why the strip can fill in a beat after you stop on an older phone while staying instant on a newer one.
+
+If letters themselves are landing late rather than the strip just being slow to fill, the pass is costing more than your device can spare. Three things make it expensive, in roughly this order:
+
+- **A big dictionary.** The tier you picked is the main lever. Bangla's full list is over 450,000 words, and **Everything** keeps all of them. Dropping to Medium or Small is one press on a downloaded row, with no delete and re-download involved. See [Changing the size of a list you already have](/languages/dictionaries/#changing-the-size-of-a-list-you-already-have).
+- **Extras layered on top of the strip.** [Words on the keys](/typing/words-on-the-keys/) asks for a much deeper candidate list than the strip itself shows, and emoji prediction, [glide typing](/typing/glide-typing/) and an installed n-gram pack each add work per keystroke. Turning off the ones you don't use is cheaper than turning off suggestions entirely.
+- **Everything else the app is holding.** [Power saving mode](/typing/power-saving/) trims background work in one switch. The feature libraries are not in the APK at all until a feature asks for one, so leaving a heavy tool unused costs nothing on a phone that struggles with the Full build.
+
+To confirm it is the suggestion pass before you start changing things, turn **Suggestions** off under <SettingsPath path="Typing / Suggestions" /> and type a line. If the lag goes away, it's the pass, and one of the levers above will help. If it doesn't, it's something else and worth [filing](#filing-a-useful-bug-report) with a diagnostics report attached.
+
+## A key clicks but its letter doesn't appear
+
+The sound and the vibration come when your finger lands; the letter is typed when it lifts. Slide more than half a key away before lifting and the press is taken back, which is there so you can change your mind. Fast typing can slide that far by accident, most easily on layouts with eleven or twelve letters in a row, such as Persian, whose keys are narrower. From 0.6.9 a quick slide to the side still types its letter, up to a whole key away, and so does a short slide glide typing finds no word in.
+
+If letters still go missing, these are worth a look:
+
+- **Ignore repeated presses**, under <SettingsPath path="Accessibility" />, drops a second press of the same key inside the time you set. It's off out of the box.
+- **Glide typing** reads a longer slide across the letters as a word. Turn it off for a while to see whether that's where they go.
+- [Multi-finger swipes](/typing/gestures/#swiping-with-several-fingers) and [One-finger swipes](/typing/gestures/#swiping-one-finger-across-the-letters) take the touch from the keys.
+
+## Text seems to jump back with a glass theme
+
+If words you type seem to vanish, or the field seems to jump back to what it said a moment ago, while taps still land in the right place, look at the theme before anything else. With **Blur behind the keyboard** on, some phones show an old picture of the app above the keyboard: the phone draws that blur itself, and on these phones it keeps showing a frame or two from before your last keystroke. The text in the app is right; only the picture of it is late.
+
+Turn off **Blur behind the keyboard** in the theme editor's Frosted glass section, or pick a theme without it. The glass keeps working over your wallpaper or the board colour. See [Frosted glass](/themes/glass/) for what the setting does.
+
+## The keyboard drops and comes back up in an app
+
+Some apps ask for the keyboard to be hidden and then ask for it again a fraction of a second later, so the keyboard dips and slides back up. Messenger does it when you edit a sent message: picking **Edit** swaps the message box for an edit box, and for a moment the app has no box to type in.
+
+On Android 15 and older, WM Keyboard catches that in Messenger. A hide the app asks for waits a split second for the box that comes next, and when that box asks for the keyboard, the keyboard simply stays where it is. If nothing asks, the keyboard goes down about a tenth of a second later than it otherwise would. Your own hides (Back, the hide button, swiping the toolbar down) are never held. Android 16 moves the keyboard before telling it about the hide, so there's nothing to catch there. There's no setting for this.
+
+If another app does the same thing, [file it](#filing-a-useful-bug-report) with the app's name and what you tapped.
+
+## An app's text field stays behind the keyboard
+
+The keyboard tells Android how tall it is and the app moves its own field above it. Instagram's comment sheet could miss that while the keyboard was sliding in, and left the field behind the keys until something opened over the keyboard, such as the language menu. From 0.6.9 the keyboard reports its full height from the first frame, and in Instagram, or wherever its height changed on the way in, it reports it once more after the slide. If another app does the same, [file it](#filing-a-useful-bug-report) with the app's name and a diagnostics report shared right after it happens.
+
+## The keyboard goes down when you tap a misspelled word
+
+Tapping a word the app has underlined in red opens the app's own spelling suggestions, and that popup takes the focus from the text box, so Android tells the keyboard to go down as if you had pressed hide. Since 0.6.8 WM Keyboard watches for that hide just after the cursor lands in a word the app marks as misspelled, or, in a browser, which marks nothing the keyboard can read, any word you tapped the cursor into. A browser's red line comes from the phone's spell checker, which flags words the keyboard knows, such as `colour` on an American list or a name, so the keyboard no longer asks whether the word is in your word lists. On Android 15 and older the keyboard stays up. On Android 16, which moves the keyboard before telling it, the keyboard comes straight back. Your own hides are never held, and **Keep the keyboard on screen** doesn't need to be on. If it still goes down, the App log under <SettingsPath path="About / Diagnostics" /> has a line for each hide that came just after the cursor moved, with how long after; that line holds no text.
+
+## A space appears before the first word you type
+
+Some spaces wait for the next key: after a word picked or glided in a browser or other web-based text box, after a mark under **Wait for the next key before a space**, and, since 0.6.10, after a mark that follows a number. The space goes in with the next letter, between the two words. In 0.6.9 a held space could outlive its word: after you sent a message and the app cleared the box, or switched to another text box, the next letter you typed came out with a space in front of it, often in Signal and in apps built on web pages. Since 0.6.10 a held space is dropped when you move to another text box, and it never goes in at the start of a box or a line.
+
+## The settings app is slow to open screens
+
+On a slower phone, turn off <SettingsPath path="Accessibility / Settings app / Screen transitions" />. Screens then open with a plain slide instead of moving the setting's icon and name into the new screen's heading, and each one skips a second layout pass. The keyboard isn't affected. See [Faster settings screens](/accessibility/overview/#faster-settings-screens).
+
+## The keyboard uses a lot of memory
+
+The keyboard and the settings app run in one process, so the number Android shows you covers both, and it's higher while the settings app is open. With only the keyboard running, this is what it keeps in memory for as long as it's up:
+
+- **The layouts you have switched on.** Over 1,500 layouts ship with the app, but only the ones you use, and the ones a settings screen is showing, are ever loaded.
+- **Your word lists, mostly not.** Dictionaries are read straight from storage and cost next to nothing. The exception is a phonetic language like Bangla: the part that turns "valo" into ভালো keeps an index over the whole downloaded list, so the tier you pick matters. The largest Bangla tier (over 450,000 words) needs about 25 MB for it, and Small only a few. See [Changing the size of a list you already have](/languages/dictionaries/#changing-the-size-of-a-list-you-already-have).
+- **Vocabulary packs**, a little, if you've downloaded any. The nudges only need a small index of which words to watch for. The cards themselves (definitions, examples, translations) are read from the pack when you open one and let go once the keyboard is closed.
+- **On-device models**: the AI tool, Whisper and on-device translation. They load when you use them and are let go as soon as Android asks for memory back.
+
+[Power saving mode](/typing/power-saving/) turns off more of it in one switch. If the number still looks far too high for what you use, [file a bug](#filing-a-useful-bug-report) with a diagnostics report attached.
+
+## A permission prompt stopped appearing
+
+Camera, microphone, and calendar access all work the same way, because an IME service can't show Android's runtime-permission dialog itself. Tap **Allow** in a tool's panel and a small, invisible activity opens just long enough to show the system prompt. It closes itself the instant you answer. The keyboard then rechecks the grant the next time it's in the foreground, so you never need to reopen the panel. Each tool documents the pattern on its own page: [Camera](/tools/camera/), [Voice typing](/tools/voice/), and [Calendar](/tools/calendar/).
+
+Contacts access is different, because the Settings app asks for it rather than a tool's panel. Turn on **Suggest contact names** or **Suggest contact emails** under <SettingsPath path="Typing / Suggestions" /> and the Contacts prompt appears right there, the ordinary way any Android app would ask. No invisible activity is involved, since the Settings app is already a regular activity and can show the system prompt itself. Granting it for one of the two toggles covers the other automatically. See [Contact-aware typing](/smart/contacts/) for what each toggle does.
+
+The one case where nothing happens when you tap **Allow**, or turn one of these toggles on, is a permanently denied permission. Android stops showing its own prompt once you've denied a permission twice ("Don't ask again"). The fix is then the same regardless of how the permission was first requested. Grant it from your device's own app settings, outside the keyboard.
+
+:::tip[Recovering a permanently denied permission]
+Open your device's Settings → Apps → WM Keyboard → Permissions. Turn on the one that's missing: Camera, Microphone, or Contacts. For Camera, Microphone, and Calendar, that's the whole fix. The tool's panel rechecks the grant as soon as it regains focus, so you don't need to restart the keyboard or reopen the panel. Switch back to whatever you were typing in.
+
+Contacts is the one exception, because its toggle only checks permission at the moment you tap it. Go back to **Suggest contact names** or **Suggest contact emails** under <SettingsPath path="Typing / Suggestions" /> and turn it on again. It succeeds silently this time, with no prompt.
+:::
+
+Granting Camera access from the Camera tool also covers [text scan and the QR scanner](/tools/scanner/), since those two ask for the same permission. The document scanner is the odd one out: it hands the job to Google's own scanning activity, which asks for whatever it needs on its own account, so WM Keyboard's camera grant has nothing to do with it.
+
+Media controls use a different mechanism: notification-listener access rather than a runtime permission. Grant it from **Settings → Apps → Special app access → Notification access**, where WM Keyboard is listed as **"WM Keyboard media controls and one-time codes."** One service backs both features, so that single grant covers the media transport and the [one-time-code chips](/smart/one-time-codes/) together. The same rule applies afterward. Revoke or re-grant it there, and [Media controls](/tools/media/) picks up the change the next time the keyboard comes to the foreground.
+
+None of the Camera, Voice typing, Calendar, or Media controls grants above are keyboard settings in their own right. Each of those tools has its own **Turn on** switch on its page under <SettingsPath path="Tools" />, which is a separate thing from whether the OS has granted the tool the access it asked for. Contacts is the exception once more: **Suggest contact names** and **Suggest contact emails** are both the setting and the permission trigger in one, with no separate Tools entry.
+
+## A tool panel isn't responding to key presses
+
+This one is by design. Most tools that need typed input (search boxes, the AI prompt, the typing-test scorer, a plugin's own field) open a panel that captures the keyboard: what you type goes into the panel's own box, not into the app behind it. Backspace works the same way, deliberately, so it can't word-delete text in the field behind a panel you can't currently see.
+
+<PhoneFrame side caption="An open tool panel capturing input. The toolbox button has become a back arrow.">
+  <Shot id="reference/troubleshooting-panel-captures-input" alt="An open tool panel capturing input. The toolbox button has become a back arrow." />
+</PhoneFrame>
+
+Sensor and generator tools don't capture keys at all: Compass, Level, Moon phase, Weather, Calendar, Password generator, Media controls, Camera and the scanners replace the key rows entirely, so there's no letter row to intercept in the first place.
+
+Calculator, Unit converter and Currency converter sit between the two. Each draws its own keypad where the key rows were, and each also takes a physical keyboard's keystrokes into its own display rather than into the field behind. If you're wondering why typing does nothing in the app while one of those is up, that's why.
+
+Three ways back out of any open panel:
+
+- Tap the back arrow that replaces the toolbox button while a panel is open.
+- Press the system **Back** button or gesture. It closes the panel and leaves the keyboard up.
+- On a hardware keyboard, press <KeyCap>Esc</KeyCap>, if "Esc closes the tool" is on (it is by default).
+
+See [The toolbar](/tools/overview/#panels-and-captured-keys) for the full explanation, including which tools are panels and which replace the key rows.
+
+## A feature says its download did not finish
+
+Several features run on a feature library, native code the app fetches the first time you use them: search by meaning, offline voice typing, the scanners, translation, on-device AI and more. When that fetch fails, the warning names the reason, so a retry is worth it only when the connection was the problem. The same reason shows on the library's row in [About / Feature libraries](/privacy/offline/#feature-libraries) and, for handwriting, on the language's row under Recognition models, where both used to say only that the download did not finish (since 0.6.8). Dictating from the keyboard with an offline voice model gives the same reason, where it used to say that the voice typing part was downloading on every try, even after Google Play had refused it (since 0.6.8). So do the grammar checker, plugins, sums with units in the calculator, the on-device AI's NPU part, offline translation, the phrase end detector's note and every other part the Play edition downloads.
+
+On the Play edition, a refusal that can pass by itself (the connection dropping, Play's service restarting, too many downloads at once) is asked again three times, after 2, 8 and 30 seconds, before the warning shows. A refusal Play would only repeat, such as error -15, keeps its warning when you try again rather than turning back into "downloading"; the request still goes to Play, in case something changed. An interface language Play won't download says why over the settings screen, and a large one waits for your OK there.
+
+| The warning says | What to do |
+|---|---|
+| Check the connection, then try again | The phone could not reach the server. Try again on a working connection. |
+| Downloads of feature libraries are off | F-Droid edition only. Turn on **Download feature libraries** in [Privacy › Downloads](/privacy/network/). |
+| A licence has not been accepted yet | Accept it in Privacy › Downloads (Qualcomm's, for the NPU). |
+| Google Play wants your OK | Open WM Keyboard's settings. Play asks there, never from the keyboard. |
+| Google Play refused to install the part on this phone (error -15) | Play refuses this on some phones even for a copy it installed itself. It has been reported on Android 17, on GrapheneOS, a Pixel and a Samsung phone, and the app can't fix it. The [GitHub edition](https://github.com/wasi-master/wmkeyboard/releases) downloads these parts itself, without Play, and the warning gives its address. On the voice typing screens the warning's **GitHub releases** button opens that page in place of **Retry** (since 0.6.8). Android may ask you to uninstall the Play copy before you install it, which deletes your data, so make a [backup](/reference/settings/backup/) first. |
+| The Play Store is missing, turned off or too old (error -5 or -14) | Update the Play Store app and sign in, or use the GitHub edition. |
+| Google Play has no copy of the part for this version (error -2 or -3) | Retrying won't help. Update WM Keyboard from the Play Store, or use the GitHub edition. For error -2 the voice typing screens offer **GitHub releases** in place of **Retry**. |
+| Google Play is busy with another download (error -1 or -8) | Wait for the other download, which About › Storage › Play Store modules lists, then try again. |
+| Google Play refused the download from here (error -7) | Open WM Keyboard's settings and try again from there. |
+| Google Play could not download it (error N) | Play's own failure, after the keyboard tried again. Try later. The GitHub edition fetches the same part without Play. |
+| The phone ran out of space | Free some space and try again. |
+| It is not on the server for this version (HTTP 404) | Retrying will not help. Update the app, and report it if the newest version says the same. |
+| The server answered with an error (HTTP N) | Try again in a while. Clear any **GitHub mirror** you set in Privacy › Downloads. |
+| It was not the expected file | The bytes did not match the checksum built into the app and were deleted. Retry, clear any GitHub mirror, or try another network. |
+| Data saving held it back | Switch to Wi-Fi or turn [Data saver](/privacy/data-saver/) off. |
+
+## The Diagnostics screen
+
+<SettingsPath path="About / Diagnostics" />
+
+Diagnostics is what the keyboard has recorded about itself, kept because a keyboard's failures are usually invisible: a crash swaps in a different IME with no on-screen error, a panel comes up empty, a model silently fails to load. Nothing you type is ever recorded here. Every entry is what happened, not what you wrote.
+
+<PhoneFrame side caption="The Diagnostics screen: report actions at the top, the filterable app log below.">
+  <Shot id="reference/troubleshooting-diagnostics-screen" alt="The Diagnostics screen: report actions at the top, the filterable app log below." />
+</PhoneFrame>
+
+The screen has four parts:
+
+- **Report.** **Share diagnostics** hands the full report to Android's share sheet as a file rather than inline text. A report can run to tens of kilobytes, and many receiving apps silently drop a share intent that size. **Copy to clipboard** puts the same report on the clipboard as plain text instead. **Include the system log** (off by default) adds this process's own Android log, meaning everything printed by every library in the app, not only what the keyboard itself chose to record. That's the most useful attachment for a hard-to-reproduce bug, but read it before you send it anywhere, since the keyboard doesn't control what a dependency logs.
+- **Crashes.** Shown only when at least one exists. It keeps the last 10 crash records, each with its time, thread, build info, full stack trace, and the 40 log entries leading up to it. The records go to disk rather than memory, so a crash survives the process that produced it. They're readable even before you've unlocked the device once after a restart. This section has its own **Delete crashes** button.
+- **App log.** A filter text field (it matches message or tag) plus a filter chip per severity level (Debug, Info, Warn, Error) that sets the lowest level shown. It defaults to Debug, so nothing is hidden until you narrow it. A **Refresh** button re-reads the log on demand. Entries show newest first, color-coded by severity.
+- **System log.** Appears only while "Include the system log" is on. It's the same content that gets attached to a shared or copied report, shown here so you can read it first.
+
+A **Delete the app log** button at the bottom empties the in-memory log (separate from **Delete crashes**, which only touches the crash file). The ring holds the last 500 entries and drops the oldest as new ones land.
+
+The report itself always opens with the build version, edition, Android release and API level, and device manufacturer and model, so if you share or copy diagnostics, you don't need to separately look up or type any of that for a bug report.
+
+## Filing a useful bug report
+
+The **Feedback** group on the [About screen](/reference/settings/about/#reporting-a-bug) has both routes: **Report a bug** opens the GitHub issue tracker, and **Email the developer** opens a pre-filled draft to `contact@wmkeyboard.app` for anything you'd rather not post publicly. Export a report from Diagnostics first and take it along. See [the FAQ](/start/faq/#how-do-i-report-a-bug-or-request-a-feature) for the short version.
+
+Beyond that short answer:
+
+- The report already includes version, edition, Android, and device info in its header. You don't need to hand-type any of that alongside it.
+- If a model wrote something wrong or offensive, don't file that as a bug. Use the **Report** button on the AI panel instead, described in [Reporting a result](/tools/ai/#reporting-a-result). It quotes the generation itself, which an issue about the keyboard wouldn't.
+- Whether to turn on **Include the system log** before sharing is your call. It's the most useful thing you can attach for a bug that's hard to reproduce, but it's also the one part of the report whose contents the keyboard doesn't control. Skim it first.
+- If the keyboard crashed, the Crashes section of Diagnostics is usually more useful on its own than a description of what happened: it already has the stack trace and the log leading up to it.
+
+## Details & edge cases
+
+- There's no whole-app "reset everything" action anywhere in settings: every reset button (icons, pinned tools, layouts, symbol sets, custom colors, and so on) is scoped to one feature. The closest thing to a full reset is Android's own **Settings → Apps → WM Keyboard → Storage → Clear storage**, which is standard OS behavior, not something WM Keyboard controls.
+- Diagnostics behaves identically in every build: nothing about the report builder, crash list, or logs is build-gated.
+- The app log and crash file are two different stores for a reason: the in-memory log is cheap enough to always be on (no switch to remember to flip before reproducing a bug), while the crash file is the one thing written to disk, because the in-memory log dies along with the process that crashed.
+
+:::danger[Clearing app storage is destructive]
+Clearing storage from Android's own app settings wipes downloaded dictionaries, addons, and themes, along with learned words and everything else covered in [Your data on device](/privacy/data/). There's no undo. Treat it as a last resort rather than a routine fix. Android's own settings screen does it, not WM Keyboard.
+:::
+
+## Related pages
+
+- [Enable the keyboard](/start/setup/): the full walkthrough for getting WM Keyboard selected as your active input method.
+- [Downloadable dictionaries](/languages/dictionaries/) and [Suggestions & prediction](/smart/suggestions/): what controls whether a language shows completions at all.
+- [The toolbar](/tools/overview/): pinning, panels, and everything else about how tools behave.
+- [Camera](/tools/camera/), [Voice typing](/tools/voice/), [Calendar](/tools/calendar/), and [Media controls](/tools/media/): the individual permission flows referenced above.
+- [Contact-aware typing](/smart/contacts/): the two contact-suggestion toggles and how their permission request differs from a tool panel's.
+- [FAQ](/start/faq/): quick answers, including how to report a bug.

@@ -1,0 +1,55 @@
+name: Known Failures Dashboard
+
+on:
+  schedule:
+    # Run weekly on Monday at 06:00 UTC
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: known-failures-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check-known-failures:
+    name: Track known failure status
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTFLAGS: "-D warnings"
+      CACHE_VERSION: ${{ vars.CACHE_VERSION || 'v1' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Rust cache
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: ci-${{ runner.os }}-cargo-${{ env.CACHE_VERSION }}-${{ hashFiles('**/Cargo.lock') }}
+          key: known-failures
+
+      - name: Install APT packages
+        uses: ./.github/actions/apt-packages
+
+      - name: Build upstream rsync
+        uses: ./.github/actions/build-upstream-rsync
+
+      - name: Build oc-rsync
+        run: |
+          cargo build --locked --release
+          mkdir -p target/dist
+          cp target/release/oc-rsync target/dist/oc-rsync
+
+      - name: Run known failures check
+        run: bash tools/ci/check_known_failures.sh

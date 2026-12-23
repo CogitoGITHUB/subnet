@@ -1,0 +1,53 @@
+title start
+kind: package
+editor
+title end
+
+summary start
+Build and install editor independently from /subnet-engine/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: editor.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console/run-editor
+origin end
+
+forge start
+  stage start
+  editor
+    cargo build
+      --target-dir target
+      --manifest-path run-editor/editor/Cargo.toml
+      --bin hot-path
+      --bin runtd
+      --bin face
+  stage end
+forge end
+
+deliver start
+  target/debug/hot-path
+    -> bin/hot-path
+  target/debug/runtd
+    -> bin/runtd
+  target/debug/face
+    -> bin/face
+  tree editor
+    -> editor
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

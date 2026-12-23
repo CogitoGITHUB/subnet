@@ -1,0 +1,42 @@
+title start
+kind: package
+ollama
+title end
+
+summary start
+Build and install ollama from its git source.
+summary end
+
+description start
+SubNet Ecosystem package: ollama, the local LLM server and CLI, built from upstream git.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/ollama/ollama
+identity end
+
+origin start
+  git https://github.com/ollama/ollama.git 4594b8afa0b82a8ba7eccb87d53c16a7a65ef0af
+origin end
+
+forge start
+  stage start
+  ollama
+    go build -o ollama .
+  stage end
+forge end
+
+deliver start
+  ollama
+    -> bin/ollama
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+Needs the go package's toolchain (built from its git source) on PATH at build time. The pinned commit is upstream HEAD on 2026-12-23; the C/C++ model runner is built by the go build through cmake.
+notes end

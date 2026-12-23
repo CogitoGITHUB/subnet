@@ -1,0 +1,426 @@
+---
+title: "About & diagnostics"
+description: "Version, licence, and source links, where to send a bug, and a diagnostics screen for pulling a shareable report."
+sidebar:
+  order: 20
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+import Shot from '@components/Shot.astro';
+
+About has its own group on the Settings home screen: one tap gets you the build you're running, every licence bundled into the app, and a diagnostics screen for pulling a shareable report when something needs debugging.
+
+<PhoneFrame caption="The About screen: Community, App, Updates, Data and diagnostics, Feedback, Settings app, Documentation, Share, Third party, and Word lists groups.">
+  <Shot id="reference/settings/about-screen" alt="The About screen: Community, App, Updates, Data and diagnostics, Feedback, Settings app, Documentation, Share, Third party, and Word lists groups." />
+</PhoneFrame>
+
+## Joining the community
+
+The **Community** group opens the screen. It has three rows:
+
+- **Join the Telegram group** opens [t.me/wmkeyboard](https://t.me/wmkeyboard). It's the quickest place to ask how to do something, show off a layout or theme you made, and hear about a release before it reaches the stores. With Telegram installed, the link opens straight in the app. Without it, it opens in your browser. Bugs still belong in **Report a bug**, where they can be tracked to a fix instead of scrolling away in a chat.
+- **Follow WM Keyboard** shows one tile per account: [X](https://x.com/wmkeyboard), [Reddit](https://www.reddit.com/r/wmkeyboard), [Instagram](https://www.instagram.com/wmkeyboardapp) and [TikTok](https://www.tiktok.com/@wmkeyboard). Tap a tile to open the account, in the platform's app if you have it. Touch and hold a tile to copy its link instead. Every account is `wmkeyboard` except Instagram, which is `wmkeyboardapp`.
+- **Supporters** lists the people who sponsor WM Keyboard on SupportKori, one-off or monthly, and the people who tipped through Google Play, by the name each gave. A beating heart at the top counts them. The app shows names only; what each person gave, and any message left with a Google Play tip, are on the website's [Supporters](/start/supporters/) page. How you can support it depends on where the app came from. The GitHub and F-Droid builds have a **Support WM Keyboard** card with two buttons that open SupportKori in your browser: **Buy a coffee** for a one-off sponsorship and **Become a monthly member** for the membership. Either way you're credited by name in this list and on the website. The Google Play build can't link out to another payment site under Play's rules, so it has a **Leave a tip** card instead: pick one of seven tiers, from Thanks to Legend, type the name you want listed and an optional message, and press **Tip** to pay through Google Play. Turn on **Stay anonymous** to tip without being listed; the name and message fields fold away and nothing but the payment leaves your phone. A tip unlocks nothing. Once Google Play confirms the payment, the card says thank you and your name appears at the top of the list. The app ships with the list as it stood when that version was built, so it shows offline and in a build with no internet permission. The GitHub and Google Play builds fetch anyone added since as the screen opens, and **Check for new supporters** asks again; the F-Droid build only asks when you press it. Every request shows up in Network activity.
+
+The same accounts are the icons at the top right of every page on this site.
+
+## Reporting a bug
+
+The **Feedback** group, under Community, is where a problem goes. It has three rows:
+
+- **Send feedback** opens a short form inside the app, described below.
+- **Report a bug** opens the project's GitHub issue tracker in your browser (`github.com/wasi-master/WMKeyboard/issues`). Start here if you can. An issue is public and searchable, so someone else may have already hit the same thing, and it can be tracked to a fix rather than sitting in an inbox.
+- **Email the developer** opens a draft to `contact@wmkeyboard.app` in your mail app, pre-filled with headings for what happened, what you expected, and how to reproduce it, plus the build, Android version, and device model at the bottom. Use this when the report has anything in it you'd rather not post publicly. Only mail apps show up in the chooser, since the row uses a `mailto:` intent rather than a generic share.
+
+Either way, take **Diagnostics** along. It names the exact build and device, and it never contains anything you typed. A phone with no mail app installed shows a toast with the address instead of opening anything.
+
+Every build knows how long the wmkeyboard.app domain is paid for. From that date on, if a later version hasn't moved the date, the app switches by itself to the site's free address, `wmkeyboard.pages.dev`, and mails reports to the developer's own Gmail. An old copy that never gets updated keeps working.
+
+For a problem in one app's text field, add the [Debug info](#describing-a-text-field) report on that field.
+
+### The feedback form
+
+**Send feedback** asks three things: whether it's a bug, an idea or a question, what you want to say, and, when the form was opened by a shake or a screenshot, whether to attach that screen. A picture of the screen comes with it, ticked, and you can untick it. Then pick where it goes:
+
+- **GitHub issue** opens a new issue in your browser with the right template already filled in: a bug report for a bug, a feature request for an idea, a plain issue for a question. Your build, Android version and phone model go in the details. A picture can't travel in a link, so the screen is saved to your gallery, in Pictures › WM Keyboard, for you to attach in the issue (Android 10 and later).
+- **Telegram** sends it to the [@wmkeyboard group](https://t.me/wmkeyboard), in one of two ways, set by **Send to Telegram by**. **Telegram's share list** hands the text and the picture to Telegram, whose list shows the group's topics to pick from. **The topic's link** copies the text and opens the group's Bugs, Suggestions or Help topic, matching the kind of report, for you to paste into; the picture goes to Pictures › WM Keyboard.
+- **Email** opens a draft to `contact@wmkeyboard.app` in your mail app, with the kind of report and its first line as the subject, your text, and your build, Android version and phone model below it. The picture of the screen goes along as an attachment. Use this for anything you'd rather not post publicly. Only mail apps show up in the chooser.
+
+The form stays open after you send, so you can send the same report somewhere else too. Nothing is sent from the form itself: GitHub, Telegram or your mail app opens with the report filled in, and you send it there.
+
+**Feedback shortcuts**, the group just under Feedback, opens the form without coming to About:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Shake to send feedback | Off | Shaking the phone while the settings app is open opens the form, with a picture of the screen you were on |
+| Screenshot to send feedback | Off | Taking a screenshot of the settings app opens the form with that screen. Needs Android 14, which tells an app it was in a screenshot without handing it the picture, so the form takes its own picture of the same screen |
+| Send to Telegram by | Telegram's share list | Which of the two Telegram routes above the **Telegram** button takes |
+
+Both shortcuts work only in the settings app, not over other apps or the keyboard. If the keyboard is up over the settings app and has its own [shake action](/typing/gestures/#shaking-the-phone), a shake runs that action instead of opening the form.
+
+Something a model wrote isn't a bug in the app, and it has its own button. See [Reporting a result](/tools/ai/#reporting-a-result) in the AI tool.
+
+## Checking version, licence, and source
+
+The **App** group, under Community, holds six rows:
+
+- **Version** shows the build, build type and store channel as its subtitle ("Standard build (release · Play Store)", "Standard build (release · F-Droid)", or "Offline build (release)" for the GitHub build with no internet permission), with the build number after "code," and the version name as the row's trailing value. A second line names the commit the build was made from and that commit's date ("Commit ca9cd11053 · 2026-11-14"), so a screenshot of the row says exactly which source a bug report is about. Builds made without git, such as from a source tarball, leave that line out. Tap the row to copy all of it, ready to paste into a bug report: the version, the edition, build type and store, the build number, the commit and its date, always in English. Android 13 and later confirm the copy themselves, and older versions show a message. Tap it seven times in a row and you get [the hidden mini game](/reference/easter-eggs/#find-the-hidden-mini-game), with a toast counting you down from the fourth tap.
+- **What's new** opens the release notes of the version you have installed, on every build. See [Reading what changed](#reading-what-changed).
+- **Show what's new after an update** opens those same notes by themselves the first time the app opens after an update, once per version. A first install doesn't show them. If you open the app from the "Updated to" notification instead, the notes it opens are that once. On by default; turn it off to only read them from the row above.
+- **New settings** brings back the bar that walks through the settings the latest update added, with their gold borders, after you've closed it or cleared the borders. On a first install there is nothing to show yet. See [Seeing what an update added](/reference/settings/#seeing-what-an-update-added).
+- **Skip new settings that are switched off** (Standard, off by default) makes that walk pass over a new setting that another setting is hiding, such as the arrow row's keys while the arrow row is off, instead of showing it greyed out.
+- **Licence** shows "MIT, © 2026 Wasi Master" and opens the app's own MIT licence text in full underneath it, monospaced and horizontally scrollable.
+- **Source code** opens the GitHub repository directly in your browser; unlike the Share rows further down, this one navigates immediately rather than opening a share sheet.
+
+Underneath the group, a caption spells out what the MIT licence means in practice: you can use, modify, and redistribute the app, provided the copyright notice and licence text travel with it.
+
+## Opening your data and diagnostics
+
+The **Data and diagnostics** group, right under the updates, gathers the screens people come back to:
+
+- **Statistics** opens [Statistics](/reference/settings/statistics/): your level and achievements, a heatmap of where you tap, how much you type day by day, plus the switch that turns the counting off.
+- **Storage** opens the [storage screen](#seeing-what-the-app-is-using) below, which is where you see what the app keeps on your device and delete any of it.
+- **Resources** opens the [resources screen](#seeing-what-the-keyboard-holds-in-memory) below: memory, processor time and the models loaded right now, with a button to unload each.
+- **Credit and usage** lists what is left with every paid or limited service you use: see [Providers](/tools/providers/#credit-and-usage).
+- **Tools: permissions and space** shows each tool's permissions, last use and space, with ways to take a permission back or delete a tool's downloads: see [Permissions](/privacy/permissions/#tools-permissions-and-space).
+- **Feature libraries** lists the downloadable libraries some features need, which ones are missing, and downloads them in one place.
+- **Import** puts every import in the app on one screen, for setting up after an install.
+- **Diagnostics** opens the [diagnostics screen](#diagnosing-a-problem) covered below.
+- **Debug info** (Advanced) opens the report the keyboard's Debug info action takes on a text field; see [Describing a text field](#describing-a-text-field).
+
+## Shaping the settings app
+
+The **Settings app** group sits further down, under Feedback, because its rows are set once and rarely touched again. The two launcher switches come last.
+
+- **App language** picks the language the app's menus and settings are shown in, separate from your phone's. See [Changing the app's language](#changing-the-apps-language).
+- **How you set the keyboard up** shows the two answers you gave the setup wizard, as *depth · languages*. "A good middle · Several languages", for instance, or "Not answered" if you skipped it. Depth is one of Keep it simple, A good middle, or Show me everything, and languages is One language or Several languages. These aren't decoration. They still decide how many tools get pinned, how the theme gallery is laid out, how much of the settings app shows until you pick a depth yourself, and which pages the wizard would show you. Tapping the row opens the wizard at that first question.
+- **Run setup again** walks you back through the first-run wizard. A replay changes nothing on its own, so your settings stay as they are. See [Running it again](/start/setup/#running-it-again).
+- **How many settings to show** is the settings depth: Simple, Standard or Everything. It starts from the setup wizard's answer above. See [Choosing how many settings you see](/reference/settings/#choosing-how-many-settings-you-see).
+- **Show where settings are hidden** (on by default) puts a **more settings** row at the end of every group the depth left something out of, and shows Home's left-out rows as a closed **More** group. Off, the hidden settings leave no mark and search is the way to find them.
+- **Show switched-off settings** (off by default) keeps the settings that only appear once another one is on in view all the time. While the setting they depend on is off they are greyed out and do nothing when tapped, though a drag that starts on one still scrolls the page. The same switch covers a setting greyed out because another setting overrides it, such as a size the active theme's own layout pins: with the switch off that row is hidden too, and comes back once the other setting lets it go. A search result or link to such a row still shows it. Together with the depth at **Everything**, every setting is on screen. Rows that are not settings stay out of it: an **Allow** row for a permission you have already given, such as the three under <SettingsPath path="Tools / Clock" />, is gone for good once the permission is in hand, a list's reorder view only shows while you are reordering, and a row this build of the app or your version of Android cannot have is never drawn.
+- **Top bar buttons** opens a page of switches, one for each quick button that can sit in the bar at the top of every settings page, left of search. See [Top bar buttons](#top-bar-buttons).
+- **Other paths under the path bar** (on by default) is the **Also under** line under a page's path, which names the other ways you have reached that page in this visit. Off gives its line back to the page. Pages opened by the New settings walk-through or a link never add to it.
+- **Help pictures** is how the pictures and clips in a setting's **?** reach the phone: **Ask** (the default) asks the next time you open an explanation that has one, **All at once** downloads the pack for the look you use, **One at a time** fetches each picture as you open it, and **Off** keeps explanations as words. Once any are on the phone, **Downloaded help pictures** under it shows their size and deletes them. See [Seeing what a setting does](/reference/settings/#seeing-what-a-setting-does).
+- **Short app name** is a switch, off by default. Turn it on and the app goes by **WMK** instead of **WM Keyboard** under its icon, in the share sheet and in the other places Android lets an app change its name, so a narrow grid doesn't cut the name short. See [Changing the name under the icon](#changing-the-name-under-the-icon).
+- **Show in app drawer** is a switch, on by default. Turn it off and the icon leaves your app drawer and home screen, while the keyboard keeps working. See [Hiding the icon](#hiding-the-icon). Android TV doesn't show this row.
+
+### Top bar buttons
+
+<SettingsPath path="About / Top bar buttons" />
+
+Every settings page has search and the favourites star in its top bar. This page adds more buttons beside them, for the things you would otherwise walk back through the menus to reach. Each one is a switch, and only **Search** is on at first, so the bar looks the way it always has until you turn something on. The buttons sit left of search in the order the page lists them:
+
+- **Undo** takes back your last settings change and takes you to it. If you made the change on another page, that page opens with the setting flashed; on the same page the setting just flashes. Touch and hold it for **Undo the last 10 minutes**, **Restore a point** (your saved restore points) and **Change history**.
+- **Redo** puts back what the last undo took back, and goes to it the same way. Once you change something else after an undo, there is nothing left to redo.
+- **Undo the last 10 minutes** takes back every change from the last 10 minutes in one press.
+- **Restore a point** lists your restore points. Picking one asks first, as on the Backup screen.
+- **Change history** opens the list of every change you made, on the Undo and restore points page.
+- **Recent pages** lists the pages you opened lately.
+- **What's new** shows the bar that walks through the settings the latest update added, or puts it away.
+- **Settings home** goes back to the first page in one press. It is not shown on the home page itself.
+- **Force restart** restarts the keyboard, after asking. The keyboard first saves the words it learnt and your clipboard, then stops, and starts fresh the next time you type. The settings app shares its process, so it closes too. If the keyboard is not running, the button says so and does nothing.
+- **Search** is the search button the bar always had. Turn it off to give its room back.
+
+Under the list, **Undo on each page** (on by default) is a different kind of button. Once you change something on a settings page, a history button appears in that page's top bar, beside the favourites button, and puts the page back the way it was when you opened it. It only shows after a change, and only for that page, which is why it can turn up even with every switch above off. Turn **Undo on each page** off and it never appears. Your changes are still kept in the change history either way. See [Undo and restore points](/reference/settings/backup/#undo-and-restore-points).
+
+Undo, Redo and the 10-minute undo work from the change history, so they need **Keep a change history** on, under <SettingsPath path="Data / Backup & restore / Undo and restore points" />, which it is unless you turned it off. A greyed-out button has nothing to do right now, and pressing it says so. A change made from the keyboard or while the app was closed has no page to go to, so it is undone where you are.
+
+Buttons that do not fit sit behind a **More buttons** menu at the left end of the bar, with their names, so search and the favourites button always stay on screen. Search, favourites and undo keep the same order on every screen, Home included. On a narrow screen a long page title has less room in the collapsed bar with several buttons on. Home's title, centred while the page is at its top, moves to the left beside the app icon as the page scrolls, so it stays clear of the buttons. When there is no room for it at all, it fades out as the page scrolls.
+
+### Changing the name under the icon
+
+**Short app name** changes the app's name in these places:
+
+- under the icon, in the app drawer and on the home screen
+- in the keyboard's own [app launcher](/tools/app-launcher/)
+- at the top of this app's Home page
+- in the share sheet, where the entries become **Send with WMK** and **Add to WMK clipboard**
+- in the menu other apps show on selected text, where **WM Keyboard** becomes **WMK**
+- in the system's language switcher, if **Show app name first**, under [System language switcher](/languages/switching/), puts the app's name there
+
+Everything else keeps the full name, because Android reads it once when the app is installed. That includes the Android app settings, the list of keyboards, notifications, the accessibility and notification access lists, the line under a share target in Android's own share sheet, and the names offered when you open a file with the app. The Play Store and F-Droid listings don't change either. Switching the name never touches the part of the app that is your keyboard, so it stays your default keyboard.
+
+A few things happen when you flip it:
+
+- If you opened the app from its icon, the About screen opens again, with the switch highlighted. Android closes an app when the icon it was opened from goes away, so the app reopens itself before that happens. If you came in from the keyboard's own settings button, nothing reopens.
+- Your launcher can take a few seconds to show the new name.
+- Most launchers move a home-screen icon over to the new name. If yours removes it instead, add it again from the app drawer.
+- The long-press shortcuts on the icon (Themes, Languages and the rest) stay the same under either name.
+- An entry you pinned in the keyboard's own share sheet stays pinned. In Android's share sheet, pin the new one again.
+
+The choice is kept by Android rather than in the app's settings, so it survives updates but doesn't travel in a settings export or a backup. Resetting the row puts the full name back.
+
+### Hiding the icon
+
+**Show in app drawer** takes the app's icon off your launcher. Nothing else changes: the keyboard types as before, and these settings open from the keyboard's own settings key, from WM Keyboard's entry under Android's keyboard settings, or from a settings link. The long-press shortcuts on the icon go with it. Flipping it reopens the About screen when you came in from the icon, for the same reason the name switch does. Hidden, the app still remembers which name you picked, and showing the icon again brings that name back.
+
+Up to Android 9, that's the whole story. Android 10 and newer add their own icon for any installed app that has none, and that icon opens the app's App info page rather than the app. Apps that came with the phone don't get one, which is how a preinstalled Gboard can hide completely; an app you installed can't avoid it, so what the switch gives you there is an icon that leads to App info. To turn those stand-in icons off for every app, connect the phone to a computer and run:
+
+```bash
+adb shell settings put global show_hidden_icon_apps_enabled 0
+```
+
+Some launchers never show the stand-in at all. Like the name, the choice is kept by Android, not in the app's settings, so it survives updates and stays out of exports and backups.
+
+### Changing the app's language
+
+**App language** opens a list of every language the app is translated into, each written in its own script, with its name in the current language underneath. **System default**, at the top, follows your phone and names the language that means right now. Pick one and the screen restarts in it at once. Resetting the row goes back to System default.
+
+This only changes the words the app shows you. The languages you type in are a separate list, under [Languages](/languages/overview/).
+
+- **Android 13 and newer** already have this setting, under Settings, Apps, WM Keyboard, Language. The row here and that screen change the same value, so a change in one shows in the other. If you set a language on Android 12 and then upgrade the phone, the app moves your choice over the first time it opens.
+- **Android 12 and older** have no such setting, so the app keeps the choice itself and applies it to the settings app. The keyboard stays in your phone's language on these versions.
+- **Play Store builds** download a language the first time you pick it if the Play Store did not install it with the app, so the screen can take a moment to restart. If the download fails, the app shows English until the next try.
+- **F-Droid builds** carry every translation.
+- **The standard GitHub build** carries English and fetches every other language as a small download (about 2 MB) on Android 11 and later. It fetches your phone's language by itself a few seconds after the app first starts, and any open settings screen restarts in it, so most people never visit this row. A language you pick here, or under the phone's own per-app setting, is fetched the same way. It needs the internet once; if the download fails the app shows English and tries again the next time it starts. On Android 10 and older the standard build is English only: take the offline all-languages build, which has every language built in.
+- **The offline build** can't download a language. Picking one whose file isn't on the phone names the file to get from the release page, `wmkeyboard-<version>-vc<code>-lang-<code>.apk`, and the app stays in English until you import it under Storage, below. Android 7 to 10 can't load such a file, so there the list is English only; the offline all-languages build has every language built in. See [The offline build](/privacy/offline/#interface-languages).
+
+The setup wizard doesn't ask about this. The app starts in your phone's language, so this row is only for showing it in a different one.
+
+## Updating the app
+
+Directly under that caption sits an **Updates** group. What it can do depends on where your copy came from, because that decides who is allowed to install a new one:
+
+| Your build | What the group does |
+|---|---|
+| **Play Store** | Asks the Play Store, and hands the update over to it |
+| **GitHub release** | Asks this project's releases page, downloads the APK that matches your phone, and installs it |
+| **F-Droid** | Asks F-Droid what F-Droid has, and opens F-Droid |
+
+The F-Droid build deliberately doesn't download anything itself. F-Droid signs its builds with its own key, so an APK from the GitHub releases page can't install over an F-Droid install even if you fetch it by hand. Asking F-Droid rather than GitHub also means the version you're offered is one you can actually get: F-Droid builds from source on its own schedule, so a tag can exist on GitHub days before F-Droid has it.
+
+The first row follows whatever the updater is currently doing, and its label always matches what pressing it will do:
+
+| Row | When you see it | What it does |
+|---|---|---|
+| **Check for updates** | Nothing in flight. The subtitle reads "Ask if a newer version is out", "Checking…", "This is the newest version", or a line naming what went wrong last time | Checks now, ignoring the six-hour gap between automatic checks |
+| **Download the update** | A newer version is out. The subtitle names its version and download size | Starts the download |
+| **Get the update** | The same thing on an F-Droid build, naming the version | Opens F-Droid |
+| **Downloading the update** | While it downloads. The subtitle counts bytes | Nothing; it isn't pressable. A **Cancel** button on the home-screen card stops it, and what's downloaded so far is kept |
+| **Install the update** | The download finished and passed its checks | Installs it |
+| **Installing the update** | While it installs | Nothing; it isn't pressable |
+
+Underneath, a **Release page** row appears whenever an update is on offer, so you can fetch the file yourself.
+
+Now and then a fix goes out under the version name you already have, with only its build number raised. When that happens the update names the build too, for example **0.5.14 (build 31)**, and the home-screen card and the update prompt add a note saying why: you have an earlier build of that version, and the new one is a fix released under the same number.
+
+### Reading what changed
+
+Wherever an update is offered, on the home-screen card and in the dialog that asks about it, a **What's new** button opens that version's release notes in a dialog of their own. These are the full notes, the same ones the release page carries: headings, bullets, and links to the issues a change closed, laid out rather than shown as raw markdown. Tapping a link opens it in your browser.
+
+The notes are fetched the moment you press the button, not with the update check, so nothing is downloaded for a release you never asked about. The dialog opens straight away and shows a progress bar until they arrive. A release that never had notes written for it says so instead of opening empty.
+
+That button is on GitHub builds only. An F-Droid build has a page to send you to and no notes behind it, so it offers no button, and the Play Store shows its own "What's new" in the store listing.
+
+The notes for the version you already have are a different matter, and every build has them. After an update, from any store, the app posts an **Updated to** notification; tapping it opens that version's notes over whatever screen the app shows. The same dialog is behind **What's new** in the App group above and behind the button on the **Updated to** card. These notes ship inside the app, so they open offline and send nothing. Only a build cut before its notes were written has none inside, and that one reads them from the version's tag on GitHub instead.
+
+### Being asked for a rating
+
+A copy installed from the Play Store may show Play's own rating card when you open the settings app. It needs 500 words typed on this phone and 7 days since the install, and it asks again after 120 days at the soonest. It never appears over the keyboard or while an update prompt is open. With [typing statistics](/reference/settings/statistics/) off, no words are counted, so it may never appear.
+
+Play decides whether the card really shows, and it may skip it. The app isn't told what you chose, or whether you saw it at all. F-Droid and GitHub builds never ask.
+
+### What a GitHub build checks before it installs
+
+Downloading an APK and handing it to Android is the one thing in this app that replaces the app, so here is exactly what's checked, and in what order:
+
+1. The file name has to match the release and your phone: the standard build, the same languages build as yours (every language, or English only), and the right CPU, falling back to the universal build if your CPU has no build of its own.
+2. The downloaded bytes are hashed and compared against the checksum published in the release. A file that doesn't match is deleted, not installed. A release that publishes no checksum at all is refused rather than trusted.
+3. The APK's signing key is compared against the key your current install is signed with. A mismatch stops there and tells you to fetch the file yourself, which is also what happens if you're running a build you compiled locally. On Android 9 and 10, versions up to 0.6.9 can't read that key and refuse every update with this message: install the next version by hand from the release page once, over the one you have, and updates work from the app after that.
+4. Android is asked to install it, and shows its own confirmation.
+
+The download goes to the app's own storage and shows up on the [storage screen](#seeing-what-the-app-is-using) as **Downloaded update**, so you can delete it. Deleting it costs you the download and nothing else.
+
+Android asks you to confirm the first update this way. After that, your phone knows this app is the one that updates itself and may skip its confirmation screen, so the update installs when you press **Install** and nothing else appears. That's why the button warns you: installing closes the app and restarts your keyboard, so the moment is yours to pick rather than something that happens mid-sentence. The next time you open the app it shows an **Updated to** card once, so a quiet update still leaves a trace. Some phones, Xiaomi and Oppo among them, show their own confirmation every time regardless.
+
+### The three switches
+
+**Check for updates automatically**, on by default, is what lets the app look for a new version when you open it. Turn it off and the app sends nothing until you press **Check for updates** yourself: no request to GitHub, F-Droid or Play, and nothing in the [network log](/privacy/network/). It's the switch for anyone who updates through Obtainium, a store or by hand and doesn't want a second checker running.
+
+**Ask me about updates**, on by default, lets the app put a new version in front of you when you open it. Turn it off and nothing arrives uninvited: the card on the home screen and this row are still there when you go looking. The app never downloads anything without being asked either way.
+
+**Include pre-releases** appears on GitHub builds only, and is off. Turn it on to be offered test versions before they're finished.
+
+All three live in their own small preferences file rather than in the main settings store, so they don't travel in a settings export or a theme share. They still reset like any other row.
+
+Automatic checks happen at most once every six hours, only while **Check for updates automatically** is on, and only while you have the settings app open. There's no background check, and a check never posts a notification while the app is open. A check sends nothing but a request for the list of releases, and the app asks for it conditionally, so an unchanged list costs no data and doesn't count against the limit GitHub applies to everyone sharing your IP address.
+
+## Seeing what the app is using
+
+<SettingsPath path="About / Storage" />
+
+**Storage** breaks the app's disk use into named pieces and lets you delete them one at a time. At the top is a ring split three ways, App / Data / Cache, with your device's own free space underneath. Then the pieces themselves, in six groups: **The app itself**, **Downloads**, **Looks and add-ons**, **Your data**, **Caches**, and **The rest**. Rows with nothing in them are hidden until you tap **Show what uses nothing**.
+
+The figures come from Android's own storage stats rather than from adding up file sizes, so they match what Settings → Apps → WM Keyboard reports, down to the block rounding. Every size on the screen is rounded up to your filesystem's block size, which the app reads from the device and which is 4 KB almost everywhere. That's why a thousand tiny sticker files "cost" more than their bytes. A device too old to report exact numbers gets an estimate, and says so.
+
+Tap a row to open that piece on its own: what it holds, how big each item in it is, and a delete button per item. **Free up N MB** at the top, which names the amount it would recover, clears every cache in one go and never touches anything you made. Deleting anything else asks first, in wording that matches what you'd lose. A cache is free to delete. A download can be fetched again. Something you made, or the keyboard learned, is gone for good.
+
+**App package** lists the APK, its native libraries and the code your device compiled from the app after installing it, which Android counts in the app's size but keeps out of the app's reach. In the Play Store version, **Play Store modules** sits beside it: the features the app fetched from Play the first time you used them, such as voice typing, translation and on-device AI, one row each with its size, and no longer counted in App package. Removing one asks Play to uninstall it, which Play does later, usually within a day; until then the row stays, marked as on its way out, and the feature downloads again the next time you use it. Under **Caches**, **AI model working files** are what the on-device AI builds from a model on its first load, often gigabytes; clearing them makes the next load slower once. **Sent media** and **Camera and scans** keep each copy for a day, long enough for the app it went to to read it, and then delete it. **Temporary files** holds the app's scratch folders, such as layout pictures for the pickers, sticker sets you browsed and imports in progress, one row per folder. **Other cached files** and **Other data** list what the app can't delete itself, such as code your device compiled and files Google's libraries keep, each with a name saying what it is.
+
+Notes on a few rows:
+
+- **Sticker packs** lists one row per pack, plus **Images you made stickers from**, the photos the [sticker editor](/emoji/stickers/#the-sticker-editor) keeps so you can edit a sticker again later. Deleting that row keeps every sticker and only costs you the ability to resume those edits.
+- **Downloads** covers the things the app fetched and can fetch again: word lists, CJK dictionaries, emoji keyword packs, and the speech and AI models, which are usually the biggest rows on the screen. **Handwriting models** has a row of its own, one item per script the Handwriting tool downloaded; a deleted one downloads again the next time you write in that script.
+- **Search by meaning**, also under Downloads, holds the [Search by meaning](/smart/search-by-meaning/) model, one row for its text half and one for its pictures half, and the search indexes it built from your clipboard, notes, snippets, stickers and photos. Deleting the text model, the indexes, or the whole row turns search by meaning off. Deleting only the pictures model keeps it on Text.
+- **Help pictures**, under Downloads, holds the pictures and clips shown in a setting's **?**. Deleting them also forgets which packs you had, so the next **?** with a picture offers the download again.
+- **Import downloaded files**, above the groups, installs anything the app would otherwise download from a file you fetched elsewhere: language packs, interface languages, feature libraries, voice and AI models, text recognition data and GIF packs, any number at once. On the offline build its **Get the files** button links this version's release page, for interface languages, and the data repository's feature libraries. See [Using it without internet](/privacy/offline/).
+- **Your data** is the personal end: learned words, clipboard history, snippets, AI history, and your own imported word lists. This group is also where the reset lives, and it asks twice.
+
+Anything the app writes that no row claims lands in **Other data** under The rest, so nothing is invisible; a new feature that stores files is meant to add its own row rather than grow that one.
+
+## Seeing what the keyboard holds in memory
+
+<SettingsPath path="About / Resources" />
+
+**Resources** shows what the keyboard is using while it runs, and lets you unload the models it has loaded. The **Resources** tool opens it straight from the keyboard: pin it to the toolbar from the toolbox, or make a [custom button](/tools/custom-buttons/) that opens the page. It measures only while the screen is open, every two seconds, and nothing of it runs anywhere else, so it has no on/off switch and costs nothing when closed.
+
+Android counts memory and processor time for the whole app, not for each feature, and it doesn't tell any app how much battery its parts use. The screen shows what can be measured and says where a figure is an estimate:
+
+- **Memory now** is the total the keyboard uses, the same figure as the system's App info page, split into the kinds Android reports: native memory (where the speech, language and translation models live), the app code's objects, graphics, code and the rest.
+- **Load** says how busy the keyboard judges the phone to be, the state [Adapt to the phone's load](/typing/power-saving/#when-the-phone-is-busy) works from: normal, busy or heavy, with the kind of phone it took this for (low-end, mid-range or high-end) and which readings raised it (dropped frames, heat, low memory, slow suggestions). Tap it for the switch. It reads "Not measured yet" until the keyboard has opened once since the app started.
+- **Loaded models** lists each model in memory right now, such as the local language model, offline voice typing, translation, text scanning, the grammar checker or the glide model, with the size of its file as an estimate of what it holds. **Unload** frees one at once; a language model that is still writing an answer is freed as soon as the answer ends. **Unload everything** frees them all along with decoded icons, thumbnails, dynamic stickers and open dictionaries. A model loads again the next time you use it, which takes a moment. The sticker generator and search by meaning run in processes of their own and appear with their memory but no button: each unloads its model a few minutes after you last use it. Tap a model to open the settings where you can switch it off or delete its download.
+- **Processor time** is the closest thing to battery use an app can measure for itself. It's counted per thread and grouped by the thread's name, so work that a model does on threads it named shows under **Models**, drawing under **Drawing**, and so on, each with its share of one core over the last two seconds.
+- **Running now** lists the app's services that Android is running, such as the keyboard and the spell checker.
+- **Caches** shows the cache folders, which Android may clear by itself, with a link to [Storage](#seeing-what-the-app-is-using) to clear them.
+- **Battery** opens the system's battery usage page and links to [Power saving](/typing/power-saving/). With [Shizuku](/tools/app-launcher/#shizuku-and-root) allowed for the keyboard, or root turned on in the app launcher's settings, it also shows Android's own estimate of what the keyboard used since the last full charge, in mAh, with its share of what the phone used and the biggest parts, such as processor and Wi-Fi. That figure comes from Android's power model, so it is an estimate too. Tap it to read it again. Without Shizuku, the row in its place walks you through getting it, starting it and allowing the keyboard.
+
+The keyboard already unloads every model by itself when it has been hidden for 2 minutes, along with decoded thumbnails, icons and dynamic stickers. Voice typing's models can stay longer, with [Keep voice models loaded](/tools/voice/#keeping-the-model-loaded). Power saving's **Loaded models** switch shortens that to 15 seconds while power saving is on. The pictures a panel decoded, such as GIF, sticker, gallery and file thumbnails, are let go of about 20 seconds after you close the panel, so typing for the rest of the day does not carry them.
+
+## Sharing the app
+
+The **Share** group, between Documentation and Third party, has up to three rows: **Share the Play Store link**, **Share the F-Droid link**, and **Share the GitHub link**. Which of them you get depends on where the build came from. A Play Store build drops the F-Droid and GitHub rows. An F-Droid build drops the Play Store row. A sideloaded build belongs to neither store and shows all three. Each row opens the Android share sheet rather than the destination itself, pre-filled with a one-line pitch and the matching link (`play.google.com/store/apps/details?id=com.wasimaster.wmkeyboard`, `f-droid.org/packages/com.wasimaster.wmkeyboard`, or the GitHub repository). Pick whichever app you want to send the recommendation through.
+
+## Documentation, third-party notices, and word lists
+
+Three more single-purpose groups surround Share at the bottom of the screen:
+
+- **Documentation** links to this documentation site (**User guide**) and to the privacy policy, both opening directly in your browser. The policy row goes to the page that is true of the APK you're holding, so the F-Droid build opens [Privacy policy (F-Droid edition)](/privacy/policy-fdroid/) and every other build opens [Privacy policy (Google Play edition)](/privacy/policy/). Its third row, **Setting links**, is covered [below](#copying-a-link-to-a-setting).
+- **Third party** has one row, **Open-source licences**, which opens the [licence browser](#browsing-the-licences) below.
+- **Word lists** has one row, **Dictionaries**, explaining that the seed bigrams, loanword map, and offensive-word list are hand-curated for this project and covered by its licence, while downloadable wordlists keep their own sources' licences, listed under Open-source licences. Like Version, this row is informational only and doesn't navigate anywhere. See [Every wordlist](/languages/dictionaries/#every-wordlist) for the full, filterable list of what's downloadable per language.
+
+## Copying a link to a setting
+
+**Setting links** in the Documentation group lets any settings row hand you a web link to itself, so you can send someone straight to a setting instead of describing the path. Pick one of three options:
+
+- **Off** (the default): rows look and behave as they always have.
+- **Hold**: touch and hold a setting, or a group's heading, to copy its link. You feel a short vibration when it is copied. A tap still does what it always did. While the favourites button is on, the hold opens a small menu instead, with **Copy link** beside **Add to favourites** (see [Favourite settings](/reference/settings/#favourite-settings)).
+- **Button**: a small link button sits next to each setting's reset and **?** buttons, and next to each group heading. Tap it to copy. At the Simple [depth](/reference/settings/#choosing-how-many-settings-you-see) the rows carry no button (headings keep theirs), and a touch and hold on a row copies its link, the way Hold does.
+
+What is copied is two lines: the path to the setting, the way the breadcrumb strip at the top of the screen names it (for example `Home › Typing › Autocorrect › Undo on backspace`), and under it the link. The path is for whoever gets it when the link will not open, or when they would rather walk there themselves than tap a link they were sent.
+
+The link is a short web address such as `https://wmkeyboard.app/II`, the same **Short link (https)** the [link builder](/reference/link-builder/) writes. A setting newer than the app's list of codes gets the longer form instead, such as `https://wmkeyboard.app/open/#wmkeyboard://settings/typing?setting=typing_autocorrect_title&since=0.6.1`. Chat apps make it tappable, and a phone with WM Keyboard opens the app on that screen with the setting flashed. A phone without it gets the [/open/ page](/reference/link-builder/#where-a-wmkeyboard-link-is-not-allowed-to-be-a-link), which says how to install it. In the longer form, the `since=` part is the version that first had the setting, so an older copy of the app that does not have it can tell its owner which version to get. A setting that has been there since links began gets no `since=` at all, and one too new for the app's own table takes the version you copied it from. See [Opening one setting](/reference/deep-links/#opening-one-setting-not-a-whole-screen) for how the app reads the link.
+
+A setting inside the theme editor copies a link to the editor of whichever theme the reader's keyboard is wearing, written `theme_edit/current`, because the theme you were editing exists only on your phone. Opened elsewhere, it lands on the same setting in their own applied theme. A link copied before 0.6.6, which names your theme instead, does the same on a phone that does not have it. If the reader's keyboard is on a built-in theme there is nothing of theirs to edit, and the editor says the theme is not there.
+
+Rows with no fixed name have no link, and show no button and copy nothing on a hold: one language, one layout, one theme, one installed pack, and anything else you made yourself. Text fields keep their own touch and hold for selecting text.
+
+## Browsing the licences
+
+Tapping **Open-source licences** opens a three-group screen: everything bundled into the APK, data the app can download, and the online services its tools call. Tap a row with a bundled licence text and it opens in full, monospaced and horizontally scrollable, matching the licence viewer described above. Rows without a bundled text, mostly the online services, open the provider's terms in your browser instead.
+
+<PhoneFrame side caption="The open-source licences list, grouped by bundled components, downloadable data packs, and online services.">
+  <Shot id="reference/settings/licenses-screen" alt="The open-source licences list, grouped by bundled components, downloadable data packs, and online services." />
+</PhoneFrame>
+
+**Inside the app** always lists AndroidX & Jetpack Compose, Kotlin/coroutines/serialization, Coil, OkHttp & Okio, ZXing, and PyMini (the interpreter plugins run on), all Apache-2.0 or MIT, plus the parts of Python's standard library that interpreter carries (PSF License) and Harper and its Rust dependencies (grammar checking). Outside the F-Droid build <Flavor edition="google" /> it adds Google ML Kit (handwriting and scanning), LiteRT-LM (the local AI models), and LiteRT plus OpenAI Whisper and whisper_android (offline speech-to-text). The <Flavor edition="fdroid" /> build doesn't link those features, so their licences don't apply to it. A Play build adds one more, Play In-App Updates. It isn't open source, so it opens Google's SDK terms in your browser rather than a bundled text. Every build also lists Unicode CLDR, emoji & Han data (the Han part is the character levels of the 通用规范汉字表 that Pinyin ranks rare characters by), gemoji, Keyman keyboard layouts, the Khipro layout rules, desktop Avro's data behind the Avro candidate list (ibus-avro, MPL-1.1), OpenCC, the LSHK Jyutping table, the bundled editor colour palettes (Dracula, Nord, Solarized, Catppuccin, Tokyo Night), Google Fonts, and Inter & Manrope. Those last two are the faces the settings app itself is set in. They ship as files in the APK, so they carry their own notice rather than the generic one. Last comes Noto Emoji (Apache-2.0), whose drawings, converted to vector shapes, are the art in the dynamic sticker templates.
+
+The F-Droid build lists fewer: it leaves out the entries for ML Kit, the local LLM and LiteRT Whisper, and the Play updates entry, which only a Play build has.
+
+**Data packs you can download** covers the frequency wordlists, offensive word lists, emoji keyword dictionaries and Noto Animated Emoji served from the WM Keyboard data repository, plus the CJK-specific conversion data: CC-CEDICT, mozc, rime-cantonese & CC-Canto, a Chinese stroke code table, and the Unicode Unihan database. Ten rows in all, since the AOSP dictionaries have their own. A build other than F-Droid's <Flavor edition="google" /> adds two more for downloads only it can make: the sticker editor's own U²-Net-P background remover (Apache-2.0) and the on-device AI models (Apache-2.0, or Google's Gemma Terms of Use for Gemma 3). A caption underneath notes these keep their upstream licences whether or not they're actually installed on your device.
+
+**Online services** lists what each network tool talks to and under what terms: Brave Search, Tavily, KLIPY & GIPHY, Wikipedia, Google Translate, Open-Meteo, Frankfurter & ExchangeRate-API, Coinbase & the other coin-price sources, the Free Dictionary API, Urban Dictionary, Wiktionary & kaikki.org, Datamuse, Hugging Face, and the bring-your-own-key AI providers (Anthropic, OpenAI, Google AI, xAI, DeepSeek, Brave Answers, and whichever OpenAI-compatible service you point the escape hatch at). None of their code or data ships inside the app; see [Network policy](/privacy/network/) for what each one actually sends and when.
+
+## Diagnosing a problem
+
+**Diagnostics** is where you go if something's misbehaving and you want to send in what the keyboard recorded, or look at it yourself. It never contains anything you typed. That's a hard design rule stated in the logging code's own documentation, not only a promise in the UI copy.
+
+<PhoneFrame side caption="Diagnostics: report actions, the app log with its filter and level chips, and Clear app log at the bottom.">
+  <Shot id="reference/settings/diagnostics-screen" alt="Diagnostics: report actions, the app log with its filter and level chips, and Clear app log at the bottom." />
+</PhoneFrame>
+
+The **Report** group has three controls:
+
+- **Share diagnostics** writes the full report to a file and sends it through the share sheet. A file rather than inline text is deliberate: a report can run to tens of kilobytes, and some receiving apps quietly drop share intents that large.
+- **Copy to clipboard** copies the same report as plain text instead, with a confirmation toast.
+- **Include the system log** is a toggle, off by default. It adds this process's own Android log to the report, meaning everything it printed, its libraries included. An info button next to it explains why it's opt-in. Unlike the app log, the keyboard doesn't control what ends up in the system log, so read it before you send it anywhere. This one isn't stored anywhere at all. It belongs to the screen, so it goes back to off every time you leave and come back, and it carries no restore control.
+
+If the app has crashed since it was last cleared, a **Crashes** group appears above the app log with the crash record and a **Clear crashes** button. It only shows up when there's something to show.
+
+Below it, an **Unexpected stops** group lists the times the app stopped without a crash record of its own: a crash inside a native library, the app not responding, or Android taking its memory back. Android 11 and newer keep this list, and an app can read only its own entries. Each entry has the time, the reason and how much memory the app was using. The newest native crashes and "not responding" entries also show where the code was: the crashing thread for a crash, the main thread for "not responding". Android's record of a native crash also holds pieces of memory, and those are never read. The group is hidden when there's nothing to list, and it goes into the shared and copied reports too.
+
+The **app log** itself is a free-text filter field plus one level chip per severity (Debug, Info, Warn, Error). The chips pick one level at a time rather than combining, and the chosen one keeps every entry at or above it. Debug is selected when you arrive, which shows the lot. Entries list newest first, with a timestamp and tag above each monospaced message, colour-coded by severity. Pull down to re-read the log without leaving the screen. Turning on **Include the system log** above adds another group underneath showing that raw log: it comes after the app log. A **Clear app log** button sits at the very bottom, on its own.
+
+## Describing a text field
+
+A bug that only shows up in one app's field (Enter sends instead of making a new line, the strip never appears, the wrong keypad opens) usually comes down to what that field asked the keyboard for. **Debug info** reads it. It is an action rather than a toolbar button: put it on a key, a flick, a hold on a toolbar button or the floating button, where the tool list shows it under Other. Run it in the field in question and the settings app opens on a report:
+
+- **Field**: the app's package, the field's id, its input type in words (`text, short message, caps sentences, auto correct, multi line (0x2c041)`), its IME options (`action send, no personalized learning`), the Enter key's label, the capitals it starts with, its hint and label (cut to 80 characters), its private options, the names of any extras, the content types it accepts and its language hints.
+- **Keyboard**: the version, Android and the device, the language and layout, what the keyboard took the field for (a URL, an email address, a password), whether incognito and typing intelligence were on, and whether a hardware keyboard was attached.
+- **Screen**: size in dp and pixels, density, font scale, orientation and night mode.
+- **Memory**: the keyboard's total, its Java and native heaps, graphics, and the [models loaded](#seeing-what-the-keyboard-holds-in-memory) at that moment.
+
+**Copy** puts the whole report on the clipboard for an issue. The report never contains the field's text: not a character of it is read, only what the app declared about the field. It stays in memory until the keyboard restarts and is never written to a file. Opened from About before the action has run, the screen shows the version, device, screen and memory the app can see from there, and says how to take a full report.
+
+## Options
+
+There are only five switches and two pickers in this whole tree, besides the Top bar buttons page. Everything else is either a display-only row (Version, Dictionaries) or a read-only browser (the licence and diagnostics screens).
+
+<SettingsPath path="About" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Short app name | Toggle | Off |
+| Show in app drawer | Toggle | On |
+| Skip new settings that are switched off | Toggle | Off |
+| App language | Choice | System default |
+
+<SettingsPath path="About / Top bar buttons" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Undo | Toggle | Off |
+| Redo | Toggle | Off |
+| Undo the last 10 minutes | Toggle | Off |
+| Restore a point | Toggle | Off |
+| Change history | Toggle | Off |
+| Recent pages | Toggle | Off |
+| What's new | Toggle | Off |
+| Settings home | Toggle | Off |
+| Force restart | Toggle | Off |
+| Search | Toggle | On |
+| Undo on each page | Toggle | On |
+
+<SettingsPath path="About / Documentation" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Setting links | Choice: Off, Hold, Button | Off |
+
+<SettingsPath path="About / Updates" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Check for updates automatically | Toggle | On |
+| Ask me about updates | Toggle | On |
+| Include pre-releases | Toggle | Off (GitHub builds only) |
+
+<SettingsPath path="About / Diagnostics" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Include the system log | Toggle | Off, and off again on every visit |
+
+See [Privacy at a glance](/privacy/overview/) and [Network policy](/privacy/network/) for what the app does and doesn't send over the network in general. Diagnostics itself never touches the network on its own, since sharing or copying the report is something you trigger and send yourself.
+
+## Details & edge cases
+
+- **The licence-text screen's title is always "Licence," never the specific component's name.** Tapping into AndroidX's Apache-2.0 text or the app's own MIT text lands on a top bar that says "Licence" either way, so rely on the row you tapped (or the text itself) to know which one you're reading.
+- **Several bundled components share one licence asset.** Every Apache-2.0 entry opens the same Apache-2.0 text rather than a per-project copy: AndroidX, Kotlin, Coil, OkHttp & Okio, ZXing, OpenCC, Harper, and, outside the F-Droid build, LiteRT/LiteRT-LM. The per-project attribution (name, what it's used for, copyright line) is what you saw on the list row before tapping in.
+- **Licence texts don't reflow.** They're hard-wrapped at a fixed column width and rendered monospaced, so long lines scroll sideways instead of wrapping to the screen width.
+- **The word-list attribution splits by kind, not by download status.** The three word lists that ship as source (seed bigrams, loanword map, offensive-word list) are covered by the app's own MIT licence. Every wordlist you download separately keeps its own upstream licence, listed under Open-source licences whether or not you've actually downloaded it yet.
+- **Sharing a link isn't the same as opening one.** The three Share rows always hand off to the system share sheet with a pre-filled message. Source code, Report a bug, User guide and Privacy policy open a browser tab directly, and so does any row inside the licence browser without a bundled text. Email the developer is the odd one out again: it opens a mail composer, not a browser or a share sheet.
+- **A report is a draft, not a submission.** Both the Feedback rows and the AI panel's Report button hand you something to read and edit. Nothing is sent until you send it, and the app has no reporting server of its own.
+
+See [Privacy at a glance](/privacy/overview/) for what leaves the device and when, [Network policy](/privacy/network/) for the tool-by-tool network breakdown referenced above, and [Every wordlist](/languages/dictionaries/#every-wordlist) for the downloadable dictionaries this page's Word lists group points at.

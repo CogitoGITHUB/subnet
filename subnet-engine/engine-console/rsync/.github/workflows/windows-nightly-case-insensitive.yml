@@ -1,0 +1,120 @@
+# Windows nightly case-insensitive collision detection test cell (WCI-9 #3703).
+#
+# The required `Windows (stable)` cell in ci.yml does not link the
+# `platform` crate at all on Windows. WCI-1 (PR #5639, see
+# docs/audits/wci-1-windows-nextest-coverage-gap.md section 4.2)
+# inventoried six Windows-only platform tests that no Windows CI cell
+# ever exercises:
+#
+#   - administrator_resolves_to_rid_500
+#   - rid_500_resolves_to_administrator
+#   - lookup_account_info_user_returns_non_group
+#   - lookup_account_info_group_returns_is_group
+#   - windows_administrators_group_returns_some
+#   - windows_nonexistent_group_returns_none
+#
+# These tests exercise the NTFS-side SID/RID resolver
+# (`LookupAccountNameW` / `LookupAccountSidW`) that backs every
+# `--owner` and `--group` transfer when the receiver runs on Windows.
+# Case-insensitive collisions in NTFS user and group lookups (e.g.
+# `Administrator` vs `ADMINISTRATOR`) flow through the same Win32
+# call surface, so this cell pulls the entire `-p platform` crate into
+# a Windows test-binary link to cover the SID/RID resolver under NTFS
+# semantics.
+#
+# Status: non-required (informational). Do not add to branch protection.
+# Promotion to required-on-PR is gated on a 14-day green bake window
+# per WCI-11 #3705.
+name: Windows nightly case-insensitive
+
+on:
+  schedule:
+    # Nightly at 09:00 UTC. Offset from WCI-2 Windows IOCP (05:00 UTC),
+    # WCI-7 long-path (07:00 UTC), and the daemon/reparse cells to
+    # spread nightly Windows wall-time across the runner schedule.
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+  # Pull requests reach this leg through ci.yml, which calls it for every pull
+  # request as a non-blocking bake. Running inside ci.yml's run keeps each pull
+  # request's checks in one run, so the pull request queue gives one pull
+  # request the whole runner pool at a time.
+  workflow_call:
+
+concurrency:
+  # One group per commit: a scheduled or dispatched run never cancels another.
+  group: windows-nightly-case-insensitive-${{ github.ref }}-${{ github.sha }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-D warnings"
+  RUST_BACKTRACE: "full"
+
+jobs:
+  # Skipped on docs-only pull requests; the literal job name reports
+  # skipped, which still satisfies a required context. See _changes.yml.
+  changes:
+    name: changes (Windows case-insensitive)
+    uses: ./.github/workflows/_changes.yml
+
+  windows-case-insensitive:
+    name: Windows case-insensitive collision detection
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust (stable)
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Rust cache
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: ci-windows-case-insensitive-cargo-v1-${{ hashFiles('**/Cargo.lock') }}
+          key: windows-nightly-case-insensitive
+
+      - name: Install cargo-nextest (Windows)
+        uses: ./.github/actions/install-cargo-nextest-windows
+
+      - name: Build per-process temp-dir runner
+        shell: bash
+        run: |
+          cargo build --locked -p test-support --bin tmp-runner
+          cp target/debug/tmp-runner.exe "$RUNNER_TEMP/tmp-runner.exe"
+
+      # Run the full `-p platform` crate test set on Windows. The
+      # crate is small (~6 Windows-only tests plus a handful of shared
+      # ones) and not exercised by any existing Windows CI cell, so a
+      # `--no-fail-fast` unfiltered run catches the six WCI-1 audit
+      # targets plus any neighbouring SID/RID lookup regressions
+      # introduced into shared code. Running with default features
+      # mirrors how the per-PR Windows cell would link the crate after
+      # WCI-11 promotion, surfacing any gating drift early.
+      - name: Run platform crate tests
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER: ${{ runner.temp }}\tmp-runner.exe
+          OC_REQUIRE_TMP_RUNNER: '1'
+        run: cargo nextest run --locked -p platform --no-fail-fast
+
+
+      - name: Upload nextest logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-nightly-case-insensitive-logs
+          path: |
+            target/nextest/**/*.log
+            target/nextest/**/*.xml
+          if-no-files-found: ignore
+          retention-days: 14

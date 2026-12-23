@@ -1,0 +1,126 @@
+# This workflow runs checks on Rust and TypeScript code.
+# It runs on pull requests and on pushes to main branch.
+#   - check if the code is correctly formatted
+#   - check if there are no unhandled clippy warnings (plus the CLI on Windows)
+#   - check if the code compiles
+#   - run unit tests
+#   - check the agent skill (manifests, SKILL.md, secret-file hook)
+#   - lint Discord bot (Biome)
+
+on:
+    pull_request:
+        # TODO: add new directories containing rust code to be checked
+        branches:
+            - "**"
+    push:
+        branches:
+            - "main"
+
+# Cancel outdated workflows on the same branch to spare some CI time
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref_name }}
+    cancel-in-progress: true
+
+name: CI
+
+jobs:
+    fmt:
+        name: Check code formatting
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+              with:
+                  components: rustfmt
+            - name: Rustfmt Check
+              uses: actions-rust-lang/rustfmt@v1
+            - run: cargo fmt --check
+
+    lint:
+        name: Check unhandled clippy warnings
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: rustup component add clippy
+            - run: cargo clippy --workspace --all-targets --features test-utils -- -D warnings
+
+    lint-cli-windows:
+        name: Check CLI clippy warnings on Windows
+        runs-on: windows-latest
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+              with:
+                  components: clippy
+            - run: cargo clippy -p whisper-secrets --lib --bins -- -D warnings
+
+    build:
+        name: Build
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: cargo build
+
+    unit-tests:
+        name: Unit tests
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: cargo test --workspace --lib
+            - run: cargo test --workspace --bins
+
+    cucumber-tests:
+        name: Cucumber BDD tests
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: cargo test -p whisper-core --features test-utils --test cucumber
+
+    integration-tests:
+        name: Integration tests
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: cargo test -p whisper-server --test api
+
+    cli-tests:
+        name: CLI integration tests
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: actions-rust-lang/setup-rust-toolchain@v1
+            - run: cargo test -p whisper-secrets --test cli -- --test-threads=1
+
+    agent-skill:
+        name: Agent skill checks
+        runs-on: ubuntu-24.04-arm
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - run: sh plugins/test-whisper-secrets.sh
+
+    discord-lint:
+        name: Discord bot lint
+        runs-on: ubuntu-24.04-arm
+        defaults:
+            run:
+                working-directory: applications/discord
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v4
+            - uses: oven-sh/setup-bun@v2
+            - run: bun install --frozen-lockfile
+            - run: bun run lint

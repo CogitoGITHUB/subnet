@@ -1,0 +1,425 @@
+---
+title: "AI chat"
+description: "A full back-and-forth conversation with whichever model you set up, on the keyboard's AI panel or in the settings app, as one shared list of chats."
+sidebar:
+  order: 11.5
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+import Shot from '@components/Shot.astro';
+
+The [AI tool](/tools/ai/) runs one-shot actions against the text in a field. Chat is the other half: a normal back-and-forth conversation with the same model, kept on your device.
+
+You can chat in two places, and they're the same chats. The keyboard's AI panel has a **Chat** mode, for asking something and dropping the answer straight into whatever you're writing. The settings app has a full-screen version, for longer conversations. Start one on the keyboard, carry it on in the app, come back: there's one list, and an answer that's still streaming in shows up on both.
+
+## Chatting on the keyboard
+
+Open the AI tool from the toolbar. The panel's header has two chips, **Actions** and **Chat**. Tap **Chat**. The panel remembers which one you left it on, so if chat is what you use, the AI button opens chat from then on.
+
+<PhoneFrame caption="Chat mode on the AI panel: the conversation, the newest answer's buttons, and the composer.">
+  <Shot id="tools/ai-chat-keyboard" alt="Chat mode on the AI panel: the conversation, the newest answer's buttons, and the composer." />
+</PhoneFrame>
+
+Tap the message box and the keys come up underneath, with the last few messages still in view above it. The keyboard gets taller while you type so the conversation doesn't disappear. On a short screen the conversation gives up room first: the keys under the message box always keep their full height. Tap the conversation, or press Back, and the keys step aside again so you can read. Your half-typed message stays where it was, even if you close the panel.
+
+Glide typing, suggestions and the caret all work in the message box the way they do in any of the keyboard's own fields. Nothing you type there reaches the app behind the keyboard.
+
+Your own messages sit in bubbles on the right. Answers have no bubble: each one runs the full width of the panel, as long as it is, so a table or a block of code gets all the room there is.
+
+### Getting an answer into your text
+
+The newest answer always shows its buttons, a row of plain icons under it. Tap any older message to bring out its own. Long-press an icon to see its name.
+
+- **Insert** puts the answer in the field at the cursor, with markdown markers stripped, since a text field won't render them. A table keeps one line per row, its cells between bars.
+- **Copy** copies the answer as written. Long-pressing a bubble copies it too, in one move.
+- **Write again** throws the newest answer away and asks for another.
+- **Share** sends the answer to another app as a Markdown file. See [Sharing an answer](#sharing-an-answer).
+- **Edit**, on your own newest message, pulls it back into the message box along with the answer it got, so you can fix the question and send it again.
+- A code block gets its own **Copy** and **Insert**, which take just the code, exactly as written.
+
+Answers are drawn with their formatting: headings, lists, bold, inline code and code blocks. While an answer is still streaming, a code block waits for its closing fence before it offers its buttons.
+
+Maths written in LaTeX is drawn as maths. A formula on its own line, between `$$` signs, inside `\[` and `\]`, in a ` ```math ` block or as a bare `\begin{aligned}`, is set the way a textbook sets it: fractions stacked, roots under their bar, limits over and under a sum, matrices in brackets that grow with them. A wide one scrolls sideways: its cut-off edge fades out and a thin bar under it shows how much more there is, as on a wide table or code block. A formula inside a sentence, between single `$` signs or `\(` and `\)`, sits on the line: `$x^2$` is a small raised 2, and a fraction or a matrix is drawn in place at the size of the text around it. A dollar amount is left alone, so "it costs $5 or $10" stays a sentence. When an answer is inserted into a field, which can't draw any of this, the maths is written out in Unicode instead: `x²`, `√(x+1)`, `(a+b)/c`.
+
+### The message box
+
+The message box is one rounded box. What you write is at the top; along its bottom edge sit its controls: the **Reasoning** switch at the start (see [The Reasoning switch](#the-reasoning-switch)), and the mode button, **+** and the send arrow at the end (see [Modes and answer formats](#modes-and-answer-formats)). While an answer streams, the send arrow becomes **Stop**.
+
+Your [snippets](/tools/snippets/) expand in it as you type. To have your clipboard or your snippets one tap away while you write, put **Clipboard** and **Snippets** beside the suggestions, under <SettingsPath path="Appearance / Toolbar / Beside the suggestions" />. They then sit on the strip above the keys in the chat too, next to undo and the microphone. Each opens a row to pick from without closing the chat. See [A captured box is a real text field](/tools/overview/#a-captured-box-is-a-real-text-field).
+
+### The + menu
+
+The **+** button in the message box opens a row of icons over it. Long-press an icon to see its name.
+
+- **Pictures from the gallery** opens the keyboard's [file manager](/tools/files/), or the system photo picker in the Play Store build. Pick several at once.
+- **A file** opens the same file manager, or the system file picker in the Play Store build, for a text file, a recording, a video or a PDF. See [Sending files](#sending-files).
+- **Take a photo** opens your camera app, and the photo you take is added. The first time, it asks for the camera permission.
+- **Copied picture** takes the newest picture in your [clipboard history](/tools/clipboard/).
+- **Newest screenshot** takes the last screenshot on the phone, whenever you took it. The first time, it asks for access to your photos, and the screenshot is added once you come back from allowing it.
+- **Send the text of the field** quotes what you're working on. With text selected in the field, it takes the selection; otherwise it takes the whole field. A line above the message box says which, and how long it is. The model gets your message followed by that text, clearly marked off, and the bubble notes that text went with it. Tap it again to drop the text. It's greyed out over an empty field, and it never reads a password field.
+- **Paste** pastes your latest clip at the caret.
+
+The photo picker, the file picker and the camera are system screens, so the keyboard steps aside while one is open and picks up where it was when you come back. The file manager, Copied picture and Newest screenshot don't leave the keyboard at all.
+
+Up to four pictures and four files can go with one message. They wait above the message box with a cross on each to take it off, and a message can be pictures or files alone. Sent, they show at the top of your bubble, on the keyboard and in the app alike. What the model does with them is the same as in the app: see [Sending pictures](#sending-pictures) and [Sending files](#sending-files).
+
+While [incognito](/privacy/incognito/) is on, or over a password field, the menu offers only the field's text and Paste. Play Store builds leave out **Newest screenshot**, since they don't ask for the photos permission a screenshot needs.
+
+An empty chat offers a few openers: **Reply to this** and **Explain this** quote the field for you, **Help me write** starts the sentence. They only fill the message box. Nothing is sent until you send it.
+
+### Asking about another tool's text
+
+Wikipedia, Dictionary, Vocabulary and Grammar check can hand their text to the chat. Each has an **Ask AI** chip (on Grammar check, a sparkle on each issue card), and in Wikipedia, Dictionary and Vocabulary a long press on the text selects a passage with **Ask AI** on the bar over it. Either way the AI panel opens in chat mode on a new conversation, with the text attached the way the paperclip attaches the field's, and the line above the message box names where it came from, for example "About Wikipedia: Cat". The keys come up under the message box, and three openers stay on screen while you type: **Explain simply**, **Summarise** and **Hard words**. The text goes with your first message only.
+
+The chips show only while the AI tool is on, and not on the lock screen.
+
+### Switching chats
+
+The chip in the header with the chat's title opens your list of chats: tap one to open it, **New chat** to start fresh, **Delete** twice to remove one. Swiping a chat to the left shows a red delete button behind it, which removes it in one tap.
+
+The pencil on a chat renames it. The name turns into a field with the keys under it; type the new name and press Enter or the tick, or the cross or Back to keep the old one.
+
+To clear out several chats at once, long-press one. That starts picking: each tap ticks a chat on or off, and the row above the list shows how many are picked, a **Select all** button, and **Delete**, which deletes them all on its second tap. The cross, or Back, stops picking. The plus button starts a new chat from anywhere. The arrow button opens the current chat in the settings app, which is the place to go when you'd like a full screen or selectable text.
+
+### The Enter key
+
+By default Enter starts a new line, and the send button sends. If you'd rather Enter sent the message, turn on <SettingsPath path="Tools / AI writing tools / Enter sends the message" />.
+
+### When chat isn't offered
+
+On the lock screen the panel shows only its actions. Chats are stored encrypted behind your unlock, and a transcript isn't something to draw over a lock screen.
+
+A chat started while [incognito](/privacy/incognito/) is on is never saved. You can read it and carry it on until the keyboard's process ends, and then it's gone.
+
+## Chatting in the app
+
+<SettingsPath path="Tools / AI writing tools / Chat with the model" />
+
+It sits in a group headed **Chat** on the AI tool's settings screen, under the reasoning and panel options. There's a faster way in too: long-press the app icon on your launcher and pick **Chat with the AI**, which lands you on the conversation list without going through Home. It is one of the four lines that menu starts with, and you can move it or take it out under <SettingsPath path="Tools / Shortcuts to tools" />.
+
+The **AI** screen on the settings home list has a round chat button in its bottom corner that opens the same list. If you'd like that button on every settings screen, turn on <SettingsPath path="AI / Chat button on every screen" />. On a screen that already has a button of its own, such as the plus that adds something, the chat button sits above it in a smaller size. It stays off the chat screens and the Settings assistant, which are chats already.
+
+<PhoneFrame caption="The conversation list, newest first, with the New chat button at the top.">
+  <Shot id="tools/ai-chat-list" alt="The conversation list, newest first, with the New chat button at the top." />
+</PhoneFrame>
+
+The list is your saved conversations, most recently updated first. Each row is the chat's title and how long ago you touched it, with a pencil that renames it and a delete button that asks first and names the chat it's about to remove. Swiping a row to the left shows the same delete button behind it.
+
+Long-press a chat to start picking several. Taps then tick chats on and off, and a bar at the bottom shows how many are picked, with **Select all** and **Delete**. Delete asks once for the lot. Back, or the cross on the bar, stops picking. **New chat** is both a button at the top of the list and a plus in the top bar.
+
+Nothing saved yet? You skip the empty list entirely and land in a new chat, because an empty list with one button on it isn't worth a screen. A chat is only written down on your first send, so opening one and backing straight out leaves no row behind.
+
+### Naming chats
+
+Until it has a better name, a chat is called after the first line of your first message, cut to 48 characters on a word boundary.
+
+With <SettingsPath path="Tools / AI writing tools / Auto-rename chats" /> on, the default, the model that answered names the chat once its first answer is in: a few words on what it's about, in the language you wrote your question in, even when the answer came back in another one. It's one more short request to the same model, with your first message and the answer, and it isn't made when [Data Saver](/privacy/data-saver/) would stop or question a send. A model on your device is asked not to reason about the name, and if you send another message while it's still choosing one, the naming is dropped so your message isn't kept waiting. If it fails, or was dropped, the first-line name stays.
+
+You can also ask the model to rename a chat ("call this chat Trip to Sylhet", "give this a better name"). It proposes a name with its **Rename chat** tool, and a card under the answer asks **Rename this chat to "…"?** with **Accept** and **Decline**. Nothing changes until you accept. On the keyboard, closing the keyboard while the card is up counts as Decline. The tool is offered only while Auto-rename chats is on.
+
+Rename a chat with its pencil, on the keyboard or here, to give it a name of your own, up to 80 characters. A name you typed, or one you accepted, is never replaced by an automatic one.
+
+### Sending pictures
+
+The **+** button in the message box opens a sheet with **Pictures from the gallery**, **A file**, **Take a photo** and **Paste**. The gallery is the system photo picker, which needs no permission; **Take a photo** asks for the camera the first time. Pick up to four pictures for one message; they wait above the message box, each with a cross to take it off again, and a message can be pictures alone. In a sent message they show above its text.
+
+What the model does with them depends on what it can take:
+
+- **A cloud or self-hosted model that reads pictures** (Claude, OpenAI, Gemini, Grok, Ollama, LM Studio, any OpenAI-compatible service) is sent the pictures with your newest message, unless its model is known not to read them ([how the keyboard knows](/tools/ai/#pictures-and-models-that-cant-see-them)). Older pictures aren't sent again with every reply after it; the model remembers what it said about them. If the service turns the picture down because its model can't see, the message goes again without it, and the model is treated as the next bullet says.
+- **An on-device GGUF model that reads pictures** ([Qwen 2.5 VL and SmolVLM](/tools/ai/#gguf-models-on-llamacpp), or one you imported with its `mmproj` file) is given the pictures of your newest message itself, on the phone. Older pictures stay numbered marks, as below.
+- **Any other model** (an on-device one that can't see, a provider with no place for pictures such as Brave and DeepSeek, or a model known to be text only) can't take one. It is told each one is there, numbered, and can use **Read text in a picture** from the [keyboard's own tools](/tools/ai/#the-keyboards-own-tools) to read what it says. With a model picked under [Describe pictures with](/tools/ai/#pictures-and-models-that-cant-see-them), it can also use **Look at a picture**, and that model describes the picture for it.
+
+A picture mark after a model's name in the chips above the message box means the model is known to read pictures.
+
+Either way, with **Search by picture** turned on the model can look a picture up on the web through the [camera tool's](/tools/camera/) search site, and hands you the link to the results.
+
+The keyboard's chat has the same menu, plus the clipboard's picture and your newest screenshot: see [The + menu](#the--menu).
+
+### Sending files
+
+**A file**, in the **+** menu, opens the [file manager](/tools/files/) on the keyboard and the system file picker in the app or in the Play Store build. Up to four files go with one message, each shown as a chip with its name.
+
+- **A text file** (plain text, Markdown, CSV, JSON, source code and the like) is read when you pick it, and its text goes with your message, marked off with the file's name, to any model. Up to 20,000 characters of it are kept; the rest is cut.
+- **A recording, a video or a PDF** is copied into the chat, up to 14 MB. Gemini is sent the file itself with your newest message. Every other model is told a file of that name and type is there, but can't open it.
+- **A picture** picked this way joins the message's pictures, as if you'd picked it from the gallery.
+
+Anything else, such as a ZIP or an app, is refused with a line saying why.
+
+## The Settings assistant
+
+The **Settings assistant** is a chat about the keyboard itself. Open it from the assistant button at the top of the settings search screen, which carries over whatever you had typed into search, or from <SettingsPath path="Tools / AI writing tools / Settings assistant" />. The **?** beside a setting leads there too: **Ask the assistant**, next to **OK**, opens it with a question about that setting already in the box. Describe what you want in your own words, such as "I keep triggering long presses" or "set up a mode for typing codes", or tap one of the three questions an empty conversation suggests. They're drawn at random from a list of common ones each time you open it, and the shuffle button deals three more. It searches the same index the search screen uses and explains the settings it finds, with formatting, lists and links drawn as they are in the chat.
+
+It never takes you anywhere on its own. A setting it names in its answer is a link: tap it and a sheet slides up with the row's icon, what it does, the path of screens down to it and, for the settings it can read, the value it has now. A row it wants you to look at gets the same card in the conversation. **Open** on either takes you there, with the row flashing on its screen as a search result does, and back brings you to the conversation where you left it. It only ever names and links rows that exist; a link to a row it never searched for reads as plain text, and a row it makes up is refused.
+
+For a question a settings row can't answer, such as which dictionary files Chinese can import, it searches [this documentation](/reference/ai-access/) and answers from the sections it finds, with links to them. It only sends the search words.
+
+It can also propose changes to about a thousand settings: the switches, sliders and choices on the Typing, Key press, Layout, Appearance, Clipboard and tool pages, and which tools are pinned to the toolbar. One request can come down to several, so "make the keyboard more compact and turn off key vibration" gets a card for each. A card shows the setting's current and proposed value, and nothing changes until you press **Apply**. Under two or more cards in a row, **Apply all** applies the ones still open and **Dismiss all** puts them aside; once they're applied, **Undo all** puts them back.
+
+Apply checks the saved setting again first, and if it has changed since the proposal was made, it refuses and asks you to ask again. If the setting can't be saved, the card says so and keeps its **Apply**. Each proposal applies once. **Undo** on an applied card puts the old value back, unless you have changed the setting by hand in the meantime, in which case it leaves your change alone. When your theme sets the value itself, the card says that too, since the change won't show until the theme stops.
+
+Some things it can only open, for you to change yourself: keys, accounts and server addresses, the app lock, backup and sync, plugins, and any row that asks for a permission or downloads something. Making a new mode, theme or layout is yours to do as well.
+
+### Ready-made requests
+
+An empty conversation starts with four requests under **Set it up for me**:
+
+- **Simplify the keyboard** takes away the extra rows, the small marks on the keys and the second toolbar, and leaves emoji, clipboard and settings pinned.
+- **Maximise privacy** stops learning from what you type, typing statistics, AI memory, link previews and the fetches some tools make on their own, and keeps the privacy settings that are on by default switched on.
+- **Set up for one-handed use** moves the keys to the right and drops the number row.
+- **Optimise for coding** adds the number, symbol and arrow rows, closes brackets for you, and turns off autocorrect and automatic capitals and spaces.
+
+The assistant looks at what you have now and proposes only what's different. These four work with no AI at all: if no provider is set up, or the one you have can't be reached, the same changes are put up as cards.
+
+### About the page you came from
+
+Opened from a settings page, the assistant knows which one. A chip over the message box names it, so "what does this page do?" or "turn this off" mean what you'd expect. Tap the chip to drop it and ask about the whole keyboard. After an answer, a few questions to ask next are offered under it, about the settings beside the one it just named. They're picked on the phone, without asking the model.
+
+It runs on any model the [AI chat](#picking-the-model) can use: a cloud or self-hosted provider you have set up under AI, an on-device model you have downloaded, or [Gemini Nano](#gemini-nano-on-this-phone) where the phone has it. The one answering is shown under the title; tap it to pick another, or to set up a new provider. Like the chat's model chips, that choice is the assistant's alone and leaves the keyboard's own provider as it is, and it lasts until the app is closed. Until you pick, it prefers the keyboard's own provider when that is a cloud or self-hosted one, then the first of those, and only then an on-device model, since a cloud model calls the assistant's tools far more dependably.
+
+On an on-device model the assistant searches the settings for your question itself before the model starts, so the model has the matching rows in front of it, with their values, even if it never asks for a search. It skips the documentation search, and it answers without [reasoning](/tools/ai/#when-answers-are-slow) first. If its answer still names no setting, the closest match is shown as a card anyway. Answers are slower than on a cloud model, since each one is worked out on the phone, but nothing leaves it.
+
+Don't want it? Turn off <SettingsPath path="AI / Offer the Settings assistant" />. The button on the search screen, both of its rows and its search result go, and it sends nothing anywhere. A question it was still answering is stopped, and its answer never arrives. Turn it back on from the same row, which search still finds. Your providers and keys stay as they are.
+
+The conversation is kept only while the app is running and is never saved. With a cloud or self-hosted provider, an empty conversation names it and says what goes to it. What it sends to the provider is your messages, its own answers, the name of the page you came from and the titles of its first rows, the titles, places and values of the settings it searched for, and any documentation it looked up; no key, address or other secret is readable through it, and the app lock covers it like the rest of AI.
+
+## Chatting over another app
+
+Two ways in open the chat as a sheet over whatever app you're in, with the app still showing above it. The [floating button](/reference/settings/floating-button/#asking-the-ai-about-the-screen)'s **Ask AI about this screen** brings the text on screen along when its screen reading is on. **Ask AI** in any app's text selection menu brings the selected text. Either way it waits above the message box, where **View** shows all of it and **Delete** drops it, and the first message you send carries it. The conversation lands in the same list as the rest.
+
+If you don't want **Ask AI** in the selection menu, turn off **Ask AI in the selection menu** in the [AI tool's options](/tools/ai/#options). Turning the AI tool itself off takes it out too. Either way **Look up** and the other apps' entries move up into the space it leaves.
+
+## Using it as the phone's assistant
+
+<SettingsPath path="Tools / AI writing tools / Use as the phone's assistant" />
+
+WM Keyboard can be the app Android opens for the assistant gesture: a long press on the home or power button, a swipe up from a bottom corner, or a headset's assistant button, whichever your phone uses. Turn on **Use as the phone's assistant** on the AI tool's page, then pick WM Keyboard under **Choose the phone's assistant**, the row that appears under it. That opens Android's own page, usually **Default apps › Digital assistant app**. The switch alone changes nothing; until you pick WM Keyboard there, the phone keeps the assistant it had. It is off by default, and it goes with the AI tool: turn the tool off and WM Keyboard leaves the list.
+
+The gesture then opens a short menu at the bottom of the screen, over the app you were in:
+
+- **Ask about this screen** opens the chat with the screen's text attached, as the floating button's **Ask AI about this screen** does.
+- **Explain this screen** and **Translate this screen** do the same with a question already in the message box ("Explain what is on this screen.", or "Translate this into" your phone's language). Change it or send it as it is.
+- **Ask by voice** listens with your [voice typing](/tools/voice/) engines, then opens the chat with what you said, and the screen attached when there is one. With [Read answers aloud](#spoken-answers) on, which it is by default, the question is sent at once and the answer is read out, like a voice assistant: "set an alarm for seven" goes to the alarm tool, the chat shows it working, and you hear what it did. With the setting off, what you said waits in the message box for you to send.
+- **New chat** opens the chat with nothing attached.
+
+Every item ends in the same chat sheet as the other ways in, with the AI tool's models, its [tools](/tools/ai/) and its history, so a question that needs a tool (set a timer, add a calendar event, look something up) works the way it does anywhere else in the chat. A tool that asks first still shows its card for you to allow. Apart from a spoken question with Read answers aloud on, nothing is sent until you send it.
+
+The three screen items only appear when Android hands the assistant the screen's text, which it does when **Use text from screen** is on in its assistant settings (behind the gear next to **Digital assistant app**). Without it, a line under the menu says so, with a button to that page. Password fields are never read, and at most 8,000 characters come along.
+
+Android gives every assistant a speech recognizer of its own and makes it the phone's while the assistant is picked. WM Keyboard's is the one [Voice input for other apps](/tools/voice/#voice-input-for-other-apps) uses, so while WM Keyboard is the assistant, apps that ask Android's speech recognizer are heard by your voice typing engines too. With **Phone's recognizer** as the engine, their requests go on to the recognizer you had before. Turning on the assistant doesn't put WM Keyboard's voice input window in front of other apps' microphone buttons; that is still **Voice input for other apps**' own switch.
+
+### Voice typing from the assistant gesture
+
+<SettingsPath path="Tools / AI writing tools / Voice typing while the keyboard is open" />
+
+This switch appears under **Use as the phone's assistant** while that is on, and starts off. With it on, the assistant gesture starts [voice typing](/tools/voice/) whenever the keyboard is open on a text field, with the same engine and the same strip, panel or bar the Voice tool uses. Nothing opens over the app, so the keyboard stays up and the words go into the field. Make the gesture again to finish. With no keyboard on screen, on a password field, or with voice typing switched off, the gesture opens the menu as before.
+
+On a Samsung phone, that turns the side button into a dictation key:
+
+1. Turn on **Use as the phone's assistant**, then pick WM Keyboard under **Choose the phone's assistant**.
+2. Turn on **Voice typing while the keyboard is open**.
+3. In the phone's own settings, search for **Side button** (some versions call it **Side key**) and set **Press and hold** to **Digital assistant**. Depending on the One UI version, the choice may be listed under another assistant's name; it opens whichever app is the phone's digital assistant.
+
+On other phones, look for what a long press of the power button does, usually under **System › Gestures**, and set it to the digital assistant. A swipe up from a bottom corner works too.
+
+## Spoken answers
+
+<SettingsPath path="Tools / AI writing tools / Read answers aloud" />
+
+The chat in the app, and the sheet the assistant gesture and the other ways in open, can talk back. The microphone in the message box, beside **+**, listens with your [voice typing](/tools/voice/) engines and shows the words as they're heard, with **Done** to finish and **Cancel** to drop them. What happens next depends on **Read answers aloud**:
+
+- **After a spoken question**, the default: a question you said is sent as soon as you stop, and its answer is read out. A typed question gets a written answer only.
+- **Always**: every answer is read out, typed question or spoken.
+- **Off**: nothing is read, and a spoken question lands in the message box for you to send.
+
+The answer is read once it's finished, while it stays on screen with any tools it used, such as the alarm it set or the search it ran. Markdown's marks aren't read: no asterisks, no link addresses, no code blocks. A very long answer stops at a sentence after about 3,000 characters. The voice is a downloaded one from [Read back](/tools/read-back/) when you have one for the language, otherwise the phone's text-to-speech, in the language you spoke in, or the phone's language for a typed question.
+
+A bar over the message box shows while it reads, with **Stop**, and a microphone to cut in: tap it and the reading stops and the chat listens for your next question. Typing in the message box stops it too, and so does leaving the chat. The chat on the keyboard's AI panel keeps its answers written, since it sits over the app you're typing in.
+
+## Modes and answer formats
+
+A message can ask for more than an answer. Each message goes out in a **mode**, and its answer comes back in a **format**. Both stay picked from one message to the next until you change them, on the keyboard and in the app alike.
+
+- **On the keyboard**, the button with the sliders in the message box opens a row of modes and a row of formats over it. While either is something other than plain chat, the button wears the mode's icon and a line beside it names what's picked, so a research run never starts by surprise.
+- **In the app**, the message box has a **Mode** chip and a **Format** chip next to **Reasoning**; each opens a menu. The chips scroll sideways on a narrow screen.
+
+| Mode | What it does | Format it uses on Auto |
+|---|---|---|
+| **Chat** | The chat as it always was | Whatever the model writes |
+| **Deep research** | Plans sub-questions, searches the web, reads pages and writes a report with numbered sources. See [Deep research](#deep-research) | Markdown report |
+| **Summarize** | Sums up what you give it. Links in your message (up to three) are read first, so every model gets the pages, on-device ones included; quoted text and files are summed up as they are | Bullet points |
+| **Compare** | Compares the things you name point by point and ends with a verdict when there is one. A model with web search looks up facts that may have changed | Table |
+
+The formats are **Auto format**, **Plain text**, **Markdown**, **Bullet points**, **Table**, **JSON** and **Code**. Auto leaves the shape to the mode. Any other format is an instruction added to your message, not to the model's standing prompt, so it applies to that message and the answers that follow it, and it doesn't throw away an on-device model's session. Plain text is the one to pick when the answer is going straight into a field.
+
+**Edit** on your own message brings its mode and format back with it, and **Retry** and **Write again** run it the way it first ran.
+
+### Deep research
+
+Deep research answers a question from the web the way a research agent does, in steps you can watch. It needs two things: a model, and a [web search provider](/tools/search/). Any model works, **On your device** included, because the keyboard runs the steps itself and asks the model only for text. Brave Answers is the one exception, since it takes a single message and does its own searching. With either missing, a line above the message box says which, and the send button waits.
+
+1. **Plan.** The model breaks your question into sub-questions, from the general (what it is, why it matters) to the specific (details, numbers, recent changes), and gives each one to three searches. The plan appears as a checklist at the top of the answer.
+2. **Gather.** One sub-question at a time, its searches run and the best results are read, no more than two pages from one site. Each search and each page is a step on the chain, as a tool call is, and its sub-question is ticked once it's covered. A page that can't be read, or is a PDF or a video, is skipped.
+3. **Look again.** On Standard and Deep, the model reads short notes from the pages so far and either names what is still missing as new searches, which join the checklist, or says it has enough.
+4. **Write.** The report streams in: a short direct answer, a section for each sub-question, a conclusion. Every fact carries the number of the source it came from, like `[3]`. The list of **Sources** under the report is added by the keyboard, not written by the model, and holds only the pages the report cites, each a link. A source the report never cited isn't listed.
+
+The model doing every step is the one picked in the chat. The plan and the look-again ask it not to reason, to save time; the report follows the **Reasoning** switch.
+
+<SettingsPath path="Tools / AI writing tools / Deep research depth" /> sets how far a report goes:
+
+| Depth | Sub-questions | Searches in the first round | Looks again | Pages read |
+|---|---|---|---|---|
+| Quick | up to 3 | 3 | never | 4 |
+| Standard (default) | up to 4 | 6 | once | 8 |
+| Deep | up to 6 | 9 | twice | 14 |
+
+Each page is a request to its site, and up to 6,000 characters of it go to the model, with about 48,000 characters of page text in all for the report. Deeper reports take longer and cost more tokens. A Standard report on a fast cloud model takes about half a minute.
+
+A model on your device has a much smaller window, so the report is written from what fits in it: with the usual 4,096 tokens, about 6,900 characters of page text from up to 4 pages, with a few search snippets beside them. A larger **Context size** on the model's page lets it read more, up to the same 8 pages and 48,000 characters as a cloud model. The plan and the look-again are the same at every size. Each step loads the prompt afresh, so a report on the phone takes a few minutes.
+
+Turn on <SettingsPath path="Tools / AI writing tools / Review the research plan first" /> to see the plan before anything is searched. A card under the plan asks **Research these questions?** with **Start** and **Cancel**. Cancel ends the run with a **Retry**; rephrase the question if the plan missed the point. With the setting off, the plan runs as soon as it's made, and **Stop** ends a run at its next step, keeping the steps so far.
+
+[Data Saver](/privacy/data-saver/) covers a research run twice: as a cloud AI request and as a web search. When it would hold either, the run is held, and **Retry** is the yes. When data saving is on and allows the run, it reads half as many pages.
+
+### Suggested next questions
+
+Under the newest answer from a cloud or server model, up to three chips suggest what you might ask next. A tap puts the question in the message box to send or change; nothing is sent until you do. The model writes them at the end of the same answer, so they cost a few dozen tokens and no extra request, and they're taken out of the answer before it's shown, copied or inserted. On-device models are never asked for them. Turn them off with <SettingsPath path="Tools / AI writing tools / Suggest follow-up questions" />.
+
+### Sharing an answer
+
+The **Share** icon under an answer hands it to another app. In the app it offers a **Markdown file**, a **PDF** or the **Text**; on the keyboard it shares the Markdown file. The file opens with the chat's title and your question, then the answer as written, sources and all. The PDF is laid out on A4 pages, with headings, lists, code and tables set apart. Files are made in the app's cache and shared from there.
+
+## Picking the model
+
+A scrolling row of chips above the transcript lists everything you can talk to right now: models you've downloaded on-device first (when **On your device** is on the AI providers list), then every row of [that list](/tools/ai/#choosing-where-it-runs) that is on and set up. Set up means the thing it needs is filled in: an API key for the cloud services, an address for Ollama or LM Studio, and both an address and a model name for an OpenAI-compatible service. Two rows of one service show their nicknames. With fewer than two to choose from, the row doesn't appear at all.
+
+<PhoneFrame caption="Model chips over a conversation, with an answer streaming in.">
+  <Shot id="tools/ai-chat-conversation" alt="Model chips over a conversation, with an answer streaming in." />
+</PhoneFrame>
+
+Two things worth knowing about that row:
+
+- **It doesn't touch the keyboard's own setting.** Chatting to Gemini while the AI tool is set to Claude leaves the tool on Claude. The chip is the chat's choice and nothing else reads it.
+- **It's frozen while an answer is coming in.** The chips grey out until the answer lands or you stop it, since swapping models halfway through a reply has no sensible meaning.
+
+Your pick is remembered for next time, and each conversation also remembers the last model that answered in it.
+
+## Gemini Nano on this phone
+
+<Flavor edition="google" />
+
+Some phones come with Gemini Nano, Google's small model, kept by Android's own AICore service. On those, the app's chat and the [Settings assistant](#the-settings-assistant) offer one more chip, **Gemini Nano (on this phone)**, at the end of the row. Nothing has to be set up or downloaded by the keyboard, and you don't need a key. The chip only appears where AICore says the phone has the model or can fetch it, which is the case on some recent Pixels and Galaxy flagships, such as the Pixel 10 and Galaxy S26 series. Google keeps the list and it changes with AICore's updates, so the app goes by AICore's answer rather than by the phone's name, asking each time the screen opens.
+
+It answers only in the app, never on the keyboard. AICore runs Gemini Nano for an app only while that app is in front, and turns down every other request. The keyboard always sits over another app, so AICore would refuse every answer there; the keyboard's chat, its AI actions, the suggestions in the strip, AI replies and tidied dictation don't offer it at all. Leave the chat while an answer is still coming in and AICore may refuse the rest; the chat then says why, and **Retry** asks again once you are back.
+
+The first time you send to it, AICore may still have to download the model. The answer bubble shows the download's progress until it is done, and the download is AICore's, so it stays on the phone for other apps too.
+
+What it can do is smaller than an on-device model you download:
+
+- **No tools and no pictures.** It can't look things up, use the keyboard's tools or read a picture you send. Pictures and files reach it only as their marks in the message. [Memory](#memory) does go with it, as with any model on the phone. It's told it can't do things like set alarms, and a line under each answer says that nothing was done on your phone.
+- **A short window.** A request has to fit in about 4,000 tokens, roughly 3,000 English words. The chat sends the conversation again with every message and leaves out the oldest turns once it doesn't fit, so in a long chat it forgets the start.
+- **Android limits how much it answers.** AICore keeps a quota per app. When it says it is busy, the chat waits as long as AICore asks and tries again, up to three times. When the longer, daily quota runs out, the chat says so and you can try later or pick another model.
+
+Gemini Nano is not offered in the F-Droid build, which carries none of Google's libraries, nor with <SettingsPath path="Privacy / Google libraries" /> set to **Off**, nor in the [offline build](/privacy/offline/#the-offline-build). It needs Android 8 or later.
+
+## Sending, stopping, retrying
+
+Type in the box and hit send. The app's message box is laid out like the keyboard's: what you write at the top, with the **Reasoning** switch, **+** and send along its bottom edge. While the answer streams, the send button becomes **Stop**.
+
+### The Reasoning switch
+
+**Reasoning**, at the bottom left of the message box, turns a model's reasoning on or off for your next messages. It's one setting for both chats, on by default, and it only shows for a model it does something for:
+
+| Model | On | Off |
+|---|---|---|
+| Claude | Claude thinks as much as it decides the question needs, and a summary of its thinking shows in the [Reasoning step](#reasoning-and-tool-calls). Models before Claude 4.6 get a thinking budget of half the maximum response length | No thinking. Claude Sonnet 5.5 is set to think only between tool calls, its own way of turning thinking off. Claude Opus 5.5, Fable and Mythos can't stop thinking, so they're set to the lowest effort |
+| Gemini | Gemini's thoughts come back and show in the Reasoning step | Thinking off on Gemini 2.5 Flash and Flash-Lite. Gemini 2.5 Pro and Gemini 3 can't stop thinking, so they're set to the least they allow |
+| Ollama | The model's own default, which for a thinking model is to think | No thinking |
+| OpenAI reasoning models (GPT-5, GPT-6, o-series) | The model's own default | Low reasoning effort, the least every one of them accepts |
+| On-device reasoning models (Qwen 3 and the like) | The model reasons, as before | The model's own template is told to skip the reasoning, so it answers straight away. A model with no such switch, like DeepSeek R1, reasons anyway |
+
+Other providers have no field for it that they all agree on, so the switch isn't there for them, and neither is it for models with no reasoning to switch: Claude 3 models before 3.7, and Gemini 1.5 and 2.0.
+
+If a reasoning model spends its whole answer reasoning and writes no reply, usually because it reached the maximum response length, the turn shows as failed with a **Retry**, and what it reasoned is still in its Reasoning step.
+
+- **Stop** keeps what arrived. The partial answer stays in the transcript, labelled "Stopped", rather than vanishing as if you'd never asked. An on-device model stops at its next word, whether it's a LiteRT-LM model or a [GGUF model](/tools/ai/#gguf-models-on-llamacpp), and remembers exactly the partial answer.
+- **A failed turn** shows the error in its own bubble with a **Retry** button. Only the newest failed message gets one, because retrying something from the middle of a transcript would answer out of order. Retry re-sends the message the failure was answering, so nothing is duplicated.
+- **Leaving doesn't cancel anything.** Navigate away mid-answer and the generation carries on. Come back and it's either still streaming or already in the transcript.
+
+Answers run the full width of the screen with no bubble around them, and your own messages sit in bubbles on the right, as on the keyboard. Every message has a **Copy** icon under it, and the text itself is selectable, which the keyboard's version can't offer. The newest answer adds **Write again**, and your own newest message adds **Edit**, both exactly as on the keyboard. Answers render the same formatting on both, and a code block has a **Copy** of its own. There's no Insert here, because there's no field behind this screen to insert into.
+
+A Play Store build adds a **Report** icon, a flag, under every finished answer. It follows the same route the panel offers under [Reporting a result](/tools/ai/#reporting-a-result): a draft opens in your own mail app holding the provider, the model, the message the answer replied to, and the answer itself, with a blank line at the top for what went wrong. Nothing is uploaded when you tap it, so a report only exists once you send the mail. Your own messages carry no Report button, and neither does a failed turn, because neither one is a generated answer. With no mail app installed, a message says so instead. GitHub and F-Droid builds show no Report button here at all, since Play's AI-generated-content policy is the only reason for it. The keyboard panel's own Report button has no such restriction.
+
+### Reasoning and tool calls
+
+What happened before an answer sits over it as a short chain of steps, joined by a line that runs down into the answer. Each step is folded to one line until you tap it. This works the same on the keyboard and in the app.
+
+- **Reasoning** is what a reasoning model thought before it answered. While it's thinking the step reads **Reasoning…** with a spinner. Tap it to read the reasoning, drawn with its formatting, maths included, and dimmed so it never reads as the answer. A model that reasons again after each tool call has all of it gathered here.
+- **A tool call** gets a step of its own, one for each time the model used a tool (see [Letting the model look things up](/tools/ai/#letting-the-model-look-things-up)). Its line says what it did, such as **Searched the web for "…"** or **Reading example.com…**, over the tool's own name, such as `web_search call`. Tap it to see the arguments the model wrote and what came back: for a search or a page, the results by title and address, where a tap opens one in your browser and a long press copies the address; for any other tool, the text the model was handed. A tap on the arguments or the output copies them. A call that failed says why.
+
+The steps are saved with the answer, so they're still there when you come back to the chat, and they stay even on a turn that failed or that you stopped. A lookup cut off by **Stop** is marked "Stopped". A call that has to ask first shows its question under its step, open, whether or not the step is.
+
+An answer from a small model on your phone or from Gemini Nano, with no tool call behind it, has the line **No tools used, so nothing was done on your phone** under it. So if a model says it set an alarm and you see that line, there's no new alarm. See [what your provider needs to support](/tools/ai/#what-your-provider-needs-to-support).
+
+The **Show model reasoning** setting is for the panel's actions; the chat always keeps reasoning, folded.
+
+An on-device model gets a live session per conversation, seeded with the saved transcript, so it keeps the context of what you've already said. A GGUF model is given the whole conversation in its own chat template on every turn, and only the new message costs time, because the turns before it are still in its memory. The exceptions are models built around a running state rather than a cache, such as Bonsai 2 and other Qwen 3.5 models: they can't go back to an earlier point, so they read the conversation again for each message, and a long chat with one starts slowly. When a conversation outgrows the context, its oldest exchanges are left out first, about half of it at once, so that the messages after that are quick again. Switching conversation, model, [compute backend or context size](/tools/ai/#local-models) closes that session and opens a fresh one, seeded the same way.
+
+## Nothing set up yet
+
+With no downloaded model and no configured provider, the chat screen says **Nothing to chat with yet** and offers one button back to the AI tool settings. That's the same setup you'd do for the keyboard panel: see [Choosing where it runs](/tools/ai/#choosing-where-it-runs).
+
+On the F-Droid build the on-device models are the [GGUF ones](/tools/ai/#gguf-models-on-llamacpp) only: the LiteRT-LM list needs Google's runtime, which that build leaves out. See [Which build you have](/start/editions/) if you're not sure which one you have.
+
+## Memory
+
+A chat can remember things about you for the chats after it. When you mention something that will stay true, like where you live or how you like answers, the model saves it as one short fact, and a line under the answer says **Saved to memory** with an **Undo** beside it. Ask it to remember or forget something and it does. Every saved fact is on <SettingsPath path="AI / Memory" />, where you can edit it or delete it.
+
+An on-device model reads and saves memory while it's on. A cloud or self-hosted service only does once you turn on **Use with cloud models** there. A chat started in [incognito](/privacy/incognito/) never touches memory. See [AI memory](/tools/ai-memory/) for what's saved, what's refused and where it's kept.
+
+## What's kept, and where
+
+Conversations live in one file in the app's private storage, in the same folder as the [AI history](/tools/ai/#history). It shows up as **AI chats** on the storage screen under <SettingsPath path="About / Storage" />, so you can at least see what it costs you. [Your data](/privacy/data/) covers what else is in there.
+
+Two rows decide whether that file exists at all. Both sit on the History screen, under <SettingsPath path="Tools / AI writing tools / History" />, in a group headed **Chats**:
+
+- **Keep your conversations** is on by default. Turn it off and chats live only until you close the app, and whatever is already saved is deleted with it. That's the same contract the AI history switch has.
+- **Delete all chats** clears every saved conversation after a confirmation, without turning the feature off.
+
+Three caps keep the file from growing without limit:
+
+| What | Cap | What happens past it |
+|---|---|---|
+| Conversations | 50 | The one you touched longest ago drops off |
+| Messages per conversation | 200 | The oldest messages drop off the front |
+| Characters per message | 20,000 | The rest is cut |
+
+Text you attached from a field is saved with its message, under the same 20,000-character cap, because the conversation wouldn't make sense to the model without it on the next turn.
+
+Pictures are kept as files next to the conversations, scaled down to 1,280 pixels on the long side first, and are deleted when nothing refers to them any more: when the conversation is deleted, for example. With **Keep your conversations** off they go in the app's cache instead. Recordings, videos and PDFs you sent are kept the same way, unscaled; a text file's text is saved inside its message.
+
+Deleting a conversation from the list removes it for good. There's no undo, which is why the dialog names the chat first.
+
+## What leaves your phone
+
+Exactly what the AI tool sends, and only when you hit send:
+
+- **An on-device model** sends nothing. The whole conversation stays on the phone.
+- **Gemini Nano** runs on the phone too: the conversation goes to Android's AICore service, which answers on the device. Using it comes under Google's terms for AICore and Gemini Nano, and AICore, not this app, decides when to download or update the model. See [Gemini Nano on this phone](#gemini-nano-on-this-phone).
+- **Any other provider** gets the conversation so far, because that's what makes a reply follow on from the last one. Your saved [AI memory](/tools/ai-memory/) goes with it only if you've turned on **Use with cloud models**. Pictures you sent go with your newest message, to a provider that takes them. That includes any field text you attached with the paperclip, and only the text you attached: the keyboard's chat never reads the field on its own. A fixed instruction rides along with it: answer in plain text, and keep it as short as the question allows. Your API keys stay on the device.
+- **Deep research and Summarize** also go to the web. Deep research sends the searches its plan made to your [search provider](/tools/search/), then fetches each page it reads straight from its site, and the pages' text goes to your AI provider with your question. Summarize fetches the links in your message the same way. Nothing goes to a page but an ordinary request for it.
+- **The assistant's menu** reads the screen's text only when Android sends it, and keeps it on the phone until you send a message that carries it. Its **Ask by voice** hears with your voice typing engine, which keeps the audio on the phone or sends it where that engine sends it.
+- **The transcript itself** goes nowhere. It's deliberately left out of settings backups, the same as the [AI history](/tools/ai/#history) and for the same reason: your own conversations shouldn't ride along in a file you export and mail to yourself. See [Your data](/privacy/data/).
+
+## Details & edge cases
+
+- **Max response length applies here too.** For a cloud or self-hosted model, the AI tool's ceiling bounds a chat reply the same way it bounds a panel result, reasoning-model multiplier included. See [About "Provider maximum"](/tools/ai/#about-provider-maximum). On-device, the **Context size** row is what bounds it, exactly as on the panel.
+- **The chat prompt isn't one of your actions.** The panel's [action prompts](/tools/ai/#your-own-actions) are for transforming text in a field, which is a different job. Chat has its own fixed prompt and nothing on this screen edits it.
+- **Nothing here is written to the AI history.** That log records panel runs. A conversation is only in the chat file.
+- **The launcher shortcut is one line of a menu you arrange.** Long-pressing the app icon starts with Keyboard themes, Chat with the AI, Languages & layouts and Keyboard tools, and <SettingsPath path="Tools / Shortcuts to tools" /> reorders them, takes them out and adds tools. Every other screen is reached by its `wmkeyboard://settings/` link instead. See [Deep links & launcher shortcuts](/reference/deep-links/).
+- **Deleting a chat mid-answer is handled.** If a generation finishes for a conversation you've already deleted, the answer is dropped rather than resurrecting the row.
+- **Reasoning is saved apart from the answer.** It's kept with the message for its folded step, under the same 20,000-character cap, but never sent back to the model on later turns, and **Insert** and **Copy** take the answer alone.
+- **Tool calls are saved short.** A saved answer keeps each call's arguments and the first 4,000 characters of what came back, the titles and addresses of search results, and why a call failed. A follow-up question doesn't see any of it again: the model only has its own earlier answer to go on.
+
+Related: [AI tools](/tools/ai/) covers the providers, the on-device model catalog, the panel's actions, and the history.

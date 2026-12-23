@@ -1,0 +1,431 @@
+//! File copy orchestration - entry point for single-file transfers.
+//!
+//! Coordinates pre-copy checks (existing, update, hard-link, reference dirs),
+//! dry-run simulation, and the actual transfer pipeline. Mirrors the top-level
+//! per-file logic in upstream `receiver.c:recv_files()`.
+
+mod dry_run;
+mod existing;
+mod links;
+mod transfer;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use logging::debug_log;
+
+use crate::existence_gate::DestinationEntry;
+use crate::local_copy::{
+    CopyContext, LocalCopyAction, LocalCopyError, LocalCopyMetadata, LocalCopyRecord,
+};
+
+#[cfg(test)]
+#[allow(unused_imports)]
+pub(crate) use transfer::take_fsync_call_count;
+use transfer::{TransferFlags, execute_transfer};
+
+/// Copies a single file from source to destination.
+///
+/// Returns `Ok(true)` when the file was processed (transferred, matched, or
+/// otherwise kept in the destination).  Returns `Ok(false)` when the file
+/// was silently skipped due to size-based filters (`--min-size` /
+/// `--max-size`), which is relevant for `--prune-empty-dirs` accounting.
+pub(crate) fn copy_file(
+    context: &mut CopyContext,
+    source: &Path,
+    destination: &Path,
+    metadata: &fs::Metadata,
+    relative: Option<&Path>,
+) -> Result<bool, LocalCopyError> {
+    context.enforce_timeout()?;
+    let mut metadata_options = context.metadata_options();
+    let mode = context.mode();
+    let file_type = metadata.file_type();
+
+    #[cfg(all(any(unix, windows), feature = "xattr"))]
+    let preserve_xattrs = context.xattrs_enabled();
+    #[cfg(all(any(unix, windows), feature = "acl"))]
+    let preserve_acls = context.acls_enabled();
+
+    let record_path = relative
+        .map(Path::to_path_buf)
+        .or_else(|| source.file_name().map(PathBuf::from))
+        .or_else(|| destination.file_name().map(PathBuf::from))
+        .unwrap_or_default();
+    // upstream: flist.c:1794-1800 - `--copy-devices` streams a device as a
+    // regular file, so its readable length (not the zero stat size) drives the
+    // size checks, stats, and the copy byte count.
+    let device_as_file_size = context.copy_device_as_file_size(source, metadata);
+    let file_size = device_as_file_size.unwrap_or(metadata.len());
+    debug_log!(
+        Send,
+        3,
+        "copy_file {} ({} bytes)",
+        record_path.display(),
+        file_size
+    );
+    context.summary_mut().record_regular_file_total();
+    context.summary_mut().record_total_bytes(file_size);
+
+    if context.list_only_enabled() {
+        context.record_listed_entry(record_path, LocalCopyAction::MetadataReused, metadata, None);
+        return Ok(true);
+    }
+
+    // Reuse the destination lstat gathered by the checksum-mode prefetch when
+    // present; otherwise lstat here. This keeps checksum mode at one generator
+    // link_stat per destination instead of two. upstream: generator.c:recv_generator().
+    let mut existing_metadata = match context.take_cached_destination_metadata(destination) {
+        Some(cached) => Some(cached),
+        None if context.entry_parent_pending(destination) => None,
+        None => match fast_io::destination_at::symlink_metadata_secure(destination) {
+            Ok(existing) => Some(existing),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                // upstream: generator.c:2261-2265 - a stat that fails for any
+                // reason but ENOENT (a parent the secure walk refuses) is
+                // reported FERROR_XFER and the file skipped.
+                let shown = fast_io::refusal_errno::reported_refusal(&error);
+                crate::local_copy::executor::report_generator_failure(
+                    context,
+                    &format!(
+                        "recv_generator: failed to stat {}",
+                        crate::local_copy::executor::full_fname(destination)
+                    ),
+                    shown.as_ref().unwrap_or(&error),
+                );
+                return Ok(true);
+            }
+        },
+    };
+
+    if context.options().fake_super_enabled()
+        && let Some(existing) = existing_metadata.take()
+    {
+        existing_metadata = Some(crate::local_copy::fake_super_destination_stat(
+            destination,
+            existing,
+        )?);
+    }
+
+    let mut destination_previously_existed = existing_metadata.is_some();
+
+    // upstream: generator.c:1794-1843 - the `--existing` / `--ignore-existing`
+    // gate reads the lstat taken BEFORE either make-way removal
+    // (generator.c:2149 / 2477-2483), so a skipped entry leaves any obstacle
+    // standing. The skip itself is recorded once the batch iflags are settled.
+    let existence_skip = context.existence_skip(
+        false,
+        DestinationEntry::from_optional(existing_metadata.as_ref()),
+    );
+    if existing_metadata
+        .as_ref()
+        .is_some_and(|existing| existing.file_type().is_dir())
+        && existence_skip.is_none()
+    {
+        // upstream: generator.c:2189-2194 recv_generator() - a regular file is
+        // arriving over a destination directory. Upstream calls
+        // delete_item(fname, mode, del_opts | DEL_FOR_FILE) UNCONDITIONALLY;
+        // del_opts carries DEL_RECURSE only under --delete/--force and that
+        // flag selects the RECURSION, not the removal (delete.c:207-209 - "If
+        // DEL_RECURSE is not set, this just reports emptiness"). So an empty
+        // directory is rmdir'd and the file placed with no options at all, and
+        // a populated one is refused out loud at exit 23.
+        //
+        // Multi-source merges are the exception: flist.c:3310-3324
+        // flist_sort_and_clean() drops the colliding regular file and keeps the
+        // directory, so the entry never reaches recv_generator at all and a file
+        // contributed by one source must never blow away a directory
+        // contributed by another. That skip is kept below, with the explicit
+        // --force override upstream's flist merge does not have.
+        let recurse = context.force_replacements_enabled()
+            || (!context.multi_source() && context.options().delete_extraneous());
+        if context.multi_source() && !context.force_replacements_enabled() {
+            return Ok(true);
+        }
+        if !crate::local_copy::clear_directory_obstacle(
+            context,
+            destination,
+            relative,
+            recurse,
+            crate::local_copy::MakeWayFor::File,
+        )? {
+            // upstream: generator.c:2191 `goto cleanup` - this entry is skipped,
+            // the rest of the transfer continues, and the run finishes 23.
+            return Ok(true);
+        }
+        // The conflicting directory is gone, so the incoming file is created
+        // fresh: upstream sets statret = -1 after the make-room delete
+        // (generator.c:2151), so dest_mode() applies new-file permissions and
+        // the itemize row reports a creation (`>f+++++++++`) rather than an
+        // update against the removed directory.
+        destination_previously_existed = false;
+        existing_metadata = None;
+    }
+
+    // upstream: generator.c:2189-2194 recv_generator() - the DEVICE arm of the
+    // same make-way condition:
+    //
+    //   if (statret == 0 && !(stype == FT_REG || (write_devices && stype == FT_DEVICE)))
+    //
+    // `--write-devices` is the ONLY thing that keeps a device node standing
+    // under an arriving regular file. Without it the node is cleared and an
+    // ordinary file is created at that name; with it the node survives and the
+    // transfer writes THROUGH it (`receiver.c:1187`).
+    //
+    // The local executor reached the right destination TYPE by accident in its
+    // default shape - temp-file staging renames over whatever is there - but it
+    // had no predicate at all, so every write strategy that opens the final
+    // name instead (`--inplace`, `--append`, and `--write-devices`'s own
+    // implied inplace) wrote through a device the operator never asked to
+    // write through. Deciding it here also restores the itemize/stats view:
+    // upstream sets `statret = -1` after the removal (generator.c:2192), so the
+    // entry reports a creation (`>f+++++++++`, "created files: 1") rather than
+    // an update against the node that is no longer there.
+    //
+    // The existence gate runs ahead of the removal, so a skipped entry leaves
+    // the device standing - the same ordering the directory arm above relies
+    // on.
+    if existing_metadata.as_ref().is_some_and(|existing| {
+        crate::local_copy::device_destination_blocks_regular_file(
+            existing,
+            context.options().write_devices_enabled(),
+        )
+    }) && existence_skip.is_none()
+    {
+        let device_type = existing_metadata.as_ref().map_or_else(
+            || metadata.file_type().into(),
+            fast_io::EntryMetadata::file_type,
+        );
+        if !crate::local_copy::clear_device_obstacle(context, destination, relative, device_type)? {
+            // upstream: generator.c:2191 `goto cleanup` - this entry is skipped,
+            // the rest of the transfer continues, and the run finishes 23.
+            return Ok(true);
+        }
+        // upstream: generator.c:2192-2193 - `statret = -1; stat_errno = ENOENT;`
+        destination_previously_existed = false;
+        existing_metadata = None;
+    }
+
+    // upstream: generator.c:620-621 itemize() - `ITEM_IS_NEW` is decided by
+    // the pre-transfer destination stat, which has now settled (including
+    // the make-way overrides above). Patch it into the iflags word
+    // `begin_batch_file_delta()` already reserved for this file, before any
+    // token or `finalize_batch_file_delta()` call reads it. A no-op when
+    // batch mode is inactive.
+    context.record_batch_is_new(!destination_previously_existed);
+
+    if let Some(skip) = existence_skip {
+        existing::record_existence_skip(
+            context,
+            skip,
+            source,
+            destination,
+            metadata,
+            record_path.as_path(),
+            context.sender_options().fake_super_enabled(),
+        );
+        return Ok(true);
+    }
+
+    // upstream: generator.c:2159-2174 recv_generator() - the max-size/min-size
+    // filter runs after the "not creating new" (--existing) check at
+    // generator.c:1769, so an out-of-range file absent from the destination
+    // reports "not creating new file" rather than a size skip.
+    //
+    // Record the skip as a client event rather than emitting it via `info_log!`
+    // so the "%s is over max-size" / "%s is under min-size" notice renders
+    // inline in file order during the generator phase, ahead of the final
+    // statistics block. Routing an `info_log!` here would drain the notice
+    // after the summary (the diagnostic pipeline flushes last), which upstream
+    // never does. Return `Ok(false)` regardless so `--prune-empty-dirs`
+    // accounting still treats the file as filtered out.
+    if let Some(max_limit) = context.max_file_size_limit()
+        && file_size > max_limit
+    {
+        record_size_skip(
+            context,
+            source,
+            metadata,
+            context.sender_options().fake_super_enabled(),
+            record_path.as_path(),
+            LocalCopyAction::SkippedOverMaxSize,
+        );
+        return Ok(false);
+    }
+
+    if let Some(min_limit) = context.min_file_size_limit()
+        && file_size < min_limit
+    {
+        record_size_skip(
+            context,
+            source,
+            metadata,
+            context.sender_options().fake_super_enabled(),
+            record_path.as_path(),
+            LocalCopyAction::SkippedUnderMinSize,
+        );
+        return Ok(false);
+    }
+
+    // Dry-run check must precede parent directory preparation: in dry-run mode
+    // no filesystem mutations occur, so materializing the parent is
+    // unnecessary and would create real directories.
+    if mode.is_dry_run() {
+        dry_run::handle_dry_run(
+            context,
+            dry_run::DryRunRequest {
+                source,
+                destination,
+                metadata,
+                record_path: record_path.as_path(),
+                existing_metadata: existing_metadata.as_ref(),
+            },
+        )?;
+        return Ok(true);
+    }
+
+    if !context.prepare_entry_parent(destination)? {
+        return Ok(true);
+    }
+
+    if existing::handle_update_skip(
+        context,
+        destination,
+        metadata,
+        record_path.as_path(),
+        existing_metadata.as_ref(),
+    )? {
+        return Ok(true);
+    }
+
+    // upstream: receiver.c:receive_data() keeps sparse writes active alongside
+    // `--preallocate` and `--inplace`: write_sparse() punches holes inside the
+    // preallocated / existing extent (guided by preallocated_len) instead of
+    // seeking, so those modes still produce sparse output. Append mode is the
+    // exception - upstream flips `sparse_files` off during the append pass
+    // (receiver.c:953-954,963-964) so the pre-existing prefix is never hole-punched.
+    let use_sparse_writes = context.sparse_enabled() && !context.append_enabled();
+    let partial_enabled = context.partial_enabled();
+    let inplace_enabled = context.inplace_enabled();
+    let checksum_enabled = context.checksum_enabled();
+    let size_only_enabled = context.size_only_enabled();
+    let ignore_times_enabled = context.ignore_times_enabled();
+    let append_allowed = context.append_enabled();
+    let append_verify = context.append_verify_enabled();
+    let whole_file_enabled = context.whole_file_enabled();
+    let compress_enabled = context.compress_enabled();
+    let relative_for_link = relative.unwrap_or(record_path.as_path());
+
+    // upstream: rsync.c:dest_mode() uses `exists` to apply umask-masked source
+    // permissions for new files vs keeping existing permissions for updates.
+    metadata_options = metadata_options.with_destination_is_new(!destination_previously_existed);
+
+    let link_outcome = links::process_links(
+        context,
+        source,
+        destination,
+        metadata,
+        record_path.as_path(),
+        relative_for_link,
+        metadata_options.clone(),
+        existing_metadata.as_ref(),
+        destination_previously_existed,
+        file_type,
+        size_only_enabled,
+        ignore_times_enabled,
+        checksum_enabled,
+        mode,
+        #[cfg(all(unix, feature = "xattr"))]
+        preserve_xattrs,
+        #[cfg(all(any(unix, windows), feature = "acl"))]
+        preserve_acls,
+    )?;
+
+    if link_outcome.completed {
+        return Ok(true);
+    }
+
+    // upstream: generator.c:608-613 - itemize() lights ITEM_REPORT_XATTR only
+    // when xattr_diff() finds the destination's attributes differ from the
+    // sender's. Capture that here, before the transfer or the metadata apply
+    // can write the source attributes onto the destination; comparing after the
+    // sync would always report "same" and never report a real drift.
+    #[cfg(all(any(unix, windows), feature = "xattr"))]
+    let xattrs_changed = preserve_xattrs
+        && crate::local_copy::xattrs_differ(
+            context.entry_attrs().xattrs.as_ref(),
+            destination,
+            false,
+            context.options().am_root_level(),
+            context.filter_program(),
+        );
+    #[cfg(not(all(any(unix, windows), feature = "xattr")))]
+    let xattrs_changed = false;
+
+    let transfer_flags = TransferFlags {
+        append_allowed,
+        append_verify,
+        whole_file_enabled,
+        inplace_enabled,
+        partial_enabled,
+        use_sparse_writes,
+        compress_enabled,
+        size_only_enabled,
+        ignore_times_enabled,
+        checksum_enabled,
+        #[cfg(all(any(unix, windows), feature = "xattr"))]
+        preserve_xattrs,
+        xattrs_changed,
+        #[cfg(all(any(unix, windows), feature = "acl"))]
+        preserve_acls,
+        redoing: false,
+    };
+
+    execute_transfer(
+        context,
+        source,
+        destination,
+        metadata,
+        metadata_options,
+        record_path.as_path(),
+        existing_metadata.as_ref(),
+        destination_previously_existed,
+        file_type,
+        relative,
+        transfer_flags,
+        mode,
+        link_outcome.copy_source_override,
+        link_outcome.reference_basis,
+        link_outcome.alt_dest_basis,
+    )?;
+    Ok(true)
+}
+
+/// Records a `--max-size` / `--min-size` skip as a client event.
+///
+/// Mirrors the `SkippedMissingDestination` recording path so the notice renders
+/// inline during the generator phase (before the statistics block) in file
+/// order, matching upstream `recv_generator()` which prints the notice via
+/// `rprintf(FINFO, ...)` and then `goto cleanup`. upstream: generator.c:2156-2171.
+fn record_size_skip(
+    context: &mut CopyContext,
+    source: &Path,
+    metadata: &fs::Metadata,
+    fake_super_enabled: bool,
+    record_path: &Path,
+    action: LocalCopyAction,
+) {
+    let metadata_snapshot = LocalCopyMetadata::from_metadata(metadata, None)
+        .virtualize_fake_super(source, fake_super_enabled);
+    let total_bytes = Some(metadata_snapshot.len());
+    context.record(LocalCopyRecord::new(
+        record_path.to_path_buf(),
+        action,
+        0,
+        total_bytes,
+        Duration::default(),
+        Some(metadata_snapshot),
+    ));
+}

@@ -1,0 +1,234 @@
+---
+title: "Link builder"
+description: "Build a wmkeyboard:// link to any settings screen, any single setting, or any addon, and read what an existing link will do. Copy it as a plain link, an intent:// URL, an adb command, Markdown, HTML or a QR code."
+sidebar:
+  order: 4
+---
+
+import { Steps } from '@astrojs/starlight/components';
+import LinkBuilder from '@components/LinkBuilder.tsx';
+
+Every settings screen, every single setting and every addon has a
+`wmkeyboard://` address. This page writes one for you. Pick what the link
+should open, and the builder shows the address, says exactly what the app
+will do with it, and hands you the same link in every spelling you might
+need: the plain link, Chrome's `intent://` form with a fallback page, an
+`adb` command, Markdown, HTML and a QR code.
+
+To link one setting from your phone without this page, turn on
+**About › Documentation › Setting links** in the app and copy the link from
+the setting itself. See
+[Copying a link to a setting](/reference/settings/about/#copying-a-link-to-a-setting).
+
+<LinkBuilder client:load />
+
+## Using it
+
+<Steps>
+
+1. Choose a tab. **One setting**, open when the page loads, opens whichever
+   screen holds a row and scrolls to it. **A settings screen** opens one
+   screen. **The addon store** opens
+   the Add-ons screen, a repository ready to add, or one addon's page.
+   **By hand** lets you type any host, path and query. **Read a link** does
+   the reverse and explains a link you already have.
+
+2. Fill in the fields. A screen that names one of your own things, such as
+   a theme or a snippet, asks for its id. A screen with a fixed set of
+   values, such as a tool or a panel, gives you a list.
+
+3. Read the line under the link. It says what the app does on arrival, in
+   the same words the app's own checks use. A green line is a link that
+   lands somewhere. A red one is a link the app refuses or opens nothing
+   for. For a settings link, the next line says which version of the app it
+   needs, or that no release has it yet.
+
+4. Press **Copy**. The **Web address (https)** spelling sits right under the
+   link, for the many places that refuse a custom scheme; **Other spellings**
+   opens the `intent://`, `adb`, Markdown and HTML forms. On an Android phone
+   with WM Keyboard installed, **Open in app** follows the link right away.
+
+</Steps>
+
+The builder checks a link against the same rules the app applies. The screen
+list is the app's own route allowlist, the setting search runs over the same
+index as settings search in the app, and a repository address resolves the
+way the Add dialog resolves it. If the builder says a link goes nowhere, the
+app agrees.
+
+## Where a wmkeyboard:// link is not allowed to be a link
+
+Plenty of places refuse a custom scheme. Most chat apps only make `http` and
+`https` addresses tappable, many Markdown renderers drop anything else, and a
+QR reader usually hands the code to a browser rather than to Android. For
+those, the builder offers a **Short link (https)**, a code of one to three
+characters after the site's name, and the longer **Long web address (https)**,
+which is this page's sibling at `/open/` with the whole address in it:
+
+```
+https://wmkeyboard.app/A0
+https://wmkeyboard.pages.dev/open/#wmkeyboard://settings/themes
+```
+
+Both open the same page and the same screen. Send the short one; see
+[Short links](/reference/deep-links/#short-links) for how codes work.
+
+That address is an ordinary web page, so everything treats it as a link. On a
+phone that has WM Keyboard, the page never draws at all: the app claims that
+address, so Android hands the link straight to it and the screen opens with
+nothing to press. Everywhere else the page loads, says what the link opens,
+and offers a button.
+
+When the page does draw, it checks whether WM Keyboard is installed, using the
+same check as the settings chips on this site, and shows what fits:
+
+| What the page can tell | What you get |
+|---|---|
+| The app is installed | One **Open in WM Keyboard** button. You only reach this when Android did not hand the link over itself. |
+| The app is missing | Where to install it, and a **Try to open anyway** button, because version 0.5.8 and earlier also read as missing. |
+| The browser cannot tell, as in Firefox | The **Open in WM Keyboard** button, with the install list one press away. |
+| You are not on Android | A QR code of the short link, to scan with a phone. **Copy this page** copies the short link too. |
+
+A settings link also shows which version first opens it, such as **Added in
+version 0.5.9**. When no release has it yet, the page says **Not released yet**
+and how to get it before then: wait for the official release, or
+[build the app yourself](/development/building/). The button carries that
+version as `since=`, so a copy of the app too old for the link says which
+version it needs. See
+[Links from a newer version](/reference/deep-links/#links-from-a-newer-version).
+
+The page never opens the link by itself. You press the button. It also reads
+the address the same way this builder does, so a link that goes nowhere says
+so on arrival instead of opening the app to an empty screen. It names what it
+found in the app's own words, so a link to one setting says which setting
+rather than showing you its internal name. The raw address is folded away at
+the bottom of the card, for when you want to see it.
+
+Shorthands work too, for when you write the address by hand:
+
+```
+https://wmkeyboard.pages.dev/open/?route=themes
+https://wmkeyboard.pages.dev/open/?setting=typing_autocorrect_title
+https://wmkeyboard.pages.dev/open/?repo=github.com/wasi-master/wmkeyboard-addon-repository&id=blockland
+```
+
+Prefer the `#` form when you can. What follows a `#` never leaves the browser,
+so the address you are opening stays out of server logs, and it still reaches
+the app when Android hands the link over. Use `?link=` for anything shared
+widely, since link shorteners and preview bots drop fragments.
+
+### When the link opens the app by itself
+
+The app claims `/open`, everything under `/open/` and `/o/`, and the paths
+that start with a capital letter, which are the short links, on this site,
+and nothing else, so reading any other page still opens a browser. Android checks the claim when the app is
+installed: it fetches the site's `assetlinks.json` and confirms it names the
+app and the key the installed build was signed with. Released, F-Droid and
+debug builds are all named there.
+
+If that check fails, the link opens the browser instead, with no chooser on
+Android 12 and later. That is not a dead end. The browser lands on this page,
+which offers the button. You can also turn link handling on by hand under
+Android's **Default apps**, then **Open by default** for WM Keyboard.
+
+One case never hands over: a link from this site to `/open/`. Chrome keeps
+same-site navigation in the browser. It is links from elsewhere, a chat app, a
+note, a scanned code, that open the app.
+
+## Which spelling to use
+
+| You are putting the link in | Use |
+|---|---|
+| A chat message, an email, a note | The plain link. Android turns it into a tap target and opens the app. |
+| A chat app, a README, a forum post, a QR code | The short link, described above. It and the `/open/` web address are the only forms everything treats as a link. |
+| A web page or a README read in Chrome on Android | The `intent://` form. It names the package, so Chrome never asks which app should open it, and it opens the fallback page when the app is not installed. Other browsers do not understand it, so give them the plain link as well. |
+| A terminal with a phone on USB | The `adb` command. |
+| Another app on the same device | The intent extras form, shown for settings links. It is what an explicit intent to the settings activity would carry. |
+| A poster or a screen | The QR code. It carries the web address, so scanning it opens the app when it is installed and this page when it is not. |
+
+The plain link and the opaque form (`wmkeyboard:settings/themes`, no slashes)
+are the same address to the app. Prefer the one with slashes. More things
+recognize it as a link.
+
+## What a link can and cannot do
+
+A link only ever navigates. It cannot flip a switch, press a button or change
+a value. A link to one setting scrolls the row into view and pulses it, and
+you are the one who then touches it. An addon link opens a page with an
+Install button on it and never presses it, and a repository link pre-fills
+the Add dialog and never confirms it. The screens that show what the keyboard
+has learned stay behind the [app lock](/reference/settings/app-lock/)
+when it is on, since the lock gates by screen and treats a link exactly as it
+treats a tap.
+
+A link the app cannot place opens no screen. It does not fall back to the home
+screen, because landing you somewhere else would read as the link having
+worked. For a settings link it says so, and looks for a newer version that has
+what the link opens.
+
+## Details & edge cases
+
+- **Screen names are matched case-insensitively.** `settings/Themes` and
+  `settings/themes` land on the same screen. Ids after them are matched
+  exactly, since they are your data and not a word the app chose.
+- **A setting is named by the resource name of its title**, such as
+  `typing_autocorrect_title`. Lowercase letters, digits and underscores,
+  starting with a letter, at most 128 characters. Anything else is ignored:
+  with a screen named alongside it the screen still opens, and on its own
+  the link goes nowhere.
+- **`since=` is added for you.** A settings link built here carries the
+  version that first has its screen or row, taken from the app's git tags,
+  when that is newer than the first version that opens links. It changes
+  nothing about where the link goes. It lets an older copy of the app name the
+  version it needs. See
+  [Links from a newer version](/reference/deep-links/#links-from-a-newer-version).
+- **A keyboard mode is named by its ID.** Pick **One keyboard mode** and the
+  modeId field lists the six built-in modes, whose IDs are the same on every
+  install; **Type another…** takes the ID of a mode you made. The row picker
+  then offers every row of the mode editor. In **One setting**, a mode
+  editor row is listed once per built-in mode, and picking one ticks
+  **Name the screen too**, since the name on its own opens the list of
+  modes rather than that mode. A link to a row on one mode needs version
+  0.5.12, which the version line says and `since=` carries.
+- **One name can live on several screens.** The backup screen carries a
+  toggle for nearly every feature. On its own, `wmkeyboard://setting/<name>`
+  goes to the screen with the strongest claim, which is the order settings
+  search already ranks them in. Tick **Name the screen too** to pin the row
+  to one screen.
+- **Values are percent-encoded for you.** A slash inside an id becomes
+  `%2F`, a space becomes `%20`. The app decodes them on arrival. A raw space
+  breaks the whole address, and the reader tab will tell you so.
+- **A repository address resolves before the link is built.** A GitHub,
+  Codeberg, GitLab, sourcehut or Bitbucket page becomes the raw manifest URL,
+  a folder gets `wmkeyboard-repo.json` appended, and a plain `.json` URL
+  is taken as is. Only https is accepted. See
+  [Installing addons](/addons/installing/) for the full table.
+- **The addon id list comes from this site's snapshot** of the two seeded
+  repositories. A repository you add by hand asks for the id as text, and
+  the builder cannot check it, since it does not fetch anything.
+- **Versions come from `src/data/settings-since.json`.**
+  `node scripts/extract-settings-since.mjs` in `docs/` writes it from the git
+  tags. The **Settings links** workflow reruns it on every release tag and
+  on every push that adds a setting, so right after a tag a setting can still
+  read **Not released yet** for the few minutes the workflow takes.
+- **A link's own `since=` counts only for a setting this site does not know
+  yet.** A link copied in the app carries the version it was copied from,
+  which says nothing about when the setting arrived, so for every screen and
+  row in the data the date there wins.
+- **Route and value lists are checked against the app's source.**
+  `node scripts/check-deep-link-routes.mjs` in `docs/` fails when a screen,
+  tool, panel, script, storage category or licence file is added to the app
+  and not here.
+- **Version 0.5.8 and earlier always read as missing.** Chrome answers the
+  question from a Digital Asset Links statement the app publishes, and that
+  statement named the wrong thing until the release after 0.5.8, so no copy
+  before it can be detected. The **Try to open anyway** button is there for
+  exactly that. Firefox cannot answer the question at all, and gets the
+  button regardless.
+- **The `/open/` page is not indexed** and carries no link of its own. It is
+  a doorway, so it only does anything with an address after its `#`.
+- **`?link=` and `#wmkeyboard:…` pre-fill the reader.** Open
+  `/reference/link-builder/?link=wmkeyboard://settings/themes` and the page
+  starts on the **Read a link** tab with that address explained.
+- The full route table, the launcher shortcuts and the file associations are
+  on [Deep links & launcher shortcuts](/reference/deep-links/).

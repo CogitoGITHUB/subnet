@@ -1,0 +1,245 @@
+---
+title: "T9 & Compact QWERTY"
+description: "Layouts that let the prediction engine work out which letter you meant: T9 in 446 languages, Compact QWERTY in 320, and One-row QWERTY with the whole alphabet on a single row, in 36 languages including Avro."
+sidebar:
+  order: 7
+---
+
+import KeyCap from '@components/KeyCap.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import PhoneFrame from '@components/PhoneFrame.astro';
+import Shot from '@components/Shot.astro';
+
+Most keyboards give every letter its own key. Twenty-six keys across a phone screen means each one is about a fingertip wide, and that's the size everything else has to fit around.
+
+Two of the shipped layouts don't do that. **T9** puts the alphabet on eight keys, the way phone keypads did. **Compact QWERTY** keeps QWERTY's exact letter order but pairs the keys up, five to a row instead of ten. Both give you keys two to four times the usual size, and both work out what you meant afterwards rather than asking you to be precise.
+
+A third, **One-row QWERTY**, puts the whole alphabet on a single row, so the keyboard takes about half its usual height. It comes in 36 languages, from German and Russian to Banglish and Avro, and is covered in [its own section](#one-row-qwerty).
+
+None of them starts enabled. Turn them on under <SettingsPath path="Languages & layouts / English" />, where they sit with English's other layouts alongside Dvorak and Colemak. T9 also comes in 315 more languages, each listed under its own language: see [T9 in other languages](#t9-in-other-languages). Compact QWERTY comes in 319 more, listed the same way: see [Compact QWERTY in other languages](#compact-qwerty-in-other-languages).
+
+Chinese has its own two, because their keys spell pinyin rather than words: [T9 Pinyin and 14-key Pinyin](/languages/cjk/#14-key-pinyin), which has QWERTY's letters two to a key.
+
+<PhoneFrame caption="The T9 keypad: eight letter keys, each carrying three or four letters.">
+  <Shot id="languages/ambiguous-t9-field" alt="The T9 keypad: eight letter keys, each carrying three or four letters." />
+</PhoneFrame>
+
+## Why other keyboards can't do this
+
+This is the part worth explaining, because it's not a matter of nobody having thought of it.
+
+Almost every Android keyboard descends from AOSP's, and its prediction engine assumes one keystroke is one letter. Type `h`, `e`, `l`, `l`, `o` and it looks up "hello". That assumption is baked deep enough that a key carrying three letters has nothing sensible to hand it, which is why layouts like these vanished when phones got touchscreens. The keyboards that kept them, like Smart Keyboard Pro and Multiling O, wrote their own decoders.
+
+WM Keyboard's decoder walks the dictionary itself rather than the alphabet, so a keystroke doesn't have to be a single letter. It can be a *set* of them, and every word the dictionary can spell from that run of sets comes back as a candidate. Press the keys for `4` `6` `6` `3` and you get "good", "gone", "home", "hood" and the rest, ranked by which one you're most likely to have meant.
+
+## T9
+
+The grid is the keypad you already know. <KeyCap>2</KeyCap> is `abc`, <KeyCap>3</KeyCap> is `def`, and so on up to <KeyCap>9</KeyCap> for `wxyz`. The digit sits in each key's corner, and holding a key types it.
+
+<KeyCap>1</KeyCap> is the punctuation key, same as it was on a phone. It types a full stop, and its long-press holds the comma, question mark, exclamation mark, apostrophe, hyphen, colon and semicolon.
+
+Delete, shift and enter take a column of their own down the right, so the letter keys keep the full quarter of the screen each. The bottom row is <KeyCap>?123</KeyCap>, the globe, and a double-width spacebar.
+
+One key per letter group means you tap a word's length and nothing more. "keyboard" is eight taps, the same eight taps as on any keyboard, but on keys four times the size.
+
+### Reading the word back
+
+The text field shows the best reading as you type, not the raw keys. Tap the four keys of "home" and "home" is what appears (or "good", if that's the commoner word for those keys, in which case "home" is one tap away on the suggestion strip).
+
+Space commits whatever is showing. There's no confidence threshold here the way there is for autocorrect on a normal keyboard, because there's nothing to be conservative about: the keys on their own aren't a word, so committing "the reading" is the only answer that makes sense. Since 0.6.8 the reading always keeps every key you pressed and every letter you picked by hand: a word that drops a key, adds one or changes a picked letter stays on the strip and never goes in on its own. A word as long as the keys you pressed always comes before a longer one, so the two keys for "to" give "to" and not "you". With autocorrect on, the reading can have one letter from the other half of a key, and it's a longer word ("this" after three keys) only when no word of that length fits. With autocorrect off for the language, it is only what the keys spell, so nothing is completed for you. [Words on the keys](/typing/words-on-the-keys/) works here too: a word floats over the key that has its next letter. Keys typed into a word already in the field go in as the letters they spell, and the space repairs apostrophes and a lone "i" the way it does on other layouts. A shortcut from your personal dictionary or Android's, typed in full, leads the strip and is what the space puts in, ahead of the reading. Before 0.6.9 a shortcut that used a key with more than one letter on it went in as a two-letter word the keys could also spell instead, so `pq` on a custom layout whose `q` key also stands for `k` came out as "pH" rather than "porque".
+
+### Words the dictionary doesn't know
+
+Names, passwords, made-up words. Hold the key and its letters are in the popup, after the digit. Pick one and it goes in as itself: that position stops being a guess, and the rest of the word carries on being decoded normally. So you can spell the tricky part of a word by hand and let the keyboard handle the rest.
+
+Anything you spell out this way gets learned like any other word, so you only have to do it a couple of times.
+
+## T9 in other languages
+
+The same keypad ships for 444 more languages, so switching language on the globe key keeps you on the keypad instead of dropping you back onto a full keyboard. Each one is under its own language in <SettingsPath path="Languages & layouts" />, called **T9** with the language's name after it, and like the English one it starts switched off.
+
+The grid never changes: punctuation on <KeyCap>1</KeyCap>, letters on <KeyCap>2</KeyCap> to <KeyCap>9</KeyCap>, the same column down the right. Which letters each key carries, and in what order, comes from ETSI ES 202 130, the European standard phone makers followed for the 12-key keypad. It's the layout you'll remember if you texted on a Nokia or a Sony Ericsson in that language:
+
+- **Latin-script languages** keep `abc` on <KeyCap>2</KeyCap> through `wxyz` on <KeyCap>9</KeyCap> and add their own letters to the key of the letter they're built from: German puts `ä` on <KeyCap>2</KeyCap> and `ß` on <KeyCap>7</KeyCap>, Polish puts `ł` on <KeyCap>5</KeyCap>, Czech puts `ř` and `š` on <KeyCap>7</KeyCap>.
+- **Russian** runs `абвг` `деёжз` `ийкл` `мноп` `рсту` `фхцч` `шщъы` `ьэюя`, and Ukrainian, Belarusian and Bulgarian follow the same pattern with their own letters.
+- **Serbian Cyrillic** matches its keys to Serbian Latin, so `ц` and `ч` are on <KeyCap>2</KeyCap> with `а б`, the way `c` and `č` sit with `a b`.
+- **Greek** runs `αβγ` to `χψω`, with the accented vowels and `ς` on their letter's key.
+- **Hebrew** starts `דהו` on <KeyCap>2</KeyCap> and `אבג` on <KeyCap>3</KeyCap>, with the final forms beside their letter.
+- **Arabic, Persian and Urdu** each have their own table: Arabic starts `ب ت ة ث` on <KeyCap>2</KeyCap> and puts every form of alef and hamza on <KeyCap>3</KeyCap>.
+- **Armenian** fills <KeyCap>2</KeyCap> to <KeyCap>8</KeyCap> and keeps <KeyCap>9</KeyCap> for Armenian punctuation, and **Georgian** runs its alphabet in order across all eight.
+
+Where the standard assigns a language another's table, that's the one you get: Catalan and Galician use the Spanish keypad, Faroese and Greenlandic the Danish one, Rusyn the Ukrainian one, Occitan, Breton and Walloon the French one.
+
+Languages the standard doesn't cover start from the table of the language their phones were sold in (Bavarian and Swiss German from German, Kurmanji Kurdish from Turkish, Talysh from Azerbaijani, Kazakh, Tatar and the other Cyrillic-script languages of Russia and Central Asia from Russian, Pashto and Sorani from Persian, Sindhi and Saraiki from Urdu), or from the plain keypad for languages whose phones were sold with the English one, such as Indonesian, Swahili, Zulu and the romanized Hindi, Bangla and Urdu. Their own letters then go on the key the standard's language-independent table gives them, or on the key of the letter they're read as: Hausa's `ɓ` on <KeyCap>2</KeyCap>, Ewe's `ɛ` on <KeyCap>3</KeyCap>, Kazakh's `қ` on <KeyCap>4</KeyCap>. Tifinagh has no keypad standard, so Tamazight and Tachelhit run the alphabet in order across the keys.
+
+Scripts with no capital letters (Georgian, Hebrew, Tifinagh and the Arabic-script languages) have a comma in the shift key's place in the right-hand column. The Arabic-script keypads use `،` `؟` `؛` on <KeyCap>1</KeyCap>, and Urdu, Sindhi, Saraiki and Punjabi add `۔`.
+
+### Hindi, Bangla, Tamil and the other scripts of India
+
+If you typed Hindi or Bangla on a keypad phone sold in India, this is that layout. The standard records it for Hindi, Bangla and Tamil, taken from the phones on the Indian market, and every other Indic keypad here follows the same plan:
+
+| Key | Carries | Hindi |
+|---|---|---|
+| <KeyCap>1</KeyCap> | the signs: candrabindu, anusvara, visarga, virama | `ँ ं ः ्` |
+| <KeyCap>2</KeyCap> | the a, i, u and ri vowels, with their vowel signs | `अ आ इ ई उ ऊ ऋ` and `ा ि ी ु ू ृ` |
+| <KeyCap>3</KeyCap> | the e and o vowels, with their vowel signs | `ए ऐ ओ औ` and `े ै ो ौ` |
+| <KeyCap>4</KeyCap> to <KeyCap>8</KeyCap> | one consonant row each | `क`-row, `च`-row, `ट`-row, `त`-row, `प`-row |
+| <KeyCap>9</KeyCap> | the rest of the consonants | `य र ल व श ष स ह` |
+
+A vowel and its sign share a key, so you press the same key for `आ` at the start of a word and `ा` after a consonant, and the dictionary knows which one the word needs. A conjunct is the virama on <KeyCap>1</KeyCap> between its consonants, as it was on the phone. Nukta letters such as `क़` and `ड़` sit with their consonant and take one press.
+
+Because <KeyCap>1</KeyCap> holds the signs, the sentence's punctuation moves to the key where the shift key would be: `।` on the Devanagari, Bangla, Gurmukhi and Odia keypads, `။` for Burmese, `។` for Khmer and `.` for the others, with the rest behind a hold.
+
+That covers Hindi, Marathi, Nepali, Sanskrit and the other Devanagari languages, Bangla and Assamese, Punjabi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam and Sinhala. Santali's Ol Chiki and Sylheti's Syloti Nagri follow the same plan, and so do Burmese and Khmer, with the signs on <KeyCap>1</KeyCap>, the vowels on <KeyCap>2</KeyCap> and <KeyCap>3</KeyCap>, and the consonant rows after them.
+
+### Thai, Lao and Vietnamese
+
+Thai uses the Thai phone keypad: consonants in alphabet order across <KeyCap>2</KeyCap> to <KeyCap>7</KeyCap>, vowels and tone marks written above or below the line on <KeyCap>8</KeyCap>, and vowels written before or after it on <KeyCap>9</KeyCap>. Lao is laid out the same way.
+
+Vietnamese uses the standard's table (`ă` and `â` on <KeyCap>2</KeyCap> with `a`, `ơ` and `ô` on <KeyCap>6</KeyCap>) and puts every toned vowel on its vowel's key. Press the keys for the plain letters and the dictionary supplies the tones, the way predictive Vietnamese worked on a phone.
+
+### Tone marks and other combining marks
+
+Some languages write marks that have no single-character form: Yoruba's `ẹ́`, Guarani's `g̃`, Dinka's `ɛ̈`, Tyap's `a̱`. Each mark is a keypress of its own, after its letter, on a fixed key: acute on <KeyCap>2</KeyCap>, grave on <KeyCap>3</KeyCap>, hook on <KeyCap>4</KeyCap>, tilde on <KeyCap>5</KeyCap>, dot below on <KeyCap>6</KeyCap> (Vietnamese's tone keys in Traditional T9), and diaeresis on <KeyCap>8</KeyCap>.
+
+Arabic-script keypads put the harakat (tanwin, shadda and the short vowels) on <KeyCap>3</KeyCap> with the alef forms. Yiddish uses the standard's table, where a pointed letter such as `אַ` is one press. Cherokee's syllabary runs across the eight keys a consonant row or two at a time.
+
+Every letter a key carries is in its long-press popup too, so the rule from [Words the dictionary doesn't know](#words-the-dictionary-doesnt-know) still holds: hold the key, pick the letter, and that position is spelled exactly.
+
+The decoding runs on the language's word list, so the keypad needs that list on the device: adding a language offers to download it, and [Downloadable dictionaries](/languages/dictionaries/) covers getting it later.
+
+## Compact QWERTY
+
+Same idea, gentler. The rows are QWERTY's own, folded two letters to a key:
+
+| Row | Keys |
+|---|---|
+| Top | `qw` `er` `ty` `ui` `op` |
+| Home | `as` `df` `gh` `jk` `l` |
+| Bottom | `zx` `cv` `bn` `m` |
+
+`l` and `m` end their rows on their own, because nine and seven are odd numbers.
+
+Every letter is still where your thumb expects it, so there's nothing to relearn. Two letters per key is much less ambiguity than three or four, which means the decode is closer to certain and the suggestion strip has less work to do. Shift and delete flank the bottom row at half width, which on this grid is the width of an ordinary QWERTY key.
+
+The digits keep their QWERTY positions in the long-press alternates, so `1` and `2` are both behind the `qw` key and they still read left to right across the top row.
+
+### Compact QWERTY in other languages
+
+Since the next version after 0.6.8rc2, Compact QWERTY also comes in 319 more Latin-script languages, so the globe key takes you from one language to the next without leaving the big keys. Each board is under its own language in <SettingsPath path="Languages & layouts" />, named for the keyboard it folds with the language's own name after it, such as **Compact QWERTZ (Deutsch)** or **Compact AZERTY (Français)**. Like the English one, each starts switched off.
+
+A board folds its language's own keyboard, not English QWERTY. Czech, German, Hungarian, Slovak, Slovenian, Croatian, Bosnian, Serbian Latin, Luxembourgish and the two Sorbian languages fold QWERTZ, so the top row ends `tz` `ui` `op` and the bottom row starts with `yx`. French folds AZERTY: `az` `er` `ty` `ui` `op`, then `qs` `df` `gh` `jk` `lm`. Tamazight in Latin letters folds its own AZERTY the same way, with `ɛḥ` where French has `op`. The rest fold QWERTY.
+
+A letter that has a key of its own on the full board is paired like any other key, left to right. Swedish keeps `å` alone at the end of the top row and pairs `lö`, with `ä` alone after it; Spanish pairs `lñ` and Polish `lł`. A letter that was only on a long-press joins the set of the key that held it, so German `ü` is read from the `ui` key and `ß` from the `as` key, the way the [T9 keypads](#t9-in-other-languages) carry them. Vietnamese has every toned vowel in its vowel's set: press the plain letters and the dictionary supplies the tones. Holding a key still spells any of its letters exactly.
+
+The decoding runs on the language's word list, so a Compact QWERTY board needs that list on the phone. Adding a language offers to download it, and [Downloadable dictionaries](/languages/dictionaries/) covers getting it later.
+
+Yoruba, Guarani, Ewe, Dinka, Navajo and a few others have no Compact QWERTY: their words are spelled with combining marks, such as Yoruba's `ẹ́` and Guarani's `g̃`, and a folded QWERTY has no key that types a mark on its own. Their T9 keypads, where they have one, do. Klingon has none either, because its letters are written with several Latin ones and their case is part of the spelling.
+
+## One-row QWERTY
+
+The whole alphabet on one row, in the order you get by reading QWERTY's columns top to bottom: `q a z`, `w s x`, `e d c`, and so on to `p`. Each letter stays next to the ones above and below it on a normal keyboard, so your thumb goes to roughly the right spot without relearning anything. The keyboard takes about half its usual height. Minuum, a keyboard from 2013 that's no longer sold, worked the same way.
+
+| Row | Keys |
+|---|---|
+| Letters | `q a z w s x e d c r f v t g b y h n u j m i k o l p` |
+| Controls | <KeyCap>⇧</KeyCap> <KeyCap>?123</KeyCap> <KeyCap>,</KeyCap> <KeyCap>🌐</KeyCap> space <KeyCap>.</KeyCap> <KeyCap>⌫</KeyCap> <KeyCap>⏎</KeyCap> |
+
+The letters sit on the board itself, with no key outline around each one, all at the same size. As on Minuum, each letter sits a little higher or lower according to its row on a full keyboard: `q w e` a little up, `a s d` in the middle, `z x c` a little down, so the column you are reaching for is easy to pick out. The letters row is one key tall. Since 0.6.6 it no longer stretches to fill the height the symbols pages take, so the keyboard stays short and grows only while ?123 is up.
+
+Each letter key is well under half the usual width, too narrow to hit exactly every time, and it doesn't need to be. Every key stands for its own letter and the two letters either side of it, plus their accents, the way a T9 key stands for `abc`. Where your finger landed decides how likely each of those letters is, and the dictionary decides between the words they spell. A tap halfway between `e` and `d` comes out as whichever one makes the word.
+
+The field shows the best reading as you type and space commits it, as on T9. If it picked the wrong word, the right one is usually on the strip. Hold a key to type its own letter exactly: the letter sits in the popup right after the digit or symbol, with its accents after that, so a name or a word the dictionary doesn't know can still be spelled.
+
+### Languages
+
+Each one-row board folds that language's own keyboard, so French folds AZERTY (`a q w`, `z s x`, ...) and German folds QWERTZ:
+
+- **The languages Minuum shipped:** English, German, French, Spanish, Italian, Dutch, Portuguese and Russian.
+- **More Latin and Cyrillic:** Swedish, Polish, Czech and Turkish. Turkish has the longest row, 32 keys.
+- **Romanized South Asian languages:** Banglish, Hinglish, Roman Urdu, Tanglish, and romanized Telugu, Marathi, Gujarati, Kannada, Malayalam (Manglish), Punjabi, Nepali and Sinhala, each reading its own word list.
+- **Avro and the Indic phonetic layouts:** One-row Avro for Bangla, and one-row versions of the Hindi, Urdu, Marathi, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu, Kannada and Malayalam phonetic layouts. The keys are decoded against the language's romanized spellings first, so `vzlo`, with the second tap landing on `z` two keys from `a`, is read as `valo`, and Avro's rules turn that into ভালো. The field shows the Bangla word, not the Latin keys.
+
+Each board is listed under its language in <SettingsPath path="Languages & layouts" /> and starts switched off.
+
+### How well it reads
+
+These figures come from a simulation, not from people typing. Words were drawn from each language's list in proportion to how often they're used, and typed with taps scattered around each key the way a thumb scatters. The scatter was the same physical size on both boards, so the one-row keys, at under half the width, are much harder to hit. The table shows how often the field held the right word after the space:
+
+| Language | QWERTY, careful | One row, careful | QWERTY, loose | One row, loose |
+|---|---:|---:|---:|---:|
+| English | 86% | 85% | 64% | 76% |
+| German | 83% | 79% | 65% | 76% |
+| French | 77% | 74% | 64% | 71% |
+| Spanish | 80% | 80% | 67% | 76% |
+| Italian | 87% | 80% | 67% | 76% |
+| Dutch | 88% | 78% | 66% | 75% |
+| Portuguese | 80% | 77% | 67% | 74% |
+| Russian | 89% | 81% | 71% | 75% |
+| Swedish | 69% | 75% | 57% | 72% |
+| Polish | 66% | 80% | 66% | 76% |
+| Czech | 58% | 76% | 57% | 72% |
+| Turkish | 73% | 79% | 64% | 76% |
+| Banglish (and Avro) | 76% | 78% | 46% | 73% |
+| Hinglish (and Hindi phonetic) | 77% | 84% | 47% | 79% |
+| Roman Urdu (and Urdu phonetic) | 77% | 70% | 46% | 65% |
+| Tanglish (and Tamil phonetic) | 74% | 90% | 44% | 87% |
+| Romanized Telugu | 77% | 88% | 46% | 85% |
+| Romanized Marathi | 77% | 85% | 44% | 81% |
+| Romanized Gujarati | 77% | 79% | 46% | 76% |
+| Romanized Kannada | 76% | 89% | 45% | 86% |
+| Manglish | 81% | 87% | 55% | 84% |
+| Romanized Punjabi | 75% | 78% | 46% | 74% |
+| Romanized Nepali | 77% | 76% | 50% | 72% |
+| Singlish | 91% | 82% | 71% | 80% |
+
+Careful typing on one row lands within ten points of QWERTY, and ahead of it on most of the romanized South Asian lists and in Polish, Czech, Swedish and Turkish. Loose typing comes out ahead on one row in every language, by 25 to 40 points on the romanized lists. QWERTY commits a missed key as typed unless autocorrect is sure, while one row always commits its best reading. The Avro and phonetic boards are read against the same romanized spellings, so they track the romanized row of their language.
+
+- **Raise the tolerance if words come out wrong.** **Mistype tolerance**, under <SettingsPath path="Typing / Automatic corrections" />, sets how far from a key a tap can land and still count as that key.
+- **Glide works,** though a stroke along one row has less shape to match than one across three.
+
+If you build your own, a row can have up to 32 keys. Set `"strip": true` on the layout for the short, bare look, and a key's `labelShiftY` to move its letter up or down by a fraction of the key's height.
+
+## Glide typing
+
+Both layouts glide, and this is the part that surprises people, because it's rare enough that plenty of long-time T9 users have never seen it work.
+
+It falls out of how glide already worked here. The decoder has always matched a stroke against *keys* rather than letters, because plenty of layouts put more than one character on a key already. Probhat, the Bengali layout, has ক and খ on the same key, and refusing the second one would make most aspirated Bengali words impossible to swipe. So a T9 key carrying `abc` is the same situation with more letters, and the existing decoder handles it without changes.
+
+Draw through the keys of a word and the candidates come back, ordered by the language model the same way tapped words are. On T9 a stroke is ambiguous (the same path spells "good", "gone" and "home"), so the strip earns its keep. The [glide ambiguity picker](/typing/glide-typing/) helps here too: when two readings are close, it holds the word until you lift so you can choose.
+
+Double letters have the old keypad problem, since a finger can't visit a key twice without leaving it. The decoder allows for it, the way it does on a normal layout.
+
+## What to expect
+
+Straight talk about the trade:
+
+- **Common words come easily.** "the", "and", "have", "there" come out of the top slot without a thought.
+- **The strip matters more.** On QWERTY you can ignore it for whole sentences. Here it's part of typing, especially on T9, where words like "home" and "good" share every key.
+- **Rare words take a moment.** Anything the dictionary hasn't got needs the long-press spelling, once.
+- **Typo correction still runs, quietly.** Hitting the key next door is still caught, but it's held to a much higher bar than usual: a reading that uses your keystrokes exactly as you pressed them beats one that assumes you slipped, unless the evidence is overwhelming.
+
+The [personal dictionary](/smart/personal-dictionary/) does most of the heavy lifting over time. The more the keyboard knows about how you write, the less ambiguous your keys become.
+
+## Building your own
+
+This isn't limited to the two shipped layouts. Any layout can put a set of letters on a key, in the [layout editor](/languages/custom-layouts/): tap the key, and **Letters this key stands for** is under Output. Type `qw` and that key stands for both.
+
+Two things happen when you do, and they're the two things that are easy to miss if you build one of these by hand:
+
+- **Output becomes the first letter of the set, and stops being editable.** That isn't fussiness. A tap has to commit *something*, and the decoder tracks what you pressed as one character per keystroke with the key's set carried alongside; an output from outside the set would make those two describe different typing. The editor writes it for you so it can't drift.
+- **The letters are offered to the long-press popup**, with a button that puts them there. Take it. Without the letters in the popup there is no way at all to spell a word the dictionary doesn't know, and that's not something you notice while testing "the" and "and".
+
+Keys with one letter need nothing: leave the field blank. A mixed grid is normal, and it's what Compact QWERTY is, with `L` and `M` alone on their keys.
+
+Everything else follows on its own. The decoder reads the key sets, glide picks up the letters at that key's centre, and typo proximity works out neighbours between keys instead of between letters.
+
+The field is `letters` in the [raw JSON](/languages/custom-layouts/#reaching-the-raw-json) if you'd rather write a whole board at once:
+
+```json
+{ "label": "ABC", "output": "a", "letters": "abc", "longPress": ["2", "a", "b", "c"] }
+```
+
+A file that gets the anchor wrong is repaired on import rather than accepted quietly, and the confirm dialog says what changed.
+
+Four keys, three keys, letters grouped however you like.

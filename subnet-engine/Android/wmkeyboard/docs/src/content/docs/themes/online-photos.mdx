@@ -1,0 +1,159 @@
+---
+title: "Online photos and rotation"
+description: "Search Unsplash and Pexels for a background, keep photos in a collection, and let the keyboard change its background on a schedule."
+sidebar:
+  order: 4
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+
+Besides picking a picture from your gallery, a theme can take its background from Unsplash or Pexels. Photos you keep go into a **photo collection** that any theme can draw on, and the keyboard can work through that collection on a schedule so the background changes on its own.
+
+<PhoneFrame caption="Searching Unsplash and Pexels for a keyboard background." />
+
+## Where it lives
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Board / Background image" />
+
+Everything starts from the same **Background image** row you use for a gallery picture. Tapping it opens **Select a background** with four choices:
+
+- **Add from this device** opens the system photo picker, or an app you choose if [Pick pictures with other apps](/reference/settings/accessibility/#settings-app) is on.
+- **Find a photo online** searches Unsplash and Pexels.
+- **Photo collection** lists the photos you already kept.
+- **Remove** only appears when the slot already has an image.
+
+Two more rows can appear in the same **Board** section, and both stay hidden until you have actually started using photos:
+
+- **Rotating background** appears once your collection has at least one photo, or once rotation is already on.
+- **Photo services** appears once you have set up a key of your own, or once your collection holds a photo that came from a service.
+
+That is deliberate. Most people set one picture and stop, and there is no reason to show them a service-key screen they will never open. Both screens stay reachable: the picker's own **Add a key** button goes straight to **Photo services**.
+
+## Finding a photo
+
+The browse screen has a search field, chips for each service when both have a key, a row of subject chips, and a color filter.
+
+**Subjects and search words are optional.** With neither, you get each service's own selected photos. Type a word, tap a subject, or do both.
+
+The **color swatches** always search for something, because neither service can filter by color on its own: their feed endpoints ignore a color, and their search endpoints refuse a query with no words. So a color on its own searches for the subject you picked, and failing that for the color's own name.
+
+Each tile dims the parts of the photo the keyboard crops away, leaving the strip it actually uses bright, so what stands out in the grid is what ends up behind your keys. Scrolling to the bottom loads more.
+
+### The photo page
+
+Tapping a photo grows its tile into a page that shows it three ways: the photo itself, then a live keyboard mock-up with this theme's keys over this photo, and the photographer's name with a link back.
+
+- **Preview this photo for** switches the mock-up between portrait and landscape. It changes nothing on your theme.
+- **Use it for** decides which slot the photo lands in: portrait, landscape or both.
+- **Use as the background** downloads it and applies it.
+- **Add to the collection** keeps it without changing the current theme.
+
+If you opened the page from **Theme picture** under **Key caps art**, or the theme already has [Picture on the keys](/themes/backgrounds/#picture-on-the-keys) on, the button says **Use on the keys** instead. The mock-up shows the photo behind the keys until you use it, and on them afterwards. From **Theme picture**, **Use it for** offers only portrait or both, since a landscape photo on its own can't go on the keys.
+
+After it is applied the page does not close. It swaps in **Undo**, **Done**, and **Match the colors to the photo**, so the things you are most likely to want next are already in front of you.
+
+## What applying a photo changes
+
+Putting a photo behind your keys changes three theme values, all of which stay editable afterwards:
+
+1. **The board color's opacity drops to zero**, so the photo shows at full strength rather than sitting under an opaque color.
+2. **Fully opaque key and modifier colors drop to whatever How solid the keys stay says**, 62% by default and adjustable from 20% to 100%. A keyboard is mostly keys, so leaving them solid means the photo is only visible around the edges. Keys you had already made see-through are left alone.
+3. **The photographer's credit is stored on the theme**, so it survives an export and shows with no network.
+
+If the keys end up hard to read over a busy or bright photo, the page says so and offers a one-tap fix. It doesn't check a photo that's on the keys, because its fix changes the board color, which is only in the gaps between them. See [Keeping keys readable](/themes/backgrounds/#keeping-keys-readable).
+
+## The photo collection
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Board / Rotating background / Photo collection" />
+
+Anything that becomes a background joins the collection, whether it came from a service or from your gallery. Two buttons at the top add more: **Find photos online** and **Add from this device**.
+
+Photos are copied into the collection rather than referenced. The file a theme holds is deleted about a day after that theme takes a different picture, and a gallery URI stops working once the picker's permission lapses, so a reference would rot either way. A service photo is stored under its own id, so using one photo on two themes keeps one copy in the collection. From the next version after 0.6.9rc1, a photo used from the collection is copied to the theme too, so deleting it from the collection leaves the theme its background.
+
+Each tile's menu can use the photo as the current theme's background, match the theme colors to it, or delete it. A line at the top shows how much storage the collection is using.
+
+## Rotating background
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Board / Rotating background" />
+
+Turned off, this screen is one explanation and one button. Turned on, it fills in, and the first row is **Rotate the background**, the same switch the button turned on. Turn it off there to stop the rotation, and every theme shows its own picture again. To keep the photo that is up, put it on the theme from your [photo collection](#the-photo-collection).
+
+**In use now** shows how many photos are ready, or the progress of the first fetch, plus **Change the photo now**.
+
+**Schedule**
+
+- **How frequently**: every time the keyboard opens, every hour, every 6 hours, every day, every week, or only when you press Change.
+- **Change the background of**: the theme in use, every theme, or themes you select.
+
+Because the override happens as a theme is drawn rather than being written into it, a built-in theme can rotate too, even though a built-in has nowhere to store an image of its own.
+
+**Sources**, both on to begin with
+
+- **Photo collection** means the photos you added yourself.
+- **Online photos** means new photos fetched by subject and search word.
+
+Turning a source off hides its photos immediately rather than only stopping new ones from arriving. The files stay on disk, so turning it back on brings them back instead of fetching them again.
+
+**Online photos** (shown only when that source is on) holds subjects, search words, **Wide photos only**, **Safe photos only**, **Use mobile data**, and a link to **Photo services**.
+
+**Photos and storage** holds **Photos to keep ready** (3 to 20), **Space for ready photos** (8 to 128 MB, default 24), a link to the collection, and **Delete the photos that the app got**. Once the pool passes that size, the app drops photos you have already seen, least-recently-shown first. A photo you have not seen yet, or one you chose yourself, is never dropped.
+
+## How a photo changes the keyboard
+
+Three rows under **Rotating background** decide what a photo does to the rest of the keyboard.
+
+**Take colours from each photo** is off by default. Turn it on and every new picture rebuilds the theme's colours, which is the same thing **Match the colors to the photo** does by hand on the photo page.
+
+**Dim a photo that hides the keys** is on by default, and it's the scrim. When a photo is downloaded, the app measures how bright the strip behind the keys is. It then works out how opaque the board colour would have to be for key labels to clear a 4.5:1 contrast ratio over it. If that's more opaque than the board already is, the extra opacity applies while the photo shows, up to a ceiling of 65%. Past that you've stopped seeing the photo you asked for. From 0.6.8 it's skipped with [Picture on the keys](/themes/backgrounds/#picture-on-the-keys) on, where the board color fills the gaps between the keys, so they don't become see-through. A photo that already reads fine gets nothing, so a rotation that looks dimmer than the same photo set by hand is this and not your imagination.
+
+The measurement is taken once, when the photo lands, against a standard dark board rather than against your theme's own colours. That keeps a rotation from re-measuring on every draw, and it does mean a very light theme can get a scrim it didn't strictly need.
+
+**How solid the keys stay** is the opacity that applying a photo gives fully opaque keys, 62% by default and adjustable from 20% to 100%. It's read at the moment a photo is applied, so it covers a picture from your gallery and one from a service alike. From 0.6.8, removing the photo [makes those keys solid again](/themes/backgrounds/#setting-an-image).
+
+Your colours are safe from the first two rows. A rotation lays them over the theme as it's drawn, so nothing it does is written back into the theme you built.
+
+## When the background actually changes
+
+The keyboard moves to the next photo when a session starts, never in the middle of one. A picture changing under your fingers while you type reads as a glitch rather than a feature, and a timer running inside an input method is a leak waiting to happen.
+
+So "every hour" means *at most* once an hour, applied the next time you open the keyboard. The swap itself is a local file read: the photo is already on disk, which is the whole reason the app keeps a few ready.
+
+Refilling happens as the keyboard goes away, so a download never competes with the first frame of a session. Refilling is skipped while the device is locked, under power saving, on mobile data unless you allow it, and when **High contrast keys** is on. Rotation itself is never skipped for any of those. A phone with no signal for a week still works through the photos it already has.
+
+## Service keys
+
+<SettingsPath path="Appearance / Keyboard themes / (edit a theme) / Board / Photo services" />
+
+Both services are free but rate limited: Unsplash allows 50 requests an hour on a free key, Pexels 200. A key built into the app is shared by everyone using that build, so adding your own key is what gets you a budget of your own.
+
+The screen is a [provider list](/tools/providers/) of the services the picker searches, all at once, mixed in one grid: **Unsplash** (get a free key at unsplash.com/developers), **Pexels** (get a free key at pexels.com/api) and **Wikimedia Commons**, which needs no key and can point at another MediaWiki. Add, remove or switch each one off, and set up its key in its row. The F-Droid build starts with Commons; the other builds start with the services they carry keys for.
+
+Changing a provider clears the remembered budget and the cached search pages, since both belonged to the old key.
+
+If a search says there are no requests left, the picker falls back to the other service where it can, and says which one ran out rather than emptying the grid.
+
+## Credit and licensing
+
+Both services require the photographer to be named wherever their photo is shown, with a link back to them. The app does this in three places: on each grid tile, on the photo's page, and on the **Background image** row of any theme using a service photo.
+
+- Thumbnails are loaded straight from each service's own servers rather than copied first. That is how a photographer is credited with the view.
+- Unsplash is told when you really take a photo, which is how its download counts stay honest. Two taps on the same photo inside a minute count as one; using it again later counts again.
+- Links back to Unsplash carry the referral parameters its terms ask for.
+- The credit is stored on the theme, so it survives an export and shows with no network and no key.
+
+## Details and edge cases
+
+- **Photos are downloaded at keyboard size, not full size.** A service original is commonly 6000 px wide, which is about 96 MB of bitmap once decoded. What lands on your device is a few hundred KB.
+- **A rotating photo never rewrites your theme.** It is laid over the theme as it is drawn, so nothing a rotation does can damage the colors you set.
+- **Light and dark themes rotate separately.** Each theme keeps its own current photo, so an automatic light/dark pair does not share one.
+- **Nothing shows on the lock screen.** Photos live in storage that is unreadable before the first unlock, so a theme draws its plain colors there, with no credit line.
+- **High contrast keys hides background photos entirely.** Every photo screen says so rather than letting a picked photo quietly do nothing.
+- **Rotation settings are shared, not per theme.** One schedule and one set of sources, with **Change the background of** deciding which themes it applies to.
+- **Exports carry the photo, not the rotation pool.** A theme export embeds its current background and its credit. A theme with no picture of its own takes the photo the rotation is showing on it (up to 0.6.8 the file left it out, and the theme came out plain when imported). It does not carry the collection, which is a cache of your own making rather than part of the theme.
+
+## See also
+
+- [Image backgrounds](/themes/backgrounds/) for cropping, opacity, blur, and the separate landscape image
+- [Editing a theme](/themes/editor/) for the color controls a photo interacts with
+- [Sharing themes](/themes/sharing/) for what a theme export contains

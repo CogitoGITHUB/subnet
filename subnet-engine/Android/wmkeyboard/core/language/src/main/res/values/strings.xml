@@ -1,0 +1,412 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  :core:language — layouts, scripts and numerals.
+
+  Two things in this module reach the user: the lines the layout checker writes
+  when a .wmlayout.json is opened or edited, and the numeral labels the language
+  settings show. Layout names (QWERTY, AZERTY, Probhat, …), language names and
+  the glyphs drawn on the keys are proper nouns or data, so they stay in Kotlin.
+
+  Referenced from other modules as
+  com.wasimaster.wmkeyboard.language.R.string.core_lang_… — the R classes are
+  non-transitive, so the import has to name this module.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ================================================================== -->
+    <!-- Layout problems. The layout editor lists these under "Problems",   -->
+    <!-- and the import sheet shows them before a layout is turned on.      -->
+    <!-- The layer name is an internal id: letters, symbols, symbols2,      -->
+    <!-- number, phone, date, time, datetime, fn. Leave it as it is.        -->
+    <!-- ================================================================== -->
+
+    <string name="core_lang_layout_letters_empty_error">The letters layer has no keys.</string>
+    <string name="core_lang_layout_no_delete_error">The layout has no delete key. You cannot correct a mistake.</string>
+    <string name="core_lang_layout_no_enter_error">The layout has no enter key.</string>
+    <string name="core_lang_layout_no_space_error">The layout has no space key.</string>
+    <string name="core_lang_layout_no_shift_warning">The layout has no shift key. To type a capital letter, press and hold a key.</string>
+
+    <!-- %1$s is the layer name. %2$d is the number of rows the layer has, and
+         picks the wording. %3$d is the largest number of rows that fits on the
+         screen. -->
+    <plurals name="core_lang_layout_too_many_rows_error">
+        <item quantity="one">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer has %2$d row. Only %3$d rows fit.</item>
+        <item quantity="other">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer has %2$d rows. Only %3$d rows fit.</item>
+    </plurals>
+
+    <string name="core_lang_layout_secondary_no_way_out_warning">This layout has no key that leaves it. Make sure you have a way to exit this layout: an ABC key, a symbols key, or the Secondary layout tool on the toolbar.</string>
+    <!-- %1$s is the layer name. -->
+    <string name="core_lang_layout_persistent_warning">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer stays open when the keyboard closes. Make sure you have a way to exit this layout.</string>
+
+    <!-- %1$s is the layer name. -->
+    <string name="core_lang_layout_no_way_back_error">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer has no key that goes back to the letters. You cannot leave this layer.</string>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         Not a plural: %1$d numbers one row, it does not count rows, and the
+         word after it belongs to the rest of the sentence. -->
+    <string name="core_lang_layout_empty_row_warning" tools:ignore="PluralsCandidate">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer is empty.</string>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         %3$d is the number of keys in the row and picks the wording. %4$d is
+         the largest number of keys that stays large enough to press. -->
+    <plurals name="core_lang_layout_too_many_keys_error">
+        <item quantity="one">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer has %3$d key. Only %4$d keys stay large enough to press.</item>
+        <item quantity="other">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer has %3$d keys. Only %4$d keys stay large enough to press.</item>
+    </plurals>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         Not a plural: %1$d numbers one row, it does not count rows, and the
+         word after it belongs to the rest of the sentence. -->
+    <string name="core_lang_layout_key_no_width_error" tools:ignore="PluralsCandidate">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer has a key with no width.</string>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         Not a plural: %1$d numbers one row, it does not count rows, and the
+         word after it belongs to the rest of the sentence. -->
+    <string name="core_lang_layout_wide_row_warning" tools:ignore="PluralsCandidate">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer is wider than the other rows. The keyboard draws the keys of this row narrower.</string>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         %3$d is the largest number of rows one key may cover.
+         A key can be made taller than its row: it then covers the rows under it
+         and those rows draw their keys around it.
+         Not a plural: %1$d numbers one row, it does not count rows. -->
+    <string name="core_lang_layout_key_span_error" tools:ignore="PluralsCandidate">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer has a key that covers fewer than 1 or more than %3$d rows.</string>
+
+    <!-- %1$d is the row number, counted from 1. %2$s is the layer name.
+         Not a plural: %1$d numbers one row, it does not count rows. -->
+    <string name="core_lang_layout_span_past_end_warning" tools:ignore="PluralsCandidate">Row %1$d of the <xliff:g id="layer" example="symbols">%2$s</xliff:g> layer has a key that covers more rows than the layer has. The keyboard stops it at the last row.</string>
+
+    <!-- %1$d is the number of braille dot keys with a bad dot number.
+         %2$s is the layer name. A braille cell has six dots, numbered 1 to 6. -->
+    <plurals name="core_lang_layout_bad_braille_dots_error">
+        <item quantity="one">%1$d braille dot key in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer has a dot number outside 1 to 6.</item>
+        <item quantity="other">%1$d braille dot keys in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer have a dot number outside 1 to 6.</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys that have neither a label nor an output, and
+         picks the wording. %2$s is the layer name. -->
+    <plurals name="core_lang_layout_blank_key_warning">
+        <item quantity="one">%1$d key in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer has no label and no output. It types nothing, and the app deletes it when you turn this layout on.</item>
+        <item quantity="other">%1$d keys in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer have no label and no output. They type nothing, and the app deletes them when you turn this layout on.</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys with an action the app cannot read.
+         %2$s is the layer name. -->
+    <plurals name="core_lang_layout_unknown_action_error">
+        <item quantity="one">%1$d key in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer uses an action that this version of the app does not know.</item>
+        <item quantity="other">%1$d keys in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer use an action that this version of the app does not know.</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- Layout repairs. One line for each change the app makes to a layout -->
+    <!-- file that it opens, so the import sheet can say what it changed.   -->
+    <!-- The layer name is the same internal id as above.                   -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the layer name. %2$d is the number of rows the layer had, and
+         picks the wording. %3$d is the number of rows the app kept. -->
+    <plurals name="core_lang_repair_rows_trimmed">
+        <item quantity="one">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer had %2$d row. The app keeps the first %3$d.</item>
+        <item quantity="other">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer had %2$d rows. The app keeps the first %3$d.</item>
+    </plurals>
+
+    <!-- %1$s is the layer name. -->
+    <string name="core_lang_repair_layer_replaced">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer had no keys that work. It now uses the built-in grid.</string>
+    <!-- Repair note: a layer's extra row pages (swipe a row to swap it) pointed at rows that no longer exist, held a tall key, or had nothing on them. -->
+    <string name="core_lang_repair_row_pages_dropped">Some extra row pages on the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer were removed. Their row is gone, has a tall key, or the page had no keys.</string>
+
+    <string name="core_lang_repair_delete_key_added">The letters layer had no delete key. The app added one.</string>
+    <string name="core_lang_repair_space_key_added">The letters layer had no space key. The app added one.</string>
+    <string name="core_lang_repair_enter_key_added">The letters layer had no enter key. The app added one.</string>
+
+    <!-- Typing rules (#1493). %1$d is the rule's number in the layout's list, from 1. -->
+    <string name="core_lang_repair_rule_empty">Typing rule %1$d had no pattern. The app removed it.</string>
+    <!-- %2$s is the group name the rule used. -->
+    <string name="core_lang_repair_rule_unknown_group">Typing rule %1$d uses the group <xliff:g id="group" example="tones">%2$s</xliff:g>, which the layout does not have. The app removed the rule.</string>
+    <!-- %2$s is the text that is not a valid placeholder, such as {to or }. -->
+    <string name="core_lang_repair_rule_bad_placeholder">Typing rule %1$d has <xliff:g id="text" example="{tones">%2$s</xliff:g>, which does not name a group. The app removed the rule.</string>
+    <!-- %2$d is the most characters a pattern may have. -->
+    <string name="core_lang_repair_rule_too_long">Typing rule %1$d matched more than %2$d characters. The app removed it.</string>
+    <!-- %2$s is the group name or $1 to $9 that the replacement wrote. -->
+    <string name="core_lang_repair_rule_no_slot">Typing rule %1$d writes back <xliff:g id="ref" example="tones">%2$s</xliff:g>, which its pattern does not match. The app removed the rule.</string>
+    <!-- %2$s is the pair of groups, such as tone1:plain. -->
+    <string name="core_lang_repair_rule_uneven_map">Typing rule %1$d maps <xliff:g id="pair" example="tone1:plain">%2$s</xliff:g>, and the first group has fewer characters than the second. The app removed the rule.</string>
+    <!-- %1$d is how many rules the layout had, and picks the wording. %2$d is how many the app kept. -->
+    <plurals name="core_lang_repair_rules_trimmed">
+        <item quantity="one">The layout had %1$d typing rule. The app keeps the first %2$d.</item>
+        <item quantity="other">The layout had %1$d typing rules. The app keeps the first %2$d.</item>
+    </plurals>
+    <!-- %1$s is the group name as written. -->
+    <string name="core_lang_repair_group_bad_name">The character group <xliff:g id="group" example="tones!">%1$s</xliff:g> has a name with characters other than letters, digits, _ and -. The app removed it.</string>
+    <string name="core_lang_repair_group_empty">The character group <xliff:g id="group" example="tones">%1$s</xliff:g> had no characters. The app removed it.</string>
+    <!-- %2$d is how many characters it had, %3$d how many the app kept. -->
+    <string name="core_lang_repair_group_trimmed">The character group <xliff:g id="group" example="tones">%1$s</xliff:g> had %2$d characters. The app keeps the first %3$d.</string>
+    <!-- %1$d is how many groups the layout had, %2$d how many the app kept. -->
+    <string name="core_lang_repair_groups_trimmed">The layout had %1$d character groups. The app keeps the first %2$d.</string>
+    <!-- %1$s is the rule set id, such as thai. -->
+    <string name="core_lang_repair_rule_set_unknown">This version of the app has no rule set called <xliff:g id="set" example="thai">%1$s</xliff:g>. The app took it off the layout.</string>
+
+    <!-- %1$s is the layer name. ABC is the label drawn on the new key. -->
+    <string name="core_lang_repair_letters_key_added">The <xliff:g id="layer" example="symbols">%1$s</xliff:g> layer had no key that goes back to the letters. The app added an ABC key.</string>
+
+    <!-- %1$s is the layer name. %2$s is the name of the action, as the file
+         spells it. -->
+    <string name="core_lang_repair_unknown_key_deleted">The app deleted a key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer. Its action \"<xliff:g id="action" example="teleport">%2$s</xliff:g>\" is not known.</string>
+
+    <!-- %1$s is the layer name. An empty key has no label and types nothing. -->
+    <string name="core_lang_repair_blank_key_deleted">The app deleted an empty key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer.</string>
+
+    <!-- %1$s is the layer name. Key widths count in grid units: 1 is one
+         ordinary letter key. -->
+    <string name="core_lang_repair_key_width_set">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer had no width. The app set the width to 1.</string>
+
+    <!-- %1$s is the layer name. %2$s is the width the key had, in grid units.
+         %3$s is the width the app gave it. -->
+    <string name="core_lang_repair_key_width_capped">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer was %2$s units wide. The app made it %3$s units wide.</string>
+    <!-- %1$s is the layer name. %2$d is the number of rows the key covered.
+         %3$d is the number of rows the app left it covering. A key can be made
+         taller than its row, covering the rows under it. -->
+    <string name="core_lang_repair_key_span_clamped">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer covered <xliff:g id="span" example="12">%2$d</xliff:g> rows. The app made it cover <xliff:g id="fixed" example="8">%3$d</xliff:g>.</string>
+
+    <string name="core_lang_repair_braille_dot_clamped">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer used braille dot <xliff:g id="dot" example="9">%2$d</xliff:g>. The app made it dot <xliff:g id="fixed" example="6">%3$d</xliff:g>.</string>
+
+    <!-- A key can stand for more than one letter, such as a T9 key that stands
+         for a, b and c. Such a key must type the first letter of the set.
+         %1$s is the layer name. %2$s is the set of letters. %3$s is the letter
+         the app made the key type. -->
+    <string name="core_lang_repair_key_letters_anchored">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer stands for <xliff:g id="letters" example="abc">%2$s</xliff:g>. The app made it type <xliff:g id="anchor" example="a">%3$s</xliff:g>.</string>
+    <!-- %1$s is the layer name. %2$s is what the key listed, which held no
+         letters. -->
+    <string name="core_lang_repair_key_letters_dropped">A key in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer listed <xliff:g id="letters" example="123">%2$s</xliff:g> as the letters it stands for. Those are not letters, so the app made it an ordinary key.</string>
+
+    <!-- %1$s is the layer name. %2$d is the number of keys the row had, and
+         picks the wording. %3$d is the number of keys the app kept. -->
+    <plurals name="core_lang_repair_row_keys_trimmed">
+        <item quantity="one">A row in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer had %2$d key. The app keeps the first %3$d.</item>
+        <item quantity="other">A row in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer had %2$d keys. The app keeps the first %3$d.</item>
+    </plurals>
+
+    <!-- %1$s is the layer name. %2$s is the width of the whole row, in grid
+         units. -->
+    <string name="core_lang_repair_row_scaled">A row in the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer was %2$s units wide. The app made the keys smaller so that the row fits.</string>
+
+    <!-- ================================================================== -->
+    <!-- Lines the converter writes when a layout from a different keyboard  -->
+    <!-- is opened. Shown in the same list as the repair lines above.        -->
+    <!-- ================================================================== -->
+
+    <!-- %1$d is the number of keys, and picks the wording. %2$s is the list of
+         key codes the file used for them, such as "-233, -301". -->
+    <plurals name="core_lang_foreign_keys_dropped">
+        <item quantity="one">The app removed %1$d key. This keyboard has no key that does the same thing (code <xliff:g id="codes" example="-233">%2$s</xliff:g>).</item>
+        <item quantity="other">The app removed %1$d keys. This keyboard has no keys that do the same thing (codes <xliff:g id="codes" example="-233, -301">%2$s</xliff:g>).</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys, and picks the wording. %2$s is the list of
+         names the file used for them, such as "dpad". -->
+    <plurals name="core_lang_foreign_labels_dropped">
+        <item quantity="one">The app removed %1$d key. This keyboard has no key called <xliff:g id="names" example="dpad">%2$s</xliff:g>.</item>
+        <item quantity="other">The app removed %1$d keys. This keyboard has no keys called <xliff:g id="names" example="dpad, undo">%2$s</xliff:g>.</item>
+    </plurals>
+
+    <!-- A key in the file that changes with the shift state, the field or the
+         writing direction. This keyboard draws one key per place, so it keeps
+         the resting one. %1$d is the number of keys, and picks the wording. -->
+    <plurals name="core_lang_foreign_selectors_flattened">
+        <item quantity="one">%1$d key changes with the shift state or the field in the other keyboard. The app kept the way it looks at rest.</item>
+        <item quantity="other">%1$d keys change with the shift state or the field in the other keyboard. The app kept the way they look at rest.</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys, and picks the wording. -->
+    <plurals name="core_lang_foreign_keys_approximated">
+        <item quantity="one">The app changed %1$d key to the closest key it has.</item>
+        <item quantity="other">The app changed %1$d keys to the closest keys it has.</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys, and picks the wording. "Press and hold"
+         letters are the alternates that show above a key. -->
+    <plurals name="core_lang_foreign_popups_missing">
+        <item quantity="one">%1$d key has no press-and-hold letters. The file keeps them in a second file that you did not open.</item>
+        <item quantity="other">%1$d keys have no press-and-hold letters. The file keeps them in a second file that you did not open.</item>
+    </plurals>
+
+    <!-- %1$d is the number of keys, and picks the wording. -->
+    <plurals name="core_lang_foreign_letters_normalized">
+        <item quantity="one">The app changed %1$d letter to the form that this keyboard writes.</item>
+        <item quantity="other">The app changed %1$d letters to the form that this keyboard writes.</item>
+    </plurals>
+
+    <!-- The file asked for a text style this keyboard has no form of, such as a
+         monospaced or an off-centre label. The size of the label did come
+         across. %1$d is the number of keys, and picks the wording. -->
+    <plurals name="core_lang_foreign_labels_restyled">
+        <item quantity="one">The app kept the label size of %1$d key but not its text style. This keyboard draws labels in one style.</item>
+        <item quantity="other">The app kept the label size of %1$d keys but not their text style. This keyboard draws labels in one style.</item>
+    </plurals>
+
+    <string name="core_lang_foreign_widths_scaled">The other keyboard measures key widths differently. The app changed the widths to fit this grid.</string>
+
+    <!-- A FUTO layout may draw its own row of numbers. This app adds one from a
+         setting instead, so keeping the file's would give the layout two. -->
+    <string name="core_lang_foreign_number_row_dropped">The app removed the row of numbers. Turn the number row on in Layout and size to get one.</string>
+
+    <!-- A Keys Cafe layout carries its own row of numbers, which becomes this
+         layout's number row. Layout and size is the name of a settings screen. -->
+    <string name="core_lang_foreign_number_row_kept">The file\'s row of numbers is this layout\'s number row. It shows while the number row is on in Layout and size.</string>
+
+    <!-- A Multiling O key can do one thing on a tap and others on a swipe.
+         Here a delete key and a space bar use their swipes for other jobs. -->
+    <plurals name="core_lang_foreign_gestures_dropped">
+        <item quantity="one">%1$d swipe on a key has no place here, because this keyboard uses that swipe for another job. The app removed it.</item>
+        <item quantity="other">%1$d swipes on keys have no place here, because this keyboard uses those swipes for other jobs. The app removed them.</item>
+    </plurals>
+    <plurals name="core_lang_foreign_shifted_pages_dropped">
+        <item quantity="one">%1$d shifted page in the file has its keys in other places than the page it shifts. The app uses capital letters there instead.</item>
+        <item quantity="other">%1$d shifted pages in the file have their keys in other places than the pages they shift. The app uses capital letters there instead.</item>
+    </plurals>
+    <string name="core_lang_foreign_pages_kept">The file\'s extra pages, such as AltGr, are pages of this layout. Swipe from the key that opened them in the other keyboard to open them here.</string>
+
+    <!-- A layout made for a computer keyboard (Windows .klc, macOS .keylayout,
+         Linux XKB). AltGr is the key right of the space bar that types a third
+         character on each key. -->
+    <string name="core_lang_foreign_desktop_altgr_on_hold">The characters that the AltGr key types on a computer are on press and hold of the same keys.</string>
+    <!-- A dead key types nothing on a computer. It puts an accent on the next
+         letter. %1$d is the number of dead keys, and picks the wording. -->
+    <plurals name="core_lang_foreign_desktop_dead_keys">
+        <item quantity="one">%1$d dead key puts an accent on the next letter on a computer. Here, the letters with that accent are on press and hold of each letter.</item>
+        <item quantity="other">%1$d dead keys put accents on the next letter on a computer. Here, the letters with those accents are on press and hold of each letter.</item>
+    </plurals>
+    <!-- Keys with punctuation only are not on a phone grid. Characters from
+         them that the symbol pages do not have go on the full stop key.
+         %1$d is the number of characters, and picks the wording. -->
+    <plurals name="core_lang_foreign_desktop_symbols_on_period">
+        <item quantity="one">%1$d character from a key with no letters on it is on press and hold of the full stop.</item>
+        <item quantity="other">%1$d characters from keys with no letters on them are on press and hold of the full stop.</item>
+    </plurals>
+    <!-- A Linux layout names each character, such as "Cyrillic_a". %1$d is the
+         number of names, and picks the wording. %2$s is the list of names. -->
+    <plurals name="core_lang_foreign_desktop_unknown_symbols">
+        <item quantity="one">The app does not know %1$d character name in the file, so it left it out: <xliff:g id="names" example="mystery_sym">%2$s</xliff:g>.</item>
+        <item quantity="other">The app does not know %1$d character names in the file, so it left them out: <xliff:g id="names" example="mystery_sym, other_sym">%2$s</xliff:g>.</item>
+    </plurals>
+    <!-- A Linux layout can start from a layout in another file, such as
+         "in(eng)". Only the one file was opened. %1$d is the number of files,
+         and picks the wording. %2$s is the list of them. -->
+    <plurals name="core_lang_foreign_desktop_includes_missing">
+        <item quantity="one">The file builds on %1$d other file (<xliff:g id="files" example="in(eng)">%2$s</xliff:g>) that you did not open. Keys that only that file sets are missing.</item>
+        <item quantity="other">The file builds on %1$d other files (<xliff:g id="files" example="in(eng), latin">%2$s</xliff:g>) that you did not open. Keys that only those files set are missing.</item>
+    </plurals>
+
+    <!-- A CLDR keyboard3 (Unicode LDML) layout can carry rules that change the
+         text as you type: a key, then a letter, becomes one accented letter.
+         This keyboard runs no such rules, so each one is turned into the
+         nearest thing it has, or left out. %1$d is the number of rules, and
+         picks the wording. A dead key types nothing by itself and puts an
+         accent on the next letter. -->
+    <plurals name="core_lang_foreign_k3_transforms_dead_keys">
+        <item quantity="one">%1$d rule puts an accent on the next letter. Here, the key that starts it is a dead key.</item>
+        <item quantity="other">%1$d rules put an accent on the next letter. Here, the keys that start them are dead keys.</item>
+    </plurals>
+    <plurals name="core_lang_foreign_k3_transforms_on_hold">
+        <item quantity="one">%1$d rule turns a key and the next one into another character. Here, that character is on press and hold of the first key.</item>
+        <item quantity="other">%1$d rules turn a key and the next one into another character. Here, those characters are on press and hold of the first key.</item>
+    </plurals>
+    <plurals name="core_lang_foreign_k3_transforms_dropped">
+        <item quantity="one">The app left out %1$d rule that changes text as you type. No key here starts it, or it matches more text than a key can type.</item>
+        <item quantity="other">The app left out %1$d rules that change text as you type. No key here starts them, or they match more text than a key can type.</item>
+    </plurals>
+    <!-- Reorder rules put the marks of a syllable in the order they are
+         written in, whatever order they were typed in. -->
+    <plurals name="core_lang_foreign_k3_reorder_dropped">
+        <item quantity="one">The app left out %1$d rule that puts marks in their written order. This keyboard writes marks in the order you type them.</item>
+        <item quantity="other">The app left out %1$d rules that put marks in their written order. This keyboard writes marks in the order you type them.</item>
+    </plurals>
+    <plurals name="core_lang_foreign_k3_backspace_dropped">
+        <item quantity="one">The app left out %1$d rule that changes what delete removes. Delete works the way it does on every layout here.</item>
+        <item quantity="other">The app left out %1$d rules that change what delete removes. Delete works the way it does on every layout here.</item>
+    </plurals>
+    <!-- Pages of a computer layout for a key such as Caps Lock or Ctrl. -->
+    <plurals name="core_lang_foreign_k3_layers_dropped">
+        <item quantity="one">The app left out %1$d page for a key such as Caps Lock or Ctrl. This keyboard has no page for that key.</item>
+        <item quantity="other">The app left out %1$d pages for keys such as Caps Lock or Ctrl. This keyboard has no page for those keys.</item>
+    </plurals>
+    <!-- A swipe that goes one way and then another, such as up-right then
+         down. Swipes on this keyboard go one way. -->
+    <plurals name="core_lang_foreign_k3_flick_paths_dropped">
+        <item quantity="one">The app removed %1$d swipe that changes direction. Swipes on this keyboard go one way.</item>
+        <item quantity="other">The app removed %1$d swipes that change direction. Swipes on this keyboard go one way.</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- Numerals. Settings > Languages > a language > Numerals picks which  -->
+    <!-- digits a language draws; Settings > Layout and size > Numerals      -->
+    <!-- picks where those digits are also typed.                            -->
+    <!-- ================================================================== -->
+
+    <!-- The language keeps its own digits. Sits beside the digit samples
+         below, so keep it short. -->
+    <string name="core_lang_numeral_system_auto">Auto</string>
+
+    <!-- Each of these is a sample of the digits themselves, so they read the
+         same in every language. -->
+    <string name="core_lang_numeral_system_latin" translatable="false">0-9</string>
+    <string name="core_lang_numeral_system_arabic_indic" translatable="false">٠-٩</string>
+    <string name="core_lang_numeral_system_persian" translatable="false">۰-۹</string>
+    <string name="core_lang_numeral_system_bengali" translatable="false">০-৯</string>
+    <string name="core_lang_numeral_system_devanagari" translatable="false">०-९</string>
+    <string name="core_lang_numeral_system_thai" translatable="false">๐-๙</string>
+    <string name="core_lang_numeral_system_lao" translatable="false">໐-໙</string>
+    <string name="core_lang_numeral_system_khmer" translatable="false">០-៩</string>
+    <string name="core_lang_numeral_system_myanmar" translatable="false">၀-၉</string>
+    <string name="core_lang_numeral_system_tibetan" translatable="false">༠-༩</string>
+    <string name="core_lang_numeral_system_meetei" translatable="false">꯰-꯹</string>
+    <string name="core_lang_numeral_system_ol_chiki" translatable="false">᱐-᱙</string>
+    <string name="core_lang_numeral_system_shan" translatable="false">႐-႙</string>
+    <string name="core_lang_numeral_system_warang_citi" translatable="false">𑣠-𑣩</string>
+
+    <!-- Panel layouts: the emoji, clipboard and text-editing panels laid out as
+         grids. A "component" is the live part of a panel (the emoji grid, the
+         clipboard history, a search box) placed as a cell in the grid. -->
+
+    <!-- %1$d is the number of component cells, and picks the wording. %2$s is
+         the layer name. A typing layout must not carry a component. -->
+    <plurals name="core_lang_layout_field_key_error">
+        <item quantity="one">%1$d key in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer is a panel component. Components only work in a panel layout.</item>
+        <item quantity="other">%1$d keys in the <xliff:g id="layer" example="letters">%2$s</xliff:g> layer are panel components. Components only work in a panel layout.</item>
+    </plurals>
+    <!-- %1$s is the layer name. -->
+    <string name="core_lang_repair_field_key_deleted">The app deleted a panel component from the <xliff:g id="layer" example="letters">%1$s</xliff:g> layer. Components only work in a panel layout.</string>
+
+    <string name="core_lang_panel_empty_error">This panel has no keys. The app uses the standard panel instead.</string>
+    <string name="core_lang_panel_required_field_error">This panel is missing its main component. The app adds one when it draws the panel.</string>
+    <!-- %1$d is the number of component kinds that appear more than once. -->
+    <plurals name="core_lang_panel_duplicate_field_error">
+        <item quantity="one">%1$d component appears more than once. The app keeps the first copy.</item>
+        <item quantity="other">%1$d components appear more than once. The app keeps the first copy of each.</item>
+    </plurals>
+    <!-- %1$d is the number of component cells that belong to another panel or
+         that this version of the app does not know. -->
+    <plurals name="core_lang_panel_wrong_field_error">
+        <item quantity="one">%1$d component does not belong to this panel. The app deletes it.</item>
+        <item quantity="other">%1$d components do not belong to this panel. The app deletes them.</item>
+    </plurals>
+    <!-- %1$d is the number of keys whose action cannot be used on a panel. -->
+    <plurals name="core_lang_panel_key_not_allowed_error">
+        <item quantity="one">%1$d key has an action that does not work on a panel. The app deletes it.</item>
+        <item quantity="other">%1$d keys have actions that do not work on a panel. The app deletes them.</item>
+    </plurals>
+    <string name="core_lang_panel_no_letters_warning">This panel has no ABC key. Use the toolbar or the Back button to return to the keys.</string>
+
+    <string name="core_lang_panel_repair_reset">The app replaced the empty panel with the standard one.</string>
+    <string name="core_lang_panel_repair_field_added">The app added the panel\'s main component in a new row.</string>
+    <string name="core_lang_panel_repair_field_dropped">The app deleted a component that does not belong to this panel.</string>
+    <string name="core_lang_panel_repair_duplicate_dropped">The app deleted a second copy of a component.</string>
+    <string name="core_lang_panel_repair_key_dropped">The app deleted a key whose action does not work on a panel.</string>
+
+    <!-- Where the app types the digits of the language. "Text fields" leaves
+         0-9 in number, phone, date and time fields. -->
+    <string name="core_lang_numeral_scope_text_fields">Text fields</string>
+    <string name="core_lang_numeral_scope_everywhere">Everywhere</string>
+    <string name="core_lang_numeral_scope_display_only">Display only</string>
+
+</resources>

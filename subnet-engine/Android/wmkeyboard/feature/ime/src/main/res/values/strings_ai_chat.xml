@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The AI chat. Drawn by the keyboard's AI panel and by the chat screen
+      in the settings app, which is why these live here and not in :app.
+    -->
+    <string name="ime_ai_chat_new">New chat</string>
+    <string name="ime_ai_chat_untitled">New chat</string>
+    <string name="ime_ai_chat_list_empty">No chats yet. Start one and it appears here.</string>
+    <string name="ime_ai_chat_empty_hint">Send a message to start the chat. The conversation stays on your device.</string>
+    <string name="ime_ai_chat_composer_hint">Message</string>
+    <string name="ime_ai_chat_send">Send</string>
+    <string name="ime_ai_chat_stop">Stop</string>
+    <string name="ime_ai_chat_stopped">Stopped</string>
+    <string name="ime_ai_chat_no_tools">No tools used, so nothing was done on your phone.</string>
+    <string name="ime_ai_chat_retry">Retry</string>
+    <string name="ime_ai_chat_report_action">Report</string>
+    <string name="ime_ai_chat_thinking">Reasoning…</string>
+    <string name="ime_ai_chat_no_backend_title">Nothing to chat with yet</string>
+    <string name="ime_ai_chat_no_backend_body">Download an on-device model or set up a provider in the AI tool settings.</string>
+    <string name="ime_ai_chat_setup_button">Open the AI tool settings</string>
+    <string name="ime_ai_chat_error_no_model">The selected model is not on your device any more. Pick another model.</string>
+    <string name="ime_ai_chat_error_generic">The model did not answer. Try again.</string>
+    <!-- Gemini Nano (AICore) being fetched before the chat's first answer from it; the sizes are formatted file sizes. -->
+    <!-- Gemini Nano (Google's model in Android AICore) in the app's model pickers. Only the app's own screens offer it. -->
+    <string name="ime_ai_nano_label">Gemini Nano (on this phone)</string>
+    <string name="ime_ai_nano_downloading">Downloading Gemini Nano through Android AICore…</string>
+    <string name="ime_ai_nano_downloading_progress">Downloading Gemini Nano through Android AICore: %1$s of %2$s</string>
+
+    <!-- The two modes of the keyboard's AI panel, on its header. -->
+    <string name="ime_ai_mode_actions">Actions</string>
+    <string name="ime_ai_mode_chat">Chat</string>
+
+    <!-- The chat mode of the keyboard's AI panel, and the chat screen where it has the same control. -->
+    <string name="ime_ai_chat_sessions_desc">Your chats</string>
+    <string name="ime_ai_chat_open_in_app">Open in the app</string>
+    <string name="ime_ai_chat_open_in_app_desc">Open this chat in the app</string>
+    <string name="ime_ai_chat_regenerate">Write again</string>
+    <string name="ime_ai_chat_copied">Copied</string>
+    <string name="ime_ai_chat_latest">Latest</string>
+    <string name="ime_ai_chat_delete_confirm">Delete?</string>
+    <string name="ime_ai_chat_code_label">Code</string>
+    <string name="ime_ai_chat_attach_desc">Send the text of the field with the message</string>
+    <string name="ime_ai_chat_attach_remove_desc">Do not send the text of the field</string>
+    <plurals name="ime_ai_chat_attached_selection">
+        <item quantity="one">Your selection goes with the message: %1$d character</item>
+        <item quantity="other">Your selection goes with the message: %1$d characters</item>
+    </plurals>
+    <plurals name="ime_ai_chat_attached_field">
+        <item quantity="one">The text of the field goes with the message: %1$d character</item>
+        <item quantity="other">The text of the field goes with the message: %1$d characters</item>
+    </plurals>
+    <plurals name="ime_ai_chat_attachment_sent">
+        <item quantity="one">With %1$d character of text</item>
+        <item quantity="other">With %1$d characters of text</item>
+    </plurals>
+    <!-- Suggested openings on an empty chat. The label is on the chip; the prompt goes into the composer. -->
+    <string name="ime_ai_chat_starter_reply">Reply to this</string>
+    <string name="ime_ai_chat_starter_reply_prompt">Write a reply to this message.</string>
+    <string name="ime_ai_chat_starter_explain">Explain this</string>
+    <string name="ime_ai_chat_starter_explain_prompt">Explain this text in simple words.</string>
+    <string name="ime_ai_chat_starter_write">Help me write</string>
+    <string name="ime_ai_chat_starter_write_prompt">Help me write </string>
+    <!-- Ask AI from another tool (#352): a long press on a tool's text, or its Ask AI chip, opens a chat about it. -->
+    <string name="ime_selection_ask_ai">Ask AI</string>
+    <!-- On the bar over a selected Wikipedia passage: insert it as a quote that names the article (#348). -->
+    <string name="ime_selection_quote">Quote</string>
+    <!-- %1$s names the tool's text as in ime_ask_ai_label_*: "About Wikipedia: Cat". -->
+    <string name="ime_ai_chat_attached_tool">About %1$s</string>
+    <string name="ime_ai_chat_attached_tool_selection">About a passage from %1$s</string>
+    <!-- How the chat names the text a tool handed over. %1$s is the article title or the word. -->
+    <string name="ime_ask_ai_label_wiki">Wikipedia: %1$s</string>
+    <string name="ime_ask_ai_label_dict">Dictionary: %1$s</string>
+    <string name="ime_ask_ai_label_vocab">Vocabulary: %1$s</string>
+    <string name="ime_ask_ai_label_note">Note: %1$s</string>
+    <string name="ime_ask_ai_label_grammar">Grammar check</string>
+    <!-- A held clip asked about (#1929): %1$s is the clip's name, or its first line. -->
+    <string name="ime_ask_ai_label_clip">Clip: %1$s</string>
+    <!-- Several picked clips asked about at once (#1929). -->
+    <string name="ime_ask_ai_label_clips">Picked clips</string>
+    <string name="ime_grammar_ask_ai_desc">Ask AI about this issue</string>
+    <string name="ime_ai_chat_ask_hint">Ask a question about the text, or start with one of these.</string>
+    <!-- Suggested questions about a tool's text. The label is on the chip; the prompt goes into the composer. -->
+    <string name="ime_ai_chat_ask_explain">Explain simply</string>
+    <string name="ime_ai_chat_ask_explain_prompt">Explain this in simple words.</string>
+    <string name="ime_ai_chat_ask_summary">Summarise</string>
+    <string name="ime_ai_chat_ask_summary_prompt">Give me a short summary of this.</string>
+    <string name="ime_ai_chat_ask_words">Hard words</string>
+    <string name="ime_ai_chat_ask_words_prompt">Explain the difficult words and ideas in this.</string>
+
+    <!-- The web searches and pages the model used for an answer (#470), shown
+         over the answer in the chat and on the AI panel. -->
+    <!-- While it runs. %1$s is the model's search query. -->
+    <string name="ime_ai_chat_tool_searching">Searching the web for “%1$s”…</string>
+    <!-- While it runs. %1$s is the site, such as example.com. -->
+    <string name="ime_ai_chat_tool_reading">Reading %1$s…</string>
+    <string name="ime_ai_chat_tool_searched">Searched the web for “%1$s”</string>
+    <string name="ime_ai_chat_tool_read">Read %1$s</string>
+    <string name="ime_ai_chat_tool_search_failed">Could not search for “%1$s”</string>
+    <string name="ime_ai_chat_tool_read_failed">Could not read %1$s</string>
+    <!-- %1$s is the tool: ime_ai_chat_tool_name_*, or a name the model made up. -->
+    <string name="ime_ai_chat_tool_use_failed">%1$s did not work</string>
+    <string name="ime_ai_chat_tool_name_search">Web search</string>
+    <string name="ime_ai_chat_tool_name_fetch">Reading a page</string>
+    <string name="ime_ai_chat_tool_no_results">No results</string>
+    <plurals name="ime_ai_chat_tool_calls">
+        <item quantity="one">Used a tool %1$d time</item>
+        <item quantity="other">Used tools %1$d times</item>
+    </plurals>
+    <plurals name="ime_ai_chat_tool_failed_count">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <!-- Joins the two counts above: "Used tools 3 times, 1 failed". -->
+    <string name="ime_ai_chat_tool_summary_with_failed">%1$s, %2$s</string>
+    <string name="ime_ai_chat_tool_show_desc">Show the searches and pages used</string>
+    <string name="ime_ai_chat_tool_hide_desc">Hide the searches and pages used</string>
+    <string name="ime_ai_chat_tool_open_desc">Open the page</string>
+    <string name="ime_ai_chat_tool_copy_desc">Copy the address</string>
+
+    <!-- A tool from an MCP server the user added (#573). %1$s is the tool's
+         name as the server gives it, %2$s is the name the user gave the server. -->
+    <string name="ime_ai_chat_tool_mcp_running">Using %1$s on %2$s…</string>
+    <string name="ime_ai_chat_tool_mcp_done">Used %1$s on %2$s</string>
+    <string name="ime_ai_chat_tool_mcp_failed">%1$s on %2$s did not work</string>
+    <string name="ime_ai_chat_tool_mcp_waiting">%1$s on %2$s is waiting for you</string>
+    <!-- The question on the card before the call runs. -->
+    <string name="ime_ai_chat_tool_mcp_ask">Allow %1$s on %2$s?</string>
+    <!-- On the card when the call sends no values at all. -->
+    <string name="ime_ai_chat_tool_mcp_ask_no_values">It sends no values.</string>
+    <string name="ime_ai_chat_tool_mcp_deny">Deny</string>
+    <string name="ime_ai_chat_tool_mcp_allow_once">Allow once</string>
+    <!-- Allows this call, and lets the tool run without asking from now on. -->
+    <string name="ime_ai_chat_tool_mcp_allow_always">Always allow</string>
+
+    <!-- The keyboard's own tools the AI can use (#698). %1$s in the next four
+         is the tool's name, one of ime_ai_tool_name_*. -->
+    <string name="ime_ai_chat_tool_builtin_running">Using %1$s…</string>
+    <string name="ime_ai_chat_tool_builtin_done">Used %1$s</string>
+    <string name="ime_ai_chat_tool_builtin_waiting">%1$s is waiting for you</string>
+    <!-- The question on the card before the call runs. -->
+    <string name="ime_ai_chat_tool_builtin_ask">Let the AI use %1$s?</string>
+    <!-- Each tool's name, as the chat and the settings show it. -->
+    <string name="ime_ai_tool_name_image_search">Image search</string>
+    <string name="ime_ai_tool_name_weather">Weather</string>
+    <string name="ime_ai_tool_name_wm_docs">WM Keyboard docs</string>
+    <string name="ime_ai_tool_name_wikipedia">Wikipedia</string>
+    <string name="ime_ai_tool_name_define_word">Dictionary</string>
+    <string name="ime_ai_tool_name_translate">Translate</string>
+    <string name="ime_ai_tool_name_convert_currency">Currency converter</string>
+    <string name="ime_ai_tool_name_convert_units">Unit converter</string>
+    <string name="ime_ai_tool_name_calculate">Calculator</string>
+    <!-- While each tool runs, and after. %1$s is what it was asked about. -->
+    <string name="ime_ai_tool_image_search_running">Searching for images of “%1$s”…</string>
+    <string name="ime_ai_tool_image_search_done">Searched for images of “%1$s”</string>
+    <!-- %1$s is a place, such as Dhaka. -->
+    <string name="ime_ai_tool_weather_running">Checking the weather in %1$s…</string>
+    <string name="ime_ai_tool_weather_done">Checked the weather in %1$s</string>
+    <string name="ime_ai_tool_wm_docs_running">Searching the WM Keyboard docs for “%1$s”…</string>
+    <string name="ime_ai_tool_wm_docs_done">Searched the WM Keyboard docs for “%1$s”</string>
+    <string name="ime_ai_tool_wikipedia_running">Looking up “%1$s” on Wikipedia…</string>
+    <string name="ime_ai_tool_wikipedia_done">Looked up “%1$s” on Wikipedia</string>
+    <string name="ime_ai_tool_define_word_running">Looking up “%1$s” in the dictionary…</string>
+    <string name="ime_ai_tool_define_word_done">Looked up “%1$s” in the dictionary</string>
+    <!-- %1$s is a language, such as Bengali. -->
+    <string name="ime_ai_tool_translate_running">Translating into %1$s…</string>
+    <string name="ime_ai_tool_translate_done">Translated into %1$s</string>
+    <!-- %1$s is a conversion, such as "12 USD → EUR" or "5 mi → km". -->
+    <string name="ime_ai_tool_convert_running">Converting %1$s…</string>
+    <string name="ime_ai_tool_convert_done">Converted %1$s</string>
+    <!-- %1$s is an expression, such as 18% of 2450. -->
+    <string name="ime_ai_tool_calculate_running">Working out %1$s…</string>
+    <string name="ime_ai_tool_calculate_done">Worked out %1$s</string>
+    <string name="ime_ai_tool_name_calendar_events">Your calendar</string>
+    <string name="ime_ai_tool_name_search_notes">Your notes</string>
+    <string name="ime_ai_tool_name_search_snippets">Your snippets</string>
+    <string name="ime_ai_tool_name_search_clipboard">Your clipboard</string>
+    <string name="ime_ai_tool_name_current_location">Your location</string>
+    <string name="ime_ai_tool_name_add_calendar_event">Add to calendar</string>
+    <string name="ime_ai_tool_name_add_note">New note</string>
+    <string name="ime_ai_tool_name_remember">Memory</string>
+    <string name="ime_ai_tool_name_forget">Forget</string>
+    <string name="ime_ai_tool_name_set_alarm">Alarm</string>
+    <string name="ime_ai_tool_name_start_timer">Timer</string>
+    <string name="ime_ai_tool_name_open_app">Open an app</string>
+    <string name="ime_ai_tool_name_media_control">Media control</string>
+    <string name="ime_ai_tool_name_send_to_pc">Send to computer</string>
+    <!-- %1$s is a date, or two joined by a dash. -->
+    <string name="ime_ai_tool_calendar_events_running">Reading your calendar for %1$s…</string>
+    <string name="ime_ai_tool_calendar_events_done">Read your calendar for %1$s</string>
+    <string name="ime_ai_tool_search_notes_running">Searching your notes for “%1$s”…</string>
+    <string name="ime_ai_tool_search_notes_done">Searched your notes for “%1$s”</string>
+    <!-- %1$s is what the model searched for. -->
+    <string name="ime_ai_tool_search_snippets_running">Searching your snippets for “%1$s”…</string>
+    <string name="ime_ai_tool_search_snippets_done">Searched your snippets for “%1$s”</string>
+    <!-- %1$s is what the model searched for. -->
+    <string name="ime_ai_tool_search_clipboard_running">Looking through your clipboard for “%1$s”…</string>
+    <string name="ime_ai_tool_search_clipboard_done">Looked through your clipboard for “%1$s”</string>
+    <!-- %1$s is the event's title. -->
+    <string name="ime_ai_tool_add_calendar_event_running">Adding “%1$s” to your calendar…</string>
+    <string name="ime_ai_tool_add_calendar_event_done">Added “%1$s” to your calendar</string>
+    <!-- %1$s is the note's title. -->
+    <string name="ime_ai_tool_add_note_running">Saving the note “%1$s”…</string>
+    <string name="ime_ai_tool_add_note_done">Saved the note “%1$s”</string>
+    <!-- AI memory. %1$s is the start of the fact the model saved, such as "Lives in Dhaka". -->
+    <string name="ime_ai_tool_remember_running">Saving “%1$s” to memory…</string>
+    <string name="ime_ai_tool_remember_done">Remembered “%1$s”</string>
+    <!-- %1$s is a memory's number or words from it. -->
+    <string name="ime_ai_tool_forget_running">Forgetting “%1$s”…</string>
+    <string name="ime_ai_tool_forget_done">Forgot “%1$s”</string>
+    <!-- The line under an answer when the model saved a fact about the user. A fact follows it. -->
+    <string name="ime_ai_memory_saved">Saved to memory</string>
+    <!-- The same, when the model changed a fact it had saved before. -->
+    <string name="ime_ai_memory_updated">Memory updated</string>
+    <!-- The same, after the user pressed Undo on it. -->
+    <string name="ime_ai_memory_undone">Taken back</string>
+    <!-- Takes the save back: deletes the new memory, or puts the old wording back. -->
+    <string name="ime_ai_memory_undo">Undo</string>
+    <!-- %1$s is a time of day, such as 07:30. -->
+    <string name="ime_ai_tool_set_alarm_running">Setting an alarm for %1$s…</string>
+    <string name="ime_ai_tool_set_alarm_done">Set an alarm for %1$s</string>
+    <!-- %1$s is a length of time, such as 10m. -->
+    <string name="ime_ai_tool_start_timer_running">Starting a %1$s timer…</string>
+    <string name="ime_ai_tool_start_timer_done">Started a %1$s timer</string>
+    <!-- %1$s is an app's name. -->
+    <string name="ime_ai_tool_open_app_running">Opening %1$s…</string>
+    <string name="ime_ai_tool_open_app_done">Opened %1$s</string>
+    <!-- %1$s is the start of what was sent. -->
+    <string name="ime_ai_tool_send_to_pc_running">Sending “%1$s” to your computer…</string>
+    <string name="ime_ai_tool_send_to_pc_done">Sent “%1$s” to your computer</string>
+    <string name="ime_ai_tool_name_read_image_text">Reading a picture</string>
+    <string name="ime_ai_tool_name_reverse_image_search">Search by picture</string>
+    <!-- %1$s is the picture's number in the chat, such as 2. -->
+    <string name="ime_ai_tool_read_image_text_running">Reading the text in picture %1$s…</string>
+    <string name="ime_ai_tool_read_image_text_done">Read the text in picture %1$s</string>
+    <string name="ime_ai_model_reads_pictures">Reads pictures</string>
+    <string name="ime_ai_tool_name_describe_image">Looking at a picture</string>
+    <string name="ime_ai_tool_describe_image_running">Looking at picture %1$s…</string>
+    <string name="ime_ai_tool_describe_image_done">Looked at picture %1$s</string>
+    <string name="ime_ai_tool_reverse_image_search_running">Searching the web by picture %1$s…</string>
+    <string name="ime_ai_tool_reverse_image_search_done">Searched the web by picture %1$s</string>
+    <!-- The chat composer's picture sources (#698), now in its "+" menu. -->
+    <string name="ime_ai_chat_picture_clipboard">Copied picture</string>
+    <string name="ime_ai_chat_picture_screenshot">Newest screenshot</string>
+    <string name="ime_ai_chat_picture_no_clip">No picture in the clipboard history</string>
+    <string name="ime_ai_chat_picture_no_shot">No screenshot on this phone</string>
+    <string name="ime_ai_chat_picture_no_permission">Allow access to your pictures to add a screenshot</string>
+    <string name="ime_ai_chat_picture_unreadable">That picture could not be read</string>
+    <string name="ime_ai_chat_picture_item_desc">Picture</string>
+    <string name="ime_ai_chat_picture_remove_desc">Remove picture</string>
+    <!-- The chat composer's "+" menu (#882): its button, and the buttons in it, named by a long press. -->
+    <string name="ime_ai_chat_attach_menu_desc">Add pictures, files and text</string>
+    <string name="ime_ai_chat_attach_image">Pictures from the gallery</string>
+    <string name="ime_ai_chat_attach_file">A file</string>
+    <string name="ime_ai_chat_attach_photo">Take a photo</string>
+    <string name="ime_ai_chat_attach_full">No room for more on this message</string>
+    <string name="ime_ai_chat_attach_no_picker">This phone has nothing to pick that with</string>
+    <string name="ime_ai_chat_photo_no_permission">Allow the camera to take a photo</string>
+    <string name="ime_ai_chat_file_too_big">That file is too big to send (14 MB at most)</string>
+    <string name="ime_ai_chat_file_unreadable">That file could not be read as text, sound, video or PDF</string>
+    <string name="ime_ai_chat_file_remove_desc">Remove file</string>
+    <!-- The chat's steps before an answer (#882): the folded reasoning, and a tool call opened up. -->
+    <string name="ime_ai_chat_reasoning">Reasoning</string>
+    <!-- %1$s is the tool's own name as the model calls it, such as web_search. -->
+    <string name="ime_ai_chat_tool_call">%1$s call</string>
+    <string name="ime_ai_chat_tool_arguments">Arguments</string>
+    <string name="ime_ai_chat_tool_output">Output</string>
+    <!-- The chat composer's Reasoning switch (#882), as TalkBack reads its state. -->
+    <string name="ime_ai_chat_reasoning_on_desc">The model reasons before it answers</string>
+    <string name="ime_ai_chat_reasoning_off_desc">The model answers without reasoning</string>
+    <!-- The chat list (#882): picking several chats with a long press, and renaming one. -->
+    <plurals name="ime_ai_chat_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <string name="ime_ai_chat_delete_selected">Delete the selected chats</string>
+    <string name="ime_ai_chat_rename">Rename</string>
+    <string name="ime_ai_chat_rename_title">Rename chat</string>
+    <!-- %1$s is the chat's title. -->
+    <string name="ime_ai_chat_rename_desc">Rename %1$s</string>
+    <string name="ime_ai_chat_rename_hint">The chat\'s new name</string>
+    <!-- The chat's rename_chat tool (#882): its record, and the card asking the user to accept the name. %1$s is the name. -->
+    <string name="ime_ai_tool_name_rename_chat">Rename chat</string>
+    <string name="ime_ai_tool_rename_chat_running">Renaming the chat to “%1$s”…</string>
+    <string name="ime_ai_tool_rename_chat_done">Renamed the chat to “%1$s”</string>
+    <string name="ime_ai_chat_rename_ask">Rename this chat to “%1$s”?</string>
+    <string name="ime_ai_chat_rename_accept">Accept</string>
+    <string name="ime_ai_chat_rename_decline">Decline</string>
+    <string name="ime_ai_chat_error_only_reasoning">The model spent its whole answer reasoning and wrote no reply. Try again, or turn Reasoning off.</string>
+    <!-- Modes and answer formats on both chats' message box. -->
+    <string name="ime_ai_chat_mode_desc">Mode</string>
+    <string name="ime_ai_chat_mode_chat">Chat</string>
+    <string name="ime_ai_chat_mode_research">Deep research</string>
+    <string name="ime_ai_chat_mode_summarize">Summarize</string>
+    <string name="ime_ai_chat_mode_compare">Compare</string>
+    <string name="ime_ai_chat_format_desc">Answer format</string>
+    <string name="ime_ai_chat_format_auto">Auto format</string>
+    <string name="ime_ai_chat_format_plain">Plain text</string>
+    <string name="ime_ai_chat_format_markdown">Markdown</string>
+    <string name="ime_ai_chat_format_bullets">Bullet points</string>
+    <string name="ime_ai_chat_format_table">Table</string>
+    <string name="ime_ai_chat_format_json">JSON</string>
+    <string name="ime_ai_chat_format_code">Code</string>
+    <string name="ime_ai_chat_composer_hint_research">What should I research?</string>
+    <string name="ime_ai_chat_composer_hint_summarize">A link or text to summarize</string>
+    <string name="ime_ai_chat_composer_hint_compare">What should I compare?</string>
+    <string name="ime_ai_research_needs_chat_model">Deep research can\'t use Brave Answers, which takes one message and searches by itself. Pick another model.</string>
+    <string name="ime_ai_research_needs_search">Deep research needs a web search provider. Set one up in the search tool\'s settings.</string>
+    <string name="ime_ai_research_declined">You turned down the research plan. Retry to plan it again, or ask it another way.</string>
+    <string name="ime_ai_research_nothing_found">Deep research found no search results.</string>
+    <string name="ime_ai_tool_name_research_plan">Research plan</string>
+    <string name="ime_ai_tool_research_plan_running">Planning research on “%1$s”…</string>
+    <string name="ime_ai_tool_research_plan_done">Planned research on “%1$s”</string>
+    <string name="ime_ai_tool_name_research_review">Gap check</string>
+    <string name="ime_ai_tool_research_review_running">Looking for what is still missing on “%1$s”…</string>
+    <string name="ime_ai_tool_research_review_done">Checked what is missing on “%1$s”</string>
+    <string name="ime_ai_research_plan_ask">Research these questions?</string>
+    <string name="ime_ai_research_plan_start">Start</string>
+    <string name="ime_ai_research_plan_cancel">Cancel</string>
+    <string name="ime_ai_research_plan_declined">Plan turned down</string>
+    <string name="ime_ai_chat_follow_ups_desc">Suggested next questions</string>
+    <!-- Sharing an answer as a file. -->
+    <string name="ime_ai_chat_share">Share</string>
+    <string name="ime_ai_chat_share_markdown">Markdown file</string>
+    <string name="ime_ai_chat_share_pdf">PDF</string>
+    <string name="ime_ai_chat_share_text">Text</string>
+    <string name="ime_ai_chat_share_failed">Couldn\'t make the file.</string>
+</resources>

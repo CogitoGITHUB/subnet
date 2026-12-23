@@ -1,0 +1,14 @@
+[package]
+name = "console-orchestrator"
+version = "0.1.0"
+edition = "2021"
+description = "Runs and coordinates the agents of the console"
+
+[lib]
+name = "console_orchestrator"
+path = "src/lib.rs"
+
+[dependencies]
+runfile = { path = "../../../runfile" }
+surrealdb = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }

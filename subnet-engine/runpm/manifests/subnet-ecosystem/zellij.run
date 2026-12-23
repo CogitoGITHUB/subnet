@@ -1,0 +1,59 @@
+title start
+kind: package
+zellij
+title end
+
+summary start
+Build and install zellij independently from /subnet-engine/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: zellij.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console/multiplexer/zellij
+origin end
+
+forge start
+  stage start
+  zellij
+    cargo build
+      --release
+      --no-default-features
+      --features web_server_capability
+      --target-dir target
+      --manifest-path Cargo.toml
+      --bin zellij
+  stage end
+  stage start
+  zellij-ai
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+      -p zellij-ai
+      --bin zellij-ai
+  stage end
+forge end
+
+deliver start
+  target/release/zellij
+    -> bin/zellij
+  target/release/zellij-ai
+    -> bin/zellij-ai
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

@@ -1,0 +1,350 @@
+---
+title: "Utility tools"
+description: "Calculator, unit and currency converters, a symbol picker, QR and password generators, a text repeater, and a typing-speed test: eight related tools, seven of them entirely offline."
+sidebar:
+  order: 12
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+This page covers eight tools that share a theme: arithmetic, conversion and generation. The toolbox draws every tool as one ranked grid with no sections, so the split shows up on the <SettingsPath path="Tools" /> screen instead. A scientific **Calculator**, a **Unit converter**, a **Special symbols** picker, a **QR code generator**, a **Password generator** and **Text repeat** sit under **Create and convert**, alongside **Typing speed test**, which measures rather than generates but lands in the same group. **Currency converter** is filed under **Online tools**, because it's the only one that has to touch the network for live exchange rates. The other seven run their math or generation entirely on the device.
+
+<PhoneFrame caption="The Calculator panel: live expression and result, the scientific function row, and the custom digit keypad.">
+  <Shot id="tools/calculator-panel" alt="The Calculator panel: live expression and result, the scientific function row, and the custom digit keypad." />
+</PhoneFrame>
+
+For Wikipedia, web/image search, and the AI writing tools (also reachable from the toolbox but documented on their own pages), see [Search, Wikipedia & dictionary](/tools/search/) and [AI tools](/tools/ai/). For what the toolbar and toolbox are and how pinning works, see [The toolbar](/tools/overview/).
+
+## Doing the math
+
+Open **Calculator** from the toolbar or toolbox. It isn't pinned by default. On a hardware keyboard, double-tap <KeyCap>Ctrl</KeyCap> for the [leader key](/reference/shortcuts/), then press <KeyCap>L</KeyCap>.
+
+The panel's header holds eight tabs: **Calculator**, **Scientific**, **Equations**, **Constants**, **Formulas**, **Graph**, **Chart** and **Elements**. It always opens on **Calculator**, the plain calculator described here; the other seven are [math pages](#math-pages) a tap away. In a [floating box](/tools/overview/#tools-in-a-floating-box) or full screen the tabs are a row above the page. A box too short for them shows the plain calculator alone, and the tabs appear once you make it taller. Added in 0.6.8 (#1574).
+
+The panel evaluates your expression live as you type. It takes `+ - × ÷ * / mod % ^ ( )`, implicit multiplication (`2π`, `3(4+1)`), and the constants `π`/`pi` and `e`. A scrolling function row offers `C`, `sin`, `cos`, `tan`, `π`, `e`, `^`, `√`, `ln`, `log` (base 10), `abs` and `mod` as one-tap chips. Typed out by name, `asin`/`acos`/`atan`/`sinh`/`cosh`/`tanh`/`sqrt`/`cbrt`/`exp`/`floor`/`ceil`/`round` all work too. A trailing `%` reads the way it does on a pocket calculator: added or subtracted it is a share of what came before, so `100+20%` is `120` and `1500-20%` is `1200`, and a second one compounds on the new total. On its own, or multiplied and divided, it is a plain hundredth: `20%` is `0.2`, `100×20%` is `20`, `100÷20%` is `500`. Wrap it in brackets to force that reading where you don't want the share: `100+(20%)` is `100.2`. A `%` followed by a number is modulo, same as `mod`. Permutations and combinations use the keypad shorthand, `5p3` and `4c2`.
+
+- The **deg**/**rad** chip in the scrolling function row flips trig between degrees and radians, and remembers your choice.
+- **=** replaces the expression with its result, so `12*4` becomes `48` and the next thing you type carries on from that number.
+- An **Insert** chip appears next to the live result whenever it evaluates successfully, and types the formatted number at the cursor.
+- Opening Calculator from a [smart chip](/smart/chips/) (the inline `96` that appears when you type `12*8` on the strip) prefills the expression with what you already typed.
+- **=** and **Insert** work the same on a [sum with units](#sums-with-units): `=` leaves `1.824 m` in the display, and **Insert** types it.
+
+The custom keypad (`7 8 9 ÷ ⌫`, `4 5 6 × (`, `1 2 3 − )`, `0 . % + =`, or `1 2 3` on top with **Phone layout**) replaces the letter rows entirely while the panel is open. There's nothing to type past what the calculator itself accepts.
+
+The expression has a caret. On an empty display it sits after the `0`, where the digits will appear. Tap between two characters to put it there, and the next key, function or backspace works at that spot, so a wrong digit early in a long sum can be fixed without deleting back to it. A hardware keyboard's arrow keys move it too, and a long press selects, so the next key replaces the selection. `C` and `=` still work on the whole expression. Added in 0.6.8 (#1536).
+
+On a phone turned sideways there's no room for a row of chips over the keypad, so the functions move beside it instead: `C`, the eleven functions and the **deg**/**rad** toggle become keys, four to a row, to the keypad's left.
+
+### Math pages
+
+The seven tabs after **Calculator** work entirely on the device. What you leave on them (the memory, a half-filled formula, the graph's functions, the chart's numbers, the open element) is still there when you come back, until the keyboard restarts. The lines on [**Equations**](#equations) are kept for good.
+
+**Scientific** shows the same expression and result as the calculator, caret included, over a bigger keypad: `sin`, `cos`, `tan`, `ln`, `log`, `x²`, `xʸ`, `√`, `x!`, `π`, `e`, `x⁻¹`, `|x|`, `nPr`, `nCr`, `mod`, `%`, `eˣ`, `10ˣ` and `×10ˣ`, beside the digits and operators. The chips above the keys are:
+
+- **2nd**, which turns the trig keys into their inverses (`sin⁻¹` and so on), `x²` into `x³` and `√` into `∛`.
+- **hyp**, which turns the trig keys into `sinh`, `cosh` and `tanh`. With **2nd** as well they become the inverse hyperbolic functions.
+- **deg**/**rad**, the same switch as on the calculator.
+- **MC**, **MR**, **M+** and **M−**, a memory. **M+** adds the current result to it, **M−** takes it away, **MR** types the stored number at the caret and **MC** empties it.
+
+With [**Write sums as on paper**](#options) on, this tab draws the sum the way you'd write it by hand. A division becomes a stacked fraction, `x^2` becomes x², `e^pi` is e with a raised π, and roots go under a bar. `abs`, `floor` and `ceil` get their own bars, `asin` reads sin⁻¹, and `5C2` puts its numbers either side of the C. It draws exactly what gets worked out: `1/2x` shows as ½ followed by x, because the calculator goes from left to right. The caret sits inside the drawing and is as tall as the text around it. Tap any part to move it there; keys, backspace and a hardware keyboard's arrows work at that spot. A small □ marks a missing value, such as the bottom of a fraction you've just started. Brackets that the drawing makes unnecessary are hidden, but come back while the caret is inside them. If the answer is a fraction, a square root or a multiple of π, it's shown that way next to its decimals, such as 3/4 = 0.75, unless you typed decimals or a percentage. **Insert** and **=** still use the decimal number. TalkBack reads the sum as maths, "e to the power of π", and offers actions to move the caret back and forward. Added in 0.6.8 (#1574).
+
+The factorial works on fractions too, through the gamma function: `0.5!` is about `0.886`. Typed by name, `asinh`, `acosh` and `atanh` work on the calculator page as well.
+
+**Constants** lists about 80 constants in seven groups: maths (π, e, the golden ratio, γ and others), universal (c, G, h, ħ, g₀), electromagnetic, atomic and nuclear, physico-chemical (Avogadro, Boltzmann, the gas constant, Faraday, molar volume), astronomy, and everyday values such as the density and specific heat of water. Physical values are the CODATA 2022 recommended ones, and those the SI fixes by definition are marked **exact**. Tap a row to type the value and its unit into the app, for example `6.62607015 × 10⁻³⁴ J·s`. The calculator button at the end of the row puts the number into the calculator's expression instead and switches to that tab. **Search** opens a box in the header that the letter rows type into, and searches every group by name, symbol or unit.
+
+**Formulas** has about 100 fill-in formulas under eight topics: algebra, geometry, trigonometry, mechanics, electricity, waves and light, heat, and chemistry (moles, concentration, dilution, the gas laws, pH and more). Pick one, type the values you know into its fields with the keypad beside them, and the answer appears with its unit. Any quantity can be the one worked out: tap its symbol, so `v = u + a·t` also gives `t` from `v`, `u` and `a`. Where an equation has two answers, as a quadratic in time does, the formula gives the smallest positive one. Fields such as g, G, h, c and R start filled with the standard value, and angles are in degrees. **Insert** types the answer, such as `4.75 s`. **Insert with formula** types the formula with your numbers in it as well, such as `v = 3 + 2·4.75 = 12.5 m/s`.
+
+**Graph** plots up to four functions of `x`, each in its own colour. Tap a function's chip to edit it, or the add chip for a new one: a keypad with `x`, the trig and log functions and the digits opens in place of the graph. Drag to move around, pinch or use the buttons on the right to zoom, and the target button fits the view to the curves again. Tap the graph to read every function's value at that `x`, and **Insert** in that box to type the values. **Table** lists the values in steps across the view, and **Insert table** types it as tab-separated rows that paste into a spreadsheet. Trig follows **deg**/**rad**: in degrees the view starts one full turn either way, in radians about three.
+
+**Chart** draws a bar, line or pie chart. **Paste** reads the clipboard, either a list of numbers (`3, 5, 2.5`, or one a line) or a table with a label and a number on each line, as copied from a spreadsheet. **Type** opens a keypad for entering numbers by hand. Under the chart are the count, sum, mean, median, minimum and maximum, and **Insert figures** types them.
+
+### Equations
+
+**Equations** is a page of lines, up to 60 of them. Each shows its answer underneath as you type, and a line can use anything set on the lines above it. A line can be:
+
+- **A sum**, such as `5 + 4`. Its answer takes the name shown at the start of the line, so line 1's answer is `r1` and `r1 × 2` on a later line comes to 18. Tap a line's name to type it where the caret is. `ans` is the last answer above.
+- **A value**, such as `a = 5`. Names can have digits and underscores, like `v_0`. Built-in names such as `e`, `pi` and `sin` can't be given another value.
+- **A function**, such as `f(x) = x^2 + 1` or `area(w, h) = w h`. A later line can use `f(3)`, or solve `f(x) = 5`.
+- **An equation** with one name that has no value yet, such as `2x + 1 = 7` or `x = cos(x)`. It's solved for that name. `F = m a` gives `a` once `F` and `m` have values above it, and with all three known the line says whether the two sides are equal.
+
+Where both sides are linear or quadratic in the unknown, the solution comes from its formula and is also written as a fraction or square root, such as `x = (1 + √5)/2 ≈ 1.61803399`. The note under it says when that's the only solution, when it counts twice, and when no value or no real number works. Every other equation is searched from −1000 to 1000, in steps of 0.25. If nothing turns up there, a coarser search looks for one solution as far out as ±10⁴⁰. The note says what was searched and how many solutions were found, because others can lie outside that range and two very close together can be missed. At most eight are listed, the ones nearest 0.
+
+To search somewhere else, or to keep only some answers, add a range after the equation: `sin(x) = 0.5 [0, 360]` gives 30 and 150 in degrees. A shorter range is searched in smaller steps.
+
+The keypad's keys for names and functions put a `·` after another name, because `xy` without one would be a single name. **abc** switches to letters, with **⇧** for a capital, and **[ ]** opens and closes a range. The arrows move between lines and along the one you're on. A hardware keyboard types on the lines too: <KeyCap>Enter</KeyCap> goes to the next line and <KeyCap>↑</KeyCap> and <KeyCap>↓</KeyCap> move between them. The **✕** at the end of the current line deletes it.
+
+The chips above the lines act on the current line or the whole page:
+
+- **Insert** types the line's answer into the app, and **Insert all** every line with its answer.
+- **Graph** opens the **Graph** tab with a function of one value, or with the two sides of an equation, which cross at its solutions. It replaces the functions already there, and the new ones can use the page's values.
+- **Save** keeps the line under a name you type. **Saved** lists what you've kept: tap one to put it on the page, or delete it with its bin button.
+- **deg**/**rad** is the same switch as on the calculator, and **Clear** empties the page without touching the saved formulas.
+
+The lines and saved formulas stay on the device and are part of a [backup](/privacy/backup/), but [sync](/privacy/backup/#sync-between-devices) leaves them out. Before the first unlock after a restart the page starts empty and nothing on it is kept. A line that would take too much work, such as functions that call each other thousands of times, reads "Too complex to work out", and the keyboard carries on as normal. Added in 0.6.8 (#1574).
+
+### Periodic table
+
+**Elements** shows all 118 elements in the standard layout, with the lanthanides and actinides in two rows below the main table. It scrolls sideways, and up and down too when the panel is short. Each element is coloured by its kind, with a key in the gap at the top of the table. When the rows are tall enough, atomic numbers show as well.
+
+Tap an element for a short description, its atomic number, standard atomic weight, electron configuration, electronegativity on the Pauling scale, melting and boiling points in kelvin and degrees Celsius, and density (in g/L for gases). **Insert symbol** and **Insert name** type those into the app, and tapping a value types it. The calculator button beside the atomic weight and electronegativity puts the number into the calculator instead.
+
+Atomic weights come from [Wikidata](https://www.wikidata.org/), and everything else from the [PubChem periodic table](https://pubchem.ncbi.nlm.nih.gov/periodic-table/). Nothing is estimated to fill a gap. A value reads **No agreed value** when the source has none. Melting points, boiling points and electron configurations are also checked against other sources, and left out where those disagree, as with the boiling point of radium. Elements such as technetium have no standard atomic weight. Those show the mass number of one isotope where both sources give the same one. Electron configurations that nobody has measured, for elements 109 to 118, are marked as predicted. Added in 0.6.8 (#1574).
+
+### Sums with units
+
+The calculator also does sums with units in them, through [Numbat](https://numbat.dev), a calculator language built for physical units. `3 km/h * 20 min` comes to `1 km`, `5 ft + 30 cm -> m` to `1.824 m`, `500 W * 3 h -> kWh` to `1.5 kWh` and `1 GiB / (10 Mbit/s)` to about `859 s`. Physical constants have their names, so `c * 2 s -> km` is how far light goes in two seconds, and dates count too: `now() + 3 weeks`, or `date("2026-12-25") - now() -> days`. Units that don't go together, like metres plus seconds, say so instead of answering.
+
+- **Convert with `->`**, `→` or `to`. At the end of a sum, `in`, `into` and `as` work too, so `5 ft + 30 cm in m` is the same sum. Anywhere else Numbat reads `in` as inches.
+- **Write the units out or short**: `ft`, `feet` and `foot` are one unit. Units sit next to their number with a space, and two side by side multiply, so `2 h 30 min` is not two and a half hours: write `2 h + 30 min`.
+- **Money counts as a unit** too, at the exchange rates the [Currency converter](#converting-units-and-currencies) last fetched, or the ones you [pasted](#rates-without-a-connection): `10 USD * 3 -> BDT` works offline with those rates. Numbat never fetches rates of its own.
+- **Temperatures stay with the unit converter.** Numbat has no `°C` or `°F`, so a sum with one in it gets "For temperatures, use the unit converter".
+
+Plain arithmetic never goes near Numbat: anything the calculator could already work out is answered at once, exactly as before. Numbat is a feature library of about 2 MB that comes the first time a sum with units needs it, from Google Play or the app's own release page, and is listed under [Feature libraries](/privacy/offline/#feature-libraries) like the others. Until it's there the display reads "Getting the calculator units library…". The keypad has no letters, so a sum with units reaches the calculator from a [smart chip's](/smart/chips/#sums-with-units) gear or a hardware keyboard.
+
+### Options
+
+<SettingsPath path="Tools / Calculator / Options" />
+
+- **Suggestion chip**: shows whether Calculate as you type is on and opens [Smart chips](/smart/chips/), where the switch lives.
+- **Degrees**: on by default. Off switches trig functions to radians.
+- **Phone layout**: off by default. It puts 1 2 3 on the keypad's top row, like a dialer and the [numpad](/tools/text-editing/), instead of 7 8 9 like a desk calculator. The operator keys stay where they are.
+- **Write sums as on paper**: off by default. The [Scientific](#math-pages) and [Equations](#equations) tabs show fractions stacked, powers raised and roots under a bar instead of one line of text. The **Calculator** tab stays as it is. Added in 0.6.8 (#1574).
+- **Result precision**: a slider from 0 to 12 decimal places, defaulting to **8**. Trailing zeros are stripped either way, and this same setting shapes the unit converter's output below.
+
+## Converting units and currencies
+
+**Unit converter** and **Currency converter** share a layout: category or currency chips up top, a swap icon between the two sides, a live result, and the same digit keypad. Only one of them touches the network. That keypad is simpler than Calculator's, just digits, a decimal point and backspace, because neither converter evaluates an expression. With **Temperature** picked, the Unit converter's keypad also has a **±** key for amounts below zero, and a hardware keyboard's `-` works at the start of the amount. The amount has a caret like the calculator's: tap inside it to change one digit and leave the rest.
+
+When the panel is short, for instance with the key rows back under it while the focus switch sends them to the app's field, the chip rows above the keypad draw smaller so the keypad keeps keys big enough to hit, rather than taking all of the squeeze itself. The calculator's function row does the same.
+
+<PhoneFrame side caption="The Unit converter panel: category chips, From/To unit rows, the swap icon, and the shared digit keypad.">
+  <Shot id="tools/unit-converter-panel" alt="The Unit converter panel: category chips, From/To unit rows, the swap icon, and the shared digit keypad." />
+</PhoneFrame>
+
+**Unit converter** covers 14 categories, all converted locally: length, mass, temperature, area, volume, speed, time, data, energy, power, pressure, angle, frequency, and fuel economy. Pick a category. Pick a From and a To unit. Type a value, then tap **Insert**. The panel remembers the unit pair you used last *per category*, so switching to Volume and back to Length restores each one's own last pair rather than sharing a single memory slot. Volume has centilitres (`cL`) beside millilitres and litres.
+
+**Currency converter** needs live exchange rates. It fetches from `open.er-api.com` (roughly 160 currencies, updated daily) and falls back to `frankfurter.dev` (European Central Bank, roughly 30 currencies) if that fails. The F-Droid edition starts from the jsDelivr `currency-api` instead (about 340 codes, coins included, published as open data), with Frankfurter behind it, so a fresh install there reaches only sources that are free software. The others stay one setting away. None of them needs a key. Rates are quoted against USD and cross-converted locally, so one fetch covers every pair. A refresh icon on the panel forces a new fetch. Otherwise it only refetches once the cached rates are older than the refresh interval set below, and that cache doesn't survive the keyboard process restarting, so the first open after a while can show a brief "Downloading the exchange rates…" message. A line above the keypad says how old the rates in use are.
+
+<PhoneFrame side caption="The Currency converter panel: a From/To currency pair, live converted amount, and the refresh icon.">
+  <Shot id="tools/currency-converter-panel" alt="The Currency converter panel: a From/To currency pair, live converted amount, and the refresh icon." />
+</PhoneFrame>
+
+The currency picker pins 15 common codes to the front of the list: USD, EUR, BDT, GBP, INR, JPY, CNY, AUD, CAD, SGD, AED, SAR, MYR, TRY, PKR. Everything else the current rate table has follows, sorted alphabetically.
+
+To get to one without scrolling, tap the magnifier at the end of the From or To row and type (new in 0.6.9). A code (`cad`), a name (`canadian`), a sign (`€`) or an everyday word (`rmb`, `quid`) finds it, and <KeyCap>Enter</KeyCap> takes the first in the list. Picking the currency that's already on the other side swaps the two. The search needs the keyboard's own keys, so the floating box doesn't have it.
+
+**Cryptocurrency** rides in the same panel. With coins on (they are by default) the picker grows a **Crypto** section between the pinned codes and the alphabetical tail. Picking a coin on either side converts against it exactly like a currency. Coin prices come from `api.coinbase.com`, with the jsDelivr `currency-api` behind it and CoinGecko as the other choice (the F-Droid edition starts from `currency-api` alone), and they're only fetched when you actually pick a coin or type a coin amount. Coin results keep far more of the number than the two decimals a currency gets, since a fraction of a bitcoin at two decimals is just `0.00`. In the panel that means up to twelve decimal places with the trailing zeros stripped. The inline strip chip settles for five significant digits instead, because it has a chip's worth of room.
+
+### Rates without a connection
+
+The keyboard can also convert at rates your browser downloaded. This is the only way to rates in the [offline build](/privacy/offline/#exchange-rates), and a fallback everywhere else, for when no source answers.
+
+1. Open the converter and tap **Paste rates** (on the offline build it's also the paste icon beside the result), or find the **Pasted rates** group on the tool's settings page.
+2. Open one of the listed pages in your browser, or copy its link. currency-api lists the most currencies, and coins too. ExchangeRate-API has about 160 currencies; Frankfurter and AllRatesToday have about 30.
+3. Select everything on the page and copy it.
+4. Come back and tap **Paste rates**.
+
+The keyboard makes no request in any of this. The browser opens the page, and the keyboard reads the clipboard only when you tap **Paste rates**. It recognises each source by the shape of its data, reads only currencies that exist, and refuses anything else with a reason: a web page instead of the data, the link instead of its page, half a page, or rates for a currency other than USD. A Coinbase exchange rates page in USD works too. After a paste, the page is taken out of the clipboard history unless you pinned it there. It stays on the clipboard itself.
+
+Pasted rates feed everything that converts money: the panel, currency chips, sums with units and the AI chat's currency tool. They stay until you paste newer ones or delete them, also after a restart. The line above the keypad shows the date the source gives and how many days old that is. A source without a date, such as Coinbase, gets the day you pasted it, and the line says so. Tap the line to paste again.
+
+In builds that can go online, pasted rates only fill in when there's nothing newer. Rates fetched on the same day or later are always used instead, so a pasted table never holds back a fresh one. A currency chip that answers from pasted rates also starts a fetch if **Fetch rates as you type** is on, and waits half an hour after a failed one before it tries again.
+
+Both converters are also reachable inline. Typing `1 ft`, `150 usd` or `1 usd to cad` on the strip offers a [smart chip](/smart/chips/) with the converted amount, and the sliders icon at the end of the chip opens the matching panel with the category or pair already set. That inline mechanism is covered on the smart chips page, not here.
+
+### Options
+
+<SettingsPath path="Tools / Unit converter / Options" />
+
+- **Suggestion chip**: shows whether Convert as you type is on and opens [Smart chips](/smart/chips/), where the switch lives.
+- **Units and currency as tabs**: off by default. On, the Unit converter and Currency converter panels each carry a **Units** and a **Currency** tab at the top, so you can move to the other converter without going back to the toolbox, the way the GIF and sticker panels switch. They stay two tools: each still has its own button and opens on its own tab. The tabs only show while both tools are switched on. The same switch is under both tools' options.
+- **Feet and inches**: on by default. Anything converting into feet is read as feet plus inches, so 1 metre comes back as `3 ft 3.37 in` rather than `3.2808399 ft`. Turn it off for the plain decimal.
+
+<SettingsPath path="Tools / Currency converter / Options" />
+
+- **Suggestion chip**: shows whether Convert as you type is on and opens [Smart chips](/smart/chips/), where the switch lives.
+- **Fetch rates as you type**: on by default, off in the F-Droid edition. On, a currency chip fetches the rates it needs as soon as you type an amount. Off, the chip reads **Get the rate** and fetches nothing until you tap it. The panel fetches when you open it either way, and rates the keyboard already has convert with no fetch.
+- **Decimal places**: a slider from 0 to 6, defaulting to **2**.
+- **Write the result as**: how a currency chip names the currency it converted into. **Name** (the default) writes `96.04 Rupee`, **Symbol** writes `₹96.04` and **Code** writes `96.04 INR`. A currency with no symbol of its own falls back to its code, and coins keep their ticker whichever you pick.
+- **Refresh rates every**: a slider from 1 to 48 hours, defaulting to **6**. Upstream rates only update about once a day, so anything under 24 hours mostly changes how soon a *failed* fetch gets retried.
+- **Currency rates from**: a [provider list](/tools/providers/) of where fiat rates come from, best first: ExchangeRate-API, Frankfurter, AllRatesToday (European Central Bank reference rates, rebased to USD), Coinbase and the jsDelivr currency-api. The tool asks the first one that is on and the next only when it fails. Drag to reorder, switch a source off, or add one back. It starts with ExchangeRate-API then Frankfurter, or currency-api then Frankfurter in the F-Droid edition. Switch every source off and nothing is fetched.
+
+<SettingsPath path="Tools / Currency converter / Pasted rates" />
+
+- **Paste rates**: see [Rates without a connection](#rates-without-a-connection). **Get the links** lists the pages, each with a button to open it and one to copy its link. **Paste** reads the page you copied. The line under the title says how old the pasted rates are. This group is at the Advanced settings depth, except in the offline build, where it always shows.
+- **Delete the pasted rates**: shown while there are some.
+
+<SettingsPath path="Tools / Currency converter / Cryptocurrency" />
+
+- **Convert coins**: on by default. Reads amounts like `1 btc` and shows the Crypto section on the panel.
+- **Coin decimal places**: a slider from Auto to 12, defaulting to **Auto**. On Auto the panel keeps up to twelve decimal places and trims the trailing zeros, and the inline chip keeps five significant digits. Pick a number instead and both work to that count.
+- **Refresh coin prices every**: a slider from 1 to 60 minutes, defaulting to **5**.
+- **Coin prices from**: the same kind of list for coins: Coinbase, the jsDelivr currency-api and CoinGecko. It starts with Coinbase then currency-api, or currency-api alone in the F-Droid edition.
+- **Coins**: a chip for each of the 40 coins the keyboard knows, 20 of them on to begin with, plus **Add a ticker** for anything else your source quotes. At least one coin always stays on.
+
+[Power saving mode](/typing/power-saving/) doesn't touch either converter's own network fetch. Its background-network toggle only forces off clipboard link previews, QR-scan link previews and dictionary auto-lookup, never the currency panel opening or refreshing. See [network policy](/privacy/network/) for what leaves the device and when.
+
+## Typing special symbols
+
+**Special symbols** is a tap-to-type picker for characters that are otherwise a hunt to find: fractions, real math operators, Greek letters, arrows, currency signs, super/subscripts, punctuation marks, shapes, and a Misc catch-all, plus four topics of their own:
+
+- **Stars**: ★ ☆ ✦ ✩ ✪ ✯, asterisks such as ✱ ✳ ✺ and florets such as ✿ ❀ ❁.
+- **Weather**: sun, cloud, rain, snow and lightning (☀ ⛅ ☔ ❄ ⚡), the moon's phases, and the units ° ℃ ℉.
+- **Music**: ♩ ♪ ♫ ♬, the accidentals ♭ ♮ ♯ 𝄪 𝄫, clefs, barlines, repeat signs and rests.
+- **Technical**: the keys macOS and keyboards print (⌘ ⌥ ⌃ ⇧ ⎋ ⏎ ⌫ ⌦ ⇥), media controls (⏯ ⏸ ⏹ ⏩) and other Miscellaneous Technical signs such as ⌀ ⌂ ⎈ ⏚.
+
+That makes thirteen categories. Every character in them is drawn by the fonts Android ships, so none shows as a box; a few, like ☀ and ⏩, come out in colour because the emoji font is the one that has them. Tap a category chip, then tap a symbol to type it exactly like a regular key.
+
+<PhoneFrame caption="The Symbols panel: category chips over an adaptive grid, with a Recents chip once you've used a few.">
+  <Shot id="tools/symbols-panel" alt="The Symbols panel: category chips over an adaptive grid, with a Recents chip once you've used a few." />
+</PhoneFrame>
+
+Every symbol you tap is remembered under a **Recents** chip at the front of the category row, capped at 24 and most recent first. A repeat tap moves a symbol back to the front instead of duplicating it. A few characters render invisibly, so they get a text label instead of a blank cell: non-breaking space shows as "NBSP", zero-width space as "ZWSP", zero-width joiner as "ZWJ".
+
+Swipe sideways to move between categories. The last chip, **Unicode**, is every character the phone knows, with a chip per Unicode block to jump to. Its **Search** chip finds a character by its English name or its code, so `right arrow` and `U+2192` both find `→`, and Chinese characters and Korean syllables come up by code only, since their names are only their codes. Hold a character there to read its code and name. To change a category, open the tool's settings and press it under **Your symbols**: type the symbols you want with a space between each, or press **Reset** for the built-in set.
+
+Hold a symbol to see it larger, with its relatives beside it: the double and long arrows by an arrow, the other case of a Greek letter, the subscript by a superscript. Slide to one and let go to type it. Letting go where you started types the symbol you held. In your own list, join the ones that belong together with `|`: `→|⇒|⟶` shows `→` in the grid and offers the other two when held.
+
+This tool is separate from the **symbol row** (off by default), a strip of one-tap characters that sits above the key grid and is covered under [Modes & the symbol row](/typing/modes/#the-symbol-row). That's a persistent row you configure once, while Special symbols is a picker you open on demand.
+
+### Options
+
+<SettingsPath path="Tools / Special symbols" />
+
+- **Clear recent symbols**: a single action. The row shows how many symbols are currently remembered, or "No recents yet".
+
+## Making a QR code
+
+**QR code generator** turns whatever you type into a scannable code and sends it as an image. Like the typing test below, it keeps the letter rows on screen instead of replacing them, because you type into it. Opening it seeds its own editable buffer with the focused field's text as a starting point. Opened from a clip's **QR code** button in the [clipboard](/tools/clipboard/), it starts from that clip's text instead. From there it's independent: your keystrokes route into the QR content rather than the field, and the field itself is never touched until you send.
+
+<PhoneFrame side caption="The QR generator panel: editable content line, live QR preview, and Send as image.">
+  <Shot id="tools/qr-generator-panel" alt="The QR generator panel: editable content line, live QR preview, and Send as image." />
+</PhoneFrame>
+
+The preview updates as you type, up to **Longest text** characters (500 to 4,000, default 2,000). Past that it replaces the code with "The text is too long for one QR code," followed by your current character count. A longer payload encodes at a lower error correction level, which is why the two rows sit together in settings. **Send as image** commits the PNG through the same `commitContent` path the clipboard and sticker tools use. If the receiving field or app doesn't advertise support for it, the code falls back to the system clipboard instead, with a toast telling you to paste it in.
+
+### Options
+
+<SettingsPath path="Tools / QR code generator / Options" />
+
+- **Image size**: a slider from 256 to 2048 px, defaulting to **1024**. This only affects the PNG that gets sent. The on-panel preview is a fixed small size regardless.
+- **Send as**: Image or Sticker, defaulting to **Image**. It's the same Image/Sticker switch the GIF and sticker tools use, but it has no visible effect here. A WhatsApp-style sticker only goes out for WebP source images, and a generated QR code is always saved as a PNG, so it sends as a plain image either way.
+- **Save to gallery**: off by default. Also copies each generated code into **Pictures/WM Keyboard**.
+- **Error correction**: a segmented L/M/Q/H row, defaulting to **M**. Higher levels survive more smudging and damage but fit less text into the same code.
+- **Longest text**: a slider from 500 to 4,000 characters, defaulting to **2,000**. Raise it to fit a longer link or note. If the code then refuses to build, lower the error correction above it, or shorten the text.
+
+## Generating a password
+
+**Password generator** makes passwords, passphrases or PINs with `SecureRandom` entirely on the device. Nothing generated here is ever stored or logged, and there's no history to clear because none is kept.
+
+<PhoneFrame side caption="The Password generator panel: generated result, entropy estimate, and the Password/Passphrase tabs.">
+  <Shot id="tools/password-generator-panel" alt="The Password generator panel: generated result, entropy estimate, and the Password/Passphrase tabs." />
+</PhoneFrame>
+
+**Password mode** picks one character from every enabled class first, fills the rest at random, then shuffles the whole string so the guaranteed characters aren't front-loaded. **Passphrase mode** draws words from the keyboard's own bundled English dictionary, filtered down to short (4–8 letter), plain-lowercase, distinct words. That works regardless of which language you're actually typing in, with no separate wordlist to download. **PIN mode** makes a code of digits only, for a phone, an app or a bank card: 6 digits by default, anywhere from 4 to 12 with the stepper. With **No easy PINs** on (the default) it draws again past the PINs many apps refuse and guessers try first: one digit repeated (`1111`), a run up or down (`1234`, `9876`), a short block repeated (`1212`, `123123`), and anything that reads as a year or a date (`1987`, `2512`, `250390`). All three modes show a rough "≈N bits of entropy" estimate, and both have **Copy** and **Insert** chips plus a regenerate icon. Once in a long while the entropy line picks up a second caption. See [Easter eggs](/reference/easter-eggs/#read-your-password-generators-mind).
+
+### Options
+
+<SettingsPath path="Tools / Password generator" />
+
+**Password**
+
+- **Length**: a slider from 4 to 64, defaulting to **16**.
+- **Uppercase letters**, **Digits**, **Symbols**: all on by default.
+- **Symbols to use**: empty by default, which means the built-in punctuation set. Shown only while **Symbols** is on. Some sites accept only a few marks. Type just those and the generator draws from them alone, so you don't have to generate again and again until a password comes out clean.
+- **Exclude look-alikes**: off by default. Strips easily-confused characters (`Il1O0o5S8B` and a few punctuation marks) from the pool.
+
+**Passphrase**
+
+- **Words**: a slider from 2 to 10, defaulting to **4**.
+- **Separator**: free text between words, defaulting to `-`. Leave it blank for no separator.
+- **Capitalize words**: off by default (`correct-horse` → `Correct-Horse`).
+- **Include a digit**: off by default. Appends a random digit to one random word in the phrase.
+
+**PIN**
+
+- **Digits**: a slider from 4 to 12, defaulting to **6**.
+- **No easy PINs**: on by default. Skips repeated digits, runs, repeated blocks and dates.
+
+## Repeating text
+
+**Text repeat** writes a piece of text many times over in one go: "ha" fifty times, a numbered list of the same line, "no" with its last letter stretched out. Type the text into the panel's box (the keys go to the panel, not the app), pick a count and what goes between the copies, and the card under the controls shows what Insert will write, with the number of copies and characters. **Insert** types it into the field, **Copy** puts it on the clipboard, and **Undo** takes the last insert back as long as the field still ends with it.
+
+Three modes sit in the header. **Repeat** writes the text the set number of times with the separator between. **Stretch** lengthens the last letter instead: "no" with a count of 4 becomes "nooooo", and an emoji or an accented letter stays whole. **Stairs** grows a copy at a time, "ha", "haha", "hahaha", one per line, which is the picture the name promises. The count has a stepper that keeps stepping while you hold − or +, faster the longer you hold, plus one-tap chips for 2, 3, 5, 10, 25, 50 and 100. The separator is **None**, **Space**, **New line**, **Comma**, or **Custom**, which opens a second box for your own, up to eight characters. Two toggles work in Repeat and Stairs: **1. 2. 3.** puts a number in front of each copy, and **a A a A** writes every second copy in capitals.
+
+The panel opens on the selection when there is one, else on the word before the cursor, as a convenience the box's × undoes in one tap. Select some text and the [selection bar](/smart/selection-actions/) offers **Repeat**, which opens the panel on the selection. Type the same thing three times in a row and the strip offers the tool by itself; see [Repeated text](/smart/chips/#repeated-text) for that chip and what it does with the copies you already typed.
+
+The texts you repeat are remembered, up to ten, as chips at the end of the panel's bottom row. They live in a file of their own on the phone, never in a backup, and nothing is remembered in incognito mode, in a password field, or in a field that asks not to be learnt from.
+
+### Options
+
+<SettingsPath path="Tools / Text repeat" />
+
+The panel edits the first group live, so these are also how it opens next time.
+
+- **Times**: 1 to 1000, defaulting to **10**.
+- **Mode**: **Repeat**, **Stretch** or **Stairs**, default **Repeat**.
+- **Between the copies**: **None**, **Space**, **New line**, **Comma** or **Custom**, default **Space**. Picking Stairs with None switches it to New line, since a staircase with nothing between its steps is one long word. **Custom separator** appears for Custom.
+- **Number each copy** and **Alternate the case**: both off by default.
+- **Longest result**: 500 to 20,000 characters, default **5,000**. The panel stops at the last whole copy that fits and says so, rather than cutting a copy in half.
+- **When opened from the chip**: **Replace them** (default) or **Add after them**. See [Repeated text](/smart/chips/#repeated-text).
+- **Chip after this many repeats**: 2 to 6, default **3**. The same row lives under Smart chips.
+- **Remember recent texts**: on by default, with a **Clear recent texts** row under it.
+
+## Testing your typing speed
+
+**Typing speed test** leaves the key rows alone while a run is going, the same way the QR generator does. You type the prompt on the real keys while the panel scores it from above. The results screen needs no keys, so the panel takes their height back for the scores. Shift is forced off the moment a run starts, so a field's auto-capitalization can't turn your first keystroke into a false miss. The clock doesn't start until you type your first character either, so time spent reading the prompt costs you nothing.
+
+<PhoneFrame side caption="A typing test in progress: the prompt with per-character correctness coloring, above the live key rows.">
+  <Shot id="tools/typing-test-panel" alt="A typing test in progress: the prompt with per-character correctness coloring, above the live key rows." />
+</PhoneFrame>
+
+Three modes decide when a run ends: **Time** (the default, 30 seconds), **Word count** (default 25 words), and **Quote** (types out one short public-domain quotation, however long it runs). Time and Word-count prompts draw from the 200 most common words of the test's language, deliberately short and high-frequency so the test measures typing rather than vocabulary. Turning on **Punctuation** or **Numbers** sprinkles capitals, commas, full stops and the occasional numeral into the prompt. Both are off by default, and both are hidden entirely in Quote mode.
+
+### Other languages
+
+The test opens in whichever language the keyboard is in. The last chip on the settings strip names that language. Tap it to pick any language your enabled layouts cover, and you get a fresh prompt in it on the layout you already have, so you can practise Hinglish, Spanish or English on Dvorak. Suggestions and glides inside the test use the words of the language you picked. A language you've hidden from the language switcher is still in the chip's list.
+
+The keyboard changes layout only when the one on screen can't write the language: a Bangla prompt on a Latin layout, for example, or a Vietnamese prompt when you type Vietnamese with Telex. The test then borrows the layout you enabled for that language, and gives yours back when you close the panel or pick a language your own layout can type. If you switch layouts yourself during a test, the prompt stays as long as the new layout can type it, and a layout that can't deals a fresh prompt in its own language. That switch is yours, so it stays after the test.
+
+English, Bangla and Hindi ship their own word lists and quotations. Any other language builds its prompt from the most common words of its downloaded or imported dictionary, so a language with no dictionary yet shows a note instead of a prompt, and Quote mode is greyed out for it. On a transliterating layout such as Avro or Hindi phonetic you type the romanised keys as usual, and the test scores the native-script word that comes out. It waits for the whole word before scoring it, because a key there can't be judged as it lands: `k` is ক on its way to খ, and a conjunct isn't itself until its last key. So the syllable under the cursor stays uncoloured while you spell it, and the keys behind it are marked right or wrong once the space closes the word. Keys you backspaced away still count against you, exactly as a mistyped letter does on a direct layout. A layout that converts what you type, such as Pinyin or kana, can't be scored, and the panel says so.
+
+Numbers and punctuation follow the language too: a Bangla prompt gets Bangla numerals and ends its sentences with the danda. Personal bests are kept per language, so a 30-second Bangla record never overwrites a 30-second English one. The records list in settings names the language on every non-English row.
+
+### Glide and suggestions
+
+Two more chips on the strip, **Glide** and **Suggestions**, let the keyboard's own helpers take part in a run so you can compare scores with and without them. Both are off by default.
+
+- **Glide** lets you swipe words during a test. The stroke is decoded exactly as it would be in a text field, and the word lands as if you had typed every letter, followed by its space. A stroke that decodes to the wrong word costs what mistyping it would have. The chip is greyed out where gesture typing isn't available for the language and layout at all. This switch is independent of the main **Glide typing** setting, so you can measure gestures even if you keep them off day to day.
+- **Suggestions** puts the keyboard's own suggestion strip back where it always sits, in the row directly above the keys, with next-word predictions between words. It is the real strip, in the same slots, at the same size, under your own strip settings, so practising with it is practice at the thing you actually type against. Tapping one finishes the current word and moves on. The tap counts as one keystroke, correct only if the word matched. The words go into the test and never into the field behind the panel.
+
+Both switches also live under <SettingsPath path="Tools / Typing speed test / Typing aids" />.
+
+<PhoneFrame side caption="Typing test results: WPM, accuracy, consistency, and the Insert score chip.">
+  <Shot id="tools/typing-test-results" alt="Typing test results: WPM, accuracy, consistency, and the Insert score chip." />
+</PhoneFrame>
+
+Results show four numbers. Words per minute is correct characters ÷ 5 ÷ minutes, the usual "5 characters = 1 word" convention. Raw speed counts every character you typed whether or not it matched. Accuracy is keystroke-level, so it still counts a mistake after you correct it. Consistency scores how even your pace stayed through the run. **Insert score** types the result straight into your field as `"83 WPM · 96% accuracy (30s)"`, with your own numbers and config in place of that example. Personal bests are tracked per configuration, so a 15-second sprint and a 2-minute run don't share a record, alongside a rolling history of your last 24 runs and a running count of tests completed. There are also four achievement badges to chase, listed with their conditions on [Easter eggs](/reference/easter-eggs/#earn-typing-test-achievements).
+
+### Options
+
+<SettingsPath path="Tools / Typing speed test" />
+
+- **Default test**: Timed / Word count / Quote chips. The app opens on whichever you used last.
+- **Length**: for Timed, a slider from 15 to 120 seconds (default **30**); for Word count, a slider from 10 to 100 words (default **25**). Quote mode has no length control, since a quote runs to its own end.
+- **Difficulty**: the **Punctuation** and **Numbers** toggles, both off by default. This group is hidden entirely while Quote mode is selected.
+- **Records**: tests completed, a recent average once you have history, a best-WPM row per configuration you've actually run, and **Clear records** to wipe all of it.
+- **Achievements**: all four badges, listed whether you've earned them or not. **100 wpm club** (finish a run at 100 wpm or faster), **Flawless run** (nothing wrong, extra or missed in a run of at least 30 characters), **Quick brown fox** (finish a quote that uses every letter of the alphabet), and **50 runs**. Earned ones carry a green tick, the rest a faded padlock, so this group is where the goals are visible. The panel's own results screen only shows badges you already have. Same list, with the conditions written out, on [Easter eggs](/reference/easter-eggs/#earn-typing-test-achievements).
+
+The calculator and the two converters are the **Calculator and converters** bundle on [Extensions](/reference/settings/extensions/); the QR code maker, the password generator and text repeat are the **Generators** bundle, and the typing test is the **Typing test** bundle. A bundle that is off takes its tools off the toolbar, the toolbox and the Tools list until it is switched back on; the special symbols tool belongs to none.
+
+## Details & edge cases
+
+- **What's offline, and what's direct-boot safe.** All eight tools work with no network connection except Currency, which needs one to fetch rates, or rates [pasted](#rates-without-a-connection) from your browser. Sums with units need their library downloaded once, and then work offline too. Separately, Symbols, Calculator, Unit converter, Password generator, QR generator and Text repeat all still work during **direct boot**, the window right after a restart before you've unlocked the device for the first time (Text repeat's recent texts read empty until then). Currency doesn't, having no network yet, and neither does Typing test, for reasons the app doesn't surface anywhere. See [The toolbar](/tools/overview/#which-tools-work-before-you-unlock-your-phone) for the full direct-boot picture across every tool.
+- **Hardware shortcuts.** With a [physical keyboard](/typing/hardware-keyboard/) attached, double-tap <KeyCap>Ctrl</KeyCap> then a letter: <KeyCap>Y</KeyCap> for Symbols, <KeyCap>L</KeyCap> for Calculator, <KeyCap>U</KeyCap> for Unit converter, <KeyCap>Q</KeyCap> for QR generator, <KeyCap>P</KeyCap> for Password generator. Currency converter, Text repeat and Typing test have no default letter. Reach them through the toolbox (<KeyCap>T</KeyCap>) or [assign one yourself](/reference/shortcuts/).
+- **Discoverable by typing.** Typing one of a tool's keywords as a standalone word offers a [smart chip](/smart/chips/) straight into it: `symbol`/`symbols`, `calc`/`calculator`, `convert`/`unit`, `currency`/`forex`, `qr`, `password`/`passgen`, `repeat`, `wpm`. Each list is editable per tool under that tool's own **Keyword shortcut** field.
+- **None of these eight are build-gated.** Unlike the scanners and handwriting, which lean on ML Kit, every build ships all eight identically (see [Which build you have](/start/editions/) if you're comparing builds).
+- Every tool here has its own **Enabled** switch, and an **Icon colour** override if [colorful tool icons](/tools/overview/#browsing-every-tool) are on globally. Both live at the top of that tool's own settings screen, above everything documented in this page's Options sections.

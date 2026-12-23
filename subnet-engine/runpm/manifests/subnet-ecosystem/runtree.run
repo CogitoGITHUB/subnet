@@ -1,0 +1,45 @@
+title start
+kind: package
+runtree
+title end
+
+summary start
+Build and install runtree independently from /subnet-engine/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: runtree, the console's tree file manager.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console/file-tree
+origin end
+
+forge start
+  stage start
+  runtree
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path Cargo.toml
+  stage end
+forge end
+
+deliver start
+  target/release/file-tree
+    -> bin/file-tree
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

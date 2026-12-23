@@ -1,0 +1,136 @@
+---
+title: "Permissions"
+description: "Every row on the Permissions screen: what each one unlocks, what Granted, Not granted and Automatic mean, and where tapping a row sends you."
+sidebar:
+  order: 18.5
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+import Shot from '@components/Shot.astro';
+
+The Permissions screen is an inventory, not a setup wizard. Every feature that needs a permission still asks for it where the feature lives, so nothing funnels you through here. What this screen answers is "what can this keyboard reach, and what does it hold right now?", without you having to read a manifest. It's also the one place you can grant something ahead of the feature that wants it.
+
+This page is the field reference. For what each permission is used for, and what refusing costs you, see [Permissions](/privacy/permissions/).
+
+<PhoneFrame caption="The Permissions screen: runtime permissions, special access, and the ones that come with the install.">
+  <Shot id="reference/settings/permissions-screen" alt="The Permissions screen: runtime permissions, special access, and the ones that come with the install." />
+</PhoneFrame>
+
+## Options
+
+<SettingsPath path="Privacy / Permissions" />
+
+The top row of the [Privacy](/reference/settings/privacy/) screen opens it. Settings search finds it too, under "permissions".
+
+The screen opens on a caption. The keyboard works without all of these, and each one unlocks a single optional feature. Press a row to give the permission. Press a granted row to open the system settings, where you can take it back. Then come three groups. Apart from **One accessibility entry** and the Shizuku switches, every row is either a link out or a plain label.
+
+### Permissions
+
+<SettingsPath path="Privacy / Permissions / Permissions" />
+
+The ones Android shows a prompt for. Each row reads **Granted** or **Not granted** on the right.
+
+| Row | Subtitle | Shown when |
+|---|---|---|
+| Microphone | Dictate text with the voice input tool | always |
+| Camera | Take a photo with the camera tool and send it into the chat | always |
+| Contacts | Suggest the names and the email addresses of your contacts while you type | always |
+| Calendar | The calendar tool lists the events of your day | always |
+| Change calendar events | The calendar tool saves, changes and deletes the events you edit, and the AI adds events when you set it to | always |
+| Photos and images | Show your new screenshots in the clipboard | not in the Play Store build |
+| Storage | Save images from the keyboard to your gallery | Android 9 and older only |
+
+Tap a row that isn't granted and you get that permission's own explanation, then Android's prompt. It's the same flow the feature itself would run. Tap a row that *is* granted and the app's page opens in Android's Settings instead, since that's the only place a grant can be handed back.
+
+**Storage** is the one row that isn't always there. From Android 10 the app writes to your gallery with no permission at all, so the row would be a control wired to nothing. It isn't drawn.
+
+### Special access
+
+<SettingsPath path="Privacy / Permissions / Special access" />
+
+The grants Android won't prompt for. Each one is a switch on a system screen, so all the app can do is explain itself and then take you there. The **Granted** and **Not granted** labels work the same way here.
+
+| Row | Subtitle | Where it sends you |
+|---|---|---|
+| Notification access | Media controls on the keyboard, and one-time codes from your notifications | Android's full notification-listener list, where you find WM Keyboard yourself |
+| Usage access | Show which app a clipboard entry was copied from | Android's usage-access list |
+| Display over other apps | The [floating button](/reference/settings/floating-button/) over other apps | Android's "Display over other apps" page for WM Keyboard |
+| Alarms and reminders | Clock tool alarms and timers ring at the exact minute (Android 12 and later) | Android's "Alarms & reminders" page for WM Keyboard |
+| Full-screen notifications | A ringing clock alarm shows its screen over the lock screen (Android 14 and later; not in the Play Store build) | Android's full-screen notification page for WM Keyboard |
+| One accessibility entry | A switch, not a link: list WM Keyboard once in Android's accessibility settings instead of once per feature (not in the Play Store build; an Advanced row). See [One accessibility entry](#one-accessibility-entry) | Stays here, or Android's accessibility list when a service you had on needs turning on again |
+| Accessibility service | Keep the keyboard gestures while TalkBack is on (not in the Play Store build) | Android's accessibility list |
+| Accessibility service for split screen | Let the app launcher press Android's split screen switch (not on stock Android 12L and later, not in the Play Store build; an Advanced row). See the [split screen helper](/tools/app-launcher/#split-screen-helper) | Android's accessibility list |
+| Do Not Disturb access | Let the floating button's Ringer mode action put the phone on silent (an Advanced row). See [Phone controls](/reference/settings/floating-button/#phone-controls) | Android's Do Not Disturb access list, where you find WM Keyboard yourself |
+| Install updates | Install a new version of this app that you downloaded from its release page | Android's "install unknown apps" page for WM Keyboard |
+
+The links all go through the explanation every time, granted or not, because the system screen you land on is also where you turn them off.
+
+**Install updates** is the one row that depends on where your copy came from. It's drawn only on a build downloaded from the project's GitHub releases, which is the only build that installs its own updates, and only on Android 8 and later, where the switch is per app rather than one global setting. A Play Store build hands updates to the Play Store and an F-Droid build hands them to F-Droid, so neither one asks for this and neither one declares the permission behind it. What the app does with it is narrow: it installs one app, itself, from one place, after checking the file against the release checksum and against your install's own signing key. See [Updating the app](/reference/settings/about/#updating-the-app).
+
+Notification access is the one place a row from this screen lands somewhere broader than the equivalent row inside the keyboard. Asked for from here, it opens the whole listener list. Asked for by the media tool on the keyboard itself, it opens WM Keyboard's own row on the per-app listener page where Android has one (API 30 and up).
+
+#### One accessibility entry
+
+The keyboard has five accessibility services, and Android lists each one on its own: **WM Keyboard gestures**, **WM Keyboard AI screen reading**, **WM Keyboard split screen**, **WM Keyboard system buttons** and **WM Keyboard touch mouse**. They're separate so that each feature gets only the power it needs. Off by default.
+
+Turn the switch on and Android lists one service instead, called **WM Keyboard**. Turning that one on gives the keyboard all five powers at once: screen reader gestures, reading the screen for Ask AI, Look up, Translate the screen and AI reply, the split screen switch, the system buttons and touching the screen for the touch mouse. Each part still acts only when you use its feature, the same as the separate services. The rows below it read **Granted** once the single service is on.
+
+Switching hides the old entries and shows the new ones, and Android keeps a grant per entry. If you had any of them on, the keyboard turns the new entry on for you when it holds **Write secure settings** (see [Shizuku or root](#shizuku-or-root)). Otherwise a message asks you to turn it on and Android's accessibility list opens. Turning the switch off brings back the five, and with **Write secure settings** the ones you had on before come back on.
+
+### Shizuku or root
+
+<SettingsPath path="Privacy / Permissions / Shizuku or root" />
+
+Only in the F-Droid and GitHub builds. The Play Store build has no such group. Everything below the first switch stays hidden until you turn that switch on, and each row needs Shizuku running with the keyboard allowed, or **Use root** on. A row that changes something shows **Granted** once Android says it is done. If Android turns it down, a message gives its reason, which is the line to put in a bug report. If Shizuku or Sui allows the keyboard but never runs the command, the message says that instead. A copy of the keyboard in a work profile or a second user asks for its own grants there. With both, Shizuku is used first; if its service won't start and **Use root** is on, the row goes through root instead. Each grant lands where Android normally keeps it, so you take it back there the usual way.
+
+| Row | What it does |
+|---|---|
+| Use Shizuku or root for keyboard features | The master switch. Off by default |
+| Shizuku | Same row as in the [app launcher](/tools/app-launcher/#shizuku-and-root): install, start or allow Shizuku |
+| Use root | Same setting as the app launcher's. Only on a rooted phone |
+| Make this the keyboard | Turns WM Keyboard on in Android's keyboard list and switches to it (`ime enable`, `ime set`) |
+| Grant every permission | Grants every runtime permission the app declares and doesn't hold yet, without a prompt for each. The value shows how many are missing. Background location is never included. When Android refuses some (a permission defined by an app installed after the keyboard can't be granted), a message says how many of them went through |
+| Notification access | Allows the listener behind [media controls](/tools/media/) and the [one-time code chip](/smart/one-time-codes/). The chip still needs its own setting on |
+| Codes Android hides | Android 15 and later only. Lets the listener read the one-time codes Android otherwise hides from it ("Sensitive notification content hidden"), by allowing `RECEIVE_SENSITIVE_NOTIFICATIONS`. No prompt or Settings screen can give this |
+| Screen reading service | Turns on the accessibility service that the [floating button's](/reference/settings/floating-button/#asking-the-ai-about-the-screen) **Ask AI**, **Look up** and **Translate the screen** use, and that [AI reply](/tools/ai-reply/) and, with [Use the chat on screen](/tools/ai/#using-the-chat-on-screen), AI suggestions read the chat with, keeping any other services you already have on |
+| Write secure settings | Grants `WRITE_SECURE_SETTINGS`, which the app launcher's freeform row uses |
+| System spell checker | Makes WM Keyboard's spell checker the one every app's text fields use |
+| AI reply reads the chat | When the [AI reply](/tools/ai-reply/) panel opens, the keyboard reads the messages on screen and adds them, guessing yours from bubbles on the right and theirs from bubbles on the left. Tap a message to flip it. Times, the top bar and text fields are skipped, along with anything that looks like a password, and only the newest twenty are kept. Nothing is read in a password field |
+| Capture the screen | Adds a **Capture screen** button to [Text scan](/tools/scanner/#scanning-text-ocr), the camera's [photo translation](/tools/camera/#translating-a-photo) and [AI reply](/tools/ai-reply/#screenshots). It takes a screenshot through `screencap` with no screen recording prompt, so the keyboard keeps the box you're typing in. Text scan and Translate get the screen above the keyboard; AI reply gets the whole screen and skips the keyboard's part when reading it. The picture is kept only in the app's cache, and captures older than an hour are cleared on the next one. Apps that block screenshots come out black |
+
+These switches aren't part of a settings backup. A Shizuku or root grant belongs to one phone.
+
+### Included with the app
+
+<SettingsPath path="Privacy / Permissions / Included with the app" />
+
+Five permissions the app holds from the moment you install it. They can't be asked for and they can't be given back, so these rows do nothing when tapped. They read **Automatic** on the right rather than a grant state.
+
+| Row | Subtitle |
+|---|---|
+| Internet | Only the network tools use it: translate, weather, search, GIFs, stickers, dictionary and the AI tools |
+| Network state | The model downloads first check that the connection is not metered |
+| Vibration | Haptic feedback when you press a key |
+| Fingerprint | Ask the system to check a fingerprint for the lock in Privacy. The app never sees the fingerprint itself |
+| Ring alarms | Keep an alarm or a timer sounding while it rings, and the phone awake for that time. Only after you set one in the clock tool |
+
+The screen closes on a caption saying as much. Android gives that last group out at install, and an app can't ask for them or give them back. Every other permission on the screen can be taken back at any time. The feature using it then stops, and the rest of the keyboard carries on.
+
+## Details & edge cases
+
+- **The Fingerprint row is not a reader of your fingerprint.** `USE_BIOMETRIC` asks Android to run its own prompt and report a yes or a no. The fingerprint never reaches the app. Nothing requests the prompt unless you turn the [App lock](/reference/settings/app-lock/) on.
+- **The "Included with the app" group lists five rows, not every install-time permission in the APK.** **Ring alarms** stands for three the [Clock](/tools/clock/) tool declares together: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` and `WAKE_LOCK`, used only while an alarm or a timer rings. The Play Store build has no ring service, so the row isn't there and the group has four rows. Every build but F-Droid's carries one more that never shows up here and never produces a prompt, `RECEIVE_BOOT_COMPLETED`. It arrives in the merged manifest from androidx.work, which ML Kit pulls in, and the app schedules no WorkManager job of its own and registers no boot receiver. Lite builds don't declare it at all.
+- **The labels re-read themselves every time the screen comes back.** Both directions of a change happen on a system screen this one sends you to, so a row would otherwise be stale the moment you pressed Back. Grant something in Android's Settings, return to the keyboard, and the row already says **Granted**.
+- **Nothing on this screen is a setting**, so no row grows the usual restore button. What a row reflects is a grant held by Android, not a value stored by the app. **One accessibility entry** is no exception: it reads which services the app has listed, and it isn't part of a settings backup; see [Putting one setting back](/reference/settings/#putting-one-setting-back) for where that button does apply.
+- **Contacts is one permission behind two features.** Contact-name suggestions and contact-email suggestions both read the same grant. This screen asks for it once, with the name-suggestions wording. The two settings on the [Typing](/reference/settings/typing/) screen each have their own.
+- **The notification row's explanation covers both of its features.** It says the listener reads nothing at all for media controls. The optional one-time-code chip is the only thing that ever reads notification text, on the device, looking for a code. Turning that chip on is a separate decision on the Typing screen. See [One-time codes](/smart/one-time-codes/).
+- **A permission Android has stopped prompting for still works from here.** Refuse the same one twice and Android quietly stops showing the dialog. The disclosure notices, and turns the button into **Open settings** rather than firing a request that would do nothing visible. See [If Android stops asking](/privacy/permissions/#if-android-stops-asking).
+- **One build difference.** The **Shizuku or root** group is only in the F-Droid and GitHub builds. Every other row appears in every build, even though a few of the features behind them are <Flavor edition="google" />.
+
+## Related pages
+
+- [Permissions](/privacy/permissions/): the guide. What each permission is for, what refusing does, and the three grants that aren't permissions.
+- [Privacy](/reference/settings/privacy/): the screen this one hangs off, and the rest of its rows.
+- [Privacy at a glance](/privacy/overview/): why a fresh install asks for nothing.

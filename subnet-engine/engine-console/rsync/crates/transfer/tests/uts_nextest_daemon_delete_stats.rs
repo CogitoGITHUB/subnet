@@ -1,0 +1,394 @@
+//! UTS-NEXTEST-EDGE.g: nextest port of the `daemon-delete-stats` scenario.
+//!
+//! Upstream scenario lineage:
+//! - `testsuite/delete_test.py` - canonical upstream delete sweep
+//!   coverage.
+//! - `testsuite/daemon-delete-stats_test.py` - in 3.5.1 the
+//!   daemon-mode `NDX_DEL_STATS` exchange has its own script; through
+//!   3.4.x it was only exercised by the same `--delete --stats`
+//!   invocation under `runtests.py` daemon mode.
+//! - `generator.c:364` `do_delete_pass()` - the full-tree delete sweep
+//!   that populates the per-type counters.
+//! - `generator.c:2867-2872` / `generator.c:2911-2916` and `main.c:229-242`
+//!   (`write_del_stats`): the `NDX_DEL_STATS` wire frame contract, gated on
+//!   `protocol_version >= 31` and `delete_mode || force_delete || read_batch`.
+//!
+//! # Background
+//!
+//! The `--delete --stats` exchange relies on the generator transmitting
+//! an `NDX_DEL_STATS` frame during the goodbye phase. The frame carries
+//! five varints (files / dirs / symlinks / devices / specials) that the
+//! sender accumulates into the `Number of deleted files: N` line of the
+//! `--stats` summary. If the generator silently skips the frame (or
+//! emits zeroes), the user-visible counter stays at zero even though the
+//! receiver pruned the destination on disk.
+//!
+//! oc-rsync's coverage of this contract landed in two passes:
+//!
+//! - The receiver-side delete sweep was wired so daemon-upload transfers
+//!   carry per-type counters into `ReceiverContext::pending_del_stats`,
+//!   surfaced into `ServerStats::Receiver` and
+//!   `ServerStats::Generator`.
+//! - The pull direction (client pulls from a daemon) was already wired
+//!   through the local receiver sweep but had no end-to-end nextest
+//!   guard against a future regression.
+//!
+//! Both wire paths converge on
+//! `crates/transfer/src/generator/transfer/goodbye.rs::handle_goodbye`,
+//! which emits `NDX_DEL_STATS` followed by `NDX_DONE` once
+//! `should_send_del_stats()` returns true.
+//!
+//! Upstream's `runtests.py` harness exercises the daemon-mode delete
+//! sweep through `continue-on-error: true` CI plumbing, so a per-test
+//! regression on that path does not block a PR. The UTS-NEXTEST-EDGE
+//! family lifts these scenarios into native nextest integration tests
+//! that run as required checks on every PR.
+//!
+//! # What this test pins
+//!
+//! For both upload (client pushes into a daemon module) and download
+//! (client pulls from a daemon module):
+//!
+//! 1. The transfer exits cleanly (status code 0).
+//! 2. The destination is correctly pruned - the seeded extras are gone.
+//! 3. The `--stats` summary reports the expected non-zero
+//!    `Number of deleted files: N` line, which is the user-visible
+//!    surface of the `NDX_DEL_STATS` frame emitted during the goodbye
+//!    phase. A regression that drops the frame or zeroes the counters
+//!    would print `Number of deleted files: 0` here despite the
+//!    on-disk deletion happening.
+//! 4. The source-side entries survived: the test discriminates between a
+//!    `--delete` that pruned just the extras vs an over-aggressive sweep
+//!    that wiped the legitimate destination files too.
+//!
+//! # Platform gate
+//!
+//! `#![cfg(unix)]` - matches the sibling UTS-NEXTEST-EDGE tests
+//! (`uts_nextest_chdir_symlink_race.rs` etc.). Windows daemon mode has
+//! separate coverage and uses a different ready-probe surface.
+//!
+//! # Upstream References
+//!
+//! - `generator.c:364` `do_delete_pass()` - delete sweep loop.
+//! - `generator.c:2867-2872` - `write_del_stats()` early emission gate
+//!   (`delete_mode || force_delete || read_batch`); `generator.c:2911-2916`
+//!   is the late arm.
+//! - `main.c:229-242` - `write_del_stats()` wire format.
+//! - `rsync.c:338-343` - sender-side `read_ndx_and_attrs()` consumes
+//!   the `NDX_DEL_STATS` frame and accumulates the counters.
+//! - `crates/protocol/src/stats/delete.rs::DeleteStats::write_to` /
+//!   `read_from` - oc-rsync side of the wire format.
+//! - `crates/transfer/src/generator/transfer/goodbye.rs::handle_goodbye` -
+//!   emission site.
+//! - `crates/transfer/src/receiver/transfer.rs` - wiring of the
+//!   receiver-side counters into `pending_del_stats` for the upload
+//!   direction.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use tempfile::{TempDir, tempdir};
+use test_support::oc_daemon::OcDaemon;
+
+/// Write an `rsyncd.conf` exposing a single read-write module.
+///
+/// `use chroot = false` is required so the unprivileged test process
+/// can drive the daemon without `CAP_SYS_CHROOT`. The `read only`
+/// flag is parameterised so the same writer covers both push (RW) and
+/// pull (RO) shapes.
+fn write_daemon_config(
+    config_path: &Path,
+    pid_path: &Path,
+    log_path: &Path,
+    module_name: &str,
+    module_root: &Path,
+    read_only: bool,
+) -> io::Result<()> {
+    let body = format!(
+        "pid file = {pid}\n\
+         lock file = {lock}\n\
+         log file = {log}\n\
+         use chroot = false\n\
+         max connections = 4\n\
+         \n\
+         [{module}]\n\
+         path = {root}\n\
+         comment = UTS-NEXTEST-EDGE.g daemon-delete-stats\n\
+         read only = {ro}\n\
+         list = true\n",
+        pid = pid_path.display(),
+        lock = config_path.with_file_name("rsyncd.lock").display(),
+        log = log_path.display(),
+        module = module_name,
+        root = module_root.display(),
+        ro = if read_only { "true" } else { "false" },
+    );
+    fs::write(config_path, body)
+}
+
+/// Starts the oc-rsync daemon on `config_path`, returning it with the loopback
+/// port it serves. `test_support::oc_daemon` binds the listener before the
+/// daemon starts, so the port is connectable as soon as this returns.
+fn spawn_oc_daemon(config_path: &Path) -> io::Result<(OcDaemon, u16)> {
+    let daemon = OcDaemon::builder(config_path).spawn()?;
+    let port = daemon.port();
+    Ok((daemon, port))
+}
+
+/// Build the standard two-file source set + the extras the
+/// `--delete` sweep is expected to remove from the destination.
+///
+/// Mirrors `crates/daemon/src/tests/chunks/daemon_delete_push_emits_stats.rs`
+/// so the per-type counter we assert against
+/// (`Number of deleted files: 1`) is grounded in the same fixture
+/// shape the library-level test already pins.
+fn seed_source(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join("file_a.txt"), b"contents of A\n")?;
+    fs::write(dir.join("file_b.txt"), b"contents of B\n")?;
+    Ok(())
+}
+
+/// Seed the destination with the two source files plus a single
+/// extraneous regular file the `--delete` sweep must remove.
+///
+/// A single extra file (rather than a mix of files / dirs /
+/// symlinks) keeps the expected `Number of deleted files: 1` line
+/// portable across kernels and filesystems - the symlink and device
+/// counters live in the same wire frame but are not the focus of
+/// this test.
+fn seed_destination_with_extra(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join("file_a.txt"), b"contents of A\n")?;
+    fs::write(dir.join("file_b.txt"), b"contents of B\n")?;
+    fs::write(dir.join("extra.txt"), b"should be deleted\n")?;
+    Ok(())
+}
+
+/// Assert the destination is pruned: source files survived and the
+/// extraneous seed file is gone. Run after both the push and pull
+/// scenarios so the same invariant guards both directions.
+fn assert_destination_pruned(dest: &Path) {
+    assert!(
+        dest.join("file_a.txt").is_file(),
+        "file_a.txt must survive the transfer at {}",
+        dest.display(),
+    );
+    assert!(
+        dest.join("file_b.txt").is_file(),
+        "file_b.txt must survive the transfer at {}",
+        dest.display(),
+    );
+    assert!(
+        !dest.join("extra.txt").exists(),
+        "extra.txt must have been removed by --delete at {} (sweep skipped or NDX_DEL_STATS path regressed)",
+        dest.display(),
+    );
+}
+
+/// Assert that `stdout` reports `Number of deleted files: N (reg: N)`.
+///
+/// Both scenarios delete a single extraneous *regular* file, so upstream's
+/// `output_itemized_counts` (main.c) prints the total plus the per-type
+/// breakdown `(reg: N)`. This is the user-visible surface of the
+/// `NDX_DEL_STATS` wire frame (5 per-type varints): a regression that dropped
+/// the frame or zeroed the counters would print "Number of deleted files: 0",
+/// and one that collapsed the per-type counts to a bare total would drop the
+/// `(reg: N)` suffix.
+fn assert_delete_count(stdout: &str, stderr: &str, expected: u32) {
+    let needle = format!("Number of deleted files: {expected} (reg: {expected})");
+    assert!(
+        stdout.contains(&needle),
+        "missing `{needle}` line in --stats output (NDX_DEL_STATS goodbye-phase frame missing, zeroed, or per-type breakdown dropped)\n\
+         stdout:\n{stdout}\nstderr:\n{stderr}",
+    );
+}
+
+/// Drive one `oc-rsync` invocation with the provided args and return
+/// `(status, stdout, stderr)`. Used by both directions so the success
+/// + stats parsing is centralised.
+fn run_oc_rsync_capture(
+    bin: &Path,
+    args: &[&std::ffi::OsStr],
+) -> io::Result<(std::process::ExitStatus, String, String)> {
+    let output = Command::new(bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()?;
+    Ok((
+        output.status,
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    ))
+}
+
+/// Common setup the push and pull scenarios share: tempdir, port,
+/// log/pid/config paths.
+struct DaemonScratch {
+    _tmp: TempDir,
+    root: PathBuf,
+    config: PathBuf,
+    log: PathBuf,
+    pid: PathBuf,
+}
+
+impl DaemonScratch {
+    fn new() -> Option<Self> {
+        let tmp = tempdir().ok()?;
+        let root = tmp.path().to_path_buf();
+        let config = root.join("rsyncd.conf");
+        let log = root.join("rsyncd.log");
+        let pid = root.join("rsyncd.pid");
+        Some(Self {
+            _tmp: tmp,
+            root,
+            config,
+            log,
+            pid,
+        })
+    }
+}
+
+/// Push direction: client pushes a source tree into a daemon module
+/// that already contains an extraneous file. The
+/// receiver runs in the daemon process, sweeps the destination, and
+/// must emit `NDX_DEL_STATS` so the sender renders the right
+/// `--stats` line.
+///
+/// Asserts:
+/// 1. The client exits with status 0.
+/// 2. The destination is pruned (extra.txt removed, source files kept).
+/// 3. The `--stats` summary on the client reports
+///    `Number of deleted files: 1`.
+#[test]
+fn daemon_push_emits_ndx_del_stats_and_reports_count() {
+    let oc_bin = test_support::oc_rsync_bin();
+    let Some(scratch) = DaemonScratch::new() else {
+        eprintln!("skipping: tempdir or test port allocation failed");
+        return;
+    };
+
+    let source_dir = scratch.root.join("source");
+    let module_root = scratch.root.join("dest");
+    seed_source(&source_dir).expect("seed source");
+    seed_destination_with_extra(&module_root).expect("seed destination");
+
+    write_daemon_config(
+        &scratch.config,
+        &scratch.pid,
+        &scratch.log,
+        "pushmod",
+        &module_root,
+        false,
+    )
+    .expect("write daemon config");
+
+    let (_daemon, port) = match spawn_oc_daemon(&scratch.config) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("skipping: could not start oc-rsync --daemon: {e}");
+            return;
+        }
+    };
+
+    let mut source_arg = source_dir.into_os_string();
+    source_arg.push("/");
+    let dst_url = std::ffi::OsString::from(format!("rsync://127.0.0.1:{port}/pushmod/"));
+
+    let args: &[&std::ffi::OsStr] = &[
+        std::ffi::OsStr::new("--delete"),
+        std::ffi::OsStr::new("--stats"),
+        std::ffi::OsStr::new("--recursive"),
+        std::ffi::OsStr::new("--times"),
+        &source_arg,
+        &dst_url,
+    ];
+
+    let (status, stdout, stderr) =
+        run_oc_rsync_capture(&oc_bin, args).expect("spawn oc-rsync client (push)");
+
+    assert!(
+        status.success(),
+        "client push exited non-zero: {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+    );
+
+    assert_destination_pruned(&module_root);
+    assert_delete_count(&stdout, &stderr, 1);
+}
+
+/// Pull direction: client pulls from a daemon module into a local
+/// destination that contains an extraneous file. The receiver runs
+/// in the client process so the `NDX_DEL_STATS` accumulation happens
+/// on the client side. Regression guard that landing the
+/// upload-direction emission did not break the previously-working
+/// pull case.
+///
+/// Asserts:
+/// 1. The client exits with status 0.
+/// 2. The local destination is pruned (extra.txt removed, source
+///    files kept).
+/// 3. The `--stats` summary on the client reports
+///    `Number of deleted files: 1`.
+#[test]
+fn daemon_pull_emits_ndx_del_stats_and_reports_count() {
+    let oc_bin = test_support::oc_rsync_bin();
+    let Some(scratch) = DaemonScratch::new() else {
+        eprintln!("skipping: tempdir or test port allocation failed");
+        return;
+    };
+
+    let module_root = scratch.root.join("source");
+    let dest_dir = scratch.root.join("dest");
+    seed_source(&module_root).expect("seed source (module)");
+    seed_destination_with_extra(&dest_dir).expect("seed local destination");
+
+    // Read-only module: the daemon side only serves; the client side
+    // owns the sweep.
+    write_daemon_config(
+        &scratch.config,
+        &scratch.pid,
+        &scratch.log,
+        "pullmod",
+        &module_root,
+        true,
+    )
+    .expect("write daemon config");
+
+    let (_daemon, port) = match spawn_oc_daemon(&scratch.config) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("skipping: could not start oc-rsync --daemon: {e}");
+            return;
+        }
+    };
+
+    let src_url = std::ffi::OsString::from(format!("rsync://127.0.0.1:{port}/pullmod/"));
+    let mut dest_arg = dest_dir.clone().into_os_string();
+    dest_arg.push("/");
+
+    let args: &[&std::ffi::OsStr] = &[
+        std::ffi::OsStr::new("--delete"),
+        std::ffi::OsStr::new("--stats"),
+        std::ffi::OsStr::new("--recursive"),
+        std::ffi::OsStr::new("--times"),
+        &src_url,
+        &dest_arg,
+    ];
+
+    let (status, stdout, stderr) =
+        run_oc_rsync_capture(&oc_bin, args).expect("spawn oc-rsync client (pull)");
+
+    assert!(
+        status.success(),
+        "client pull exited non-zero: {status:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
+    );
+
+    assert_destination_pruned(&dest_dir);
+    assert_delete_count(&stdout, &stderr, 1);
+}

@@ -1,0 +1,237 @@
+---
+title: "Appearance"
+description: "Keyboard style, key look, and the toolbar's shape."
+sidebar:
+  order: 6
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+The Appearance screen is where the keyboard's look comes together. It's the hub for the theme, font and icon pickers, and for four pages of its own: Keys, which shapes the keys themselves, Toolbar, the bar above them, Toolbox, and Animations.
+
+<PhoneFrame caption="The Appearance settings screen, showing Style, Keys, and Toolbar.">
+<Shot id="reference/settings/appearance-overview" alt="The Appearance settings screen, showing Style, Keys, and Toolbar." />
+</PhoneFrame>
+
+## Style
+
+<SettingsPath path="Appearance / Style" />
+
+Three rows that each open their own screen rather than settings inline:
+
+- **Keyboard themes**: light, dark, AMOLED, and custom colors, background images, and theme import/export. Shows the active theme's name, or "Default" when you haven't picked one. Full details on [Themes](/themes/overview/).
+- **Keyboard font**: Google Fonts, or a font file you import yourself. Shows "System default" until you pick something else. Full details on [Fonts](/themes/fonts/).
+- **Icons**: swap any tool or key icon individually, or install a whole icon pack. Shows "Default" with nothing changed, the active pack's name once one is installed, or a count of individually-changed icons. Full details on [Icon packs](/themes/icon-packs/).
+
+Reference pages for each of these three screens: [Keyboard themes](/reference/settings/themes/), [Keyboard font](/reference/settings/fonts/), [Icons](/reference/settings/icons/).
+
+## Keys
+
+<SettingsPath path="Appearance / Keys" />
+
+Settings that apply to every key, whatever layout is active. They are on a page of their own, opened from the **Keys** row beside Toolbar and Toolbox, rather than laid out on Appearance itself. The sliders are the global value, and a theme may override any of them:
+
+| Setting | Range | Default |
+|---|---|---|
+| Key corner radius | 0–28 dp | 8 dp |
+| Key label font size | ×0.7–×2.0 | ×1.00 |
+| Letter case on keys | Follow Shift, Lowercase, Capitals | Follow Shift |
+| Key hint font size | ×0.5–×3.0 | ×1.00 |
+| Key hint corner | Top left, top middle, top right, bottom left, bottom middle, bottom right | Top right |
+| Key hint position | −6–16 dp | 1 dp |
+| Key hint side position | −6–16 dp | 0 dp |
+| Key label across | −12–12 dp | 0 dp |
+| Key label up or down | −12–12 dp | 0 dp |
+
+**Key corner radius** goes from square keys at 0 to fully pill-shaped keys at 28. Turn on "Corner radii for this theme" in the theme editor and it seeds that theme's own key-radius slider from this value. See [Themes](/themes/overview/) for how a theme can override it.
+
+**Key label font size** scales every printed letter on the keys themselves. It's separate from the popup bubble that appears on a key press, which has its own size under [Key press](/reference/settings/keypress/) → Key popup. A label too wide or tall for its key is drawn smaller to fit, at the size it fits from the first frame, so switching to a script with wider letters, such as Persian, does not show the letters large for a moment first.
+
+**Letter case on keys** changes how the letters on the keys are drawn, and nothing else. **Follow Shift** is the usual look: small letters, and capitals while Shift or Caps Lock is on. **Lowercase** always draws small letters, and **Capitals** always draws capitals, like the keycaps of a physical keyboard. What a key types still follows Shift either way. Letters with no capitals, and the keys of a phonetic layout such as Avro, where `t` and `T` type different letters, keep following Shift so the key still shows what it will type.
+
+**Key hint font size** scales the small corner hint on a key: the character or symbol a long-press on that key types. This slider only controls their size once they're showing. The "Press and hold hints" toggle that turns the hints on or off in the first place lives on the [Key press](/reference/settings/keypress/) screen, not here. See [Key basics](/typing/basics/) for how long-press hints work.
+
+**Key hint position** moves that corner hint up or down. At 0 the hint touches the top edge of the key. Raise it to bring the hint down toward the letter, or go below 0 to push it up into the key's own margin. **Key hint side position** does the same sideways: higher numbers move the hint in from the key's side, and below 0 moves it out to the edge. **Key hint corner** picks which corner the hint sits in, top or bottom, left, middle or right, and the two sliders then measure from that corner: from the bottom edge for a bottom corner, and from the left for a left one. On a middle corner the side slider nudges the hint left or right. In a right-to-left language left and right swap, as the hint's usual corner does.
+
+**Key label across** and **Key label up or down** move the main letter on every key off its centre, so a corner hint made large enough to read, an Arabic haraka at ×2.5 for example, no longer sits under the letter. A layout can also make one key's hint larger than the rest with its **Hint size**, in the [layout editor](/languages/custom-layouts/).
+
+<PhoneFrame caption="The Keys sliders: corner radius, label size, and hint size.">
+<Shot id="reference/settings/appearance-keys" alt="The Keys sliders: corner radius, label size, and hint size." />
+</PhoneFrame>
+
+## Key popup
+
+The **Key popup** row opens the page that Key press has too: whether a pressed key shows a bubble, and the bubble's shape, size and colors. Every setting on it is listed under [Key popup](/reference/settings/keypress/#key-popup).
+
+## Toolbar
+
+<SettingsPath path="Appearance / Toolbar" />
+
+The toolbar is the strip above the keys that carries word suggestions while you type and your pinned tools otherwise.
+
+<PhoneFrame side caption="The Toolbar group, with the confirmation dialog for turning the toolbar off.">
+<Shot id="reference/settings/appearance-toolbar" alt="The Toolbar group, with the confirmation dialog for turning the toolbar off." />
+</PhoneFrame>
+
+| Setting | Type | Default | Notes |
+|---|---|---|---|
+| Show the toolbar | Toggle | On | Turning it off reclaims its height for the keys, but also hides suggestions and every pinned tool. You're asked to confirm before it disables. |
+| Where the tools go | The strip / A button / Always / On a swipe | The strip | The strip is the original arrangement: tools and suggestions share one row and the arrow flips between them, so the tools are only in reach when nothing is being suggested. A button and Always give the tools a row of their own above the suggestions. A button opens and closes that row from the same arrow. Always leaves it open instead. Either way, having the row up costs one row's worth of keyboard height. On a swipe shares the strip again, but the strip rests on the suggestions: the tools come up only when you swipe up on the strip's toolbox button, or anywhere on the strip when it has no toolbox button, and go when you swipe down on them, and there is no arrow. Only shown while the toolbar is on. |
+| Suggestion strip | Toggle | On | Keeps the suggestion row above the tools row. Turn it off to keep only the tools row and give the suggestion row's height back to the keys, for example if you've turned suggestions off and the row sits empty. It also removes everything else that appears in that row: the paste chip for your last copy, one-time codes, snippet offers and other chips. Voice typing's compact bar still takes the row while you dictate. Only shown while **Where the tools go** is set to Always, because with A button the arrow on the suggestion strip is how you open the tools. |
+| Hide the strip until there are words | Toggle | Off | The other way round from The strip: the tools row stays, and the suggestion row folds away while it has nothing to show, before you start typing, in a field with no suggestions, or with a tool open. The first word to suggest, or a chip such as a one-time code or the paste chip, brings it back. The keyboard is one row taller while the strip shows. It doesn't work against Always, which is about the tools' row and never about the words. Only shown while **Where the tools go** is Always and **Suggestion strip** is on. |
+| What the strip suggests | Opens Typing › Suggestions | | The way to **Suggestion strip always visible** and the rest of the strip's settings. Since 0.6.9. |
+| Toolbox button before the tools | Toggle | On | The toolbox launcher at the head of the pinned tools. Turn it off once you've pinned every tool you use, or to leave the toolbox to the **Toolbox button** [beside the suggestions](#beside-the-suggestions). If you turn it off with no toolbox button there, the toolbar doesn't have one at all, even with a tool open. The back arrow still closes the tool. You can open the toolbox from a key or a swipe with the **Toolbox** action, or with its [hardware keyboard shortcut](/typing/hardware-keyboard/), and turning this back on brings the button back. If there's a toolbox button beside the suggestions, an open tool covers it, so this one is back for as long as the tool is. If you later remove the one beside the suggestions, this one comes back too. In 0.6.8rc2 and earlier, this can only be turned off with a toolbox button beside the suggestions. A swipe down on this button puts the tools away under The strip, A button and On a swipe. |
+| Arrow to the tools | Toggle | On | The arrow on the suggestion strip that opens and closes the tools. Turn it off to do that with a swipe instead: up on the strip's toolbox button brings the tools (up anywhere on the strip when it has no toolbox button), and down anywhere on them, or up again while they hold the strip's place, puts them away. When they open in a row of their own above the words and the strip has a toolbox button, only a swipe down on a toolbox button closes that row, so a swipe down over the words still opens the pages of more suggestions. The words then have the whole strip, so the middle one sits in the middle. **Swipe up for more suggestions** keeps the upward swipe while the strip has words, and **Swipe down to hide** keeps the downward one; the toolbar's toolbox button still takes a swipe down either way. Turning it off or on closes a tools row the arrow had open. Shown under The strip and A button. |
+| Tools in landscape | Along the top / Left column / Right column | Along the top | With the phone on its side, takes the tools off the top of the keyboard and stands them in a column down the left or right edge, beside the suggestions and the keys, so they're always in reach. If **Where the tools go** gave them a row of their own, that row's height goes back to the keys. On the strip, the strip keeps only the suggestions and loses its arrow. The column follows the rest of the toolbar settings: your pinned tools and folders in their order, their colors and labels, the hold actions, **Rearrange by dragging** (drag up and down the column), and **Tool layout**, which spreads them down the column, packs them at the top, or lets them scroll. While a panel is open, the way back to the keys sits at the top of the column. A tool that takes the whole keyboard hides the column along with the rest of the bar, as does the toolbar-only view for a hardware keyboard. Portrait is unchanged. Only shown while the toolbar is on. |
+| Swipe down to hide | Toggle | Off | A downward flick anywhere on the toolbar dismisses the keyboard, except on a tool you gave a [swipe down](/tools/overview/#swipe-a-tool-for-more) of its own. That includes the toolbox button while there are no tools you opened by hand to put away, a tools row of its own under Always and A button, and the second toolbar. Only shown while the toolbar is on. |
+| Press and hold delay | Slider, System or 100–1500 ms | System | How long you press a tool on the toolbar or in the toolbox before it counts as a hold: the hold action, the settings page, or picking the tool up. The back arrow's hold, which goes straight back to the keys, waits for it too unless **Back arrow hold delay** is set. System follows the touch and hold delay in your phone's accessibility settings. Only shown while the toolbar is on. |
+| Back arrow hold delay | Slider, Same as Press and hold delay or 25–1000 ms | Same as Press and hold delay | New after 0.6.9. How long you hold the toolbar's back arrow before it goes straight back to the keys. Set it very short to make that hold almost instant; a quick tap may then count as a hold too, so the phone's **Back** is the way to step back one layer. Only shown while the toolbar is on. |
+| Icons in hold bubbles | Toggle | Off | The bubble that pops up over a tool when a hold or a swipe on it counts shows the icon of the tool or custom button it will run, rather than its name. A swipe keeps its arrow before the icon, and a hold that opens a floating box still shows its name. Added in the next version after 0.6.9. Only shown while the toolbar is on. |
+| Rearrange by dragging | Toggle | On | A press and hold that moves picks the tool up so it can be dropped elsewhere on the toolbar. Off, a hold that moves stays a hold, and the toolbox is where the bar gets rearranged. For anyone whose hold keeps turning into a drag. Only shown while the toolbar is on. |
+| Only the toolbar with a hardware keyboard | Toggle | Off | With a physical keyboard attached, drops the on-screen keys and keeps just the toolbar strip. A keyboard button at the end of the toolbar brings the keys back when you want them. |
+| Hide the keys when I type on the hardware keyboard | Toggle | On | Keys brought back with the toolbar's keyboard button go away again at the next key you type on the physical keyboard. Off, they stay until you tap the button. Only shown while **Only the toolbar with a hardware keyboard** and the toolbar are on. |
+| Reverse the order for right-to-left languages | Toggle | Off | Mirrors the whole toolbar, toolbox button included, when the active layout's script runs right-to-left. The buttons beside the suggestions follow the same switch: off, they keep their side and order. Only shown while the toolbar is on. |
+| Tool layout | Fixed size / Spread out / Scroll | Spread out | Fixed size packs the pinned tools to the left at one size, or to the right with **Tools on the right**. Spread out splits the width evenly. Scroll keeps each tool at a comfortable size and lets the bar scroll sideways; hold a tool or an app near either end while dragging it and the bar scrolls along. Only shown while the toolbar is on. |
+| Tools on the right | Toggle | Off | With **Tool layout** at Fixed size, packs the pinned tools against the right end of the toolbar, in their usual order. The toolbox button and the back arrow stay on the left, and the free space sits between them and the tools. Too many tools to fit still shrink together. When **Reverse the order for right-to-left languages** mirrors the toolbar, the toolbox button is on the right, so the tools go to the left end instead. A drag along the bar drops the tool where your finger is among the tools. Greyed out under Spread out and Scroll. In 0.6.8rc2 and earlier, Fixed size always packs the tools on the left. Only shown while the toolbar is on. |
+| Toolbar top padding | Slider, −12–24 dp | 4 dp | Space between the top edge of the keyboard and the toolbar. The strip carries both suggestions and the toolbar, so the suggestions move with it, and the keyboard gets taller by the same amount. Below 0 the strip gets shorter instead, down to 24 dp in all. |
+| Toolbar bottom padding | Slider, −12–24 dp | 0 dp | Space between the toolbar and the first row of keys. The keyboard gets taller by the same amount. Below 0 the strip gets shorter instead, down to 24 dp in all. |
+| Hide the toolbar and the clipboard on the lock screen | Toggle | Off | Hides the whole top strip and blocks the clipboard panel while the phone is locked, so nothing like a copied one-time code sits on a screen anyone can wake. See [Tools](/tools/overview/#which-tools-work-before-you-unlock-your-phone) for how this differs from the tools that work before first unlock. |
+| Alarm about to ring | Toggle | On | Before an alarm rings, a chip with its time on the idle strip, then an alarm icon at the toolbar's end once closed. Stop skips the ring. The Clock tool's alarms and the phone clock app's next one. See [Status icons](/tools/overview/#status-icons) |
+| How long before the alarm | Slider, 5–180 min | 30 min | When the alarm chip and icon appear. Only shown while **Alarm about to ring** is on |
+| Birthdays and countdowns today | Toggle | On | A birthday written in a note, or a Clock countdown, that falls today: a chip, then a cake icon |
+| Timers and the stopwatch | Toggle | On | An icon while a Clock timer, Pomodoro or the stopwatch runs; a tap opens it |
+| Tasks that are due | Toggle | On | A list icon for a due task once its strip chip is closed; a tap opens the list |
+| Show a chip first | Toggle | On | Off, the alarm and the special day go straight to the icon and leave the strip alone |
+| Keep a tool open when you switch apps | Toggle | On | A tool left open in an app is open again when you come back to that app in time, with what you were doing in it. See [Coming back to a tool](/tools/overview/#coming-back-to-a-tool). Off, every new text box opens on the keys. |
+| How long a tool stays open | Slider, 10 s–60 min | 3 min | How long a tool left open in an app waits for you to come back to that app: 10 to 50 seconds in steps of 10, then whole minutes. Only shown while **Keep a tool open when you switch apps** is on. |
+| Keep a tool open inside the same app too | Toggle | Off | The tool also comes back when the keyboard went down and up again in the same app, such as after you send a message. Only shown while **Keep a tool open when you switch apps** is on. |
+| Tool labels | Toggle | Off | Draws a caption under each pinned tool's icon, the toolbox button at the head of the bar included (it reads **Toolbox**). Only shown while the toolbar is on. |
+| Label text size | Slider, 7–14 sp | 10 sp | Only shown once Tool labels is on. |
+| Keep labelled tools one width | Toggle | Off | Every labelled button keeps the tool width, and a longer name is cut short with an ellipsis instead of widening its button. Only shown once Tool labels is on. |
+| Color the pinned tools | Toggle | Off | Gives the tools on the toolbar, and the buttons beside the suggestions, the colors they have in the toolbox, gradients included. Follows **Colorful tool icons**: with that off, there are no colors to give. Only shown while the toolbar is on. |
+| Suggestion text size | Slider, 80%–300% | 100% | Scales the words in the suggestion strip without touching the strip's own height. Above 160% the words grow only as far as that height allows, so raise **Toolbar height** under [Layout & size](/typing/size-position/) for larger ones. A language can override it on its own page in [Languages](/reference/settings/languages/#each-languages-own-screen). |
+| Suggestion spacing | Slider, 0–24 dp | 6 dp | The gap either side of each word inside its slot. Lower it to fit more of a long word before it shrinks, or to pack more words onto a narrow screen. Raise it to keep neighbouring words apart once [Scroll the suggestions](/reference/settings/typing/) is on. |
+| Autocorrect word color | Color, or Auto | Auto | The color the strip paints its first suggestion in, but only once autocorrect has decided to put that word in for a space, so the color is a promise: a bold word without it is just the top guess, and a space keeps what you typed. Auto keeps the theme's text color. |
+| New word color | Color, or Auto | Auto | The color the strip paints a word that no word list, your personal dictionary, your contacts or the spell checker knows. That is usually the word you are typing, so you can see it would be new to the dictionary before you add it from its hold menu or the keyboard learns it on its own; the color goes as soon as either happens. The autocorrect word color wins where both apply, and neither is used on a layout that turns your keys into another script, where the strip shows readings rather than the word as typed. Auto keeps the theme's text color. |
+| Reset pinned tools | Button (confirms first) | n/a | Restores the global toolbar to Emoji, Clipboard, and Settings. It resets the global row even while a [mode](/typing/modes/) with its own pinned toolbar is active. To change what a mode pins, edit that mode instead. |
+| Tool circle radius | Slider, 0–20 dp | 20 dp | 20 draws a full circle behind each tool icon, Gboard style. Smaller values give a rounded square. 0 removes the background, leaving bare icons. Has its own per-theme override in the [theme editor](/themes/editor/#corners). |
+| Tool background shape | Row → picker dialog, the same shapes as Key shape, None included | Rounded | The outline of that background. None leaves the icons bare. Only Rounded and Cut read the radius above, and the rest size themselves off the button. Hidden while the radius is 0, since there is no background to shape. Has its own per-theme override in the [theme editor](/themes/editor/#toolbar-strip-and-popups). |
+| Use my button size, not the theme's | Toggle | Off | Lets the two sizes below win over the tool width your theme sets under Layout for this theme. Off, a theme with its own width keeps it and the width slider is greyed out. Only shown while the active theme sets a width, or once this is on. |
+| Tool button width | Slider, 38–96 dp | 38 dp | How wide each button on the toolbar is: 38 is the circle, wider stretches it into a pill. It also decides how many tools fit before the row scrolls or shrinks. Only shown while the toolbar is on. |
+| Tool button height | Slider, 28–64 dp | 38 dp | How tall each button on the toolbar is. A button never grows taller than the toolbar, so past about 40 dp raise **Toolbar height** under [Layout & size](/typing/size-position/) too, or drag the toolbar taller with the [Resize tool](/tools/resize/); the row says when the toolbar is capping it. Only shown while the toolbar is on. |
+| Tool icon size | Slider, 14–30 dp | 22 dp | The icon inside each tool button, on the toolbar and in the toolbox grid. The button itself keeps its size, so the same number of tools fit either way. With Tool labels on, the icon draws 2 dp smaller (at most 26 dp) to leave room for the caption. |
+| Field button size | Slider, 24–48 dp | 32 dp | The small round buttons on the keyboard's own boxes: the switch inside a tool's search or text box that sends the keys to the app, Paste and Clear in Translate's box, and the microphone, undo and hide-keys buttons at the end of that box's suggestion strip. On the strip they never grow taller than it, so for the biggest sizes raise **Toolbar height** under [Layout & size](/typing/size-position/) too. The boxes keep their own height at every size. In a search box, or any box of one line, the buttons go up to its height, which is 38 dp, or up to 46 with a large font. In a box that grows with its text, such as Translate's or the AI chat's, and in the converters and the calculator's **Equations** page, they go up to 38 dp. In the calculator's display and the big editors, such as the one for notes, they go up to 48. Shown with the toolbar off as well. |
+| Reset toolbar *(shown only once something on this screen has moved)* | Button (confirms first) | n/a | Puts every slider and switch on this screen back to its default. Which tools are pinned is not affected. |
+
+For the toolbox itself (pinning, reordering, and which tools work before you unlock your phone), see [Tools](/tools/overview/).
+
+### Beside the suggestions
+
+<SettingsPath path="Appearance / Toolbar / Beside the suggestions" />
+
+Tools that stay on the suggestion strip while the words show, so you don't have to flip back to the toolbar for them. Emoji is the only one to begin with. Each button sits at the left end of the strip, before the words, or at the right end, after them, and you pick the end per button: emoji on the left and the clipboard on the right, for example. These buttons don't depend on the toolbar and stay with it switched off.
+
+| Setting | Type | Default | Notes |
+|---|---|---|---|
+| Buttons beside the suggestions | Toggle | On | Shows the buttons below on the strip. Off leaves the strip to the words. |
+| Add a button | Add, then drag to reorder | Emoji | Tap **Add** to pick any tool, such as Clipboard or Voice input. In the list under it, drag a button's handle to change the order, tap its bin to take it off, and tap **Left** or **Right** to send it to the other end of the strip. A new button starts on the left. Any tool you add shows, even one turned off in the toolbox, and so do actions such as **Leave field** that never go in the toolbox. The Emoji button that's there to begin with shows only while the Emoji tool is on, until you change this list. 0.6.8 test builds up to rc2 showed it either way. While the tools have a row of their own, a tool or custom button you add here is shown beside the suggestions and left off that row, so it isn't shown twice; up to 0.6.9 it was the other way round, and a tool already on the row never showed here. Only shown while the buttons are on. |
+| Toolbox button | Off / Left / Right | Off | A toolbox launcher among these buttons, at the end you pick, so the toolbox is one tap away while the suggestions show. A swipe up on it brings the pinned tools and a swipe down, or another swipe up, puts them away. You can then turn off the toolbar's own, and an open tool still brings it back (see [Toolbar](#toolbar) above). While the tools have a row of their own that already starts with a toolbox button, this one is left out so the button isn't shown twice. Only shown while the buttons are on. |
+| Arrange them in the toolbox | Toggle | Off | New in 0.6.9. Puts a row of these buttons at the top of the toolbox, one end of the strip on each side. Hold a tool in the toolbox or on the toolbar and drag it onto the row to add it at that end, or onto a button already there to replace it. Drag a button along the row to move it and off the row to take it off. A tool you add this way stays where it was in the toolbox or on the toolbar too. Only shown while the buttons are on. |
+| Own size for these buttons | Toggle | Off | Sizes these buttons apart from the toolbar's tools, with the two sliders below. Off, they take **Tool button width** and **Tool icon size**, so a tool in both places looks the same in each. On also brings a phonetic layout's English words switch up to the same size, instead of the smaller button it otherwise uses. |
+| Button width | Slider, 20–64 dp | 38 dp | Only shown while **Own size for these buttons** is on. |
+| Button icon size | Slider, 14–30 dp | 22 dp | Same condition. |
+| Space beside each button | Slider, 0–12 dp | 0 dp | Room on the left and right of each of these buttons, the arrow that brings the tools back included, so they stand apart from each other and from the edge of the strip. Works with or without **Own size for these buttons**. Only shown while the buttons are on. |
+
+A tool that is also pinned on the toolbar slides between its two places when the bar changes between the suggestions and the tools. With the tools on a row of their own, a button already on that open row is left off the strip. A phonetic layout's English words switch, which comes by itself, sits on the left.
+
+On a right-to-left layout (Arabic, Hebrew, Urdu) the words run from the right, but each button keeps the side and the order you set, as the toolbar's tools do. The arrow that brings the tools stays on the left too, where the toolbar draws it, so it no longer jumps across the screen when you tap it. Turn on **Reverse the order for right-to-left languages** under [Toolbar](#toolbar) to have both follow the script instead: left and right then swap.
+
+Before 0.6.7 one switch, **Buttons on the right**, moved every button at once, and these settings were under Emoji. A phone with that switch on keeps every button on the right until you move one.
+
+### Second toolbar
+
+<SettingsPath path="Appearance / Toolbar / Second toolbar" />
+
+A second row of tools, picked apart from the ones pinned on the toolbar. The toolbar trades places with the suggestions in **The strip** arrangement, and tools pinned to it go out of reach while you type. This row doesn't: it stays on screen while the strip shows words, with the toolbar switched off, and under every choice of **Where the tools go**. It suits the tools you reach for in the middle of a sentence, such as cut, copy, paste and the cursor moves.
+
+| Setting | Type | Default | Notes |
+|---|---|---|---|
+| Second toolbar | Toggle | Off | Adds the row. The keyboard gets taller by one toolbar's height, padding included, and the row follows **Toolbar height** and the resize tool's toolbar handle. A tool that takes the whole keyboard hides it along with the other bars, and so does **Hide the toolbar and the clipboard on the lock screen** while the phone is locked. |
+| Second toolbar height | Slider | Same as toolbar | **Same as toolbar** keeps the row as tall as the toolbar. Move the slider up from there to give the row a height of its own, from 24 to 80 dp, plus the toolbar's top and bottom padding. A button is never taller than its row, so a short row has shorter buttons. Only shown while the row is on. |
+| Where it goes | Link | Below the suggestions | Opens [Rows & bars](/reference/settings/rows/#row-order), where the row is an entry in the row order like the others. Drag it above or below any other row, below the keys included. Only shown while the row is on. |
+| Tools on the second toolbar | Add, then drag to reorder | Select all, Cut, Copy, Paste, Line start, Line end, Undo, Redo | Tap **Add** to pick a tool from the same list the toolbar pins from. Drag a tool in the list to move it along the row, and tap its bin to take it off. You can do all of this on the keyboard too; see below. Adding a tool that's switched off under <SettingsPath path="Tools" /> switches it on, and so does turning the row on for the tools already in it. Switch one off there later and the row leaves it out. Only shown while the row is on. |
+
+The row's buttons look and behave like the toolbar's. They take **Tool layout** (spread out, or packed and scrolling once they outgrow the width), **Tool labels**, **Color the pinned tools**, the tool sizes and your theme's toolbar color. The row stays while you search emoji or the clipboard. A hold works the same too: the cursor moves repeat, Selection mode holds, and a [press and hold action](/tools/overview/#hold-a-tool-for-a-second-action) you bound to a tool runs it. The row has no toolbox button and no back arrow, which stay on the toolbar. **Reset toolbar** leaves the second toolbar as it is.
+
+You arrange the row on the keyboard the way you [arrange the toolbar](/tools/overview/#pinning-and-reordering). Hold a tool on the row and drag it along the row to move it, or up or down onto the toolbar to move it there. With the toolbox open, drag a tool from the toolbox or the toolbar onto the row to add it, plugins included, and drag one off the row into the toolbox to take it off. While the row is on, its tools aren't in the toolbox, the same as pinned tools. Turn the row off and they go back to the toolbox. A row with no tools left stays on screen with a line saying to drag one there, so there is always somewhere to drop the first one. **Rearrange by dragging** switches the row's drag off along with the toolbar's.
+
+## Toolbox
+
+<SettingsPath path="Appearance / Toolbox" />
+
+The toolbox is the grid of every tool behind the toolbar's grid button. It is a different feature from the bar, so it has a page of its own.
+
+| Setting | Type | Default | Notes |
+|---|---|---|---|
+| Arrange the toolbox | Page | n/a | Every tool the grid can hold, in a list the whole screen high, with how many of them the grid shows beside the row. Drag a tool by its handle to move it. Switch one off to leave it out of the grid while it stays on everywhere else: the toolbar, the toolbox search, selection actions and shortcuts still open it. Tools pinned to the toolbar aren't listed, since they aren't in the grid. While the toolbox is sorted by use or by name, a note at the top says your order isn't the one showing, with a button that switches back to Your order. While a tool is switched off here, the keyboard's grid ends in an **Add tools** cell with a plus, which opens this page. **Add tools button** below hides it. |
+| Reset toolbox order *(shown only once you've dragged the grid around)* | Button (confirms first) | n/a | Puts the tools in the toolbox grid back in their original order. The pinned bar is a separate list, reset by the row above. |
+| Toolbox order | Your order / Most used / Recently used / A to Z | Your order | What puts the tools in order. Your order is the one you build by dragging. Most used puts the tools you open most often first, Recently used the one you opened last, A to Z sorts them by name. Tools never opened follow, in your order. The grid sorts itself as the toolbox opens, never while you tap in it, and a folder keeps its own order inside. |
+| Toolbox layout | Icons / Pills | Icons | Icons is the round-icon grid with a caption under each tool. Pills gives every tool a wide rounded row instead: icon on the left, name beside it, and an arrow on the right for the tools that open something. |
+| Toolbox grid size | Slider, 3–6 | 4 per row | Tools per row in the toolbox grid, the grid behind the toolbar's grid button. Fewer per row makes each tool bigger; more fits more tools without scrolling. Only shown while the layout is Icons. |
+| Pills per row | Slider, 1–3 | 2 per row | How many pills sit side by side. Only shown while the layout is Pills. |
+| Fill the pills with the tool color | Toggle | Off | Colors the whole pill with the tool's accent instead of just its icon, flipping the icon and name to whatever reads on top. Needs Colorful tool icons (under <SettingsPath path="Tools" />) to be on. Only shown while the layout is Pills. |
+| Swipe the toolbox in pages | Toggle | Off | Breaks the toolbox into fixed pages you swipe sideways, with dots underneath, instead of one grid that scrolls. Applies to both layouts. |
+| Tools per page | Slider, 4–40 | 12 per page | How many tools each page holds. Only shown once paging is on. |
+| Toolbox label size | Slider, 0–16 sp (0 = follow the toolbar labels) | Follow toolbar | Sizes the captions in the toolbox on their own. At 0 the readout reads "Follow toolbar" and the captions take the toolbar's label size instead. |
+| Space around each tool | Slider, 0–16 dp | 10 dp | The space above and below each tool and folder in the toolbox's icon grid. Less fits more rows on a page. The pill layout keeps its own spacing. |
+| Toolbox search | Toggle | On | Shows a search button on the toolbar while the toolbox is open. The search opens over the whole keyboard with its own back button. Off leaves the toolbox with no search. |
+| Search button at the far end | Toggle | On | Puts the toolbox search button at the far end of the toolbar, after the pinned tools, so a tap meant for back cannot open the search. Off moves it next to the back button. Only shown while Toolbox search is on. |
+| Search order before typing | Your order / Most used / Recently used / A to Z | Your order | How the toolbox search lists every tool before you type anything. Once you type, the names that start with what you typed come first. Only shown while Toolbox search is on. |
+| Add tools button | Toggle | On | New in 0.6.9. The plus the grid ends in while some tools are left out of it, which opens **Arrange the toolbox**. Turn it off to hide it. |
+| Press and hold the toolbox button | Default / Does nothing / any tool / your buttons | Default (opens this page) | What a hold on the toolbox button does, on the toolbar and beside the suggestions alike. By default it opens this page. Pick a tool to run that tool instead, one of your own buttons, or **Does nothing** for a hold that only buzzes. The same picker as a tool's [Press and hold on the toolbar](/tools/overview/#hold-a-tool-for-a-second-action). |
+| Reset toolbox *(shown only once something on this screen has moved)* | Button (confirms first) | n/a | Puts the grid layout, columns, paging, label size, the search button and its position, both orders, the **Add tools** button, the row of buttons from beside the suggestions and the toolbox button's hold back to their defaults. The order of the tools, and which tools are switched on, are not affected. |
+
+## Animations
+
+<SettingsPath path="Appearance / Animations" />
+
+Optional animations for the words you are offered, the keys, and what opens over them. Everything here is off until you pick it, except the way panels open, which starts on the motion panels have always had. Each choice is a small tile that plays its animation, at the speed you set. Tap a tile to pick it and see it play again; the other tiles carry on as they were.
+
+| Setting | Options | Default |
+|---|---|---|
+| Suggestions | Off, Soft wave, Bounce, Shrink pop, Zoom pop, Wobble, Slide wave | Off |
+| Key press | From the theme, Sink, Grow, Shrink, Rise, Tilt, Jelly, Pop, Squish, Fade | From the theme |
+| Key press strength *(shown only once a key press is picked)* | Slider, 10–100% | 50% |
+| Key popup | Off, Bounce, Zoom from a point, Slide, Fade | Off |
+| Keyboard opening | Off, Spring launch, Domino, Shockwave, Cascading rows, Split apart, Origami, Rain, Zoom, Slide, Fade | Off |
+| Letters, symbols and numbers | Off, Key wave, Key wave with zoom, From the middle, Split apart, Flip, Cascading rows, Sweeping rows, Zoom, Slide, Fade | Off |
+| Panels | Off, Grow, Slide, Zoom, Flip, Fade | Grow |
+| Animation speed *(one under each of Suggestions, Key popup, Keyboard opening, Letters, symbols and numbers, and Panels, shown once that one is on)* | Slider, ×0.50–×2.00 | ×1.00 |
+
+**Suggestions** plays on a word of the suggestion strip when the word changes, each word a moment after the one before it. A word that stays the same holds still.
+
+Each animation has a speed of its own, so quick suggestions can go with a slow opening. Version 0.6.9 had one speed for all of them, and each starts from that one.
+
+**Key press** moves the key under your finger on every theme. A theme can also have a key motion of its own, under [Touch bloom](/themes/editor/#touch-bloom) in the theme editor. **From the theme** leaves it to that, and anything else replaces it, while the theme's light stays.
+
+**Key popup** is how the bubble over a pressed key opens. The bubble itself is turned on under [Key press](/reference/settings/keypress/#key-popup).
+
+**Keyboard opening** plays once each time the keyboard comes up, a moment after it starts sliding up so the keys don't fly in under the slide. You don't have to wait for it: each key takes your tap at its own place while it is still on its way there.
+
+**Letters, symbols and numbers** plays when the keys change to another layer or another layout. Shift never plays it. If **Animate language switch** is on under [Accessibility](/reference/settings/accessibility/#motion), a change of language plays that one instead.
+
+**Panels** picks how emoji, the clipboard and the tools open and close. **Grow** opens a panel out of the button you tapped. **Off** is the same switch as **Animate panels** under Accessibility.
+
+What you pick here plays even with **Reduce motion** or the phone's own **Remove animations** on, since you chose it: those two still hold the panels and the rest of the keyboard still, and the tiles on this page hold still with them. A phone that is struggling doesn't stop them either (see [When the phone is busy](/typing/power-saving/#when-the-phone-is-busy)). The Animations switch of [power saving](/typing/power-saving/) does stop all of them while power saving is on, and your choices come back when it ends.
+
+## Details & edge cases
+
+- The **Keyboard themes**, **Keyboard font**, and **Icons** rows are shortcuts, not inline settings. Each opens its own full screen, so this page only covers what their trailing value means and where the real controls live.
+- **Key label font size** and **key hint font size** are the global values, and a theme can override both. `ThemeSpec` carries its own nullable `fontScale`, `hintFontScale` and `boldKeyLabels`, so a theme that sets any of them wins over these sliders until you switch to one that doesn't. Key corner radius, tool circle radius, tool background width and tool background shape all work the same way. A theme can also set the toolbar's height, which has no global slider; the toolbar top and bottom padding add to it either way. A row the active theme's **Layout for this theme** group replaces says so under its name and greys out, so a slider that no longer reaches the keyboard is never mistaken for a broken one. The global value is kept and comes back the moment the theme stops setting it. See [Themes](/themes/overview/) for what a theme does and doesn't control.
+- **Press and hold a tool** used to live here as its own screen. It moved onto each tool's own page under [Tools](/reference/settings/tools/), where the row is called **Press and hold on the toolbar**. See [Tools](/tools/overview/#hold-a-tool-for-a-second-action).
+- Turning **Show the toolbar** off is the one *toggle* that asks you to confirm. Every other switch and slider here applies immediately, and turning the toolbar back on is instant with no confirmation. The reset buttons confirm too, since each one throws away an arrangement.
+- **Tool layout** is one choice. Scroll used to be a second switch that silently overrode the spread one; the three options now say which layout you get.
+- **Reset appearance** sits at the end of the Keys group and covers only the corner radius, the two label sizes and the hint position. The Toolbar and Toolbox pages each have their own reset.
+- **Reset pinned tools** only touches the global toolbar row. A keyboard [mode](/typing/modes/) that carries its own pinned toolbar keeps it. You reset that from the mode's own editor instead.

@@ -1,0 +1,179 @@
+title start
+kind: todo
+tags: todo file-manager
+TREE FILE MANAGER TODO
+title end
+
+chapter start
+title start
+From RUNFILE: sandboxes and the mind map
+title end
+
+paragraph start
+name: paragraph-mind-map-view
+Mind map view of the connections of a field, read in the terminal.
+paragraph end
+
+paragraph start
+name: paragraph-d7-sandbox
+Open: the worktree of one run. He said subnet for it, but subnet
+is now the ecosystem name. Proposed name: sandbox. Confirm before
+use.
+paragraph end
+
+paragraph start
+name: paragraph-d3-worktree
+Track files live in a git worktree: a second folder of the same
+repo with its own branch, so both trees are always on disk. The
+index loads both folders and links work by name, not by path.
+Reading two trees is cheap. Why not a plain branch: a checkout
+would swap the files and the track files would vanish.
+paragraph end
+
+paragraph start
+name: paragraph-d6-worktrees
+Every instance gets its own git worktree: a tutorial, a workout, a
+test, each separate. Why: the book repo stays small to navigate and
+each instance commits alone. The server picks the repo from the
+folder of the file and gives a clear error when no repo owns it.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-in-the-console
+title start
+name: title-in-the-console
+In the console
+title end
+
+paragraph start
+name: paragraph-style-engine
+The console's style engine is already the only source of colour: the
+file manager reads it in src/skin/roles.rs (CONSOLE_STYLE_DIR, then
+active, then NAME.style) and the syntax highlighter gets its colours
+from tm_theme_xml(), which converts those roles into the tmTheme it
+needs. So there is nothing to remove for colour. The one open question
+is the icon theme setting: it picks an icon pack (nerdfont or vscode),
+not a colour, so it is decided on its own.
+paragraph end
+
+paragraph start
+name: paragraph-box-view
+Every screen is drawn in the box view the console uses everywhere (the
+frame, actions and stats boxes of console-screen). Why: one look across
+the shell, zellij, the editor and the notation view, so a reader moves
+between them without relearning the chrome.
+paragraph end
+
+paragraph start
+name: paragraph-side-panel
+A side panel, left by default, that is interactive: it takes the key
+while it has the focus, shows the selected entry's detail and actions,
+and can be moved to any side (up, down, left, right) with one key.
+Why: a fixed panel is a decoration; a movable, focusable one is the
+third pane of the workspace.
+paragraph end
+
+paragraph start
+name: paragraph-modes
+Modes like the shell's: normal, where keys are commands, and edit,
+where keys are text. Why: the same fingers, the same muscle memory,
+and the key bar can show what each mode does.
+paragraph end
+
+paragraph start
+name: paragraph-open-in-editor
+Opening a file hands it to the console's editor instead of a built-in
+viewer. Why: one editor, with its own modes, journal and git facts.
+paragraph end
+
+paragraph start
+name: paragraph-git-everywhere
+Git guards every change: work on a branch or worktree per instance,
+commit before anything destructive, and never lose work. Why: the git
+packages are already here, so safety costs a commit, not a rewrite.
+paragraph end
+
+paragraph start
+name: paragraph-launch-from-shell
+The shell starts it with one key, like the other panel programs, and
+it is hidden from the menu while it is not installed.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-files-through-the-server
+title start
+name: title-files-through-the-server
+Files only through the server
+title end
+
+paragraph start
+name: paragraph-one-door
+The shell stops touching files. Every read, write, move, copy and remove
+goes to the console server, which decides, records and only then acts.
+Why: one door means one policy, one audit trail and one place where the
+file manager and an agent see the same truth.
+paragraph end
+
+paragraph start
+name: paragraph-server-file-commands
+The server grows a file family beside the index commands: file read,
+file write, file append, file move, file copy, file remove, file list,
+each over the existing socket protocol (one line in, one line out).
+Each answer names what changed and where, so a caller can check it.
+paragraph end
+
+paragraph start
+name: paragraph-server-policy
+Each request is judged before it runs: a path rule allows, asks or
+denies, the ask goes to the approval queue the orchestrator already
+keeps, and every allowed action writes one audit entry (kind, path,
+what changed). The kill switch stops the family like everything else.
+paragraph end
+
+paragraph start
+name: paragraph-shell-shadowed
+The console shell registers its own rm, mv, cp, mkdir, touch, save and
+open that replace the built-ins: they refuse to work locally and either
+forward the request to the server or say how to ask it. Why: the shell
+is where the mistake happens, so the refusal must be there, in the
+same words a reader types.
+paragraph end
+
+paragraph start
+name: paragraph-hard-wall
+The shadowed commands are the polite part; the wall is permissions.
+The shell runs with a read-only view of the project tree (a read-only
+bind under proot, or a user that cannot write it), while the server
+keeps the writable handle. Why: a command list is only as complete as
+the list, and one missed name would be a hole.
+paragraph end
+
+paragraph start
+name: paragraph-file-manager-ui
+The tree file manager becomes the server's file UI: it lists, previews
+and edits through the same commands, so its side panel shows exactly
+what the server will do (allowed, asks, denied) before it is done.
+paragraph end
+
+paragraph start
+name: paragraph-git-safety
+Before anything destructive the server checks git: a clean tree may be
+changed, a dirty one is committed or refused with the reason, and a
+removal is always a commit away from undone.
+paragraph end
+
+paragraph start
+name: paragraph-open-questions
+Open: which paths are writable at all (the project roots, never the
+system), whether an agent's writes need an approval every time or only
+outside its own worktree, and how the read-only view is made under
+proot (bind, user, or both).
+paragraph end
+chapter end
+
+paragraph start
+Holes: how many sandboxes may exist and how an old one is closed;
+how a sandbox branch is kept apart or merged.
+paragraph end

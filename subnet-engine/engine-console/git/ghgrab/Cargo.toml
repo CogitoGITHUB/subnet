@@ -1,0 +1,45 @@
+[package]
+name = "ghgrab"
+version = "2.3.1"
+edition = "2021"
+default-run = "ghgrab"
+authors = ["abhixdd"]
+description = "A TUI-based tool to download specific files or folders from GitHub repositories"
+license = "MIT"
+repository = "https://github.com/abhixdd/ghgrab"
+keywords = ["github", "downloader", "tui", "rust", "cli"]
+categories = ["command-line-utilities", "network-programming"]
+
+[dependencies]
+tokio = { version = "1.35", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-native-roots"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+rmcp = { version = "3.7.0", features = ["transport-io"] }
+schemars = "1"
+ratatui = "0.25"
+crossterm = "0.27"
+url = "2.5"
+anyhow = "1.0"
+dirs = "6.0.0"
+clap = { version = "4", features = ["derive"] }
+thiserror = "1.0"
+syntect = { version = "5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "default-themes", "default-fancy"] }
+urlencoding = "2.1"
+toml = "1.1.0"
+regex = "1.11"
+zip = { version = "9.3.0", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1.0"
+xz2 = "0.1"
+futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+base64 = "0.22"
+
+[dev-dependencies]
+rusty-hook = "0.11.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

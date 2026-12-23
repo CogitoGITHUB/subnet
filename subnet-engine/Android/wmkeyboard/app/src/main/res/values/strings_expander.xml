@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Text Expander: the snippet manager that used to sit on the Snippets tool
+  page. The tool page now holds one row that opens this screen, the same shape
+  the Emoji tool has.
+-->
+<resources>
+
+    <string name="expander_intro_info">Text you use again and again, inserted with one press from the snippet panel.</string>
+
+    <string name="expander_variables_title">Template variables</string>
+    <!-- Meaning of the {date:…} variable, shown next to the token itself. -->
+    <string name="expander_var_date_pattern_info">the date in a format you write after the colon. {date:yyyy-MM-dd} gives the example below: small yyyy, MM for the month, small dd</string>
+    <string name="expander_var_bullets_info">that many bulleted lines, with the cursor in the first. {bullets} alone writes three</string>
+    <string name="expander_var_list_info">that many numbered lines, with the cursor in the first. {list} alone writes three</string>
+    <string name="expander_var_tab_sample">a tab, as the Tab key types</string>
+    <string name="expander_var_location_info">where you are, from the location tool. Add :link, :address, :coordinates, :dms, :plus_code or :message for one format</string>
+    <string name="expander_var_location_sample">📍 your street and a map link</string>
+    <string name="expander_var_place_info">a place you saved in the location tool, by name. A format can follow, as for {location}</string>
+    <string name="expander_var_place_sample">📍 Home and a map link</string>
+    <string name="expander_var_ask_info">asks you for a value when the snippet expands, in a row above the keys. {ask:Name:Sam} fills in Sam unless you type something else. The same name twice asks once</string>
+    <string name="expander_var_ask_sample">whatever you type</string>
+    <!-- The braces and the words inside them are code. Do not translate them. -->
+    <string name="expander_variables_info">A variable expands at the moment that you insert the snippet, not when you save it. Because of this, {date} always gives the current date. {date:…} takes a pattern, for example {date:EEEE} or {date:dd/MM/yy}.</string>
+
+    <!-- Under a snippet's text when a {date:…} pattern in it has a capital Y or D (#1916). The braces and the letters are code. -->
+    <string name="expander_date_letters_note">In a date pattern a capital D is the day of the year (353) and a capital Y the year of the week, which is off at New Year. For 2026-12-19 write {date:yyyy-MM-dd}.</string>
+
+    <!-- #1913: values snippets keep between insertions. -->
+    <string name="expander_var_get_info">a value a snippet saved with {set:…}. Nothing if none was saved yet, and 0 inside a sum</string>
+    <string name="expander_var_get_sample">1000</string>
+    <string name="expander_var_set_info">saves a value under a name when the snippet is typed, and puts nothing in the text itself. The value may be a sum: {set:count={= {get:count} + 1}} counts up by one, or a fill-in field: {set:amount={ask:Amount}} saves your answer</string>
+    <string name="expander_var_set_sample">(saved, not typed)</string>
+    <string name="expander_values_title">Saved values</string>
+    <string name="expander_values_info">What your snippets keep with {set:name=…} and read back with {get:name}. They stay on this phone and go with the Snippets part of your backups. A value is saved when the snippet is typed, not when it is only offered, and a backspace that puts the trigger back takes the change back too. Tap a value to change it or forget it.</string>
+    <string name="expander_values_add_title">Add a value</string>
+    <string name="expander_values_add_subtitle">Start a value off, such as a balance, before a snippet changes it</string>
+    <string name="expander_values_add_action">Add</string>
+    <string name="expander_values_clear_title">Forget all values</string>
+    <string name="expander_values_clear_action">Forget</string>
+    <string name="expander_values_clear_confirm">Every saved value is deleted. A snippet that reads one gets nothing, and a sum counts it as 0.</string>
+    <string name="expander_values_edit_title">Saved value</string>
+    <string name="expander_values_name_label">Name</string>
+    <string name="expander_values_value_label">Value</string>
+    <string name="expander_values_edit_note">A name starts with a letter or _ and has only letters, digits and _. Capitals don\'t count. A sum reads a value with a decimal mark and thousands separators, such as 1,000.50.</string>
+    <string name="expander_values_forget">Forget</string>
+
+    <!-- The search field over the snippet list (#1914). -->
+    <string name="expander_search_hint">Search triggers, names and text</string>
+    <!-- Heading over what a search found. -->
+    <plurals name="expander_search_found">
+        <item quantity="one">%1$d snippet found</item>
+        <item quantity="other">%1$d snippets found</item>
+    </plurals>
+    <!-- %1$s is what was searched for. -->
+    <string name="expander_search_empty">No snippet has “%1$s” in its trigger, name, text or tags.</string>
+    <!-- Under a snippet a search found, naming its folder. %1$s is the folder's name. -->
+    <string name="expander_search_in_folder">In %1$s</string>
+
+    <string name="expander_add_action">Add snippet</string>
+    <!-- Read out for the pencil that turns a list of snippets into one you
+         drag into order. -->
+    <string name="expander_reorder_title">Snippet order</string>
+    <!-- Heading over the snippets that are in no folder, when there are no
+         folders at all and so nothing to tell them apart from. -->
+    <string name="expander_snippets_title">Snippets</string>
+    <string name="expander_snippets_empty">You have no snippets yet. Press the + button to write one.</string>
+    <!-- Bar shown after a snippet is deleted, naming it. %1$s is the snippet's name. -->
+    <string name="expander_deleted_snackbar">Deleted %1$s</string>
+    <plurals name="expander_deleted_many_snackbar">
+        <item quantity="one">Deleted %1$d snippet</item>
+        <item quantity="other">Deleted %1$d snippets</item>
+    </plurals>
+
+    <!-- Folders: named groups of snippets. A folder that is switched off keeps
+         its snippets, but they no longer appear by themselves while you type. -->
+    <string name="expander_folders_title">Folders</string>
+    <string name="expander_folders_info">Put snippets that belong together in a folder. Switch a folder off and its snippets stop appearing while you type. You can still insert them from the snippet panel of the keyboard. A snippet pack that you install gets a folder of its own.</string>
+    <string name="expander_folder_new_action">New folder</string>
+    <string name="expander_folder_new_title">New folder</string>
+    <string name="expander_folder_rename_title">Rename folder</string>
+    <string name="expander_folder_name_label">Folder name</string>
+    <string name="expander_folder_order_title">Folder order</string>
+
+    <!-- The folder's own page, opened by pressing the folder in the list. -->
+    <string name="expander_folder_title">Folder</string>
+    <string name="expander_folder_settings_title">This folder</string>
+    <string name="expander_folder_icon_title">Icon</string>
+    <string name="expander_folder_icon_subtitle">The snippet panel shows this icon on the folder</string>
+    <string name="expander_folder_icon_picker_title">Folder icon</string>
+    <!-- The choice that puts the plain folder drawing back. -->
+    <string name="expander_folder_icon_none_label">Plain folder</string>
+    <string name="expander_folder_enabled_title">Expand while you type</string>
+    <string name="expander_folder_enabled_subtitle">Off keeps the snippets in the panel, but they no longer appear by themselves</string>
+    <string name="expander_folder_enabled_info">The snippets in this folder expand by themselves when you type their trigger. With this off, they still show in the snippets panel, and you insert them with a tap.</string>
+    <!-- Folder screen row and dialog that set options on every snippet in the folder at once. -->
+    <string name="expander_folder_bulk_title">Change all snippets here</string>
+    <plurals name="expander_folder_bulk_subtitle">
+        <item quantity="one">Set capitals, Ask first and more for the %1$d snippet in this folder</item>
+        <item quantity="other">Set capitals, Ask first and more for all %1$d snippets in this folder</item>
+    </plurals>
+    <string name="expander_folder_bulk_leave">Leave as is</string>
+    <string name="expander_folder_bulk_on">On</string>
+    <string name="expander_folder_bulk_off">Off</string>
+    <string name="expander_folder_bulk_apply">Apply</string>
+    <string name="expander_folder_bulk_note">A snippet with a pattern trigger keeps its own capitals and expansion. A snippet that asks before it expands does not expand immediately.</string>
+    <!-- %1$s is the folder's name. -->
+    <string name="expander_folder_bulk_done_snackbar">Changed the snippets in %1$s</string>
+    <string name="expander_folder_empty">Nothing is in this folder yet. Press the + button to write a snippet here.</string>
+    <!-- Section that holds every snippet that is in no folder. -->
+    <string name="expander_no_folder_title">Not in a folder</string>
+    <string name="expander_no_folder_empty">Every snippet you have is in a folder.</string>
+    <!-- Subtitle of a folder row. %1$d is how many snippets are in it. -->
+    <plurals name="expander_folder_count">
+        <item quantity="one">%1$d snippet</item>
+        <item quantity="other">%1$d snippets</item>
+    </plurals>
+    <!-- Added to the folder row when the folder is switched off. -->
+    <string name="expander_folder_off_label">Off while you type</string>
+    <!-- Read out for the switch on a folder row. %1$s is the folder name. -->
+    <string name="expander_folder_switch_desc">Expand the snippets in %1$s while you type</string>
+
+    <!-- Asked before a folder goes. %1$s is the folder name. -->
+    <string name="expander_folder_delete_title">Delete %1$s?</string>
+    <!-- %1$d is how many snippets are in the folder, and it picks the form. -->
+    <plurals name="expander_folder_delete_body">
+        <item quantity="one">%1$d snippet is in this folder. It stays in your list.</item>
+        <item quantity="other">%1$d snippets are in this folder. They stay in your list.</item>
+    </plurals>
+    <!-- Switch in that question. Off means the snippets stay. -->
+    <string name="expander_folder_delete_all_action">Delete the snippets too</string>
+
+    <!-- %1$s is the snippet text after every variable in it expands. -->
+    <string name="expander_inserts_as_label">Inserts as: %1$s</string>
+    <!-- %1$s is the short text that the user types to insert the snippet. -->
+    <string name="expander_trigger_label">Expands by itself from: %1$s</string>
+    <!-- %1$s is the pattern, for example ^hello (.+)$ — leave it as it is. -->
+    <string name="expander_pattern_label">Expands by itself from the pattern: %1$s</string>
+    <!-- The same two lines for a snippet that waits to be tapped. %1$s is the
+         short text that the user types; in the second line it is the pattern,
+         for example ^hello (.+)$ — leave that as it is. -->
+    <string name="expander_trigger_asks_label">Offers itself after: %1$s</string>
+    <string name="expander_pattern_asks_label">Offers itself after the pattern: %1$s</string>
+
+    <string name="expander_pattern_title">Patterns</string>
+    <!-- The symbols in this line are code. Keep them exactly as they are. -->
+    <string name="expander_pattern_info">A pattern lets one snippet take a different piece of text each time. Give the snippet the pattern ^hello (.+)$ and the text \"Hello, $1! Nice to meet you.\" Then type \"hello John\" and a space, and the keyboard writes \"Hello, John! Nice to meet you.\" Use $1 to $9 for each part in brackets, and ${1:upper}, ${1:lower}, ${1:title} or ${1:trim} to change one. One backspace puts back what you typed.</string>
+
+    <!-- Result of an export. %1$d is the number of snippets in the file. -->
+    <plurals name="expander_saved_count">
+        <item quantity="one">The app saved %1$d snippet.</item>
+        <item quantity="other">The app saved %1$d snippets.</item>
+    </plurals>
+    <string name="expander_export_error">The app cannot write that file.</string>
+
+    <!-- Result of an import. %1$d is the number of snippets that came in. -->
+    <plurals name="expander_imported_count">
+        <item quantity="one">The app imported %1$d snippet.</item>
+        <item quantity="other">The app imported %1$d snippets.</item>
+    </plurals>
+    <!-- Heading above the list of repairs the app made to an imported file. -->
+    <string name="expander_import_repairs_title">Changed during the import:</string>
+    <string name="expander_import_error">That file is not a snippet pack the app can read.</string>
+
+    <!-- Espanso is a text expander for computers, and the name of its app. Do
+         not translate it. -->
+    <string name="expander_import_source_title">Import snippets from</string>
+    <string name="expander_source_native">A WM Keyboard file</string>
+    <string name="expander_source_native_body">A .wmsnippets.json file exported from this app.</string>
+    <string name="expander_source_espanso">An Espanso file</string>
+    <string name="expander_source_espanso_body">A .yml match file or a package .zip from the Espanso Hub.</string>
+    <string name="expander_source_csv">A table (CSV)</string>
+    <!-- A column is a vertical part of a table. Trigger and text are the two
+         parts of a snippet. -->
+    <string name="expander_source_csv_body">A .csv or .tsv file from another text expander or a spreadsheet. Use one column for the trigger and one for the text.</string>
+    <!-- Gboard is Google's keyboard; do not translate the name. -->
+    <string name="expander_source_gboard">Gboard\'s dictionary</string>
+    <string name="expander_source_gboard_body">The PersonalDictionary.zip that Gboard exports. Its shortcuts become snippets.</string>
+    <string name="expander_source_url">A web address</string>
+    <string name="expander_source_url_body">Paste a link to an Espanso package or match file.</string>
+
+    <string name="expander_export_target_title">Export snippets as</string>
+    <string name="expander_target_native">A WM Keyboard file</string>
+    <string name="expander_target_native_body">Keeps everything, including folders and which snippets ask first.</string>
+    <string name="expander_target_espanso">An Espanso match file</string>
+    <string name="expander_target_espanso_body">A .yml file to put in Espanso\'s match folder on a computer.</string>
+    <string name="expander_target_package">An Espanso package</string>
+    <string name="expander_target_package_body">A .zip you can install on a computer or share with others.</string>
+    <string name="expander_target_community">Share with everyone</string>
+    <string name="expander_target_community_body">Send a folder of them to the community addon repository on GitHub, for anyone to install.</string>
+
+    <string name="expander_url_title">Import from a web address</string>
+    <string name="expander_url_label">Address</string>
+    <string name="expander_url_body">An https address for an Espanso package page, or a direct link to a .yml or .zip file.</string>
+    <string name="expander_url_error">The app cannot read a snippet file from that address.</string>
+
+    <!-- %1$d is how many snippets the file holds, and also picks the form. -->
+    <plurals name="expander_espanso_import_title">
+        <item quantity="one">Import %1$d snippet from Espanso?</item>
+        <item quantity="other">Import %1$d snippets from Espanso?</item>
+    </plurals>
+    <!-- %1$d is how many snippets the table holds, and also picks the form. -->
+    <plurals name="expander_csv_import_title">
+        <item quantity="one">Import %1$d snippet from the table?</item>
+        <item quantity="other">Import %1$d snippets from the table?</item>
+    </plurals>
+    <!-- Gboard is Google's keyboard; do not translate the name. %1$d is how
+         many snippets the file holds, and also picks the form. -->
+    <plurals name="expander_gboard_import_title">
+        <item quantity="one">Import %1$d shortcut from Gboard?</item>
+        <item quantity="other">Import %1$d shortcuts from Gboard?</item>
+    </plurals>
+    <string name="expander_espanso_folder_label">Folder name</string>
+    <string name="expander_espanso_folder_body">The snippets go in this folder, so you can switch the whole set off at once. Clear the name to leave them ungrouped.</string>
+    <string name="expander_espanso_changes_title">What changes on the way in</string>
+
+    <string name="expander_package_title">Espanso package</string>
+    <string name="expander_package_name_label">Package name</string>
+    <!-- %1$s is the name after the app has made it fit Espanso's rules. -->
+    <string name="expander_package_name_body">Espanso allows small letters, numbers and hyphens, so the app will use: %1$s</string>
+    <string name="expander_package_author_label">Author (optional)</string>
+    <string name="expander_package_description_label">Description (optional)</string>
+    <string name="expander_export_notes_title">What Espanso cannot carry</string>
+
+    <!-- What the keyboard does when a snippet it expands has more than one
+         text to insert, or points at other snippets. -->
+    <string name="expander_behaviour_title">Behaviour</string>
+    <string name="expander_titles_only_title">Names only</string>
+    <string name="expander_titles_only_subtitle">Show each snippet in the panel by its name alone, without its text, so more fit</string>
+    <string name="expander_titles_only_info">The snippets panel shows each snippet by its name only, without its text. More snippets then fit on the screen. This setting is off by default.</string>
+    <!-- #1915: snippet tiles in the keyboard's panel list their triggers. -->
+    <string name="expander_show_triggers_title">Show triggers</string>
+    <string name="expander_show_triggers_subtitle">Each tile in the snippets panel shows what you type to expand it</string>
+    <string name="expander_show_triggers_info">Each snippet tile in the keyboard\'s panel shows its triggers on a line under its name, so the panel is a list of what you can type. A trigger that is already the snippet\'s name is not repeated. The panel\'s search finds snippets by trigger too, and a tap inserts the snippet. A pattern snippet shows its pattern either way. This setting is off by default.</string>
+    <string name="expander_panel_stays_title">Stay open after inserting</string>
+    <string name="expander_panel_stays_subtitle">Keep the snippets panel open when you tap a snippet, to insert several in a row</string>
+    <string name="expander_panel_stays_info">The snippets panel stays open after you tap a snippet, so you can insert several, one after the other. With this off, the panel closes after one. This setting is off by default.</string>
+    <string name="expander_grid_columns_title">Panel columns</string>
+    <string name="expander_grid_columns_subtitle">How many snippet tiles sit side by side in the keyboard\'s panel</string>
+    <string name="expander_secure_fields_title">Expand in password fields</string>
+    <string name="expander_secure_fields_subtitle">Let a trigger you type turn into its snippet inside a password box</string>
+    <string name="expander_secure_fields_info">Off by default. With it on, pressing space or Enter in a password field, or typing the symbol a trigger ends in, makes the keyboard read back the few characters before the cursor and check them against your triggers. Nothing it reads is learned, kept or sent. The space that ends a trigger is not typed into the password; Enter still does what the field asks. Patterns, chips that ask first and apps typing snippets through automation stay off in password fields, and number-only PIN fields are not covered.</string>
+    <string name="expander_escape_title">Escape character</string>
+    <string name="expander_escape_subtitle">Type it in front of a trigger that expands immediately to keep the trigger as text</string>
+    <string name="expander_escape_info">A snippet set to expand immediately replaces its trigger as soon as you type the last letter. Type this character just before the trigger and the trigger stays as text. The character itself is removed. The default is a backslash, so \\btw gives btw. Choose Off if you use this character in front of words.</string>
+    <string name="expander_escape_backslash_label">Backslash \\</string>
+    <string name="expander_escape_backtick_label">Backtick `</string>
+    <string name="expander_escape_off_label">Off</string>
+    <string name="expander_grid_columns_info">More columns show more snippets at once, which suits short labels. Fewer give each tile more room for its text. Folders use the same grid. The default is 2.</string>
+    <string name="expander_multi_expand_title">When a snippet has several expansions</string>
+    <string name="expander_multi_expand_subtitle">What happens after you type the trigger</string>
+    <string name="expander_multi_expand_info">A snippet can hold more than one text, and can point at other snippets. Chips only: the suggestion bar offers all of them and nothing goes in until you press one. Insert first: the keyboard inserts the default straight away and offers the rest, so pressing one swaps what it put in. Each snippet can answer this on its own.</string>
+    <string name="expander_multi_expand_chips_label">Chips only</string>
+    <string name="expander_multi_expand_insert_label">Insert first</string>
+    <!-- One line under each option in the several expansions picker. -->
+    <string name="expander_multi_expand_chips_desc">The suggestion strip offers them all. Nothing goes in until you press one</string>
+    <string name="expander_multi_expand_insert_desc">The default goes in at once. Press another chip to swap it</string>
+
+    <!-- %1$d is how many texts a snippet can insert, and picks the form. -->
+    <plurals name="expander_expansion_count">
+        <item quantity="one">%1$d expansion</item>
+        <item quantity="other">%1$d expansions</item>
+    </plurals>
+    <!-- %1$d is how many snippets this one points at, and picks the form. -->
+    <plurals name="expander_linked_count">
+        <item quantity="one">%1$d linked snippet</item>
+        <item quantity="other">%1$d linked snippets</item>
+    </plurals>
+
+    <!-- Edit all as text (SnippetTextScreen): every snippet as === trigger === blocks. -->
+    <string name="expander_text_action">Edit as text</string>
+    <string name="expander_text_title">Edit all as text</string>
+    <string name="expander_text_header_1">WM Keyboard snippets. Each one starts with a line like === omw ===, then any \@settings, then its text.</string>
+    <string name="expander_text_header_2">A line of --- starts another expansion of the same snippet. Lines starting with # up here are skipped.</string>
+    <string name="expander_text_saved">Snippets saved</string>
+    <string name="expander_text_nothing_changed">Nothing to save. The text matches your snippets</string>
+    <string name="expander_text_restored">Your snippets are back as they were before the last save</string>
+    <string name="expander_text_read_in">Read into the editor. Save to keep it</string>
+    <string name="expander_text_read_failed">That file is not a snippets text file</string>
+    <string name="expander_text_exported">Exported</string>
+    <string name="expander_text_restore">Undo last save</string>
+    <string name="expander_text_import">Open a .txt file</string>
+    <string name="expander_text_export">Export as .txt</string>
+    <string name="expander_text_line">Line %1$d: %2$s</string>
+    <string name="expander_text_go_to_first">Go to the first</string>
+    <string name="expander_text_discard_title">Leave without saving?</string>
+    <string name="expander_text_discard_body">Your changes to the text are not saved yet.</string>
+    <string name="expander_text_discard">Leave</string>
+    <string name="expander_text_keep_editing">Keep editing</string>
+    <string name="expander_text_diff_title">Save these changes?</string>
+    <string name="expander_text_diff_reordered">The order changed.</string>
+    <string name="expander_source_text">A text file</string>
+    <string name="expander_source_text_body">A .txt file of === trigger === blocks, as Edit as text writes it.</string>
+    <string name="expander_target_text">A text file</string>
+    <string name="expander_target_text_body">Every snippet as === trigger === blocks in one .txt file. Picture snippets keep only the picture\'s file name.</string>
+    <plurals name="expander_text_refused_title">
+        <item quantity="one">Fix %1$d mistake before saving</item>
+        <item quantity="other">Fix %1$d mistakes before saving</item>
+    </plurals>
+    <plurals name="expander_text_more">
+        <item quantity="one">and %1$d more</item>
+        <item quantity="other">and %1$d more</item>
+    </plurals>
+    <plurals name="expander_text_diff_added">
+        <item quantity="one">%1$d added</item>
+        <item quantity="other">%1$d added</item>
+    </plurals>
+    <plurals name="expander_text_diff_changed">
+        <item quantity="one">%1$d changed</item>
+        <item quantity="other">%1$d changed</item>
+    </plurals>
+    <plurals name="expander_text_diff_removed">
+        <item quantity="one">%1$d deleted</item>
+        <item quantity="other">%1$d deleted</item>
+    </plurals>
+    <plurals name="expander_text_diff_folders">
+        <item quantity="one">New folder: %1$s</item>
+        <item quantity="other">New folders: %1$s</item>
+    </plurals>
+    <plurals name="expander_text_status_problems">
+        <item quantity="one">%1$d mistake. %2$s</item>
+        <item quantity="other">%1$d mistakes. First: %2$s</item>
+    </plurals>
+    <plurals name="expander_text_status_count">
+        <item quantity="one">%1$d snippet</item>
+        <item quantity="other">%1$d snippets</item>
+    </plurals>
+    <plurals name="expander_text_import_title">
+        <item quantity="one">Import %1$d snippet from the text file?</item>
+        <item quantity="other">Import %1$d snippets from the text file?</item>
+    </plurals>
+
+</resources>

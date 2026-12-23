@@ -1,0 +1,664 @@
+---
+title: "Backup & restore"
+description: "Export everything, back up on a timer to places you choose, keep devices in sync, and control what Android's own backup may take."
+sidebar:
+  order: 6
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+import PhoneFrame from '@components/PhoneFrame.astro';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard backs itself up three ways. One is a config file you export and
+move yourself. One is an automatic backup, on a timer, to places you choose.
+The third is Android's own backup system, off until you turn it on. All of
+them exist so a reinstall or a new phone doesn't mean retyping every setting
+and rebuilding every theme. Separately, [sync](#sync-between-devices) keeps
+two or more devices the same while you use them all.
+
+<PhoneFrame caption="Backup & restore: pick what to include, then export or import a file.">
+  <Shot id="privacy/backup-restore-screen" alt="Backup & restore: pick what to include, then export or import a file." />
+</PhoneFrame>
+
+## Exporting a config file
+
+Open **Backup & restore**, then **What goes in an export**. Each section is
+its own switch. **Select all** at the top of the list turns every section on
+at once, and reads **Select none** once they all are. It leaves **Include API
+keys** alone. The lists under Automatic backup, each backup location and Sync
+devices have the same button.
+
+| Section | Default | What it covers |
+|---|---|---|
+| Settings | On | Every keyboard preference, and the photo on the [privacy shade](/privacy/privacy-shade/#a-photo-on-the-shade) if you set one |
+| Include API keys | Off | Translate, GIF, search and AI keys (only shown while Settings is on) |
+| Themes | On | Your custom themes, including their background images |
+| Dictionary | Off | Words and next-word patterns the keyboard learned from you |
+| Clipboard | Off | Saved clipboard history (text only; images and files stay local) |
+| Snippets | On | Your saved text snippets, their pictures and the [values they keep](/tools/snippets/#saved-values) between insertions |
+| Sticker packs | Off | Your own sticker packs, stickers and all (but not the photos you cut them out of) |
+| Icon packs | Off | Your own icon packs, images and all. Backups made before 0.6.6 restored the pack names with no icons in them; restoring one of those now brings the icons back too |
+| Custom word lists | On | Word lists you imported for any language |
+| Addon repositories | On | The repository addresses you added, so a restore can reinstall from them |
+| Emoji history | On | Your recent emoji, your favourites and the skin tone you last picked for each |
+| Typing statistics | On | Your daily typing counts and your all-time speed |
+| Vocabulary | On | Your word lists, imported packs and learning progress. Downloaded packs are left out; they can be downloaded again |
+| Swipe style | Off | Where your finger lands when you swipe, the readings you corrected, and the shape you draw each word in |
+| Notes | On | Your notes, their tags, and what is in the trash. Locked notes stay out unless the file is encrypted and API keys are included; see [Notes](/tools/notes/#backups) |
+| AI memory | Off | What the AI remembers about you, from <SettingsPath path="AI / Memory" />. See [AI memory](/tools/ai-memory/) |
+| To-do list | On | Your tasks and their steps, done or not. See [To-do list](/tools/todo/#backups) |
+
+Sticker packs and icon packs default off because their images make the file
+large, not because there's anything private about them. Turn them on and a
+restore on another phone gets working packs rather than empty shells. The
+personal ones, dictionary, clipboard and swipe style, default off because
+they're your typing history rather than configuration. AI memory is off for
+the same reason: its facts come out of your chats. Emoji history and typing statistics
+are personal too but default on, since both are small and neither can be
+downloaded again if you lose it. The statistics are counts only, never
+anything you typed.
+
+A backup can come from someone else, so the app checks the sticker packs and
+icon packs in it. A pack, sticker or icon whose name could point outside its own
+folder is dropped, and nothing outside that folder is read or deleted. Synced
+packs get the same check.
+
+Tap **Export to a file** to write a `wmkeyboard-backup-<date>-<time>.wmconfig.json`
+file through Android's own save dialog. It goes wherever you choose, not to
+any WM Keyboard server. With **Protect with a passphrase** on and a passphrase
+set (see [Automatic backup](#automatic-backup)), the file is encrypted under that
+passphrase, the same way the automatic backups are, and is named
+`.wmconfig.enc` instead. Importing it asks for the passphrase. Without a
+passphrase, the file is plain JSON that any text editor can read, clips and
+notes included. **Protect with a passphrase**, under **Export to a file**, says
+whether the file will be protected and opens the page where you set the
+passphrase. What you pick is remembered. The automatic backup and
+sync each have a list of their own, because a file you hand to someone, a copy
+for yourself and what your devices share are three different decisions.
+
+:::note[Addon repositories, not addons]
+The addon repositories section is only the list of repository addresses
+you've added, so a restore can point back at them. The addons you installed
+*from* those repositories already travel inside their own sections. An
+installed theme is in Themes, an installed icon pack is in Icon packs. See
+[Installing addons](/addons/installing/) for how that catalogue works.
+:::
+
+## Importing a file
+
+<PhoneFrame side caption="The import confirmation, listing what a backup file contains before anything is applied.">
+  <Shot id="privacy/backup-import-confirm" alt="The import confirmation, listing what a backup file contains before anything is applied." />
+</PhoneFrame>
+
+Tap **Import a file**. A file picker opens, and the app reads your chosen
+file before it touches anything. A confirmation dialog lists exactly what's
+inside, for example "Themes: 3 custom themes". If the file isn't a WM
+Keyboard backup, the app refuses it outright. A passphrase-protected backup
+(`.wmconfig.enc`) asks for the passphrase first, then shows the same
+confirmation once it opens.
+
+Opening a `.wmconfig.json` file from a file manager works the same way. It
+launches the same confirmation dialog rather than importing silently.
+
+**Import** restores everything in the file. To take only some of it, see
+[Restoring only some of it](#restoring-only-some-of-it).
+
+Each section behaves differently once you confirm, and the difference matters
+more than the in-app dialog's one-line summary suggests:
+
+| Section | On import |
+|---|---|
+| Settings | **Merges.** Only the preferences named in the file are overwritten; everything else on the device is untouched. |
+| Themes | **Replaces.** Your entire custom-theme list is swapped for what's in the file: custom themes you made since the backup are gone. |
+| Dictionary, clipboard, snippets | **Replaces.** The on-device copy is overwritten by what's in the file. |
+| Sticker packs, icon packs, custom word lists | **Replaces.** The whole local collection is cleared and rebuilt from the file. |
+| Addon repositories | **Merges.** Incoming addresses are added to your existing list rather than replacing it (duplicates are skipped). |
+| Emoji history | **Replaces.** The counts in the file overwrite the ones on the device. |
+| Typing statistics | **Replaces this device's counts** when the file was made on this device. A file from another device adds that device's counts next to the ones here, so nothing you typed on either one is lost. The [Statistics](/reference/settings/statistics/#one-device-or-all-of-them) screen shows them together or one device at a time. |
+| Vocabulary | **Replaces.** Your own word lists and progress are rebuilt from the file; packs downloaded from the catalogue are untouched, since the bundle never carried them. |
+| Swipe style | **Replaces.** All three files come from the bundle, and a keyboard already running picks them up rather than saving its own copies back over them. |
+| Notes | **Replaces,** keeping the locked notes already on the phone when the file was made without them. A keyboard already running reloads the file rather than saving its own list over it. |
+| AI memory | **Replaces.** The saved facts on the phone are swapped for the ones in the file, and the chats pick them up at once. |
+| To-do list | **Replaces.** The list comes from the file, and a keyboard already running reloads it rather than saving its own over it. A task-app sync that is set up keeps its own record on the phone. |
+
+### Restoring only some of it
+
+Since 0.6.9, the confirmation has a **Choose…** button beside **Import**. It
+opens the file as a list of its parts, with a check box on each. A part you
+untick is left alone on this device.
+
+Tap a part to see what is in it. Themes, custom layouts, snippets, notes, to-do
+items, alarms, word lists, sticker packs, icon packs and saved AI facts can be
+ticked one by one. Snippets sit under their folders, and a folder's box ticks
+everything in it. Settings are ticked by group, such as **Typing**,
+**Appearance** or **Voice typing**, and each group says how many of its settings
+are set differently here. API keys and passwords are a group of their own. The
+dictionary, the clipboard history, emoji history, kaomoji, vocabulary, typing
+statistics and the swipe style come back whole or not at all.
+
+An item that this device already has is marked **Already on this device**. Leave
+it ticked and it takes the copy from the backup; a sticker or icon pack ends up
+with what either copy has. **Only what is new**, one of the
+buttons at the top, unticks all of those at once.
+
+Most parts then ask how they should go back:
+
+- **Add to what is here** keeps everything on this device and puts the ticked
+  items beside it. Learned words and emoji counts keep the larger number of the
+  two. This is what is selected to start with.
+- **Replace what is here** removes what this device has in that part, then
+  restores the ticked items.
+
+Settings, repositories and dynamic sticker packs are always added. The swipe
+style always replaces, because it is a set of averages that cannot be added
+together. Typing statistics go back the way the table above says.
+
+Tap **Restore** to write it. This works the same for a passphrase-protected
+backup: type the passphrase, then tap **Choose…**. It also works for a backup
+opened from a file manager or restored from a backup location. Plugins are not
+in any backup, so there are none to choose.
+
+If the file includes API keys, the dialog warns you before you confirm; see
+[Secrets stay out by default](#secrets-stay-out-by-default) below.
+
+Settings import is rollback-safe. After writing, the keyboard re-reads its
+own settings to make sure they still parse. If a hand-edited file breaks
+that, the whole write is undone and you see "The app could not apply the
+settings. Your settings did not change." rather than ending up with a
+half-applied preference set. The other sections in a full-config bundle still
+apply even if the settings portion rolls back.
+
+## Secrets stay out by default
+
+Every secret is excluded from an export unless you turn on **Include API
+keys**, which only appears while the Settings section itself is included.
+That's more than the tool keys: Translate, KLIPY, GIPHY, Brave, Tavily, Unsplash,
+Pexels, every AI provider key including Grok, DeepSeek, Brave and the
+OpenAI-compatible one, the Hugging Face token, and the passwords and tokens
+for your backup locations (WebDAV, S3, SFTP, SMB, NFS, Synology, QNAP, FTP,
+Git, IMAP, Dropbox, OneDrive, Box, pCloud, MEGA, iCloud Drive, Proton Drive)
+plus your backup passphrase.
+
+[AI history](/tools/ai/#history) never travels, with or without that switch,
+and there is no section for it to travel in. The two settings that control it
+do, because they're configuration. The records themselves are your own
+writing, and an off-by-default log of it is the last thing that should ride
+along in a file you mail to yourself. The learned dictionary has a section of
+its own but it's off by default, for the same reason.
+
+Leave **Include API keys** off and the file is safe to store in a synced
+folder or hand to someone else. Turn it on and the keys sit in the file as
+plain text. The app warns you after export: "The app exported the backup with
+your API keys in it. Keep that file as safe as a password." An incoming file
+with keys in it gets a warning before you confirm the import, because those
+keys will overwrite the ones already set on the device.
+
+This redaction is specific to the file you export yourself. It doesn't apply
+to Android's own backup below. Turn that on and it copies your saved API keys
+along with everything else, because the whole settings store travels there as
+one piece.
+
+## Automatic backup
+
+Exporting by hand only helps if you remember to do it. **Automatic backup**
+writes the same kind of file for you on a schedule, by default while your
+device charges and sits on Wi-Fi, to the **locations** you choose. Add as many
+as you like, of any kind, on the Backup & restore screen:
+
+| Location | What it needs | Works without Google |
+|---|---|---|
+| **Folder** | A folder you pick, anywhere with a files app behind it: your device, an SD card, Drive, Dropbox, Nextcloud, OneDrive | Yes |
+| **WebDAV** | A Nextcloud, ownCloud, Seafile, Koofr, pCloud, Yandex Disk, kDrive, Hetzner Storage Box, 4shared or other WebDAV folder, and a login. Nextcloud can sign in through the browser | Yes |
+| **S3** | A bucket on Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, Google Cloud Storage, DigitalOcean, Hetzner, Scaleway, OVHcloud, Akamai, Storj, IDrive e2, MinIO, Garage or anything else that speaks S3, and an access key pair | Yes |
+| **SFTP** | An SSH server, and a password or a private key | Yes |
+| **Windows share (SMB)** | A shared folder on a Windows computer or a NAS, and a login. Encrypted unless you turn it off | Yes |
+| **FTP** | An FTP server, a login, and TLS unless you turn it off | Yes |
+| **Git repository** | A private repository on GitHub, GitLab, Gitea or Forgejo (Codeberg included), and an access token | Yes |
+| **Email (IMAP)** | A mail account, and usually an app password. Each backup is one email in a folder of its own | Yes |
+| **Google Drive** | A one-time permission, for a hidden folder of the app's own or for a folder you can see in My Drive. Either way the app can see nothing else | No, needs Play services |
+| **Dropbox** | Signing in. The app gets a folder of its own under Apps | Yes |
+| **OneDrive** | Signing in. The app gets a folder of its own under Apps | Yes |
+| **Box** | Signing in through the browser, and a folder | Yes |
+| **iCloud Drive** | Your Apple Account, its password, and a code from your Apple device about once a month | Yes |
+| **Proton Drive** | Your Proton account, signed in once. Files are encrypted on the phone | Yes |
+| **MEGA** | Your MEGA account, signed in once. Files are encrypted on the phone | Yes |
+| **pCloud** | Your pCloud account, signed in once | Yes |
+| **Synology** | Your Synology NAS: Synology Drive or any shared folder, and your DSM account | Yes |
+| **QNAP** | A shared folder on your QNAP NAS, and your QTS account | Yes |
+| **NFS** | An NFS export on your network that allows this phone | Yes |
+
+None of these send anything to a WM Keyboard server. There is no account with
+us, and nothing of yours passes through anything we run.
+
+Dropbox, OneDrive and Box sign in through your browser. Since 0.6.8 the app
+accepts only the answer to the sign-in you started there. A link that arrives
+with somebody else's sign-in is ignored, and yours keeps waiting. Before, such
+a link opened during a Box sign-in could have connected the location to
+another Box account.
+
+Each location that holds files, everything above except a picked folder,
+Git and email, also shows in the keyboard's [Files tool](/tools/files/#servers-and-clouds)
+under **Servers and clouds**, to browse and change like a folder on the phone.
+The Files tool's own page adds them too, with backups off until you tick them. **Test the
+connection** in each location's sheet tells you straight away whether it
+works, rather than after the first night's backup fails.
+
+**You choose which locations get backups.** On the Automatic backup screen,
+**Back up to** has a tick box for each location. Each backup is built and
+checked once, then copied to every ticked location. One that fails says so on
+its card, and the others still get their copy.
+
+**A location can keep its own schedule and contents.** Tap it under **Back up
+to** and turn on **Own schedule** for its own interval, number kept, and
+charging and Wi-Fi conditions, or **Own contents** for its own list of parts
+and its own encryption switch. Everything it doesn't set follows the Automatic
+backup screen. So a folder on the phone can take a copy every hour while a slow
+NAS gets one a week over Wi-Fi only, and a shared folder can get just your
+settings while your own server gets everything. Field by field, it's under
+[One location's own settings](/reference/settings/backup/#one-locations-own-settings).
+
+**Two conditions guard the scheduled job, and you own both.** **Only while
+charging** is on by default, so a backup waits for the charger. **Only on
+Wi-Fi** is on by default too, so it waits for a connection Android doesn't
+count as metered. Most backups are small. One carrying sticker packs or icon
+packs is not, and it goes out every interval, which is why Wi-Fi is the
+default. Turn it off and a backup uploads over mobile data as soon as it's
+due. The Wi-Fi toggle only appears while a ticked location needs a
+connection. A **Folder** is storage on your own device, so it backs up offline
+either way. Picking its folder opens on the folder the location already has, or
+on the last folder you picked for a backup location, not wherever your last
+import or export went. There is one ceiling you don't set, on how much the
+sticker packs, icon packs and imported word lists may add to a backup that goes
+to a server: an eighth of the memory the app may use, and never under 16 MB.
+Past it, an automatic run leaves out the largest of them first, one at a time,
+until the rest fits, and backs up everything else. The message after the run
+names what it left out. A **Folder** location and a manual export carry all your
+stickers and icons, however many there are (new in 0.6.9; up to 0.6.8 they had a
+ceiling as well). When a Folder and a server are both ticked and only the
+server's copy would be too large, the two get separate files. Word lists still
+count against the ceiling everywhere.
+
+Turning **Only while charging** off is worth knowing about for the opposite
+reason. A phone that's only ever charged in the car may never be plugged in
+at the end of an interval. A backup that never finds a charger never runs,
+and nothing tells you so.
+
+**The app keeps a few backups and deletes the oldest.** You choose how many. It
+never deletes the newest one, and it never deletes an older backup until the
+new one has been written, read back and checked. A backup that fails halfway
+costs you the new copy and never an old one. Each backup's name says which
+device and which installation made it, and each device counts and deletes
+only its own, so several phones can share one Dropbox without eating each
+other's backups.
+
+**Backups can carry a passphrase.** Set one and the file is encrypted, and
+you need the passphrase to restore it. The app stores that passphrase on your
+device, because a backup that runs while you're asleep has nobody to type it.
+So it protects the file where it lands, in a cloud folder for instance, and
+not against a person holding your unlocked device. Write it down. Without it,
+a backup cannot be restored. The same passphrase protects the sync files, and a file you save with **Export to a file** while it is on.
+The file is sealed with AES-256-GCM under a key derived from the passphrase
+over a random salt kept on this device. A backup of up to 4 MiB, which is
+nearly all of them, is sealed in one piece under PBKDF2-HMAC-SHA256 at
+600,000 rounds. That is the form every version since encrypted backups
+began can open, so a backup made on the GitHub build restores on the Google
+Play one even while Play is a version behind, and the other way round. A
+larger backup, one carrying sticker packs or a big learned dictionary, is
+keyed by PBKDF2-HMAC-SHA512 at 210,000 rounds and sealed in 64 KiB pieces,
+each with its own tag, so it is made and opened a piece at a time instead
+of all at once in the keyboard's memory. Each piece is numbered and the
+last one is marked, so a file that was cut short, edited or reordered fails
+to open rather than restoring part of a backup. Earlier releases can't open
+that larger kind, and say the passphrase is wrong or the file is damaged;
+from this one on, a file made by a newer version says so instead. Backups
+made by any older version still restore. Sync files follow the same rules.
+To restore a backup from 0.6.4 or later on 0.6.3, the Google Play build, run
+it through the [backup converter](/privacy/backup-converter/) first.
+
+With the frequent backup on, **What goes in a backup** shows one list with two ticks per row, Main and Frequent, instead of a list for each.
+
+**API keys are your call.** **What goes in a backup** has its own **Include
+API keys** switch. Without a passphrase, the switch strongly suggests turning
+one on first and asks you to confirm, because anyone who can open the location
+could read the keys. It doesn't refuse.
+
+**Some locations send a credential with every upload.** WebDAV sends your
+password on every request, so a WebDAV address on plain `http` is refused
+outright, also on your home network, where anything on the same Wi-Fi could
+read it. Only an address on your Tailscale network or on the phone itself may
+be plain `http`. A WebDAV server whose certificate no authority signed is
+refused as well, until you have looked at that certificate and trusted it; see
+[A server with its own certificate](#a-server-with-its-own-certificate).
+A Git server typed as `http://` gets a warning, because the token
+crosses in the clear, and so does IMAP with security set to None. SFTP is
+always encrypted, and remembers the server's key from the first connection:
+a server that later shows a different key is refused, because that is what a
+machine in the middle looks like. SMB encrypts the whole session by default
+and refuses a server that can't. A Git repository that isn't private is
+refused unless you allow it, since its history keeps every backup ever
+written to it. FTP without TLS is allowed, because some older servers offer
+nothing else, and the screen says plainly what it costs. An S3 endpoint on
+plain `http` is allowed too, for the MinIO box on your own network: the
+request is signed rather than carrying the secret key, but the signature and
+the file both go over the wire in the clear, and the screen says so under the
+endpoint field. Turn on a passphrase if you use either. NFS has no
+encryption and no password: the server takes the phone's word for the user
+id it writes as, and the screen says so. Synology and QNAP send your
+password, so a plain `http` address is refused, and a NAS certificate that
+no authority vouches for is refused unless you accept it, after which only
+that same certificate is.
+
+**Two locations hold only what the phone encrypted.** MEGA and Proton Drive
+get files encrypted with keys the service never sees, exactly as their own
+apps do it, and Proton signs every key, name and block as well. iCloud Drive
+is reached through the interface iCloud.com uses, because Apple publishes
+none for Android, and Proton Drive through the one its apps use, which Proton
+has not opened to other apps yet. Either can change on the service's side,
+and backups there then fail until the app is updated.
+
+**Nothing is backed up while your device is locked.** The parts that matter
+most, like your learned words, live in storage that only exists once you've
+unlocked the device after a restart. A backup taken before then would be
+nearly empty, and rotating that in would push out a real one, so the app
+waits.
+
+**A restart doesn't stop the schedule.** Android forgets the scheduled backup
+when the phone restarts, so the keyboard puts it back as soon as you unlock.
+If a copy came due in the meantime, it runs then, once its conditions allow,
+instead of waiting another full interval. Phones that restart themselves
+every night (Samsung's auto restart, for example) used to go days without a
+backup until the settings app was opened.
+
+**You can pause it without turning it off.** **Pause backups** on the
+Automatic backup screen stops the scheduled backups for 1 hour, 1 day, 1 week,
+or until you resume. Your locations, schedule, passphrase and the backups
+already kept all stay as they are, and the status card says the backup is
+paused. A timed pause ends by itself. On resume, a backup that came due during
+the pause runs at the next scheduled check. **Back up now** still works while
+paused. The pause belongs to this phone: it never goes into an export, a
+backup or a sync file.
+
+#### A server with its own certificate
+
+A server you run at home usually made its own certificate, and Android refuses
+one like that. For a WebDAV location, select **Test the connection** while you
+set it up. The app fetches the certificate, before it sends your user name or
+password, and shows the server's address, who the certificate was issued to
+and by, its dates and its SHA-256 fingerprint. Compare that fingerprint with
+the one on your server. On the server itself,
+`openssl x509 -in certificate.pem -noout -fingerprint -sha256` prints it. Then
+select **Trust this certificate** and save the location.
+
+From then on the location accepts that certificate and no other, for automatic
+backups, sync, the shared clipboard board, restoring and the Files tool. Other
+locations don't share it. When the server gets a new certificate, the location
+stops and says so, and the same test shows the new one beside the fingerprint
+you trusted before, so you can decide again. **Forget the certificate** on the
+location goes back to Android's own check, and so does changing the server's
+address. Since 0.6.9.
+
+There is no switch that skips the check for every certificate. With one, any
+device on the way could answer in the server's place and collect your
+password.
+
+### Restoring from a location
+
+Each location's menu has **Restore from** followed by its name. It lists every
+automatic backup there, from every device that uses it, newest first, with
+"This device" marking this phone's. Pick one and the app downloads it and
+shows the same confirmation as importing a file, listing what's inside before
+anything changes. An encrypted backup opens with your stored passphrase, or
+asks for one when it doesn't. For a Google Drive location in the hidden
+app folder this is the only way back: that folder is hidden from every other
+app, the Drive app included. Choose **A folder you can see** instead and the
+backups are ordinary files in My Drive as well.
+
+Where several people share a location, each backup shows the
+[sync group](#several-people-one-location) of the phone that took it, next to
+the device name. When the list holds more than one group, chips above it narrow
+it to one, starting on your own group.
+
+## Sync between devices
+
+<SettingsPath path="Data / Backup & restore / Sync devices" />
+
+Sync keeps your devices the same while you use them all: change a setting or
+a theme on your phone, and your tablet has it soon after. It uses your
+locations, and nothing else. Each device keeps one sync file at every location
+you tick under **Sync through**, and reads the files of the others. For each
+setting, and for each theme, snippet or learned word, the newest change wins,
+and a deletion spreads like any other change.
+
+Typing statistics are different, because they're counts. Each device syncs
+its own counts, and <SettingsPath path="About / Statistics" /> adds up every device's. If you
+type on your phone and your tablet before they sync, both counts stay.
+Syncing again replaces a device's counts; it never adds them a second time.
+Since 0.6.8 you can also [look at one device alone](/reference/settings/statistics/#one-device-or-all-of-them).
+**Delete all statistics** on one device clears the counts on all of them.
+
+- **When:** **Soon after a change** (about a minute after you stop changing
+  things, plus a check every hour and when the app starts), **On a schedule**,
+  or **Only when I ask**.
+- **What:** **What syncs** has its own list of the same sections a backup
+  has. By default that's settings, themes and snippets. Learned words,
+  clipboard and the rest are there to turn on. AI memory is the one section
+  that isn't on the list: it goes into a backup you choose, or nowhere.
+- **Where:** your devices must share at least one ticked location. Tick more
+  and the file goes to each, so sync keeps working while one service is down.
+- **First sync:** a device that joins takes the settings your other devices
+  already agreed on, rather than pushing its own over them. Anything only it
+  has goes to the others.
+- **Keep on this device:** tick **Toolbar and toolbox**, **Languages and
+  layouts** or **Theme** to keep that part different on this device. It isn't
+  sent, and your other devices' changes to it aren't taken. Unticking
+  **Themes** under **What syncs** stops only your own themes from syncing;
+  which theme is in use is a setting, kept apart by **Theme** here.
+- **With a paired computer:** pair WM Keyboard on a computer over [KDE Connect](/tools/kde-connect/#pairing-with-wm-keyboard-on-a-computer) and it becomes a location of its own, **Nearby device**, ticked under **Sync through**, with sync turned on. The two hand each other their sync files directly while both are on the same network and the keyboard is open, so no cloud service is involved. **Sync with paired devices**, on by default, decides whether pairing does this.
+- **With another phone:** [pair the two phones](/tools/kde-connect/#pairing-two-phones) over KDE Connect, then tick the other phone under **Phones over KDE Connect** on this screen. Ticking it adds it as a **Nearby device** location and turns sync on. The phones then hand each other their sync files directly over your Wi-Fi, with no server in between, and merge them by the same rules as any other location.
+
+  Neither phone has to be in reach when you change something. Each phone keeps its newest sync file for the other in a queue, and it goes the next time the two meet: on the same Wi-Fi, with both listening at once. A phone listens while the keyboard is open, while Android keeps the link up with KDE Connect's **Stay connected** set to *In the background too* (see [its options](/tools/kde-connect/#options)), or during the background look below. Changes made on both phones while they were apart are merged setting by setting, the newest change winning, so nothing is lost by waiting. One file always holds everything a phone knows, so ten changes made while the other phone was away still cross as one. Under each phone the screen says whether changes are waiting for it, were sent and not yet confirmed, or are up to date. A phone on a version from before this only ever shows as sent, since it doesn't confirm.
+
+  A file crosses once. When the two meet again and nothing has changed, nothing is sent, and a file the other phone confirmed is never sent to it again. What arrives waits on the phone until sync merges it on its usual timing: about a minute later with **Soon after a change**, at the next run with **On a schedule**, and when you tap **Sync now** with **Only when I ask**. Until 0.6.9 the phones sent each other their whole sync file several times every time they met, and ran a sync at each meeting that also went to every other location ticked under **Sync through**, a cloud one included. With themes that carry pictures, that added up to gigabytes a day, some of it over mobile data.
+
+  Nothing sits between the two phones, so they can only swap files while both are switched on and listening at the same moment. A phone that is off, or never on the same Wi-Fi as the other, gets everything the next time they meet. For changes to reach it in the meantime, tick a location both phones can reach as well, such as a WebDAV folder. Any device that syncs with both also passes changes along, because each sync file carries everything its device knows.
+
+  **Look for them in the background**, off by default and shown once a phone is paired, brings this phone's KDE Connect link up for about 45 seconds every 15 minutes while it's on Wi-Fi, so the two can meet with the keyboard closed. Turn it on on both phones. Android decides when the check really runs, and spaces it out further while the phone is idle, so it makes a meeting more likely rather than certain, and it costs a little battery.
+- **With your private space or work profile:** Android keeps each profile's files apart, so a folder location set up in one profile isn't writable from the other. Add an **Other profile** location in WM Keyboard in both profiles instead, with the same pairing code: tap **Copy the code** in one and **Paste a code** in the other. Adding it ticks it under **Sync through** and turns sync on. The first time, the copy in the private space or work profile takes your main profile's settings, and adds only what the main one doesn't have. While both copies are running, they hand each other their sync files over the phone's own loopback address (127.0.0.1), so nothing leaves the phone, and a private space that was locked catches up the next time you unlock it. Android 17 and later keep apps in different profiles apart: there the location shows a one-time `adb` command to run for each profile, then a restart.
+
+  Clips cross with the sync files when **Clipboard** is ticked under **What syncs**, so a copy reaches the other profile with the next sync. Turn on **Send each copy at once** in the Other profile location for it to go the moment you copy, while the two copies are linked. Each copy is sent on its own, in order, and lands at the top of the other profile's clipboard history; it isn't put on that profile's system clipboard, and it isn't sent back. Passwords and other clips the history hides never go, and a copy made while the history is off or paused stays where it is. The switch is off by default and set per location, so turn it on in the profile you copy in. A copy made while the other profile isn't running still goes with the next sync. If you'd rather choose which clips cross, leave the switch off and use **Send to other profile** on a held clip, as the [clipboard page](/tools/clipboard/) describes: it needs no sync at all, and reaches the other profile through the share sheet when the link isn't up.
+- **Pausing:** **Pause sync** holds the scheduled and automatic syncs back for
+  1 hour, 1 day, 1 week, or until you resume, and keeps everything else as it
+  is. **Sync now** still works. Resuming syncs straight away.
+- **Without a cloud account:** any location your devices can all reach works.
+  On a Tailscale network, share a folder from a computer with Taildrive and add
+  it on each device as a WebDAV location with the **Tailscale Taildrive**
+  service. The files stay on your own computer, and Tailscale encrypts them on
+  the way.
+
+Some settings stay on each device, because they only fit that device: the
+keyboard size and position on each screen, one-handed mode, the floating
+keyboard, the hardware keyboard, paired KDE Connect computers, the app lock,
+and what's installed or downloaded on it. **Sync API keys and passwords** is
+off by default, and like the backup switch it strongly suggests a passphrase
+first without requiring one. Use the same passphrase on every device, or the
+others can't read this one's file, and the screen says so.
+
+Devices on different versions sync with each other. An encrypted sync file
+over 4 MiB is the one exception (see the passphrase section above): an
+older release can't open it, and from this release on the screen says the
+other device runs a newer version instead of blaming the passphrase.
+
+A sync holds its sections in memory, and a large sticker collection or set of
+themes with photos can be more than a phone has room for. Before it reads
+anything, each sync checks how much the pictures in themes, sticker packs,
+icon packs and word lists would take. A section too big for the phone's
+memory is left out of that sync whole, and the sync screen names it as too
+big for this device to sync. Everything else still syncs, and the section
+picks up where it left off on a sync that has room for it. A sync file from
+another device too big to read is passed over the same way. The sync at app
+start is skipped when a sync ran or was tried in the last five minutes, so a
+sync that keeps failing can't hold the keyboard up each time it starts.
+
+Sync settings are never exported, backed up or synced themselves, the pause
+and the sync group included. A phone restored from a backup doesn't start
+syncing until you turn it on.
+
+### Several people, one location
+
+Two people can use one shared location, such as a family NAS or a shared
+Dropbox folder, for their backups and their sync without mixing their
+keyboards. Backups were already kept apart: each phone counts and deletes only
+its own. Sync needs one more step, because every device merges every other
+device's sync file at a location. Give each person a **Sync group** on the Sync
+devices screen, the same name on all of that person's devices and a different
+name from everyone else's. A device then reads and merges only the files of its
+own group, and the others never download them.
+
+Devices with no group sync with each other, as every device did before groups
+existed, so nothing changes for a location only you use. When you tick a
+location for sync that other devices already use in other groups, the app
+lists those groups and asks which one to join. The **Sync group** row shows the
+same list when you change it. A device that moves to another group joins it
+the way a new device joins: the group's settings win the first sync, and
+anything only this device has goes to the group.
+
+A group name is letters, digits and hyphens, up to 12 characters, and capitals
+become lowercase. It is a way to keep files apart, not a lock: anyone who can
+open the location can read the sync files of every group, unless they're
+protected with a passphrase. Give each person their own passphrase when that
+matters. A paired computer over KDE Connect is never in a group, because it
+belongs to one person already.
+
+## Android's own backup
+
+Separately from exporting a file, you can let Android's built-in backup
+system cover the keyboard too (the same mechanism that restores your other
+apps after a factory reset or backs up during a phone-to-phone transfer).
+
+<SettingsPath path="Data / Backup & restore / Android backup / Back up with Android" />
+
+This is off by default. With it off, Android's backup agent writes nothing
+for WM Keyboard at all: not a partial copy, nothing. Turn it on and a backup
+made this way restores settings, themes, layouts, snippets, learned words,
+sticker and icon packs, and plugins on a new device or after a reinstall.
+It also carries your [GIF favourites and recent GIFs](/emoji/gifs/#favourites-and-recent-gifs),
+with any copies of favourites kept on the phone, which an exported file and
+sync leave out.
+
+A few things are always left out of an Android backup, regardless of the
+toggle. They're large, and the keyboard can fetch them again: on-device
+speech and AI models, downloaded dictionaries, emoji keyword packs, and the
+scratch files the camera and document scanner write while you're using them.
+So are the photos your own stickers were cut out of, which the
+[sticker editor](/emoji/stickers/#the-sticker-editor) keeps on the phone so
+you can edit a sticker again later. The stickers themselves still travel.
+None of this is a secrecy decision. It's Android's own backup quota, which is
+only a few tens of megabytes per app and drops the whole backup if you exceed
+it.
+
+The clipboard history is the one thing left out for privacy. It's whatever
+you copied, passwords and codes included, so neither its text nor its
+pictures go into an Android backup or a phone-to-phone transfer. Earlier
+versions sent the text clips along. Android applies the same list when it
+restores, so the history inside a backup made by one of those versions
+isn't put back either, and the next backup Android makes replaces it with
+one that has no clipboard at all. Your history on the phone itself is
+untouched. To take your clips to another phone, tick **Clipboard** when you
+[export a config file](#exporting-a-config-file), or turn it on under **What
+syncs** in [Sync between devices](#sync-between-devices). Both carry your
+pinned and recent text clips, and leave sensitive ones behind.
+
+Two more conditions apply only to this path, not to a manual `.wmconfig.json`
+export:
+
+- **Encryption-gated.** A cloud backup is only made on a device that can
+  encrypt it under your own screen lock. If the device can't, no backup is
+  written even with the toggle on.
+- **Restore isn't gated by the toggle.** If you ever receive a backup made
+  while the switch was on, after a reinstall say, it restores regardless of
+  the switch's current state. The reasoning is simple. A restore can only
+  replay data an earlier install was allowed to back up, so blocking it on a
+  fresh install would discard a backup you already opted into.
+
+## Options
+
+<SettingsPath path="Data / Backup & restore" />
+
+Reach it from the home screen, or search "Backup & restore" in settings
+search. The export switches are the ones described in
+[Exporting a config file](#exporting-a-config-file) above, and they're
+ordinary stored settings, so what you tick stays ticked when you come back.
+The automatic backup and sync keep lists of their own. Field by field,
+everything is on [Backup & restore settings](/reference/settings/backup/).
+
+<SettingsPath path="Data / Backup & restore / Android backup / Back up with Android" />
+
+- **Back up with Android** (default **off**). Folds the keyboard into
+  Android's own backup and phone-to-phone transfer system, subject to the
+  exclusions and the encryption requirement covered in
+  [Android's own backup](#androids-own-backup) above.
+
+## Moving to a new phone
+
+A backup carries your own RIME words and imported RIME schemas with your personal dictionary, along with which word you picked for each reading on the built-in Chinese and Japanese boards, but nothing that was downloaded. RIME's compiled files stay out too, since RIME builds them again by itself. If the new phone may not reach GitHub, where downloads come from, press **Save downloaded files** on the Backup screen first. It writes one zip with your word lists, RIME's packs, voice and AI models and feature libraries. **Restore downloaded files** on the next phone puts them back. A library goes back in only if its checksum matches what that version of the keyboard expects, so use the same version on both phones. If you restore a backup without those files, the message that follows says how many feature libraries are missing and opens [the page that lists them](/privacy/offline/#feature-libraries).
+
+A large set takes a while to save or restore. While it runs, the row turns into a bar with the size done, the whole size and the number of files, and a notification under **Downloads and file jobs** shows the same, then one line when it finishes or fails. You can leave the screen or the app meanwhile: going back no longer stops it. **Export to a file** works the same way. Android can still stop the app if it needs the memory, so keep the app open for a set of several hundred megabytes.
+
+Themes, sticker packs, icon packs, custom word lists and your own vocabulary
+lists all *replace* rather than merge on import. Restore onto a phone that
+already has its own customizations in those categories and they're discarded
+in favor of what's in the file. Do this on a fresh install where you can, or
+go in expecting the overwrite.
+
+1. On the old phone, open **Backup & restore**. Choose the sections you want
+   in **What goes in an export**, then tap **Export to a file**.
+2. Move that file to the new phone however you like. It's a plain file you
+   control, so email, a cable or any file-sync app all work.
+3. Install WM Keyboard on the new phone. Open the file from a file manager,
+   or open **Backup & restore** and tap **Import a file**.
+4. Optionally, turn on <SettingsPath path="Data / Backup & restore / Android backup / Back up with Android" />
+   for ongoing coverage between manual exports.
+
+If the old phone backs up automatically, you can skip the file. On the new
+phone, add the same location, open its menu and choose **Restore from**. To
+keep using both phones, turn on sync on each instead, ticking a location they
+share.
+
+A manual export is the more complete of the two paths for anything it
+includes. It isn't subject to Android's size quota or its encryption
+requirement, so a set of sticker packs too large for an Android backup still
+moves fine as a file you export by hand.
+
+## Details & edge cases
+
+- **File formats.** Export produces one file type, `.wmconfig.json`, the
+  full-bundle format described above. An older, settings-only
+  `.wmsettings.json` format still exists and is still accepted on import,
+  for backups made by earlier versions of the app. Nothing in the current app
+  writes one anymore. Opening either from a file manager prompts you to
+  import it. It doesn't install anything the way tapping a theme or plugin
+  file does.
+- **Theme backgrounds do travel.** A custom theme's background image is
+  embedded in the export file and written back to local storage on import,
+  so a restore on a different phone gets a working theme with the image
+  included rather than just the color settings.
+- **So does the privacy shade's photo.** The keyboard's own copy of it rides
+  in the Settings section and is written back on import. Sync leaves it
+  out, along with the setting that names it, so each phone keeps its own.
+- **A failed write leaves nothing behind.** If the app can't write to the
+  file you chose, you get "The app could not write that file." rather than a
+  half-written export. An automatic backup goes further. It writes the file
+  locally, reads it back and parses it, and only copies it to your locations
+  if that worked. Nothing older is deleted until the new one is safely there, so
+  a backup that fails halfway costs you the new copy and never an old one.
+- **Backups don't cover installed addons directly.** What travels in the
+  Addons section is the repository list, not the addon files themselves.
+  Those are already accounted for in Themes, Icon packs and the rest. See
+  [What are addons?](/addons/overview/) for how repositories and installed
+  addons relate.
+- **The reference page for every field and default** on the Backup & restore
+  screen lives at [Backup & restore settings](/reference/settings/backup/).
+
+See [Network policy](/privacy/network/) for what leaves the device outside of
+backups, and [Data collection](/privacy/data/) for what the keyboard learns
+from you in the first place.

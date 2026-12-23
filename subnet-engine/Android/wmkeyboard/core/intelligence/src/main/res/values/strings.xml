@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Text the on-device model catalogue, the model downloader, the local model
+  runtime and the grammar checker show.
+
+  Referenced from other modules as
+  com.wasimaster.wmkeyboard.intelligence.R.string.core_intel_llm_tier_recommended_label.
+  The R classes are non-transitive, so the import has to name this module.
+
+  The src/google code and its F-Droid stand-ins in src/nogoogle both read this
+  one file, so a string they share stays here.
+
+  Data stays in the Kotlin sources and never comes here: model names, parameter
+  counts, Hugging Face repository paths and file names, handwriting language
+  names and language tags, and the Harper fix kinds.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ================================================================== -->
+    <!-- On-device model catalogue: the badge beside a model name.          -->
+    <!-- The middle tier has no badge, so it has no string.                 -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_llm_tier_recommended_label">Recommended</string>
+    <string name="core_intel_llm_tier_untested_label">Untested</string>
+    <string name="core_intel_llm_tier_experimental_label">Experimental</string>
+
+    <!-- ================================================================== -->
+    <!-- On-device model catalogue: the description of one model.           -->
+    <!-- Shown in the row under the model name, after the size.             -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_llm_model_gemma4_e2b_subtitle">The newest Gemma generation. It gives top quality on your device.</string>
+    <string name="core_intel_llm_model_gemma4_e4b_subtitle">The largest model. It writes the best, but it needs a powerful device.</string>
+    <string name="core_intel_llm_model_nemotron_bolt_e4b_subtitle">NVIDIA\'s retraining of Gemma 4 E4B for following instructions and using tools. Text only, and it needs a powerful device.</string>
+    <string name="core_intel_llm_model_gemma3_1b_subtitle">A small Gemma from the previous generation. It has good quality and a context of 4K tokens.</string>
+    <string name="core_intel_llm_model_qwen25_15b_subtitle">Clearly smarter than the models below 1B. It needs a mid-range device.</string>
+    <string name="core_intel_llm_model_qwen3_06b_subtitle">A recent small model. The quality is high for its size.</string>
+    <string name="core_intel_llm_model_qwen25_05b_subtitle">A general-purpose model that still fits on a basic device.</string>
+    <string name="core_intel_llm_model_gemma3_270m_subtitle">The smallest Gemma from Google. It is fast on all devices.</string>
+    <string name="core_intel_llm_model_smollm2_135m_subtitle">Very small and fast. It is good for quick rewrites, but the reasoning is limited.</string>
+    <!-- GGUF models, run by llama.cpp. Rows that share a model with a
+         LiteRT-LM row above reuse its description. -->
+    <string name="core_intel_llm_model_gguf_qwen3_17b_subtitle">A recent mid-size model that thinks before it answers. It needs a mid-range device.</string>
+    <string name="core_intel_llm_model_gguf_llama32_1b_subtitle">Meta\'s small Llama. It writes clear English and follows instructions well.</string>
+    <string name="core_intel_llm_model_gguf_gemma3_1b_subtitle">A small Gemma from the previous generation. No Hugging Face token is needed for this file.</string>
+    <string name="core_intel_llm_model_gguf_qwen25_vl_3b_subtitle">Reads pictures and screenshots well, the text in them too. It needs a high-end device. Its licence allows research use only.</string>
+    <string name="core_intel_llm_model_gguf_smolvlm_500m_subtitle">A very small model that can read pictures. It describes a picture, but often misreads the text in a screenshot.</string>
+    <string name="core_intel_llm_model_gguf_smollm2_360m_subtitle">Small and fast. It is good for quick rewrites on a basic device.</string>
+    <string name="core_intel_llm_model_phi4_mini_subtitle">Microsoft\'s small Phi. It writes and reasons well for its size, but it needs a powerful device.</string>
+    <string name="core_intel_llm_model_lfm3_17b_subtitle">Liquid AI\'s LFM3. It thinks before it answers and calls tools well for its size. Needs a mid-range device.</string>
+    <string name="core_intel_llm_model_deepseek_r1_15b_subtitle">A small model trained on DeepSeek R1\'s reasoning. It thinks before it answers, which makes it slow for quick rewrites.</string>
+    <string name="core_intel_llm_model_gguf_qwen3_vl_4b_subtitle">Reads pictures and screenshots, the text in them too, and writes well. It needs a high-end device.</string>
+    <string name="core_intel_llm_model_gguf_bonsai2_4b_subtitle">A 4B Qwen3.5 squeezed into 1.2 GB with ternary weights. It reads pictures, thinks before it answers and calls tools.</string>
+    <string name="core_intel_llm_model_gguf_ministral3_3b_subtitle">Mistral\'s small model. It writes well in European languages and can read pictures. It needs a high-end device.</string>
+    <string name="core_intel_llm_model_gguf_qwen3_vl_2b_subtitle">A smaller Qwen3-VL. It reads pictures and screenshots on a mid-range device.</string>
+    <string name="core_intel_llm_model_gguf_lfm25_12b_subtitle">Liquid AI\'s model built for phones. It answers quickly and writes well for its size.</string>
+    <string name="core_intel_llm_model_gguf_minicpm_v47_1b_subtitle">A small model that reads pictures, the text in screenshots too. Its picture reader is a large download of its own.</string>
+    <!-- What a GGUF model's file format means, beside the choice of version.
+         Q4_0, Q4_K_M, Q8_0, NPU, CPU and GPU stay as written. -->
+    <string name="core_intel_llm_quant_q4_0_info">Q4_0: 4-bit, in the simplest layout. It is the 4-bit file a Snapdragon NPU can run. On the CPU or GPU it writes a little worse than Q4_K_M, which is about the same size.</string>
+    <string name="core_intel_llm_quant_q4_0_qad_info">Q4_0, trained by Liquid AI for this format, so it keeps more of the model\'s quality than a plain Q4_0. It is the 4-bit file a Snapdragon NPU can run.</string>
+    <string name="core_intel_llm_quant_q4_k_m_info">Q4_K_M: 4-bit, with more detail kept where it matters most. The best quality for its size on the CPU and GPU, and the usual choice. With Compute on NPU it runs on the CPU.</string>
+    <string name="core_intel_llm_quant_q8_0_info">Q8_0: 8-bit, close to the original model. About twice the size of a 4-bit file, and slower on the CPU. A Snapdragon NPU can run it.</string>
+    <string name="core_intel_llm_model_gguf_lfm25_350m_subtitle">Liquid AI\'s smallest model. It is fast on a basic device and good for short rewrites.</string>
+
+    <!-- ================================================================== -->
+    <!-- On-device model download: why a download stopped.                  -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the free space the download needs, in gigabytes, with one decimal. -->
+    <string name="core_intel_llm_download_error_no_space">There is not enough storage on your device. Free about <xliff:g id="gigabytes" example="2.6">%1$s</xliff:g> GB first.</string>
+    <!-- A gated model needs an accepted licence and a Hugging Face token. -->
+    <string name="core_intel_llm_download_error_gated_no_token">This model is gated. Add your Hugging Face token first.</string>
+    <string name="core_intel_llm_download_error_token_rejected">Hugging Face did not accept the token. Check the token and try again.</string>
+    <string name="core_intel_llm_download_error_licence">Accept the licence of the model on its Hugging Face page. Then try again.</string>
+    <!-- %1$s is the HTTP status code the server sent, for example 500. -->
+    <string name="core_intel_llm_download_error_http">Hugging Face returned HTTP status <xliff:g id="status" example="500">%1$s</xliff:g>.</string>
+    <!-- A dropped connection uses the shared common_error_network line. -->
+    <!-- Resume is the button on the model row. -->
+    <string name="core_intel_llm_download_error_truncated">The connection stopped during the download. Press Resume to continue.</string>
+    <!-- The finished file is not the one the catalog names. -->
+    <string name="core_intel_llm_download_error_checksum">The downloaded file is not the expected one, so it was deleted. Download it again.</string>
+
+    <!-- ================================================================== -->
+    <!-- On-device model runtime: why a request to the model stopped.       -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_llm_engine_error_load">The model did not load. The file is probably damaged. Delete the model in settings and download it again.</string>
+    <!-- Compute is the name of the setting that selects the GPU or the CPU. -->
+    <string name="core_intel_llm_engine_error_vision">This model can\'t read pictures. The models marked Reads pictures in the catalog can, and a model under Describe pictures with can look at a picture for this one. A GGUF model that you imported also needs its mmproj file.</string>
+    <string name="core_intel_llm_engine_error_gpu">The model failed on the GPU. The GPU memory is much smaller than the system memory. The next try uses the CPU. To always use the CPU, set Compute to CPU in settings. You can also select a smaller model.</string>
+    <string name="core_intel_llm_engine_error_memory">The model ran out of memory, or it failed. Select a smaller model.</string>
+    <!-- NPU is the phone's AI accelerator, a hardware acronym that stays in
+         English. The NPU build and the standard build are the two files a
+         model can have: one compiled for this phone's chip, one that runs on
+         the CPU or GPU. -->
+    <string name="core_intel_llm_engine_error_npu">The model failed on the NPU. The next try uses the GPU or the CPU. A long text can be too much for the NPU build of a model.</string>
+    <string name="core_intel_llm_engine_error_npu_build_only">Only the NPU build of this model is on your phone, and only the NPU can run it. Set Compute to NPU, or download the standard build of the model in settings.</string>
+    <!-- The NPU runtime's download failed and the connection is the likely reason. -->
+    <string name="core_intel_npu_runtime_failed_online">The NPU part of the keyboard did not download. Check the connection, then try again.</string>
+    <!-- Follows the reason the NPU part is missing. -->
+    <string name="core_intel_llm_engine_error_npu_standard_hint">To use the GPU or the CPU now, download the standard build of the model in settings.</string>
+    <string name="core_intel_llm_engine_error_npu_runtime_missing">The NPU part of the keyboard is not ready. If it is downloading, try again in a moment. To use the GPU or the CPU now, download the standard build of the model in settings.</string>
+    <!-- llama.cpp runs GGUF models. The prompt and the answer share one
+         window of tokens; Context size is the setting that sets it. -->
+    <string name="core_intel_llm_engine_error_too_long">The text is too long for this model. Use a shorter text, or raise Context size in settings.</string>
+    <string name="core_intel_llm_engine_error_template">This model\'s chat template could not be read. Try another GGUF file of the model.</string>
+    <!-- %1$s is the memory the model needs and %2$s the memory free now,
+         both formatted like "1.2 GB". -->
+    <string name="core_intel_llm_engine_error_low_memory">This model needs about <xliff:g id="needed" example="1.8 GB">%1$s</xliff:g> of memory, and <xliff:g id="free" example="900 MB">%2$s</xliff:g> is free. Close other apps, or select a smaller model.</string>
+    <string name="core_intel_llm_engine_error_died_loading">Android closed the keyboard the last time it loaded this model, most likely because the phone ran out of memory. Select a smaller model, or a smaller Context size. Ask again to try this model once more.</string>
+    <string name="core_intel_llm_llama_missing">This build can\'t run GGUF models: the llama.cpp part is missing.</string>
+    <!-- Settings › Privacy › Download feature libraries is the switch that
+         lets the F-Droid build fetch native libraries. -->
+    <string name="core_intel_llm_llama_consent_needed">GGUF models need the llama.cpp part, and feature library downloads are off. Turn them on in Settings › Privacy › Download feature libraries.</string>
+    <string name="core_intel_llm_litert_consent_needed">This model needs the LiteRT-LM part, and feature library downloads are off. Turn them on in Settings › Privacy › Download feature libraries.</string>
+    <string name="core_intel_llm_litert_import_needed">This model needs the LiteRT-LM part, which this offline build cannot download. An update can replace it with a newer one. Get the file for this version and import it in Settings › Privacy › Feature libraries. Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="core_intel_llm_llama_import_needed">GGUF models need the llama.cpp part, which this offline build cannot download. Get it and import it in Settings › Privacy › Feature libraries. Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="core_intel_handwriting_zinnia_import_needed">Chinese and Japanese handwriting needs the zinnia part, which this offline build cannot download. Get it and import it in Settings › Privacy › Feature libraries. Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="core_intel_handwriting_zinnia_consent_needed">Chinese and Japanese handwriting needs the zinnia part, and feature library downloads are off. Turn them on in Settings › Privacy › Download feature libraries.</string>
+    <string name="core_intel_handwriting_inkocr_import_needed">Handwriting in this language needs the Sticker generator part (MNN), which this offline build cannot download. Get it and import it in Settings › Privacy › Feature libraries. Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="core_intel_handwriting_inkocr_consent_needed">Handwriting in this language needs the Sticker generator part (MNN), and feature library downloads are off. Turn them on in Settings › Privacy › Download feature libraries.</string>
+    <string name="core_intel_llm_engine_error_npu_no_standard">The NPU build of this model did not start on your phone. To use the model on the GPU or the CPU, download its standard build in settings.</string>
+    <!-- MediaTek's NPU refused the model's NPU build because it was compiled
+         for another major version of MediaTek's Neuron SDK. Neuron is
+         MediaTek's name and stays in English. %1$s is the version the build
+         needs and %2$s the phone's, both like "9.2.1". -->
+    <string name="core_intel_llm_engine_error_npu_neuron">The NPU build of this model did not start on your phone. It was made for MediaTek\'s Neuron <xliff:g id="needed" example="9.2.1">%1$s</xliff:g>, and this phone\'s NPU runs Neuron <xliff:g id="phone" example="8.2.31">%2$s</xliff:g>, so it can\'t run on the NPU here. To use the model on the GPU or the CPU, download its standard build in settings.</string>
+
+    <!-- ================================================================== -->
+    <!-- On-device runtime delivery: Play installs fetch the AI runtime as  -->
+    <!-- an on-demand module the first time it is used. Other builds ship   -->
+    <!-- it built in and never show these.                                  -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_llm_module_failed">Google Play could not download the AI part of the keyboard (error %1$d). Check the connection and free space, then try again. The GitHub build carries it without Play.</string>
+    <string name="core_intel_llm_module_downloading">The AI part of the keyboard is downloading. Try again in a moment.</string>
+    <!-- The same, with how far it got: "3.1 MB of 22 MB". -->
+    <string name="core_intel_llm_module_downloading_sized">The AI part of the keyboard is downloading: <xliff:g id="bytes" example="3.1 MB">%1$s</xliff:g> of <xliff:g id="total" example="22 MB">%2$s</xliff:g>. Try again when it finishes.</string>
+    <!-- A build that downloads its own libraries (GitHub): the last download
+         failed for a connection reason. Followed by the where line below. -->
+    <string name="core_intel_llm_library_failed_online">The AI part of the keyboard did not download. Check the connection.</string>
+    <!-- After a failed download's reason: the keyboard has started it again. -->
+    <string name="core_intel_llm_library_failed_where">It is downloading again now. Settings › About › Feature libraries shows how far it is and has a Try again button.</string>
+    <!-- Google Play holds the download until the user agrees, and it can ask
+         only inside the app, not over the keyboard. -->
+    <string name="core_intel_llm_module_confirm">Google Play wants your OK before it downloads the AI part of the keyboard. Open WM Keyboard\'s settings and it will ask.</string>
+    <string name="core_intel_llm_litert_unavailable">This build runs GGUF models only. Pick a GGUF model under On-device AI.</string>
+    <string name="core_intel_llm_module_restart">The AI part just finished installing. Close and reopen the keyboard to use it.</string>
+
+    <!-- Scan text tool: downloading the language data Tesseract reads with. -->
+    <!-- %1$s is how many megabytes the user must free. -->
+    <string name="core_intel_ocr_download_error_no_space">There is not enough storage on your device. You must free about <xliff:g id="megabytes" example="12">%1$s</xliff:g> MB first.</string>
+    <!-- %1$s is the HTTP status code the server sent. GitHub is the name of
+         the site the language data comes from. -->
+    <string name="core_intel_ocr_download_error_http">The GitHub server did not send the file. The error code is HTTP <xliff:g id="status_code" example="404">%1$s</xliff:g>.</string>
+    <string name="core_intel_ocr_download_error_interrupted">The connection stopped during the download. Try again.</string>
+    <!-- A downloaded PaddleOCR model file is not the file the app expects. -->
+    <string name="core_intel_ocr_download_error_mismatch">The downloaded file is not the expected one. Try again.</string>
+    <string name="core_intel_ocr_module_error">The text reader did not download. Check the connection, then try again.</string>
+    <!-- The language data is on the device, but Tesseract could not load it. -->
+    <string name="core_intel_ocr_pack_error_broken">The downloaded language data is damaged, so the scanner could not use it. Download it again.</string>
+
+    <!-- Search by meaning: downloading EmbeddingGemma 2, the model that
+         finds clips, notes, snippets, emoji and stickers by what they mean. -->
+    <string name="core_intel_imagegen_module_error">The sticker generator\'s engine did not download. Check the connection, then try again.</string>
+    <string name="core_intel_semantic_module_error">The search engine part did not download. Check the connection, then try again.</string>
+    <!-- The data repository is set (Servers screen) to a host other than GitHub, where the model files are not published. -->
+    <string name="core_intel_semantic_no_source">The model files are only published on GitHub. Set the data repository back to GitHub in Servers.</string>
+
+    <!-- Neural suggestions on the phonetic layouts: downloading IndicXlit and
+         the ONNX Runtime part that runs it. -->
+    <string name="core_intel_xlit_module_error">The part that runs the model did not download. Check the connection, then try again.</string>
+
+    <!-- Grammar check through a LanguageTool server. Shown in the grammar
+         panel when a check fails; the status code is the HTTP one. -->
+    <string name="core_intel_languagetool_error_request">LanguageTool could not check this text. The server may not have this language (HTTP <xliff:g id="status" example="400">%1$d</xliff:g>).</string>
+    <string name="core_intel_languagetool_error_account">LanguageTool did not accept the username and API key (HTTP <xliff:g id="status" example="403">%1$d</xliff:g>).</string>
+    <string name="core_intel_languagetool_error_too_long">The text is too long for this LanguageTool server (HTTP <xliff:g id="status" example="413">%1$d</xliff:g>).</string>
+    <string name="core_intel_languagetool_error_rate_limit">The LanguageTool server has had as many checks from this phone as it takes in a minute. Edit the text in a moment to check again (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>).</string>
+
+    <!-- ================================================================== -->
+    <!-- Gemini Nano through Android AICore (GeminiNano.kt): why it could   -->
+    <!-- not answer, shown in the app's AI chat and Settings assistant.     -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_nano_error_unavailable">Gemini Nano is not available on this phone.</string>
+    <string name="core_intel_nano_error_busy">Gemini Nano is busy. Try again in a moment.</string>
+    <string name="core_intel_nano_error_quota">Android has limited how much Gemini Nano answers this app for now. Try again later.</string>
+    <string name="core_intel_nano_error_background">Gemini Nano only answers while a WM Keyboard screen is open in front. Stay on this screen until the answer is done.</string>
+    <string name="core_intel_nano_error_update">Gemini Nano needs a newer Android AICore. Update AICore from the Play Store and try again.</string>
+    <string name="core_intel_nano_error_space">There is not enough free space to download Gemini Nano.</string>
+    <string name="core_intel_nano_error_too_large">This message is too long for Gemini Nano. Shorten it or start a new chat.</string>
+    <string name="core_intel_nano_error_other">Gemini Nano could not answer (AICore error <xliff:g id="code" example="15">%1$d</xliff:g>).</string>
+
+</resources>

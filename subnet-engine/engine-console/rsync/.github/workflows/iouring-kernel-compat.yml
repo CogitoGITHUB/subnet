@@ -1,0 +1,195 @@
+# io_uring compatibility on the ubuntu-22.04 userspace (IKV-7, IKV-8).
+#
+# Exercises the io_uring runtime probe and fallback against the older
+# Jammy userspace (glibc 2.35). The required nextest job already covers
+# ubuntu-latest, so this is the only extra cell.
+#
+# Kernel note: GitHub-hosted runners do not ship old kernels. The
+# ubuntu-22.04 image runs a 6.8 azure kernel, not the stock Jammy 5.15,
+# and containers share the host kernel. No hosted cell exercises 5.10 or
+# 5.15 kernel behaviour; that needs a self-hosted runner or VM-based CI.
+#
+# Status: non-required (informational). Do not add to branch protection.
+# This cell validates graceful fallback, not correctness - the main CI
+# nextest job covers that.
+name: io_uring kernel compat
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - 'crates/fast_io/**'
+      - 'crates/transfer/src/disk_commit/**'
+      - 'crates/transfer/src/map_file/**'
+      - '.github/workflows/iouring-kernel-compat.yml'
+  pull_request:
+    paths:
+      - 'crates/fast_io/**'
+      - 'crates/transfer/src/disk_commit/**'
+      - 'crates/transfer/src/map_file/**'
+      - '.github/workflows/iouring-kernel-compat.yml'
+  workflow_dispatch:
+
+concurrency:
+  # One group per pull request, so a newer push cancels the run it supersedes.
+  # Every other event (master push, schedule, dispatch) gets its own group per
+  # commit, so nothing cancels it and every merge commit keeps a completed run
+  # for bisection.
+  group: iouring-kernel-compat-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-D warnings"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  iouring-kernel-compat:
+    name: io_uring ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # IKV-7/8: Jammy userspace on the runner's 6.8 kernel.
+          - runner: ubuntu-22.04
+            label: "ubuntu-22.04 userspace (runner kernel 6.8)"
+            ikv: "IKV-7/8"
+            expect_iouring: true
+            expect_full_tier: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report host kernel version
+        id: kernel
+        run: |
+          set -euo pipefail
+          RELEASE=$(uname -r)
+          MAJOR=$(echo "$RELEASE" | cut -d. -f1)
+          MINOR=$(echo "$RELEASE" | cut -d. -f2)
+          printf 'kernel release : %s\n' "$RELEASE"
+          printf 'parsed         : %s.%s\n' "$MAJOR" "$MINOR"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Rust cache
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: iouring-compat-${{ matrix.runner }}
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+        with:
+          tool: cargo-nextest
+
+      - name: Build with io_uring feature
+        run: cargo build --locked --workspace --all-features
+
+      - name: Run io_uring-related tests
+        run: |
+          cargo nextest run --locked -p fast_io --all-features \
+            -E 'test(io_uring) | test(iouring) | test(kernel_version) | test(probe) | test(fallback) | test(sqpoll) | test(pbuf) | test(send_zc) | test(linkat) | test(statx) | test(renameat) | test(mmap_pressure) | test(shared_ring) | test(byte_identical) | test(data_writes) | test(data_reads) | test(fixed_batch)'
+
+      - name: Run transfer crate io_uring-related tests
+        run: |
+          cargo nextest run --locked -p transfer --all-features \
+            -E 'test(io_uring) | test(iouring) | test(disk_commit)'
+
+      - name: Probe io_uring availability via binary
+        id: probe
+        run: |
+          set -euo pipefail
+          # Build a small probe that exercises the public API.
+          PROBE_OUTPUT=$(cargo run --locked --all-features -- --version 2>&1 || true)
+          printf '%s\n' "$PROBE_OUTPUT"
+
+          # Extract io_uring status line from version output.
+          IOURING_LINE=$(echo "$PROBE_OUTPUT" | grep -i 'io_uring' || echo "io_uring: not found in output")
+          echo "iouring_status<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$IOURING_LINE" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Verify iouring-send-zc is compiled in
+        run: |
+          set -euo pipefail
+          # The `--io-uring-status` capability matrix is the canonical report
+          # of which io_uring cargo features the binary was built with (the
+          # plain `--version` banner only carries a one-line io_uring summary).
+          STATUS_OUTPUT=$(cargo run --locked --all-features -- --io-uring-status 2>&1 || true)
+          printf '%s\n' "$STATUS_OUTPUT"
+          if ! printf '%s\n' "$STATUS_OUTPUT" | grep -q "iouring-send-zc:.*on"; then
+            echo "::error::iouring-send-zc feature not reported as 'on' in --io-uring-status output"
+            exit 1
+          fi
+
+      - name: Validate io_uring expectations
+        env:
+          KERNEL_MAJOR: ${{ steps.kernel.outputs.major }}
+          KERNEL_MINOR: ${{ steps.kernel.outputs.minor }}
+          KERNEL_RELEASE: ${{ steps.kernel.outputs.release }}
+          EXPECT_IOURING: ${{ matrix.expect_iouring }}
+          EXPECT_FULL_TIER: ${{ matrix.expect_full_tier }}
+          IKV: ${{ matrix.ikv }}
+          IOURING_STATUS: ${{ steps.probe.outputs.iouring_status }}
+        run: |
+          set -euo pipefail
+
+          printf 'kernel         : %s (%s.%s)\n' "$KERNEL_RELEASE" "$KERNEL_MAJOR" "$KERNEL_MINOR"
+          printf 'expect io_uring: %s\n' "$EXPECT_IOURING"
+          printf 'expect full    : %s\n' "$EXPECT_FULL_TIER"
+          printf 'probe status   : %s\n' "$IOURING_STATUS"
+
+          # Validate kernel meets minimum 5.6 requirement.
+          if [ "$KERNEL_MAJOR" -gt 5 ] || { [ "$KERNEL_MAJOR" -eq 5 ] && [ "$KERNEL_MINOR" -ge 6 ]; }; then
+            echo "kernel $KERNEL_MAJOR.$KERNEL_MINOR meets io_uring minimum (5.6)"
+          else
+            echo "::warning::kernel $KERNEL_MAJOR.$KERNEL_MINOR is below io_uring minimum 5.6 ($IKV)"
+          fi
+
+          # On kernels >= 6.0, all metadata ops and PBUF_RING should be
+          # available. Log a warning (not a failure) if the probe reports
+          # otherwise - seccomp or container policies can still block
+          # io_uring even on a new enough kernel.
+          if [ "$EXPECT_FULL_TIER" = "true" ]; then
+            if echo "$IOURING_STATUS" | grep -q "enabled"; then
+              echo "full perf tier confirmed: io_uring enabled on kernel $KERNEL_MAJOR.$KERNEL_MINOR"
+            else
+              echo "::warning::expected full perf tier on kernel $KERNEL_MAJOR.$KERNEL_MINOR but probe reports: $IOURING_STATUS ($IKV)"
+            fi
+          fi
+
+      - name: Generate step summary
+        if: always()
+        env:
+          KERNEL_RELEASE: ${{ steps.kernel.outputs.release }}
+          KERNEL_MAJOR: ${{ steps.kernel.outputs.major }}
+          KERNEL_MINOR: ${{ steps.kernel.outputs.minor }}
+          IKV: ${{ matrix.ikv }}
+          RUNNER: ${{ matrix.runner }}
+          IOURING_STATUS: ${{ steps.probe.outputs.iouring_status }}
+        run: |
+          {
+            echo "### io_uring kernel compat ($IKV)"
+            echo ""
+            echo "| property | value |"
+            echo "| -------- | ----- |"
+            printf '| runner | %s |\n' "$RUNNER"
+            printf '| kernel | %s (%s.%s) |\n' "$KERNEL_RELEASE" "$KERNEL_MAJOR" "$KERNEL_MINOR"
+            printf '| io_uring status | %s |\n' "$IOURING_STATUS"
+            printf '| task | %s |\n' "$IKV"
+          } >> "$GITHUB_STEP_SUMMARY"

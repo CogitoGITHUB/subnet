@@ -1,0 +1,6 @@
+test mod-json-roundtrip
+level 2
+module ../../runfile/data/json.rkt
+call (json->blocks (parse-json (json->text (blocks->json (list (list (quote title) "A page") (list (quote paragraph) "Hello.") (list (quote code) "x = 1"))))))
+expect result equals ((title "A page") (paragraph "Hello.") (code "x = 1"))
+expect seconds-under 20

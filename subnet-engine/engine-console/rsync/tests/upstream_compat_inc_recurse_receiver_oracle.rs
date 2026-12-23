@@ -1,0 +1,402 @@
+//! INC-S1b: a real upstream 3.5.2 SENDER vs an oc-rsync RECEIVER under
+//! INC_RECURSE - the receiver-facing twin of INC-S1a
+//! (`upstream_compat_inc_recurse_sender_oracle.rs`, #7036).
+//!
+//! An oc<->oc run cannot expose a receiver-side negotiation or segmentation
+//! bug: both ends share the same file-list model, so whatever the oc server
+//! writes for CF_INC_RECURSE, the oc client reads back and both agree. This
+//! oracle pins the other half - a real upstream 3.5.2 sender pushes a
+//! recursive tree INTO oc as the server-receiver over both real transports
+//! (remote-shell wrapper and daemon) and the upstream binary is the judge.
+//!
+//! # What this oracle proves
+//!
+//! oc's server-receiver grants CF_INC_RECURSE exactly as upstream's does:
+//! `set_allow_inc_recurse()` has no role term beyond the receiver
+//! delete/delay/prune clauses (`// upstream: compat.c:162-180`), so a plain
+//! recursive push that offered `i` gets the bit back. The tree must still
+//! arrive byte-identical, so the oracle also proves the incremental receive
+//! path end to end against a real upstream sender.
+//!
+//! # How the negotiation is observed
+//!
+//! The upstream SERVER is the sole author of CF_INC_RECURSE
+//! (`// upstream: compat.c:598-599,713,739`); the CLIENT reads it back and
+//! both derive `inc_recurse` (`// upstream: compat.c:755`). Here the pushing
+//! CLIENT is the upstream sender we invoke, so its own output is the readout
+//! of what oc-the-server negotiated:
+//!
+//! ```text
+//! show_filelist_progress = INFO_GTE(FLIST,1) && xfer_dirs && !am_server && !inc_recurse
+//!                                                       // upstream: flist.c:166
+//! if (show_filelist_progress)
+//!     start_filelist_progress("building file list");   // upstream: flist.c:2496
+//! else if (inc_recurse && INFO_GTE(FLIST,1) && !am_server)
+//!     rprintf(FCLIENT, "sending incremental file list\n");  // upstream: flist.c:2499
+//! ```
+//!
+//! The two branches are mutually exclusive on `inc_recurse`. With a single
+//! `-v` (which sets `INFO_FLIST = 1`, `// upstream: options.c:251
+//! info_verbosity[1]`) the pushing sender prints the literal
+//! `sending incremental file list` IF AND ONLY IF the receiving server
+//! negotiated CF_INC_RECURSE. The control below drives the same client
+//! against a real upstream server-receiver, so the oc legs are held to the
+//! same marker upstream itself produces.
+//!
+//! On the remote-shell leg the wrapper also captures the compact `-e.` flags
+//! the upstream client hands oc's `--server`: the client always advertises
+//! the `i` capability for a `-r` push (`// upstream: compat.c:164-170`,
+//! condition 4 of the receiver gate).
+//!
+//! The fixture holds more than `MIN_FILECNT_LOOKAHEAD = 1000` files
+//! (`// upstream: rsync.h:152`) across three directory levels, so the tree
+//! exercises real multi-segment reception, not just the marker.
+//!
+//! # Gating
+//!
+//! Mirrors the sibling sender oracle: skip silently unless
+//! `OC_RSYNC_UPSTREAM_COMPAT=1`; once enabled, a missing or mis-versioned
+//! upstream 3.5.2 binary self-skips via `require_upstream_rsync`, whose
+//! `--version` banner check keeps macOS `/usr/bin/rsync` (openrsync) from
+//! ever standing in for upstream.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::io;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+
+use tempfile::{TempDir, tempdir};
+use test_support::{
+    DirDiff, DirDiffOptions, UpstreamVersion, require_upstream_rsync, upstream_compat_enabled,
+};
+
+/// upstream: rsync.h:152 `#define MIN_FILECNT_LOOKAHEAD 1000`.
+const MIN_FILECNT_LOOKAHEAD: usize = 1000;
+
+/// The literal the pushing upstream sender prints under `-v` only when the
+/// receiving server negotiated CF_INC_RECURSE (upstream flist.c:2499).
+const INC_MARKER: &str = "sending incremental file list";
+
+/// Fixture shape: 12 top-level dirs x 2 subdirs each, 30 files per dir.
+const TOP_DIRS: usize = 12;
+const SUBDIRS_PER_TOP: usize = 2;
+const FILES_PER_DIR: usize = 30;
+/// 36 directories x 30 files = 1080 regular files.
+const TOTAL_FILES: usize = TOP_DIRS * (1 + SUBDIRS_PER_TOP) * FILES_PER_DIR;
+
+/// The binary under test, resolved at compile time so a stale on-disk build
+/// can never be silently substituted. This is oc's server-receiver on both
+/// legs (spawned as `--daemon` or, via the wrapper, as `--server`).
+fn oc_rsync_bin() -> PathBuf {
+    let built = PathBuf::from(env!("CARGO_BIN_EXE_oc-rsync"));
+    assert!(
+        built.is_file(),
+        "oc-rsync binary missing at {}; refusing to fall back to a stale build",
+        built.display()
+    );
+    built
+}
+
+/// Resolve the upstream 3.5.2 sender, honoring the sibling gating contract:
+/// `None` when the compat cell is not selected, loud panic when it is
+/// selected but the binary is absent.
+fn upstream_or_skip() -> Option<test_support::UpstreamRsync> {
+    if !upstream_compat_enabled() {
+        return None;
+    }
+    Some(require_upstream_rsync(UpstreamVersion::V3_5_2).expect(
+        "OC_RSYNC_UPSTREAM_COMPAT=1 selected this test but upstream rsync 3.5.2 is not \
+         installed; build it with `bash tools/ci/run_interop.sh` or point \
+         OC_RSYNC_UPSTREAM_BIN_3_5_1 at it",
+    ))
+}
+
+/// Build the >1000-file, three-level source tree. Every file's bytes encode
+/// its own relative path so any cross-wiring of names to contents fails the
+/// byte-equality walk.
+fn build_large_tree(root: &Path) -> io::Result<()> {
+    let mut written = 0usize;
+    for top in 0..TOP_DIRS {
+        let mut dirs = vec![root.join(format!("top{top:02}"))];
+        for sub in 0..SUBDIRS_PER_TOP {
+            dirs.push(root.join(format!("top{top:02}/sub{sub}")));
+        }
+        for dir in dirs {
+            fs::create_dir_all(&dir)?;
+            for file in 0..FILES_PER_DIR {
+                let path = dir.join(format!("f{file:03}.txt"));
+                let rel = path.strip_prefix(root).unwrap().display().to_string();
+                fs::write(&path, format!("{rel}\npayload {written}\n"))?;
+                written += 1;
+            }
+        }
+    }
+    assert_eq!(
+        written, TOTAL_FILES,
+        "tree builder must match the constants"
+    );
+    assert!(
+        written > MIN_FILECNT_LOOKAHEAD,
+        "fixture must exceed the lookahead window so a later CF_INC_RECURSE=1 \
+         run genuinely segments"
+    );
+    Ok(())
+}
+
+/// Write a remote-shell wrapper that appends its full argv to `argv_log`,
+/// drops the hostname, and execs the rest. With `--rsync-path` pointing at
+/// the receiving binary, the exec'd command IS that server, so the wrapper
+/// is a transparent transport plus an argv capture point.
+fn write_rsh_wrapper(dir: &Path, argv_log: &Path) -> PathBuf {
+    let wrapper = dir.join("rsh-wrapper.sh");
+    fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\nshift\nexec \"$@\"\n",
+            argv_log.display()
+        ),
+    )
+    .expect("write rsh wrapper");
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).expect("chmod rsh wrapper");
+    wrapper
+}
+
+/// Run an upstream rsync client push and capture its output. `receiver_path`
+/// is the `--rsync-path` binary the wrapper execs as the server-receiver
+/// (oc for the oc legs, upstream for the positive control).
+fn run_upstream_push_via_rsh(
+    upstream: &test_support::UpstreamRsync,
+    wrapper: &Path,
+    receiver_path: &Path,
+    src: &Path,
+    dest: &Path,
+) -> Output {
+    let src_arg = format!("{}/", src.display());
+    let dest_arg = format!("fakehost:{}/", dest.display());
+    let rsync_path = format!("--rsync-path={}", receiver_path.display());
+    upstream
+        .command()
+        .args([
+            "-r",
+            "-v",
+            "--timeout=30",
+            "--rsh",
+            wrapper.to_str().expect("utf-8 wrapper path"),
+            &rsync_path,
+            &src_arg,
+            &dest_arg,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("spawn upstream rsync push client")
+}
+
+/// Combined stdout+stderr of a client run, for marker scanning. FCLIENT
+/// prints to the client's own stdout, but scanning both is robust against
+/// stream routing.
+fn combined_output(output: &Output) -> String {
+    let mut s = String::from_utf8_lossy(&output.stdout).into_owned();
+    s.push_str(&String::from_utf8_lossy(&output.stderr));
+    s
+}
+
+/// Extract the capability characters after `e.` in the compact flag argument
+/// of the captured server argv (e.g. `-re.iLsfxCIvu` -> `iLsfxCIvu`).
+fn server_capabilities(argv_log: &Path) -> String {
+    let argv = fs::read_to_string(argv_log).expect("read wrapper argv log");
+    let flags = argv
+        .lines()
+        .find(|a| a.starts_with('-') && !a.starts_with("--"))
+        .unwrap_or_else(|| panic!("no compact flag string in server argv:\n{argv}"));
+    flags
+        .split("e.")
+        .nth(1)
+        .unwrap_or_else(|| panic!("no capability suffix in server flags {flags}"))
+        .to_owned()
+}
+
+/// Assert the destination tree is byte-identical to the source.
+fn assert_trees_equal(src: &Path, dest: &Path) {
+    let opts = DirDiffOptions {
+        check_content: true,
+        ..DirDiffOptions::default()
+    };
+    match DirDiff::compare(src, dest, opts).expect("tree walk") {
+        Ok(()) => {}
+        Err(mismatch) => panic!("{}", mismatch.into_panic_message()),
+    }
+}
+
+fn assert_success(output: &Output, context: &str) {
+    assert!(
+        output.status.success(),
+        "{context} must exit 0; status={:?}\nstdout:\n{}\nstderr:\n{}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+}
+
+/// Remote-shell leg: a real upstream 3.5.2 sender pushes the
+/// 1080-file tree into oc as the ssh-style server-receiver. Asserts the
+/// transfer succeeds, the tree is byte-identical, the client OFFERED the `i`
+/// capability, and oc granted it (the incremental marker).
+#[test]
+fn rsh_push_into_oc_receiver_negotiates_inc_recurse() {
+    let Some(upstream) = upstream_or_skip() else {
+        return;
+    };
+
+    let tmp = tempdir().expect("tempdir");
+    let src = tmp.path().join("src");
+    let dest = tmp.path().join("dest");
+    build_large_tree(&src).expect("build source tree");
+    fs::create_dir_all(&dest).expect("create dest");
+
+    let argv_log = tmp.path().join("server-argv.log");
+    let wrapper = write_rsh_wrapper(tmp.path(), &argv_log);
+
+    let output = run_upstream_push_via_rsh(&upstream, &wrapper, &oc_rsync_bin(), &src, &dest);
+    assert_success(
+        &output,
+        "upstream 3.5.2 push via rsh wrapper into oc receiver",
+    );
+
+    // The upstream client offered incremental recursion: a `-r` push always
+    // advertises the `i` capability (upstream compat.c:164-170, receiver gate
+    // condition 4).
+    let caps = server_capabilities(&argv_log);
+    assert!(
+        caps.contains('i'),
+        "upstream client must advertise the INC_RECURSE capability 'i' for a -r push \
+         (capabilities: e.{caps})"
+    );
+
+    // upstream: compat.c:162-180 - the server-receiver grants it, so the
+    // pushing sender prints the incremental marker (flist.c:2488).
+    let out = combined_output(&output);
+    assert!(
+        out.contains(INC_MARKER),
+        "oc receiver must negotiate CF_INC_RECURSE like an upstream receiver, so the \
+         upstream sender must print {INC_MARKER:?} (flist.c:2499)\n{out}"
+    );
+
+    assert_trees_equal(&src, &dest);
+}
+
+/// Positive control (discriminating power): the SAME upstream client pushes
+/// into a real upstream 3.5.2 server-receiver, which DOES negotiate
+/// CF_INC_RECURSE, so the marker MUST appear. If this control ever loses the
+/// marker, the oc legs' "marker present" assertions prove nothing.
+#[test]
+fn rsh_push_into_upstream_receiver_negotiates_inc_recurse_control() {
+    let Some(upstream) = upstream_or_skip() else {
+        return;
+    };
+
+    let tmp = tempdir().expect("tempdir");
+    let src = tmp.path().join("src");
+    let dest = tmp.path().join("dest");
+    build_large_tree(&src).expect("build source tree");
+    fs::create_dir_all(&dest).expect("create dest");
+
+    let argv_log = tmp.path().join("server-argv.log");
+    let wrapper = write_rsh_wrapper(tmp.path(), &argv_log);
+
+    let output = run_upstream_push_via_rsh(&upstream, &wrapper, upstream.binary(), &src, &dest);
+    assert_success(
+        &output,
+        "upstream 3.5.2 push via rsh wrapper into upstream 3.5.2 receiver",
+    );
+
+    let out = combined_output(&output);
+    assert!(
+        out.contains(INC_MARKER),
+        "an upstream server-receiver negotiates CF_INC_RECURSE, so the pushing sender \
+         must print {INC_MARKER:?} (flist.c:2488); its absence would void the oc \
+         legs' discriminating power\n{out}"
+    );
+
+    assert_trees_equal(&src, &dest);
+}
+
+/// Daemon leg fixture: `oc-rsync --daemon` exposing one read-write module,
+/// so an upstream sender can push into it.
+struct OcDaemon {
+    _workdir: TempDir,
+    module_root: PathBuf,
+    port: u16,
+    _daemon: test_support::oc_daemon::OcDaemon,
+}
+
+impl OcDaemon {
+    fn start() -> io::Result<Self> {
+        let workdir = tempdir()?;
+        let module_root = workdir.path().join("module");
+        fs::create_dir_all(&module_root)?;
+        let config_path = workdir.path().join("oc-rsyncd.conf");
+        fs::write(
+            &config_path,
+            format!(
+                "use chroot = no\n\
+                 \n\
+                 [push]\n\
+                 path = {module}\n\
+                 read only = false\n",
+                module = module_root.display(),
+            ),
+        )?;
+
+        let daemon = test_support::oc_daemon::OcDaemon::builder(&config_path).spawn()?;
+
+        Ok(Self {
+            _workdir: workdir,
+            module_root,
+            port: daemon.port(),
+            _daemon: daemon,
+        })
+    }
+}
+
+/// Daemon leg: a real upstream 3.5.2 sender pushes the >1000-file tree
+/// into an oc daemon module. No argv capture exists on this transport, so
+/// the client's incremental marker carries the whole negotiation proof.
+#[test]
+fn daemon_push_into_oc_receiver_negotiates_inc_recurse() {
+    let Some(upstream) = upstream_or_skip() else {
+        return;
+    };
+
+    let daemon = OcDaemon::start().expect("start oc-rsync daemon");
+
+    let tmp = tempdir().expect("tempdir");
+    let src = tmp.path().join("src");
+    build_large_tree(&src).expect("build source tree");
+
+    let src_arg = format!("{}/", src.display());
+    let dest_arg = format!("rsync://127.0.0.1:{}/push/", daemon.port);
+    let output = upstream
+        .command()
+        .args(["-r", "-v", "--timeout=30", &src_arg, &dest_arg])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("spawn upstream rsync daemon push");
+    assert_success(&output, "upstream 3.5.2 push into oc daemon");
+
+    // upstream: compat.c:162-180 - an oc daemon receiver grants it too.
+    let out = combined_output(&output);
+    assert!(
+        out.contains(INC_MARKER),
+        "oc daemon receiver must negotiate CF_INC_RECURSE like an upstream receiver, so \
+         the upstream sender must print {INC_MARKER:?} (flist.c:2499)\n{out}"
+    );
+
+    assert_trees_equal(&src, &daemon.module_root);
+}

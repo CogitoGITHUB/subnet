@@ -1,0 +1,61 @@
+{
+  "format": "wmkeyboard-sequence-rules",
+  "id": "thai",
+  "name": "Thai typing order",
+  "description": "Tone marks after the vowel above or below and before the vowel after the letter, however they were typed; nikhahit and sara aa as one Sara Am in any order; sara aa after ฤ or ฦ as lakkhangyao.",
+  "characterGroups": {
+    "tones": [
+      "่",
+      "้",
+      "๊",
+      "๋",
+      "์",
+      "็",
+      "๎"
+    ],
+    "vowels": [
+      "ั",
+      "ิ",
+      "ี",
+      "ึ",
+      "ื",
+      "ุ",
+      "ู",
+      "ฺ"
+    ],
+    "postBaseVowels": [
+      "ะ",
+      "า",
+      "ำ",
+      "ๅ",
+      "ํ"
+    ],
+    "vocalicConsonants": [
+      "ฤ",
+      "ฦ"
+    ]
+  },
+  "sequenceRules": [
+    {
+      "pattern": "{tones}{vowels}",
+      "replace": "{vowels}{tones}"
+    },
+    {
+      "pattern": "{postBaseVowels}{tones}",
+      "replace": "{tones}{postBaseVowels}"
+    },
+    {
+      "pattern": "ํา",
+      "replace": "ำ"
+    },
+    {
+      "pattern": "าํ",
+      "replace": "ำ"
+    },
+    {
+      "pattern": "{vocalicConsonants}า",
+      "replace": "{vocalicConsonants}ๅ",
+      "undo": true
+    }
+  ]
+}

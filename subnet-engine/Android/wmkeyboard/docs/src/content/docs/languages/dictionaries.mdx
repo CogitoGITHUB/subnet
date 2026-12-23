@@ -1,0 +1,204 @@
+---
+title: "Downloadable dictionaries"
+description: "Wordlists for 430 languages, in size tiers, downloaded on demand."
+sidebar:
+  order: 5
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+Most languages ship with no word list at all: suggestions come only from what you type. A downloadable dictionary adds instant completions in your chosen size, and protects its own words from autocorrect, entirely offline once it's on the device. The exception is the common typos a big list contains, such as "thw", which are still corrected (see [Autocorrect](/smart/autocorrect/)).
+
+<PhoneFrame caption="A language's Dictionaries section: the word list, emoji keywords and word pairs, each with a checkbox or a Download button.">
+  <Shot id="languages/dictionary-download-row" alt="A language's Dictionary section: the built-in note, a size tier, and the Download button." />
+</PhoneFrame>
+
+## What a dictionary changes
+
+Only English and Bangla ship a built-in dictionary inside the app itself. Every other language starts empty, learning words only from what you type and from any list you import yourself (see [Options](#options) below). The **Word list** row in the Dictionaries section on a language's own screen says which case you're in:
+
+- **Built-in list. A bigger list is available.**: downloading trades the small on-device list for a larger, more complete one.
+- **Built-in list**: no downloadable list exists for that language yet.
+- **For suggestions, autocorrect and glide typing**, with a Download button: nothing is built in, but a list is available.
+- **No Word list row at all**: nothing is available. The keyboard learns your words as you type, and you can still import a list.
+
+Bangla's built-in list, its phonetic index, and the English→Bangla transliteration map it feeds load only while Bangla is one of your enabled languages. Add it and they load. Remove it and they go. Nobody typing French and Japanese carries the Bangla machinery around for nothing. English is the exception and stays loaded, because it's what fields that force plain ASCII fall back to.
+
+A downloaded dictionary does two things at once: it adds its words as completions while you type, and it stops autocorrect from "fixing" any word that's in it. For English and Bangla, downloading replaces the built-in list outright, since the bigger file becomes the one the keyboard actually uses. Every other language has no built-in list to replace, so the download's words are combined with anything you've imported yourself. A word in either list gets completions and autocorrect protection, and downloading one doesn't clear the other. That's why French, German, or Spanish, none of which ship anything built in, can still get real completions once you fetch a list. [Glide typing](/typing/glide-typing/) needs the list too, since a swipe is decoded against it, and the keyboard puts a chip on the strip pointing here when a language has none.
+
+## Two sources: AOSP and Frequency
+
+23 languages have two word lists to choose from: Czech, Danish, Dutch, English, Finnish, French, German, Greek, Hebrew, Croatian, Italian, Latvian, Lithuanian, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Serbian, Slovenian, Spanish, Swedish and Turkish.
+
+| Source | What it is |
+|---|---|
+| **AOSP** (default) | The curated list that Android's own open source keyboard (AOSP LatinIME) ships, under the Apache 2.0 license. Usually 150,000 to 240,000 words, with far fewer names, typos and subtitle noise than a counted list |
+| **Frequency** | The list this app uses for every other language, counted from subtitles and web text. Many more words, including more names, slang and misspellings |
+
+German's and Russian's AOSP lists have one change of ours. AOSP counted written text, so everyday words like `ich`, `du` and `mir` ranked far too low for typing, and a swipe for `mir` read `mit`. Those words are lifted using the Frequency list, and a few it lacked, like `verstehst`, are added. Russian had the same gap before 0.6.8: AOSP rated `привет` 72,065th and `спасибо` 46,722nd, so a carefully drawn `привет` glided as `пример`. Since then about 190 words of spoken Russian are lifted the same way (`привет`, `спасибо`, `ладно`, `давай`), and a few the list lacked, like `шутишь`, are added. One-letter words and the spellings AOSP writes with ё (`ещё`, `идёт`) are left as AOSP has them. A list you already downloaded keeps its old figures until you download it again with the arrow button on its row.
+
+German text counted from subtitles still has spellings from before the 1996 reform, such as *daß*, *muß* and *Schluß*. The AOSP list took *daß* and *muß* from it, the Frequency list has hundreds, and so does the word-pair data. Where German is the language, 481 of these are never suggested, swiped, offered as the next word or written by autocorrect, and *dass*, *muss* and *Schluss* come up instead. The list names each spelling, so words that keep their ß (*Straße*, *groß*, *weiß*, *heißen*) aren't affected. It leaves out spellings that are still right in Austria (*Geschoß*), are another word (*Floß*, *Schoß*) or are also a name (*Haß*, *Kuß*, *Roß*), surnames among them: *Schloß*, *Faß*, *Laß*, *Paß* and *Kompaß* are family names people carry, so they can still be suggested. In 0.6.8rc2 and earlier those five were held back too. If you type an old spelling it stays as you typed it. To be offered one, add it to your [personal dictionary](/smart/personal-dictionary/) or Android's. Words that the keyboard only learned as you typed don't count, because autocorrect may have put them there. This works on the lists you already have.
+
+For these languages the download dialog opens on **AOSP**, with a **Source** choice above the sizes, so you can pick **Frequency** instead. Turkish is the exception since 0.6.8 and opens on **Frequency**. AOSP's Turkish list was counted from encyclopedia stubs: *köy* (village) and *muhtarlık* are among its ten commonest words, and `m` completed to *muhtarlık, müzik, merkezi*. On everyday Turkish sentences it knew 89% of the words typed and saved 25% of the keystrokes; the counted list knew 97% and saved 32%. A Turkish list you already have stays until you change it. English's AOSP list comes in **United States**, **United Kingdom**, **Canada** and **Australia** spellings, and Portuguese has **Europe** and **Brazil** for both sources. With the Canadian, British or Australian list in use, the 726 American spellings the Canadian list respells (`color`, `center`, `favorite` and their forms) are never offered unless that list itself has them, or you added the word by hand. The word pairs and the context model learned from American text, so without this they offered `color` above `colour`. You can still type an American spelling and keep it. Switching source keeps the region where the other source has it.
+
+Frequency lists are counted from text in lower case, so they don't say which words take a capital. Up to 0.6.7, choosing one for German left every noun in lower case. Since 0.6.8, downloading a Frequency list for any of these languages also downloads the AOSP list (about 1 MB) and takes only its capitals, so `haus` becomes *Haus* with either source. A word AOSP writes both ways, like *essen* and *Essen*, stays as you type it. If that second download fails, your list is still installed, just without capitals. A Frequency list downloaded with 0.6.7 or earlier had none either, and up to 0.6.8 you had to download it again with the arrow button on its row. Since 0.6.9 the keyboard fetches only the capitals for such a list by itself, as long as **Download data automatically** is on, and uses them the next time it opens in a text field. Importing a list from a file doesn't add them.
+
+Some capitals in AOSP's English lists are mistakes, and the keyboard ignores them. An everyday word held only in capitals, such as *ALSO-RANS* in the American list or *PIC* in the British one, is written in small letters. So are the possessives of 2,966 ordinary words, such as *Separation's* and *ULTIMATUM's*: the lists hold *separation* and *ultimatum* only in small letters, so the possessive has no reason for a capital. Possessives that could be a name keep theirs (*Apple's*, *NASA's*, *Marvel's*, *May's*). A capital you keep on a word yourself is never changed. This works on a list you already have, with nothing to download.
+
+AOSP itself ships only the American and British lists, so the other two are made from them, keeping AOSP's word ratings and changing only the spelling. **Canada** is the American list with the roughly 730 spellings Canada writes differently swapped in: centre, colour, travelled, cheque, with -ize left as it is. **Australia** is the list LineageOS built from the British one (it adds words like ute and mozzie), with a dozen more Australian spellings such as program. Which spelling each region uses comes from the [English Speller Database](https://github.com/en-wl/wordlist) (formerly SCOWL), the data behind most English spell checkers.
+
+To change sources after a download, use the arrow button on the downloaded row. For these languages it opens **Change the word list**, the same dialog, and the list you have stays in use until the new one has finished. The row title says which list is on the device, for example "Word list (AOSP, United States)". A list you downloaded before AOSP lists existed stays what it is (a Frequency list) until you change it.
+
+AOSP rates each word on its own 0 to 255 scale. That scale is logarithmic, and the keyboard turns it back into counts on the same scale as a Frequency list, so the two rank words alike. AOSP's lowest-rated words are kept: the list is curated, so there's no noise tail to cut. Records AOSP marks as not being words (misspellings it keeps only to correct, like "aint") are left out.
+
+Either way, a downloaded list carries counts in the millions, while the keyboard's suggestions were tuned on the built-in English list, which stores the logarithm of each count on a scale up to 10,000. So when it ranks suggestions, the keyboard reads a downloaded list on a logarithmic line of its own, pinned to the built-in list by rank: the list's commonest word lands where the built-in list's commonest word is, and its 2,000th word where the built-in list's 2,000th is. The counts in between keep their own spacing, so a list from a small corpus, like Banglish, isn't stretched as if it came from a large one. A list from a very small corpus, such as a Wikipedia of a few thousand articles, may top out under the built-in list's 10,000; it is read on the same kind of line when its counts fall away the way a corpus's do (its 2,000th word under a twentieth of its commonest), and as stored when they are already on a logarithmic scale like the built-in lists. On an English list thinned to a corpus that size, the first suggestion was the word meant 89% of the time on careful typing instead of 84%, and 79% instead of 76% on sloppy typing. Before this, the counts were only shrunk in proportion, and a fairly common word like "threat" ended up far weaker than the built-in list would make it. A word you had typed once, or a common word two letters off, then beat it: "tdreat" offered "treat", "great" and a word you had learned, but not "threat". On the AOSP English list, the first suggestion was the word meant about 85% of the time on careful typing, up from 75%. The rules that weigh one spelling as so many times commoner than another, such as the typo and missing-accent checks under [Autocorrect](/smart/autocorrect/), still compare the list's real counts.
+
+## Choosing a size
+
+Download on the Word list row opens a dialog that asks how many of the most frequent words to keep. Each size says how many words it keeps and about how much it downloads:
+
+| Tier | Words kept |
+|---|---|
+| Small | 50,000 |
+| Medium | 150,000 |
+| Large (default) | 300,000 |
+| Everything | the whole list, however long it is |
+
+The source lists are sorted by frequency and downloaded over a streaming connection, so picking a smaller tier doesn't just trim the result: it stops the transfer early. Thai's full list is 4 million words and 41 MB compressed, but downloading Large only pulls the first 300,000 of them, a fraction of the total transfer. **Everything** is the one tier with no cap: it reads to the end of the list, which for a language like Thai means the whole 41 MB.
+
+A list keeps fewer words than it has lines, for two deliberate reasons:
+
+- **The one-timers are dropped** (Frequency lists only). The transfer stops at the first word that occurs only once in the source text. Those are overwhelmingly typos, names, and OCR noise, and letting them in would tell autocorrect that every misspelling is a real word.
+- **Some words are skipped**: anything over 48 characters, and anything containing a space.
+
+The counts in the picker already take both into account: each size shows the words a download of it really keeps. The gap can be wide. Hindi's list has 242,911 lines, but only 81,453 words occur more than once, so Hindi offers Small (50,000) and a second size with all 81,453, and nothing bigger. Hinglish's 1,080,362 lines yield 179,459 words. In 0.6.6 and earlier the picker showed the line counts, so Medium, Large and Everything all promised more for these languages and all downloaded the same list. A finished download can still come in a little under its size, because words the list spells two ways (with and without a capital, say) are kept once.
+
+Tiers that would all keep the same words collapse into one, and the picker disappears entirely for a language whose whole list is already smaller than Small, since there is nothing to trim.
+
+A list with no frequencies at all goes the other way and is always kept whole, whichever tier you pick, since it has no order to cut by. Those lists offer a single size. Tamil (1.87 million words), Cebuano (383,153) and Urdu (154,781) are the large ones today. Until 0.6.8 the Cebuano download always failed: its list opens with a few phrases that do have counts, so the keyboard took the rest for the noise at the end of a counted list and kept none of it. Bangla's 451,000-word list used to be one of these. It now carries counts from 4.8 million sentences of Bangla text, so its tiers keep its commonest words like any other language's. The 203,382 words that text never uses are still in the list, all tied at the lowest count, so only **Everything** keeps them: 451,348 words. A smaller size keeps none of them rather than an alphabetical slice, so Large is the 247,966 words the text does use. Before this, Large took the unused words from অ to roughly ক and none after. A Bangla list downloaded before the counts came still ranks by them, because they come with the phonetic index. Fetch the list again with the arrow button on its row to have them in the list itself, and to have the smaller tiers cut by them. The built-in list's frequencies are added to the counts either way (see [Bangla](/languages/bengali/#options)).
+
+The tier you pick is remembered, so the dialog opens on it for the next language, and **Download all** uses it too. It starts at Large. Changing it doesn't touch a dictionary you've already fetched, but you don't have to delete one to move it to another tier either: a downloaded row has an arrow button beside its Delete that reopens the same dialog on the size that list is at now. See [Changing the size of a list you already have](#changing-the-size-of-a-list-you-already-have) below. A finished download reports what it actually kept, as an exact word count and file size.
+
+When the language also has word pairs (455 languages do; [Downloads](/languages/downloads/) lists them), they download together with the word list, and the dialog says how much they add.
+
+:::note[Several lists, one slot]
+A language with more than one list (the two sources above, and Portuguese's European and Brazilian lists or English's American and British ones) still has a single download slot. Fetching one replaces whichever is on the device, so only one list is active for a language at a time.
+:::
+
+## Changing the size of a list you already have
+
+A downloaded **Word list** row carries an arrow button to the left of its Delete. It opens the same size dialog, already on the tier that list was fetched at, so swapping a Small list for a Large one (or a 41&nbsp;MB Everything list for a Medium one) is one press rather than a delete and a fresh download.
+
+The arrows say which way the trade can go before you open anything:
+
+| Icon | What it means |
+|---|---|
+| Double arrow up | The list is at the smallest tier this language has. Only bigger ones are left |
+| Double arrow down | The list is at the largest tier. Only smaller ones are left |
+| Up-and-down arrows | Tiers exist in both directions |
+
+There's no button at all on a language whose whole list already fits inside Small, since the tiers all keep the same words and there is nothing to trade.
+
+Picking a size downloads that tier and replaces the file when it finishes. The list you already have stays in place and stays in use for the whole download, because the new one is only swapped in at the very last step. Cancel it, or lose your connection partway, and the old list is still there untouched. A failed attempt says so on the row, in red, and keeps the checkbox and the Delete beside it. Going *down* a tier still downloads: a smaller list is fetched fresh from the source rather than trimmed out of the one on your device, so it costs the transfer for that tier.
+
+Portuguese's two lists share the dialog and the download slot, so the same button is also how you move a downloaded Portuguese list between European and Brazilian without deleting it first.
+
+The tier you pick here is remembered as the app-wide default, exactly as the first download's is, so the next language's dialog opens on it too.
+
+## Downloading, updating, and deleting
+
+Tap **Download** on the Word list row and choose a size to start it. Progress shows as an indeterminate bar rather than a percentage. A capped download stops before the file's full size, so there's no meaningful total to count up to. To cancel, tap the close icon while the download runs. The partial file is discarded and the row goes back to "Download."
+
+Once a dictionary is downloaded, the row has a checkbox, a size button (above) and a delete button. Deleting removes the file for that language. English and Bangla fall back to their built-in list, and every other language falls back to learned words plus any imported custom list.
+
+<PhoneFrame caption="A dictionary mid-download, with the indeterminate progress bar and cancel action.">
+  <Shot id="languages/dictionary-download-progress" alt="A dictionary mid-download, with the indeterminate progress bar and cancel action." />
+</PhoneFrame>
+
+You don't need to restart the keyboard for a download to take effect. It goes live the next time you focus a text field after the download finishes.
+
+A download can fail for a few distinct reasons, each with its own message: no network connection, not enough free storage ("Delete some files, then try again"), an empty or unreadable word list, or a server that answered with an HTTP error code, which the row prints. A failed row shows **Retry** in place of Download.
+
+## Emoji keyword packs
+
+Emoji search ships with English and Bangla keywords built in. A separate, much smaller catalog of 126 language keyword packs lets emoji search and suggestions work in other languages too. The pipeline is the same shape (stream, unpack, use locally), but the packs are small enough that there's no size tier, and unlike word dictionaries they can download automatically as soon as you enable a language. That toggle and the rest of the keyword-pack details live on [Emoji customization](/emoji/customization/); this page covers word dictionaries only.
+
+## Options
+
+<SettingsPath path="Languages & layouts / (a language) / Dictionaries" />
+
+There's no global dictionary settings screen. Each language's own screen has one **Dictionaries** section, reached from **Languages** in the app. It has up to three items, and a row for the language that has nothing to offer is left out:
+
+- **Word list**: the built-in or downloaded list.
+- **Emoji keywords**: the keyword pack, downloaded or imported.
+- **Word pairs**: the bigram and trigram data that next-word predictions read. 455 languages have it, and the row doesn't show for the others.
+
+An item that is on the device has a checkbox and a delete button, and the word list has a size button between them. An item that is not has a **Download** button. The checkbox turns the item off and keeps the file:
+
+- Off on **Word list**, the keyboard forgets those words for that language and reads only lists you imported, plus what it learned from you. It's the same setting the Custom dictionaries screen shows the other way up as **Use only my word lists**. It needs a list of yours with words in it: with none imported or turned on for the language, for example after restoring a settings backup on a new phone, with only a dictionary you imported for its word pairs or shortcuts, or when none of your lists fits in the phone's memory or can be read, the keyboard keeps reading the built-in or downloaded list, and the row says so. If at least one of your lists loads, the setting applies. It stays as you left it, and applies again once the keyboard has words of yours to read. Before 0.6.8 the language was left with no words at all, which also switched glide typing off for it. English and Bangla always have the checkbox, because their built-in list is on the device.
+- Off on **Emoji keywords**, emoji search and suggestions stop answering in that language.
+- Off on **Word pairs**, predictions stop reading the pack.
+
+While anything is still missing, the section heading has a **Download all (*size*)** button. It fetches every item that is not on the device yet, with the word list at the size you last picked, and it goes away once everything is downloaded. Below the items, **Custom dictionaries** opens the screen where you import your own lists.
+
+The **dictionary bar** on [Rows & bars](/reference/settings/rows/#dictionary-bar) puts the word list and emoji keyword switches, and each imported list's own, on a row above the keys as chips, with a language filter at its left edge.
+
+A few related settings live elsewhere:
+
+- **Download data automatically**, at <SettingsPath path="Languages & layouts / Language data / Download data automatically" />, is **on** by default, except on F-Droid builds, where it starts **off** so the app makes no connection nobody asked for. It's the master switch over everything the keyboard fetches by itself: emoji keyword packs and word-pair data. Word dictionaries aren't in that set, so it never downloads one.
+- **Emoji keywords auto-download**, at <SettingsPath path="Emoji / Emoji keywords / Download automatically" />, is **on** by default. It's the emoji half of the switch above, and both have to be on for a pack to arrive by itself. It governs the emoji keyword packs, not word dictionaries.
+- **Custom dictionaries** (import your own word list), under <SettingsPath path="Typing / Suggestions / Custom dictionaries" />. The same screen is also one tap from a language's own Dictionaries section, above.
+- **Personal dictionary** (words the keyboard has learned from your typing), under <SettingsPath path="Typing / Suggestions / Personal dictionary" />. This is a different, unrelated store from anything on this page.
+
+## Details & edge cases
+
+- **Downloaded and imported word lists are combined.** A downloaded wordlist and anything you've imported yourself live in separate on-disk stores, but the keyboard reads from both at once for every language, English and Bangla included. A word in either one gets completions and autocorrect protection. Downloading a list doesn't clear an import, and importing doesn't clear a download.
+- **A list that's too big doesn't take the others with it.** If your lists for a language don't fit in memory together, the keyboard leaves out the biggest, then the next biggest, until the rest fit. The **Custom dictionaries** row of a list it left out says **Not used: too big for this phone's memory**, and one it couldn't read says **Not used: the file could not be read**. The keyboard finds this out when it loads the lists. It tries a list that was too big again when that language's lists change, or the next time the keyboard app's process starts. Up to 0.6.7, one list that didn't fit left out all the lists for that language.
+- **Chinese, Cantonese and Japanese lists feed the candidates.** Those languages are typed by conversion, so a list imported for one of them joins its conversion table instead of a word list, and only lines that carry a reading count. See [Your own word lists](/languages/cjk/#your-own-word-lists).
+- **Custom and personal dictionaries are different things.** A custom dictionary is a word list you import yourself. The personal dictionary is what the keyboard has learned from your own typing. Neither is the downloadable-wordlist catalog this page covers. See [Options](#options) above for where each one lives.
+- **The size shown in the wordlist table below is a download cap, not a storage promise.** It's the compressed size of the full remote file, used only as an upper bound while the progress bar is indeterminate. What actually lands on your device depends on the tier you pick and is reported as an exact figure once the download finishes.
+- **Romanized languages are their own catalog entries, not a toggle.** Fourteen languages (including Bangla, Hindi, Arabic, and Russian in Latin transliteration) have their own separate dictionary entry and their own selectable language (Banglish, Hinglish, Arabizi, and so on), distinct from the native-script version. Eleven of them (Banglish, Hinglish, and the Gujarati, Kannada, Malayalam, Marathi, Punjabi, Sinhala, Tamil, Telugu and Urdu lists) now also count words from the Dakshina dataset, romanizations native speakers wrote plus running text, so common words such as `hai` and `nahi` are listed and rank first. A romanized list you already downloaded stays as it is until you download it again.
+- **Downloads come from one place.** Every wordlist and every emoji keyword pack downloads from the same public data repository over a plain HTTPS connection, and nothing else is contacted. Once a file is written to disk, using it needs no further network access. See [Network policy](/privacy/network/) for the full picture of what this keyboard sends and when.
+- **Turkish keeps its two i's apart.** Turkish, Azerbaijani, Crimean Tatar and Gagauz pair `i` with the capital `İ` and `ı` with `I`. Up to 0.6.7 the keyboard lower-cased the usual way, so `İyi` at the start of a sentence matched no word in the list, a suggestion for a word in `i` came back with the dotless capital (`Iyi`, `Ile`), and a list's *İstanbul* was filed where typing `istanbul` never found it. Since 0.6.8 they are read and written the Turkish way, and a list downloaded before this is filed again on the device the next time the keyboard starts.
+- **Romanian lists are respelt on the way in.** Romanian writes ș and ț with a comma below, but text counted from the web and from subtitles is full of the Turkish cedilla letters ş and ţ that eight-bit code pages used in their place, and the spelling a word list carries is the one autocorrect commits. The keyboard replaces the cedilla with the comma while it reads any Romanian list, downloaded or imported, and merges the two spellings of a word into one entry, so `trăiești` is what you get. A Romanian list downloaded before this is repaired in place the next time the keyboard starts, with nothing re-downloaded; an **Everything**-size list is too big to rebuild on the device and keeps its old spelling until you download one again. No other language is touched: Turkish, Azerbaijani, Gagauz, Zazaki and Kurmanji all write a real cedilla.
+- **Downloadable wordlists keep their own licenses.** The bundled seed data (bigrams, the loanword map, the offensive-word filter) is hand-curated for this project, but each downloadable wordlist carries whatever license its own upstream source uses.
+- **One download here can ask before spending mobile data.** While [Data saver](/privacy/data-saver/) is on (off unless you pick a trigger), its **Downloads** row, set to **Ask each time** by default, puts a size-naming confirmation in front of the **Download all** button. The individual Download buttons on the rows don't consult it, and neither do the automatic packs. They start on whatever connection is up. [Downloads & mobile data](/languages/downloads/) has the full picture, including which downloads elsewhere in the app ask first.
+
+## Every wordlist
+
+import FilterTable from '@components/FilterTable.astro';
+import wordlists from '@data/wordlists.json';
+
+All {wordlists.length} downloadable wordlists, AOSP and Frequency. Word counts are the full list;
+the Small/Medium/Large tiers keep the most frequent 50k/150k/300k words, and
+Everything keeps them all.
+
+The size in the **Download** column links the file itself. On a phone that cannot download (the no-internet build, or a blocked network), fetch it in a browser and bring it in with **Import from a file** on the language's **Dictionaries** screen. That screen's **Get the files** button lists the same links, with copy and open buttons, plus the language pack that holds them all.
+
+<FilterTable
+	columns={[
+		{ label: 'Id' },
+		{ label: 'Language' },
+		{ label: 'Source' },
+		{ label: 'Words', numeric: true },
+		{ label: 'Download', numeric: true },
+	]}
+	rows={wordlists.map((w) => [
+		w.id,
+		w.name,
+		w.source,
+		w.words.toLocaleString('en-US'),
+		{
+			text: `${(w.gzBytes / 1024 / 1024).toFixed(w.gzBytes < 1024 * 1024 ? 2 : 1)} MB`,
+			href: w.url,
+		},
+	])}
+	extras={wordlists.map((w) => w.english)}
+	placeholder="Filter wordlists…"
+	caption="Generated from the app's dictionary catalog; sizes are the gzipped downloads."
+/>
+{/* keep it */}
+
+See also [Languages overview](/languages/overview/) for enabling a language in the first place, and [Emoji customization](/emoji/customization/) for the keyword-pack side of this same pipeline.

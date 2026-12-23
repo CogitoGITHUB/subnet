@@ -1,0 +1,88 @@
+# XcodeGen spec: `xcodegen generate --spec ios/project.yml` writes ios/Rmp.xcodeproj.
+name: Rmp
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "NO"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "3"
+targets:
+  Rmp:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        # PRODUCT_BUNDLE_IDENTIFIER lives in Signing.xcconfig: target settings
+        # here would override the value Local.xcconfig sets.
+        PRODUCT_NAME: Rmp
+        INFOPLIST_FILE: Sources/App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  RmpTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+      # The synthetic Matroska clips shared with the Rust HTTP API test.
+      - path: ../tests/fixtures/video-h264.mkv
+        buildPhase: resources
+      - path: ../tests/fixtures/video-av1.mkv
+        buildPhase: resources
+      - path: ../tests/fixtures/video-av1-hdr.mkv
+        buildPhase: resources
+      - path: ../tests/fixtures/video-vp9.mkv
+        buildPhase: resources
+    dependencies:
+      - target: Rmp
+    # The same optional includes as the app, so the VP9 tests see RMP_VP9
+    # exactly when the app has the decoder.
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.run.rmp.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+  RmpUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Rmp
+    # Signing from Local.xcconfig, so device runs can build this target too.
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.run.rmp.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Rmp
+schemes:
+  Rmp:
+    build:
+      targets:
+        Rmp: all
+        RmpTests: [test]
+        RmpUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [RmpTests, RmpUITests]

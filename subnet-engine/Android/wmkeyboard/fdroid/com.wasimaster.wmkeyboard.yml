@@ -1,0 +1,442 @@
+Categories:
+  - Keyboard & IME
+License: MIT
+AuthorName: Wasi Master
+AuthorWebSite: https://github.com/wasi-master
+WebSite: https://wmkeyboard.pages.dev
+SourceCode: https://github.com/wasi-master/wmkeyboard
+IssueTracker: https://github.com/wasi-master/wmkeyboard/issues
+Changelog: https://github.com/wasi-master/wmkeyboard/releases
+
+AutoName: WM Keyboard
+
+RepoType: git
+Repo: https://github.com/wasi-master/wmkeyboard.git
+Binaries: 
+  https://github.com/wasi-master/wmkeyboard/releases/download/v%v/wmkeyboard-%v-vc%c-fdroid.apk
+
+Builds:
+  - versionName: 0.5.7
+    versionCode: 18
+    disable: switched to reproducible builds
+    commit: b6d719c2383e4335117d8e7c913956af3fe112e8
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.8
+    versionCode: 19
+    disable: switched to reproducible builds
+    commit: 146515f75c7753e61719bd9fbec32d722acd62da
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.9
+    versionCode: 20
+    disable: switched to reproducible builds
+    commit: 651bf6a0f1eea0eff6c231de1c4b1bd144896864
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.10
+    versionCode: 22
+    disable: switched to reproducible builds
+    commit: 7b84e4fdeae25bba24c1a91d330952f4ee1c2ff2
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.11
+    versionCode: 23
+    disable: switched to reproducible builds
+    commit: 52e13fb4974a49862aa4710afaa4cf5b17fc7905
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.12
+    versionCode: 25
+    disable: switched to reproducible builds
+    commit: 9818b0b8b13875c9aa09d38995f03e1b440415a6
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.13
+    versionCode: 28
+    commit: a4dd65b18acc674d8ebd01f6a730d59087274a94
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.5.14
+    versionCode: 31
+    commit: aff2d786cf604b0bb0df6d65622ff523625d525f
+    subdir: app
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.6.0
+    versionCode: 33
+    commit: 98c0398d3d9c5a5a3d5ac0b8605817202b9e37de
+    timeout: 18000
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build g++ make python3-yaml python3-typing-extensions
+        rustup
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+      - sdkmanager 'ndk;28.2.13676358'
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+      - core/voice/src/full/jniLibs
+      - native/whistle-jni/prebuilt
+      - core/voice/src/main/jniLibs
+      - core/intelligence/src/main/jniLibs
+    build: ../native/build-lite-libs.sh
+    ndk: 29.0.14206865
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+
+  - versionName: 0.6.2
+    versionCode: 361
+    commit: f56c73d3ce9b83ea616ea7b512c612da6adaa0e5
+    timeout: 18000
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build g++ make python3-yaml python3-typing-extensions
+        rustup
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/val googleHomeM2 = /,/^        }$/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+      - sdkmanager 'ndk;28.2.13676358'
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+      - core/voice/src/full/jniLibs
+      - native/whistle-jni/prebuilt
+      - core/voice/src/main/jniLibs
+      - core/intelligence/src/main/jniLibs
+      - core/language/src/main/jniLibs
+    build: WMKB_ABIS=armeabi-v7a ../native/build-lite-libs.sh
+    ndk: 29.0.14206865
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+      - wmkb.abi=armeabi-v7a
+
+  - versionName: 0.6.2
+    versionCode: 362
+    commit: f56c73d3ce9b83ea616ea7b512c612da6adaa0e5
+    timeout: 18000
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build g++ make python3-yaml python3-typing-extensions
+        rustup
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/val googleHomeM2 = /,/^        }$/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+      - sdkmanager 'ndk;28.2.13676358'
+    scandelete:
+      - core/intelligence/src/full/jniLibs
+      - feature/llm/src/main/jniLibs
+      - core/voice/src/full/jniLibs
+      - native/whistle-jni/prebuilt
+      - core/voice/src/main/jniLibs
+      - core/intelligence/src/main/jniLibs
+      - core/language/src/main/jniLibs
+    build: WMKB_ABIS=arm64-v8a ../native/build-lite-libs.sh
+    ndk: 29.0.14206865
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+      - wmkb.abi=arm64-v8a
+
+  - versionName: 0.6.3
+    versionCode: 381
+    commit: 308a3c7dc848f52de52b6a53b71eed129e87d281
+    timeout: 18000
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build g++ make python3-yaml python3-typing-extensions
+        rustup xz-utils openjdk-21-jdk-headless zip
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/val googleHomeM2 = /,/^        }$/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+      - sed -i -e '/implementation(libs.mlkit.dynamic.feature.support) {/,/^        }$/d'
+        build.gradle.kts
+      - sed -i -e '/libs.mlkit./d' -e '/com.google.android.gms:/d' ../feature/ime/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../feature/translate/build.gradle.kts
+        ../feature/handwriting/build.gradle.kts ../feature/googlehome/build.gradle.kts
+      - sed -i -e '/implementation(libs.litert) {/,/^ *}$/d' ../core/content/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../core/voice/build.gradle.kts
+        ../feature/litert/build.gradle.kts
+      - sdkmanager 'ndk;28.2.13676358'
+      - sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+    scandelete:
+      - feature/llm/src/main/jniLibs
+      - native/whistle-jni/prebuilt
+      - feature/llamagpu/src/main/jniLibs
+      - core/language/src/main/jniLibs
+      - core/voice/src/main/jniLibs
+      - core/voice/src/whistle/jniLibs
+      - core/voice/src/opus/jniLibs
+      - core/voice/src/executorch/jniLibs
+      - core/voice/src/onnx/jniLibs
+      - core/intelligence/src/main/jniLibs
+      - core/prediction/src/main/jniLibs
+      - native/voikko-jni/jniLibs
+      - core/intelligence/src/tesseract/jniLibs
+      - core/input/src/main/jniLibs
+      - core/input/src/mozc/jniLibs
+      - core/input/src/chewing/jniLibs
+      - core/input/src/kiwi/jniLibs
+      - core/intelligence/src/bergamot/jniLibs
+      - core/intelligence/src/ct2/jniLibs
+      - core/intelligence/src/zinnia/jniLibs
+      - core/language/src/lipi/jniLibs
+      - core/tools/src/numbat/jniLibs
+      - core/content/src/main/jniLibs
+      - core/content/src/skottie/jniLibs
+      - core/intelligence/src/llama/jniLibs
+      - core/intelligence/src/llamagpu/jniLibs
+      - core/intelligence/src/docscan/jniLibs
+      - core/intelligence/src/zxing/jniLibs
+      - core/intelligence/src/imagegen/jniLibs
+      - core/intelligence/src/imagegennpu/jniLibs
+      - core/intelligence/src/divvungrammar/jniLibs
+      - core/intelligence/src/langid/jniLibs
+      - core/intelligence/src/llamanpu/jniLibs
+      - core/intelligence/src/llamavulkan/jniLibs
+      - core/plugins/src/plugins/jniLibs
+      - core/voice/src/executorchneuron/jniLibs
+      - core/voice/src/executorchqnn/jniLibs
+      - core/voice/src/executorchvulkan/jniLibs
+      - core/voice/src/sherpaqnn/jniLibs
+      - core/voice/src/vosk/jniLibs
+      - core/voice/src/whispervulkan/jniLibs
+      - feature/executorchneuron/src/main/jniLibs
+      - feature/executorchqnn/src/main/jniLibs
+      - feature/executorchvulkan/src/main/jniLibs
+      - feature/llamanpu/src/main/jniLibs
+      - feature/llamavulkan/src/main/jniLibs
+      - feature/sherpaqnn/src/main/jniLibs
+      - feature/whispervulkan/src/main/jniLibs
+      - docs/src/store/wasm/wm_python_bg.wasm
+    build: WMKB_ABIS=armeabi-v7a ../native/build-lite-libs.sh
+    ndk: 29.0.14206865
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+      - wmkb.abi=armeabi-v7a
+
+  - versionName: 0.6.3
+    versionCode: 382
+    commit: 308a3c7dc848f52de52b6a53b71eed129e87d281
+    timeout: 18000
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y cmake ninja-build g++ make python3-yaml python3-typing-extensions
+        rustup xz-utils openjdk-21-jdk-headless zip
+    gradle:
+      - lite
+    prebuild:
+      - sed -i -e '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle.kts
+      - sed -i -e '/val googleHomeM2 = /,/^        }$/d' ../settings.gradle.kts
+      - sed -i -e '/libs.play.app.update/d' -e '/libs.play.feature.delivery/d' -e
+        '/libs.play.services.auth/d' build.gradle.kts
+      - sed -i -e '/implementation(libs.mlkit.dynamic.feature.support) {/,/^        }$/d'
+        build.gradle.kts
+      - sed -i -e '/libs.mlkit./d' -e '/com.google.android.gms:/d' ../feature/ime/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../feature/translate/build.gradle.kts
+        ../feature/handwriting/build.gradle.kts ../feature/googlehome/build.gradle.kts
+      - sed -i -e '/implementation(libs.litert) {/,/^ *}$/d' ../core/content/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../core/voice/build.gradle.kts
+        ../feature/litert/build.gradle.kts
+      - sdkmanager 'ndk;28.2.13676358'
+      - sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+    scandelete:
+      - feature/llm/src/main/jniLibs
+      - native/whistle-jni/prebuilt
+      - feature/llamagpu/src/main/jniLibs
+      - core/language/src/main/jniLibs
+      - core/voice/src/main/jniLibs
+      - core/voice/src/whistle/jniLibs
+      - core/voice/src/opus/jniLibs
+      - core/voice/src/executorch/jniLibs
+      - core/voice/src/onnx/jniLibs
+      - core/intelligence/src/main/jniLibs
+      - core/prediction/src/main/jniLibs
+      - native/voikko-jni/jniLibs
+      - core/intelligence/src/tesseract/jniLibs
+      - core/input/src/main/jniLibs
+      - core/input/src/mozc/jniLibs
+      - core/input/src/chewing/jniLibs
+      - core/input/src/kiwi/jniLibs
+      - core/intelligence/src/bergamot/jniLibs
+      - core/intelligence/src/ct2/jniLibs
+      - core/intelligence/src/zinnia/jniLibs
+      - core/language/src/lipi/jniLibs
+      - core/tools/src/numbat/jniLibs
+      - core/content/src/main/jniLibs
+      - core/content/src/skottie/jniLibs
+      - core/intelligence/src/llama/jniLibs
+      - core/intelligence/src/llamagpu/jniLibs
+      - core/intelligence/src/docscan/jniLibs
+      - core/intelligence/src/zxing/jniLibs
+      - core/intelligence/src/imagegen/jniLibs
+      - core/intelligence/src/imagegennpu/jniLibs
+      - core/intelligence/src/divvungrammar/jniLibs
+      - core/intelligence/src/langid/jniLibs
+      - core/intelligence/src/llamanpu/jniLibs
+      - core/intelligence/src/llamavulkan/jniLibs
+      - core/plugins/src/plugins/jniLibs
+      - core/voice/src/executorchneuron/jniLibs
+      - core/voice/src/executorchqnn/jniLibs
+      - core/voice/src/executorchvulkan/jniLibs
+      - core/voice/src/sherpaqnn/jniLibs
+      - core/voice/src/vosk/jniLibs
+      - core/voice/src/whispervulkan/jniLibs
+      - feature/executorchneuron/src/main/jniLibs
+      - feature/executorchqnn/src/main/jniLibs
+      - feature/executorchvulkan/src/main/jniLibs
+      - feature/llamanpu/src/main/jniLibs
+      - feature/llamavulkan/src/main/jniLibs
+      - feature/sherpaqnn/src/main/jniLibs
+      - feature/whispervulkan/src/main/jniLibs
+      - docs/src/store/wasm/wm_python_bg.wasm
+    build: WMKB_ABIS=arm64-v8a ../native/build-lite-libs.sh
+    ndk: 29.0.14206865
+    gradleprops:
+      - wmkb.enablePlayStore=false
+      - wmkb.enableGms=false
+      - wmkb.enableFdroid=true
+      - wmkb.abi=arm64-v8a
+
+AllowedAPKSigningKeys: d6c1f30a6116d33e4e778b372f335faa91dad35f657a84e4e7077b29641e7cad
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+VercodeOperation:
+  - 10*%c + 1
+  - 10*%c + 2
+UpdateCheckData: gradle.properties|wmkb.versionCode=(\d+)|.|wmkb.versionName=(.+)
+CurrentVersion: 0.6.3
+CurrentVersionCode: 382

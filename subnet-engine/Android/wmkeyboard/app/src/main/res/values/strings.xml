@@ -1,0 +1,314 @@
+<resources>
+    <string name="app_name">WM Keyboard</string>
+    <!-- The launcher label when About › Short app name is on (#140). A name,
+         not a word, so no language translates it. -->
+    <string name="app_name_short" translatable="false">WMK</string>
+    <!-- Digital Asset Links statement read by Chrome for
+         navigator.getInstalledRelatedApps() on the docs site. The site is
+         DOCS_URL in AboutScreens.kt; change both together.
+
+         It must target the WEB namespace: the question Chrome answers is
+         whether this app vouches for that site, so the statement this app
+         publishes has to name the site. An "include" of the site's own
+         /.well-known/assetlinks.json does not work, however right it looks:
+         that file's statements target an android_app, so following it leaves
+         this app vouching for itself and Chrome reports the app as missing.
+         The site file stays where it is; it answers the other direction. -->
+    <string name="asset_statements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://wmkeyboard.pages.dev\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://wmkeyboard.app\"}}]</string>
+    <string name="ime_name">WM Keyboard</string>
+    <!-- Android's name for the keyboard as a spell checker (#511), under the
+         system's spell checker setting. -->
+    <string name="spell_checker_name">WM Keyboard spell checker</string>
+    <!-- Play's name for the on-demand AI-runtime module (:feature:llm);
+         surfaces in Play's download UI and settings. Lives here because a
+         dist:title must resolve from the BASE module's resources. -->
+    <string name="llm_module_title">On-device AI</string>
+    <!-- The same for the on-demand translator module (:feature:translate). -->
+    <string name="translate_module_title">On-device translation</string>
+    <!-- The same for :feature:litert, which offline voice typing and the
+         sticker editor's background remover share, and :feature:handwriting. -->
+    <string name="litert_module_title">Offline voice typing and sticker cutout</string>
+    <string name="handwriting_module_title">Handwriting recognition</string>
+    <string name="speech_module_title">Offline voice engines</string>
+    <string name="onnx_module_title">ONNX Runtime</string>
+    <!-- :feature:vosk, Alpha Cephei's speech recognition library behind Offline Vosk. -->
+    <string name="vosk_module_title">Vosk speech recognition</string>
+    <!-- :feature:opus, the audio compressor for transcription server uploads. -->
+    <string name="kiwi_module_title">Korean spacing correction</string>
+    <string name="webrtc_module_title">PairDrop transfers</string>
+    <string name="opus_module_title">Voice upload compression</string>
+    <string name="executorch_module_title">Offline voice and glide models</string>
+    <string name="grammar_module_title">Grammar checker</string>
+    <!-- :feature:numbat, Numbat behind sums with units in the calculator. -->
+    <string name="numbat_module_title">Calculator units</string>
+    <string name="plugins_module_title">Plugins</string>
+    <string name="spell_module_title">Hunspell spell checker</string>
+    <string name="ocr_module_title">Offline text reader</string>
+    <!-- :feature:rime, librime behind the optional RIME engine for Chinese.
+         RIME is the engine's name and stays in Latin letters. -->
+    <string name="rime_module_title">RIME Chinese engine</string>
+    <!-- :feature:mozc, Google's Mozc behind the optional Mozc engine for
+         Japanese. Mozc is the engine's name and stays in Latin letters. -->
+    <string name="mozc_module_title">Mozc Japanese engine</string>
+    <!-- :feature:chewing, libchewing behind the optional Chewing engine for
+         Zhuyin. Chewing is the engine's name and stays in Latin letters. -->
+    <string name="chewing_module_title">Chewing Zhuyin engine</string>
+    <string name="bergamot_module_title">Firefox Translations engine</string>
+    <string name="ct2_module_title">NLLB translation engine</string>
+    <string name="zinnia_module_title">Chinese and Japanese handwriting</string>
+    <!-- :feature:lipi, the converter between Indic scripts and romanisations
+         such as IAST, behind Convert script. -->
+    <string name="lipi_module_title">Indic script converter</string>
+    <!-- :feature:llama, llama.cpp behind GGUF models for on-device AI.
+         llama.cpp and GGUF stay in Latin letters. -->
+    <string name="llama_module_title">llama.cpp for GGUF models</string>
+    <!-- :feature:llamagpu, llama.cpp's build for Adreno GPUs (Compute = GPU
+         for GGUF models). llama.cpp, GGUF and Adreno stay in Latin letters. -->
+    <string name="llamagpu_module_title">llama.cpp for Adreno GPUs</string>
+    <string name="divvungrammar_module_title">GiellaLT grammar checking</string>
+    <string name="executorchqnn_module_title">ExecuTorch for Snapdragon NPUs</string>
+    <!-- :feature:sherpaqnn, sherpa-onnx built for the Snapdragon NPU (NPU builds
+         of offline Parakeet and Moonshine). sherpa-onnx and Snapdragon stay in
+         Latin letters. -->
+    <string name="sherpaqnn_module_title">sherpa-onnx for Snapdragon NPUs</string>
+    <string name="executorchvulkan_module_title">ExecuTorch for GPUs</string>
+    <string name="executorchneuron_module_title">ExecuTorch for MediaTek NPUs</string>
+    <string name="langid_module_title">Language detection</string>
+    <string name="llamavulkan_module_title">llama.cpp for Mali and other GPUs</string>
+    <string name="llamanpu_module_title">llama.cpp for Snapdragon NPUs</string>
+    <string name="whispervulkan_module_title">Offline Whisper for Mali and other GPUs</string>
+    <!-- :feature:docscan, the built-in document scanner (OpenCV) used where
+         Google's scanner is missing. -->
+    <string name="docscan_module_title">Built-in document scanner</string>
+    <!-- :feature:zxing, the zxing-cpp barcode reader the QR scanner uses
+         where ML Kit's is missing or not picked. -->
+    <string name="zxing_module_title">QR and barcode reader</string>
+    <!-- :feature:skottie, the Skottie player that draws imported sticker
+         templates whose text fits itself to its box. -->
+    <string name="skottie_module_title">Sticker template player</string>
+    <!-- :feature:imagegen, the sticker generator's runtime (MNN, and the NPU runner). -->
+    <string name="imagegen_module_title">Sticker generator</string>
+    <!-- The same for :feature:npu, the runtime behind Compute = NPU for
+         on-device AI. NPU stays in English. -->
+    <string name="npu_module_title">On-device AI on the NPU</string>
+    <string name="googlehome_module_title">Google Home</string>
+    <!-- Shown in Settings › Notification access for the listener that the
+         media-control tool and the one-time code chip share. It is the whole
+         sentence the user reads before granting, so it names both features:
+         the media tool reads only the session, the code chip reads
+         notification text while it is on. -->
+    <string name="media_listener_label">WM Keyboard media controls and one-time codes</string>
+    <!-- Shown in Settings › Accessibility for the keyboard-gesture
+         pass-through service. -->
+    <string name="passthrough_service_label">WM Keyboard gestures</string>
+    <string name="passthrough_service_summary">Keeps WM Keyboard\'s gestures working with a screen reader</string>
+    <string name="passthrough_service_description">This service keeps the keyboard gestures available while a screen reader runs. The gestures are the spacebar cursor slide, the backspace word swipe, glide typing and handwriting.\n\nThe service reads nothing. It receives no accessibility events. It cannot see the screen content. Its only action is to mark the keyboard window to pass touches straight through. Every touch outside the keyboard still goes to your screen reader as usual.</string>
+    <string name="system_buttons_service_label">WM Keyboard system buttons</string>
+    <string name="system_buttons_service_summary">Lets the Screenshot tool and the floating button take a screenshot, go back or home, open recent apps, the app drawer, notifications, quick settings and the power menu, and lock the screen</string>
+    <string name="system_buttons_service_description">When you press WM Keyboard\'s Screenshot tool, or a floating button action set to one of Android\'s system buttons, this service presses that button for you: a screenshot, Back, Home, recent apps, the app drawer, the notification shade, quick settings, the power menu or locking the screen. They are the same buttons Android\'s own navigation, shade and power key have.\n\nIf you turn on Stay with other keyboards, it also shows the floating button while another keyboard is in use, and a press on it can make WM Keyboard your keyboard again.\n\nThe service does nothing at any other time. It does not read the screen, does not watch what you type and keeps nothing.</string>
+    <string name="touch_mouse_service_label">WM Keyboard touch mouse</string>
+    <string name="touch_mouse_service_summary">Lets the Trackpad tool\'s mouse mode click, scroll and drag where its pointer is</string>
+    <string name="touch_mouse_service_description">When the Trackpad tool is in mouse mode and you click, scroll or drag on it, this service touches the screen where the keyboard\'s pointer is: a tap for a click, a long press for a right click, a swipe for a scroll and a held touch for a drag.\n\nThe service does nothing at any other time. It does not read the screen, does not watch what you type and keeps nothing.</string>
+    <!-- The single entry that stands in for the five services above, when
+         the user picks Privacy › Permissions › One accessibility entry. -->
+    <string name="combined_accessibility_service_label">WM Keyboard</string>
+    <string name="combined_accessibility_service_summary">Keeps the keyboard gestures with a screen reader, and lets the floating button, the app launcher and the Trackpad tool use the features listed below</string>
+    <string name="combined_accessibility_service_description">This one service does the work of WM Keyboard\'s five separate accessibility services. Each part acts only when you use its feature.\n\n• Gestures: marks the keyboard window to pass touches straight through while a screen reader runs.\n• Ask AI, Look up and Translate the screen: read the text on screen once when you use them on the floating button. Translate the screen sends that text to your Translate services, except the ones on your phone. Password fields are skipped.\n• Split screen: presses Android\'s split screen switch when you open an app in split screen from the app launcher.\n• System buttons: presses a screenshot, Back, Home, recent apps and the other system buttons when you press the tool or floating button action for one.\n• Touch mouse: touches the screen where the Trackpad tool\'s pointer is while you click, scroll or drag in mouse mode.\n\nIt does nothing at any other time, does not watch what you type and keeps nothing. To give the keyboard only some of these powers, turn off One accessibility entry in WM Keyboard\'s Privacy › Permissions.</string>
+    <string name="split_screen_helper_service_label">WM Keyboard split screen</string>
+    <string name="split_screen_helper_service_summary">Lets the app launcher open apps in split screen on phones where it otherwise opens them full screen</string>
+    <string name="split_screen_helper_service_description">When you open an app in split screen from WM Keyboard\'s app launcher, or open a split screen pair, this service presses Android\'s split screen switch, the same one the Recents menu has. Then the app opens in the free half.\n\nBefore pressing it, the service checks whether split screen is already up, from where the app windows are on screen. While a pair opens, it also waits for the first app\'s window to come up, by its app name alone. It never reads what is in any window. It does nothing at any other time, does not watch what you type and keeps nothing.</string>
+    <string name="screen_context_service_label">WM Keyboard AI screen reading</string>
+    <string name="screen_context_service_summary">Lets the floating button\'s Ask AI, Look up and Translate the screen, and the keyboard\'s AI reply and AI suggestions, read the text on screen when you use them</string>
+    <string name="screen_context_service_description">When you press Ask AI on WM Keyboard\'s floating button, this service reads the text of the app on screen once and puts it in a new AI chat, where you see it before anything is sent. When you use Look up on the floating button and tap a word, it reads the text under your finger once and looks that word up in your dictionaries. When you press Translate the screen on the floating button, it reads the text on screen once, with where it is, and WM Keyboard sends that text to the services you turned on in its Translate tool, without showing it to you first, and draws the translations over it. With an on-device translator the text stays on the phone. When you open the AI reply tool on the keyboard, or press Read the chat on it, it reads the messages on screen once, with where they are, and lists them in the panel, where you see them before anything is sent. If you turn on Use the chat on screen for AI suggestions, it also reads the messages above the keyboard when you open a text field, when the field is empty again after you send, and at most every 20 seconds while you type, and the last of them go with each suggestion request to your AI provider.\n\nIt reads nothing at any other time. It does not perform actions, does not watch what you type and keeps no copy. Text in password fields is skipped. Where the chat is sent depends on the AI provider you chose in WM Keyboard\'s settings, or it stays on the phone with an on-device model.</string>
+    <!--
+      Shown in the "open with" chooser for the keyboard's own files
+      (.wmtheme.json, .wmlayout.json, .wmconfig.json, .wmstickers, …), so it
+      has to read as an action rather than as the app's name.
+    -->
+    <string name="import_file_label">Import into WM Keyboard</string>
+    <!--
+      Launcher shortcuts (long-press the app icon). "short" is what the launcher
+      draws under the icon and is clipped hard — around 10 characters — so it is
+      a bare noun; "long" is the accessibility label and the text used when
+      there is room, so it names the app's own screen.
+    -->
+    <string name="shortcut_ai_chat_short">AI chat</string>
+    <string name="shortcut_ai_chat_long">Chat with the AI</string>
+    <string name="shortcut_themes_short">Themes</string>
+    <string name="shortcut_themes_long">Keyboard themes</string>
+    <string name="shortcut_languages_short">Languages</string>
+    <string name="shortcut_languages_long">Languages &amp; layouts</string>
+    <string name="shortcut_tools_short">Tools</string>
+    <string name="shortcut_tools_long">Keyboard tools</string>
+    <!-- Importing downloads fetched on another device (offline import) -->
+    <string name="offline_import_row_title">Import from a file</string>
+    <string name="offline_import_bergamot_browser_note">These links go to WM Keyboard\'s copy of Mozilla\'s files on GitHub, which opens in any browser.</string>
+    <string name="offline_import_bergamot_subtitle">A direction\'s three or four files fetched on another device, all at once</string>
+    <!-- %1$s names language directions, such as "French → English". -->
+    <string name="offline_import_bergamot_waiting">Kept for %1$s. It still needs its other files, or the Firefox Translations library</string>
+    <string name="offline_no_download_info">This is the offline build, so it cannot download this, and there is no import for it yet. To use it, install the standard build over this one from the same release page. Your settings and learned words stay.</string>
+    <string name="offline_import_whistle_subtitle">The model file, fetched on another device</string>
+    <string name="offline_import_get_action">Get the files</string>
+    <string name="action_picker_search_hint">Search actions</string>
+    <string name="action_picker_search_empty">Nothing matches “%1$s”</string>
+    <string name="action_picker_group_show">Show this group</string>
+    <string name="action_picker_group_hide">Hide this group</string>
+    <string name="offline_import_action">Import</string>
+    <string name="offline_import_working_title">Importing…</string>
+    <string name="offline_import_done_title">Imported</string>
+    <string name="offline_import_report_title">Import finished</string>
+    <string name="offline_import_nothing">None of these files are ones the keyboard uses.</string>
+    <string name="offline_import_links_title">Download elsewhere</string>
+    <string name="offline_import_links_body">Fetch these in a browser, on this phone or on any other device, then come back and press Import. Share sends the whole list to another device.</string>
+    <plurals name="offline_import_addresses_title">
+        <item quantity="one">%1$d address, as a list</item>
+        <item quantity="other">%1$d addresses, as a list</item>
+    </plurals>
+    <string name="offline_import_addresses_subtitle">One per line, for a download manager</string>
+    <string name="offline_import_addresses_copied">Addresses copied</string>
+    <string name="offline_import_copy_addresses_desc">Copy all addresses</string>
+    <string name="offline_import_share_addresses_desc">Share all addresses</string>
+    <string name="offline_import_copy_link_desc">Copy link</string>
+    <string name="offline_import_open_link_desc">Open in browser</string>
+    <string name="offline_import_share_links_action">Share</string>
+    <string name="offline_import_unreadable_zip">This zip could not be opened.</string>
+    <string name="offline_import_wordlist_done">Word list for %1$s, %2$s words</string>
+    <string name="offline_import_wordlist_skipped">Not used: %1$s was installed instead</string>
+    <string name="offline_import_wordlist_not_chosen">Not installed: no list was chosen</string>
+    <string name="offline_import_wordlist_choose_title">Which word list for %1$s?</string>
+    <string name="offline_import_wordlist_choose_body">The import holds more than one, and a language uses one at a time. Import the pack again to switch to another later.</string>
+    <string name="offline_import_word_pairs_done">Word pairs for %1$s</string>
+    <string name="offline_import_emoji_done">Emoji names in %1$s, %2$s emoji</string>
+    <string name="offline_import_cjk_done">Conversion dictionary: %1$s</string>
+    <!-- A zip of RIME schemas the user made or found; %1$s lists the schema ids it brought. -->
+    <string name="offline_import_rime_done">RIME schemas: %1$s. They are compiled the next time the RIME screen is open.</string>
+    <string name="offline_import_whisper_ready">Voice model %1$s is ready</string>
+    <string name="offline_import_whisper_custom_ready">Your own voice model %1$s is ready. Choose it for a language under Model per language</string>
+    <!-- Whistle is the name of a voice model and is not translated. -->
+    <string name="offline_import_whistle_ready">The Whistle voice model is ready</string>
+    <!-- #1748: a Whistle fine-tune the user imported, such as a Hinglish one. -->
+    <string name="offline_import_whistle_custom_ready">Your own Whistle model is ready. Dictation with Whistle uses it from now on</string>
+    <string name="offline_import_whistle_not_model">Not a Whistle model: a Cactus .cact model file starts differently</string>
+    <string name="offline_import_context_model_done">Context model for %1$s is ready</string>
+    <string name="offline_import_xlit_subtitle">The model\'s three files, fetched on another device</string>
+    <string name="offline_import_xlit_ready">Transliteration model is ready</string>
+    <string name="offline_import_xlit_waiting">Transliteration model file in place; import the other two files of the model as well</string>
+    <string name="offline_import_mozc_subtitle">The Mozc dictionary, fetched on another device</string>
+    <string name="offline_import_chewing_subtitle">The Chewing dictionary, fetched on another device</string>
+    <string name="offline_import_futo_subtitle">The two model files, fetched on another device. Agree to FUTO\'s licence above first</string>
+    <string name="offline_import_futo_ready">FUTO Swipe glide models are ready</string>
+    <string name="offline_import_futo_waiting">FUTO Swipe file in place; import the other model_fp32.pte as well</string>
+    <!-- %1$s: model names, such as "Parakeet TDT 0.6B v3". -->
+    <string name="offline_import_et_ready">%1$s is ready</string>
+    <!-- %1$s: model names. -->
+    <string name="offline_import_et_placed">Kept for %1$s. Import the model\'s other files to finish it.</string>
+    <string name="offline_import_et_shared">Several models share this file. Import it together with one model\'s own files.</string>
+    <string name="offline_import_et_subtitle">A model\'s files fetched on another device, all of them at once</string>
+    <string name="offline_import_whisper_needs_vocab">Voice model %1$s is in place, and still needs %2$s beside it</string>
+    <string name="offline_import_whisper_vocab">Vocabulary file, for %1$s voice models</string>
+    <string name="offline_import_ocr_done">Text recognition data for %1$s</string>
+    <string name="offline_import_cutout_done">Background remover model</string>
+    <string name="offline_import_native_done">Feature library %1$s</string>
+    <!-- A feature library's download link. %1$s: library file names, %2$s: size. -->
+    <string name="offline_import_native_label">%1$s · %2$s</string>
+    <!-- A library inside a vendor's archive. %1$s: library names, %2$s: the .aar file, imported whole, %3$s: the libraries' size. -->
+    <string name="offline_import_native_archive_label">%1$s, inside %2$s (import the whole file) · %3$s</string>
+    <string name="offline_import_gesture_library_done">Google\'s gesture library. Pick it under Typing › Gestures › Glide engine to use it</string>
+    <string name="offline_import_language_pack_done">Interface language %1$s</string>
+    <string name="offline_import_help_done">Help pictures, %1$s added</string>
+    <string name="offline_import_khipro_specs_done">Khipro\'s layout rules from %1$s</string>
+    <string name="offline_import_khipro_specs_not_newer">Khipro\'s layout rules, no newer than the ones in use, so left as they are</string>
+    <string name="offline_import_khipro_specs_refused">Khipro\'s layout rules were not installed: %1$s</string>
+    <string name="offline_import_khipro_specs_no_manifest">Khipro\'s layout rules need bn_khipro_specs.json imported with them</string>
+    <string name="offline_import_khipro_specs_unsupported">This build cannot update Khipro\'s layout rules</string>
+    <string name="offline_import_khipro_glide_done">Khipro spellings, for gliding on the Khipro layout</string>
+    <string name="offline_import_phonetic_index_done">Phonetic index for %1$s</string>
+    <string name="offline_import_dictionary_done">Offline dictionary %1$s, for the Dictionary tool</string>
+    <string name="offline_import_avro_done">Desktop Avro\'s dictionary, for the Bangla candidate list</string>
+    <string name="offline_import_mismatch">Not the file this app expects: its size or checksum differs from the one published.</string>
+    <string name="offline_import_llm_done">AI model %1$s</string>
+    <string name="offline_import_yomichan_done">Dictionary %1$s, %2$s entries, for the Dictionary tool and Look up</string>
+    <string name="offline_import_gif_done">GIF pack %1$s, %2$s GIFs</string>
+    <string name="offline_import_own_gifs_done">%1$s GIFs added to %2$s</string>
+    <string name="offline_import_own_gifs_none">No GIF or WebP picture in it could be read</string>
+    <string name="offline_gifs_own_pack_name">My GIFs</string>
+    <string name="offline_import_gif_previews_only">%1$s holds only still previews, with no GIFs to send. The Discord community packs carry the animated ones.</string>
+    <string name="offline_import_no_space">Not enough free space</string>
+    <string name="offline_import_unknown">Not a file the keyboard uses</string>
+    <string name="offline_import_busy">A download of the same thing is running. Try again once it finishes.</string>
+    <string name="offline_import_failed">Could not install this file. It may be damaged or cut short.</string>
+    <string name="offline_import_handwriting_done">Handwriting for %1$s is ready</string>
+    <string name="offline_import_handwriting_waiting">Kept. Import the other files for this language to finish its handwriting model.</string>
+    <string name="offline_import_handwriting_needs_library">Kept. Handwriting also needs its library, libdigitalink.so, from the file listed under Settings › Privacy › Feature libraries. Import it and this model installs.</string>
+    <string name="offline_import_handwriting_subtitle">A language\'s handwriting files fetched on another device, as .zip files</string>
+    <string name="offline_import_handwriting_link_label">%1$s, file %2$d of %3$d</string>
+    <string name="offline_import_ocr_subtitle">Text recognition data fetched on another device: .traineddata files, or the three PaddleOCR files</string>
+    <string name="offline_import_whisper_subtitle">A model\'s files fetched on another device: one .bin, or a .tflite with its filters_vocab .bin. Any whisper.cpp ggml .bin works too, a fine-tuned one included</string>
+    <string name="offline_import_whisper_vocab_label">Vocabulary, %1$s</string>
+    <string name="offline_import_language_pack_title">Language pack</string>
+    <string name="offline_import_language_pack_subtitle">Word list, word pairs and emoji names in one file, to fetch anywhere and import here</string>
+    <string name="offline_import_language_pack_label">%1$s language pack</string>
+    <string name="offline_import_language_packs_link">Interface languages: this version\'s release page, one lang-… .apk per language</string>
+    <string name="offline_import_natives_link">Feature libraries: Settings › Privacy › Feature libraries names the exact files</string>
+    <string name="offline_import_storage_title">Import downloaded files</string>
+    <string name="offline_import_storage_subtitle">Language packs, interface languages, feature libraries, voice and AI models, text recognition data and GIF packs, fetched on another device</string>
+    <string name="offline_gifs_group">Offline GIF packs</string>
+    <string name="offline_gifs_info">GIF packs kept on the phone and shown under Offline in the GIF panel. They need no internet and no API key. A pack can be one of CleverKeys\' offline GIF packs (the Discord community packs carry animated GIFs; the thumbnail packs hold only still previews and are not imported), or your own GIF and WebP files: import a zip of them and it becomes a pack named after the zip, with each folder in it as a category. GIF files picked on their own join a pack called My GIFs. So do GIFs made from videos: pick a video here, or share one and choose Add to My GIFs. GIFs you add from the GIF panel go into a pack called Saved GIFs.</string>
+    <plurals name="offline_gifs_pack_detail">
+        <item quantity="one">%1$d GIF, %2$s</item>
+        <item quantity="other">%1$d GIFs, %2$s</item>
+    </plurals>
+    <string name="offline_gifs_delete_desc">Delete %1$s</string>
+    <string name="offline_gifs_import_title">Add GIF packs</string>
+    <string name="offline_gifs_import_subtitle">A CleverKeys pack, a zip of your own GIFs, GIF files, or videos to turn into GIFs</string>
+    <string name="offline_gifs_link_label">CleverKeys offline GIF packs</string>
+    <!-- The entry in other apps' share sheets for a video. My GIFs is offline_gifs_own_pack_name. -->
+    <string name="video_gif_share_label">Add to My GIFs</string>
+    <string name="video_gif_title">Make a GIF from this video</string>
+    <string name="video_gif_reading">Reading the video</string>
+    <!-- %1$s: a time in the video, such as 0:03.5 -->
+    <string name="video_gif_start">Starts at %1$s</string>
+    <!-- Buttons that move the start. %1$s: a number of seconds, such as 0.5 -->
+    <string name="video_gif_earlier">%1$s s earlier</string>
+    <string name="video_gif_later">%1$s s later</string>
+    <!-- %1$s: a number of seconds, such as 4.5 -->
+    <string name="video_gif_length">Length: %1$s s</string>
+    <string name="video_gif_used_whole">The whole video will be used.</string>
+    <!-- Three times: where the part starts, where it ends, and how long the whole video is. -->
+    <string name="video_gif_used_part">Only %1$s to %2$s of this %3$s video will be used. The rest won\'t be in the GIF.</string>
+    <!-- %1$s: a number of seconds, such as 10 -->
+    <string name="video_gif_used_unknown">This video doesn\'t say how long it is, so the GIF can only be made from its start. Only the first %1$s s will be used. Anything after that won\'t be in the GIF.</string>
+    <!-- %1$d × %2$d: width and height. %3$d: frames a second. %4$s: a file size. -->
+    <string name="video_gif_result">The GIF will be %1$d × %2$d, with %3$d frames a second and no sound. Its file will be smaller than %4$s.</string>
+    <string name="video_gif_format">Make it as</string>
+    <string name="video_gif_format_gif">GIF</string>
+    <string name="video_gif_format_webp">Animated WebP</string>
+    <string name="video_gif_format_gif_note">Plays in every app.</string>
+    <string name="video_gif_format_webp_note">Usually several times smaller than a GIF, with truer colours. Some apps send it as a still picture.</string>
+    <string name="video_gif_name_label">Name</string>
+    <string name="video_gif_name_hint">Search finds the GIF by these words</string>
+    <string name="video_gif_make">Make GIF</string>
+    <string name="video_gif_task_title">Making a GIF</string>
+    <string name="video_gif_working">If you hide this, the GIF is still made. To see how it\'s going or cancel it, open the Offline GIF packs screen.</string>
+    <string name="video_gif_working_shared">This window stays open until the GIF is done, because WM Keyboard may only use the shared video while it\'s open. You can switch to another app. If Android closes this window first, nothing is added.</string>
+    <string name="video_gif_working_more">The next video comes after this one.</string>
+    <string name="video_gif_hide">Hide</string>
+    <string name="video_gif_busy_title">Still making another GIF</string>
+    <string name="video_gif_busy">You can make one from this video when that one is done.</string>
+    <string name="video_gif_cancel_other">Cancel the other GIF</string>
+    <!-- %1$s: the pack's name, My GIFs -->
+    <string name="video_gif_done">The GIF was added to %1$s, in your offline GIF packs.</string>
+    <string name="video_gif_error_unreadable">No GIF was made, because the video couldn\'t be opened or read. It may be damaged or protected. If it came from another app, save it to the phone, then import it on the Offline GIF packs screen.</string>
+    <string name="video_gif_error_no_video">No GIF was made, because this file has no video in it.</string>
+    <string name="video_gif_error_protected">No GIF was made, because this video is copy-protected.</string>
+    <string name="video_gif_error_no_decoder">No GIF was made, because this phone can\'t play this kind of video.</string>
+    <string name="video_gif_error_too_large">No GIF was made, because this video\'s picture is too large for this phone to convert. Try a copy with a lower resolution.</string>
+    <string name="video_gif_error_no_space">No GIF was made, because there isn\'t enough free space.</string>
+    <string name="video_gif_error_no_memory">No GIF was made, because the phone ran out of memory. Close some apps, then try again.</string>
+    <string name="video_gif_error_not_saved">The GIF couldn\'t be made or saved, so nothing was added. Check that there\'s enough free space, then try again.</string>
+    <string name="storage_gif_packs_title">GIF packs</string>
+    <string name="storage_yomichan_title">Imported dictionaries</string>
+    <string name="storage_yomichan_subtitle">Yomichan and Yomitan dictionaries you imported for the Dictionary tool and Look up</string>
+    <string name="storage_gif_packs_subtitle">Offline GIF packs you imported, and the GIFs you saved from the GIF panel</string>
+    <string name="file_picker_missing">This phone has no app for picking files. Turn on or install the Files app, then try again.</string>
+</resources>

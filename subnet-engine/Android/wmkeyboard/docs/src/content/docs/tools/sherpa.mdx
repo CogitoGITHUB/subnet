@@ -1,0 +1,117 @@
+---
+title: "Offline voice (Sherpa)"
+description: "Offline dictation on your phone in 64 languages, from Bangla and Amharic to Khmer and Uzbek, 36 of them with a model that writes while you speak."
+sidebar:
+  order: 4.6
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+
+Offline Sherpa runs [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), k2-fsa's speech toolkit, on your phone. Most of its models are streaming transducers: they decode while you speak, so the words go into the field as you say them, the way the phone's own recognizer does it, and nothing waits for the end of the phrase. Most languages have a model of their own; one Zipformer covers eight languages, and NVIDIA's Nemotron 3.5 covers 28. The rest of the list are whole-phrase models, which write each phrase at the pause after it: Dolphin for 39 languages, most of them Asian and Middle Eastern, SenseVoice, Moonshine's models for languages other than English, and a few made for one language. Once a model is downloaded, no audio leaves the phone. The same runtime also reads text aloud: see [Read back and offline voices](/tools/read-back/). A language with no model on the phone uses the system recognizer instead.
+
+## Setting it up
+
+<SettingsPath path="Voice typing" />
+
+1. Add **Sherpa** to the **Recognition engine** list and move it to the top, or pick it for one language under **Engine for each language**.
+2. Press **Sherpa** on the list to open its screen, which holds the **Sherpa models** group. The first time, a banner offers ONNX Runtime, the engine Sherpa runs on: a one-time download of about 33 MB (arm64), from Google Play on the Play build and from Maven Central on the GitHub and F-Droid builds; the offline build carries it already. The F-Droid build asks you to turn on **Download feature libraries** first.
+3. Download the model for each language you dictate in. Each one comes from Hugging Face at a fixed revision, every file checked against its published SHA-256.
+
+| Model | Languages | Download | Licence |
+|---|---|---|---|
+| Zipformer English Small | English | 46 MB | Apache-2.0 |
+| Zipformer English | English | 75 MB | Apache-2.0 |
+| Vosk Bengali | Bangla | 96 MB | Apache-2.0 |
+| Vosk Russian Small | Russian | 30 MB | Apache-2.0 |
+| Zipformer Korean | Korean | 134 MB | Apache-2.0 |
+| Zipformer French | French | 130 MB | Apache-2.0 |
+| Kroko German | German | 73 MB | CC-BY-SA-4.0 |
+| Kroko Spanish | Spanish | 158 MB | CC-BY-SA-4.0 |
+| Zipformer Chinese | Mandarin | 169 MB | Apache-2.0 |
+| Zipformer Chinese Small | Mandarin | 27 MB | Apache-2.0 |
+| Zipformer Chinese + English | Mandarin and English in one model | 200 MB | Apache-2.0 |
+| Paraformer Chinese + English | Mandarin and English in one model; can't listen for your words | 239 MB | Apache-2.0 |
+| Zipformer ar en id ja ru th vi zh | Arabic, English, Indonesian, Japanese, Russian, Thai, Vietnamese, Mandarin | 341 MB | Apache-2.0 |
+| Nemotron 3.5 ASR Streaming 0.6B | 28 languages: English, Spanish, French, Italian, Portuguese, Dutch, German, Turkish, Russian, Arabic, Hindi, Japanese, Korean, Vietnamese, Ukrainian, Polish, Swedish, Czech, Norwegian Bokmål, Danish, Bulgarian, Finnish, Croatian, Slovak, Mandarin, Hungarian, Romanian, Estonian | 684 MB | OpenMDW-1.1 |
+| Typhoon ASR Thai Streaming | Thai | 687 MB | OpenMDW-1.1 |
+| Nemotron Farsi Streaming | Persian | 668 MB | OpenMDW-1.1 |
+| Addis Scribe Streaming Amharic | Amharic | 670 MB | OpenMDW-1.1 |
+| Addis Scribe Streaming Tigrinya | Tigrinya | 670 MB | OpenMDW-1.1 |
+| Addis Scribe Streaming Afaan Oromo | Oromo | 668 MB | OpenMDW-1.1 |
+| Addis Scribe Streaming Swahili | Swahili | 684 MB | OpenMDW-1.1 |
+| Dolphin Base | 39 languages (see below), whole phrases | 106 MB | Apache-2.0 |
+| Dolphin Small | the same 39, a larger model | 252 MB | Apache-2.0 |
+| SenseVoice Small | Mandarin, English, Japanese, Korean, Cantonese, whole phrases | 241 MB | FunASR model licence |
+| WenetSpeech-Yue Cantonese | Cantonese, whole phrases | 137 MB | Apache-2.0 |
+| Moonshine Base Arabic, Chinese, Japanese, Ukrainian, Vietnamese | one language each, whole phrases | 143 MB each | Moonshine Community License |
+| Moonshine Base Spanish | Spanish, whole phrases | 67 MB | Moonshine Community License |
+| Moonshine Tiny Japanese, Korean | one language each, whole phrases | 74 MB each | Moonshine Community License |
+| Punctuation (English) | punctuation and capitals for English; see below | 8 MB | |
+
+The sizes include Silero VAD (2 MB), a small voice detector every model carries so that deleting one never breaks another.
+
+Dolphin's 39 languages are Mandarin (and 22 Chinese dialects), Japanese, Thai, Russian, Korean, Indonesian, Vietnamese, Cantonese, Hindi, Urdu, Malay, Uzbek, Arabic, Persian, Bangla, Tamil, Telugu, Uyghur, Gujarati, Burmese, Filipino, Kazakh, Odia, Nepali, Mongolian, Khmer, Javanese, Lao, Sinhala, Pashto, Punjabi, Kabyle, Bashkir, Kashmiri, Tajik, Sundanese, Marathi, Kyrgyz and Azerbaijani.
+
+Nemotron's model card names eight more languages (Greek, Lithuanian, Latvian, Maltese, Slovenian, Hebrew, Thai and Norwegian Nynorsk) that it says need further training before they transcribe well, so Sherpa does not offer it for them.
+
+**The Moonshine Community License.** Moonshine's models for languages other than English are free for personal use, research, and organisations with less than US $1 million in yearly revenue; other commercial use needs a licence from Moonshine AI. Their rows on the list say so before you download. The English Moonshine models, on the [Moonshine](/tools/moonshine/) screen, are MIT.
+
+## How it works
+
+While you speak, the words go into the field as underlined composing text, rewritten as they grow, and the line under the microphone shows them too. When the phrase ends, the finished text replaces them and goes through the same spacing, spoken punctuation, casing and undo as any other dictation (see [Voice typing](/tools/voice/)).
+
+**Where a phrase ends.** With **Stop after a pause** set, Silero listens for you to stop talking and ends the phrase after that long a pause; with **Keep listening** on, the next phrase starts at once. Silero hears speech rather than loudness, so a fan or traffic does not keep the phrase open the way it can for a loudness threshold. With the setting off, the phrase runs until you press the microphone or two minutes pass, except in [Type while you speak](/tools/voice/#typing-while-you-dictate), where about a second of quiet ends it. Either way, once nothing at all has been said for as long as **End dictation after silence** says (15 seconds by default), the dictation ends. **Phrase end detector** on the Voice typing screen swaps Silero for FireRedVAD, plain loudness or a model of your own, and **Smart Turn** ends the phrase sooner when you sound finished; see [Hearing the end of a phrase](/tools/voice/#hearing-the-end-of-a-phrase).
+
+**Whole-phrase models.** Dolphin, SenseVoice, the Moonshine models, and WenetSpeech-Yue are not streaming models. Silero cuts what you say at each short breath (half a second), and the phrase before it is written out while you go on to the next one, as [Omnilingual](/tools/omnilingual/) does. The words arrive a phrase at a time rather than word by word; a phrase that runs past 20 seconds without a pause is cut at the next short breath.
+
+**Told the language.** Nemotron 3.5 is told which language you dictate in, with the keyboard language's region where the model has one (English for the UK, Portuguese for Portugal, Spanish for the US and so on). A dictation in several languages at once lets it work that out, as SenseVoice and Dolphin always do. Typhoon is always told Thai.
+
+**The first words.** Nemotron 3.5 can miss the opening words when you talk the moment the microphone opens, so Sherpa gives it a second of silence before your voice. Nothing you say waits for it.
+
+**Which model.** When two downloaded models know the language, a model made for that one language dictates first (Typhoon for Thai, the Farsi Nemotron, Addis Scribe for Amharic, Tigrinya, Oromo and Swahili, WenetSpeech-Yue for Cantonese), and otherwise the larger one. The model list marks each one in use, and **Engine for each language** can pin a language to a particular model.
+
+**Punctuation.** Most of these models write plain words with no punctuation, and the English ones trained on audiobooks spell in capitals. Sherpa turns capitals into ordinary lower case. With [Add punctuation and capitals](/tools/voice/#adding-punctuation-and-capitals) on, the default, a finished phrase gets full stops, commas, question marks and sentence capitals from a punctuation model for 88 languages, downloaded from that setting's row on the Voice typing screen. **Punctuation (English)** here does the same for English on its own, and with both on the phone an English phrase takes the multilingual model's marks and this one's capitals for names. The German, Spanish, Korean and eight-language Zipformers, Nemotron 3.5, Typhoon, SenseVoice and the Chinese, Japanese, Korean and Spanish Moonshine models punctuate by themselves and are left as they are, though Nemotron often leaves marks out. The Farsi Nemotron, Addis Scribe, Dolphin and the Arabic, Ukrainian and Vietnamese Moonshine models write bare words, or nearly, so the punctuation model runs over them where it knows the language (Thai, Lao, Khmer, Burmese and Cantonese are not among its 88, and nor are Tigrinya and Oromo). WenetSpeech-Yue's Cantonese stays bare. Spoken punctuation ("comma", "full stop") works either way.
+
+## Words to listen for
+
+<SettingsPath path="Voice typing / Words to listen for" />
+
+Sherpa listens for the same [words to listen for](/tools/voice/#words-to-listen-for) the system recognizer gets: the names and terms you typed into **More words to listen for**, then your own words from the dictionary when **Listen for my words** is on. They go to the model as hotwords. While it decodes, a guess that spells one of your words gets a small bonus for each piece of the word it has spelled so far, and the bonus is taken back if the guess turns away before the word is complete. A name the model was close to hearing then comes out the way you spell it.
+
+The model can only write a word in the pieces it was trained on, so each word is first spelled in that model's pieces. Words it has no pieces for are left out: German umlauts for the English models, Bangla letters for any model but the Bengali one, and characters the Chinese model has never seen, which is most rare characters in Chinese names. The eight-language model takes Chinese characters and plain Latin words, but not words in Arabic, Cyrillic, Thai or Vietnamese letters. Words under three letters are left out too, so a stray initial does not turn up wherever a word starts with it.
+
+**What it costs.** Hotwords need a slower search: Sherpa keeps four guesses open instead of one. The search only runs when some of your words can be spelled by the model, so with an empty list, or **Listen for my words** off and nothing typed in, Sherpa decodes the quicker way. Switching between the two loads the model again, once.
+
+**What to expect.** Hotwords help a name the model nearly heard; they cannot teach it a sound it has never heard. On synthetic test sentences with 15 rare names (Siobhan, Okonkwo, Ljubljana, Kubernetes and the like) read by five voices, the English model got the name right 1 time in 75 without the list and 9 to 11 times with it, whether the list held just those names or 195 words. Ordinary sentences came out as before: no word from the list was ever typed into a sentence that did not have it.
+
+## Reduce background noise
+
+<SettingsPath path="Voice typing / Reduce background noise" />
+
+Not Sherpa's own, but worth knowing about here: **Reduce background noise** cleans the microphone's audio before any offline engine hears it, Sherpa included. **Light** runs [RNNoise](https://github.com/xiph/rnnoise), a tiny network that costs about 10 ms; it comes with the offline voice engines' shared libraries, so on a phone that has only Sherpa so far it fetches those (about 12 MB) at the next phrase. **Strong** runs [DPDFNet](https://github.com/ceva-ip/DPDFNet), a DeepFilterNet model, on the ONNX Runtime Sherpa already has, after a 9 MB model download. Strong is the one that helps recognition: on noisy test recordings Sherpa's English model went from 33% of words wrong to 31% with it, and to 40% with Light. The RNNoise 0.2 model Light runs now does a little better than that but still costs words: on a second set made the same way it took Sherpa's English model from 29% to 35%, where 0.1.1 gave 37%. Off by default; see [Voice typing](/tools/voice/#continuous-mode) for the details.
+
+## Your own models
+
+<SettingsPath path="Voice typing / Recognition engine / Sherpa / Your own models" />
+
+The list above covers a few languages. To use another [streaming transducer](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-transducer/index.html) or [streaming Paraformer](https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-paraformer/index.html) model, download its files and press **Import a model**. Pick the encoder, the decoder, `tokens.txt` and a transducer's joiner together, then give it a name and its language codes, such as `tr` or `en, de`. Where a repository has both a full and an `int8` copy of a part, the `int8` one is kept.
+
+- It's used before the listed models for its languages, and a language it adds becomes one Sherpa can dictate. Delete it to go back.
+- It also needs `silero_vad.onnx`, which hears where a phrase ends. Pick it with the rest, or have any listed model downloaded and its copy is used.
+- Only streaming transducers and streaming Paraformers work. Files for CTC or a whole-file (offline) model are refused with a note, because the engine can't run them this way. A Paraformer can't follow the words to listen for.
+
+**Get from Hugging Face**, below the import, fetches a model without the browser: type the repository's name, such as `csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26`, or paste its address. The keyboard reads the repository's file list, picks the encoder, decoder, joiner and `tokens.txt` the same way the import does (`int8` first), says how much it will download, and fetches only those files from the commit it listed, checking each one Hugging Face publishes a SHA-256 for. The download goes on if you leave the screen and resumes where it stopped. A repository that holds a [Qwen3-ASR](/tools/qwen3-asr/) or whisper.cpp model instead says which engine's screen takes it. For a gated or private repository, add your Hugging Face token on the On-device AI screen first.
+
+## Sherpa, Whisper or the others
+
+For Bangla, Sherpa is the only offline engine that shows the words while you speak; [Whisper](/tools/whisper/) understands more accents and rarer words but types the phrase when you stop. For English, [Asr4All](/tools/asr4all/) streams too and punctuates on its own, [Moonshine](/tools/moonshine/) is the smallest, and Whisper (on whisper.cpp) takes your own words as a prompt, which it reads more freely than Sherpa's hotwords. Sherpa is the one to pick for live text in a language the others do not stream in. For a language none of them knows, [Omnilingual](/tools/omnilingual/) runs on the same runtime and covers about 380 keyboard languages, a phrase at a time.
+
+## Details & edge cases
+
+**Several languages at once.** A dictation that listens for more than one language at a time needs one Sherpa model that knows all of them: the eight-language Zipformer, Nemotron 3.5, Dolphin or SenseVoice. Otherwise the panel asks for a model.
+
+**Words to listen for and the whole-phrase models.** Only the streaming models take hotwords. While a whole-phrase model dictates, your words go unheard.
+
+**The licences.** sherpa-onnx is Apache-2.0, ONNX Runtime is Microsoft's under MIT, Silero VAD is MIT, FireRedVAD is FireRedTeam's under Apache-2.0 and Smart Turn is pipecat's under BSD-2-Clause. The Kroko models are Banafo's community models under CC-BY-SA-4.0, the Vosk models Alpha Cephei's under Apache-2.0. Nemotron 3.5 is NVIDIA's and Typhoon (SCB 10X's), the Farsi Nemotron (mehdi-hf's) and Addis Scribe (Addis AI's) are built on NVIDIA's Nemotron; all four are under OpenMDW-1.1. Addis AI publishes its Tigrinya, Oromo and Swahili models in NVIDIA's NeMo format only, so they were converted for this keyboard, and the converted files sit on the `wasi-master` Hugging Face account with the licence beside them. Dolphin is DataoceanAI's under Apache-2.0, SenseVoice is Alibaba's under the FunASR model licence, which asks for its name and source to be kept, and WenetSpeech-Yue ASLP-lab's under Apache-2.0. All of them are credited in the app's About screen.
+
+**Where the runtime comes from.** The app never carries a copy of ONNX Runtime rebuilt by anyone but Microsoft: the Play build gets it from Play, the offline build carries Microsoft's own file inside the APK, and the GitHub and F-Droid builds read Microsoft's file straight out of its package on Maven Central, checked against a SHA-256 built into the app. See [Network activity](/privacy/network/).

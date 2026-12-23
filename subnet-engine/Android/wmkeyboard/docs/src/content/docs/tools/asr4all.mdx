@@ -1,0 +1,66 @@
+---
+title: "Offline voice (Asr4All)"
+description: "English dictation on your phone that writes the words while you speak, with punctuation and capitals."
+sidebar:
+  order: 4.3
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+
+Offline Asr4All is a dictation engine that runs entirely on your phone and listens as you speak. Where [offline Whisper](/tools/whisper/) and [offline Whistle](/tools/whistle/) record a phrase and transcribe it once you stop, Asr4All decodes the audio while it arrives: the words appear in the field, underlined, and under the microphone as you say them, about a second and a half behind you, and when you stop the phrase is typed almost at once, because nearly all of it is already done. A second pass inside the model adds punctuation and capital letters, and repairs the mistakes a fast first pass makes. Once a model is downloaded, no audio leaves the phone.
+
+It is English only. While a layout in another language is in use, dictation uses the system recognizer instead, the same way Whistle hands over its other languages.
+
+## Asr4All, Whistle or Whisper
+
+| | Asr4All | Whistle | Whisper |
+|---|---|---|---|
+| Languages | English | English, German, French, Spanish, Italian, Dutch, Polish | all 99 of Whisper's |
+| Words while you speak | yes | no | while it transcribes, on its whisper.cpp models |
+| Punctuation and capitals | from its own second pass | from the model | from the model |
+| Download | 38, 72 or 123 MB | 16.9 MB | about 40 MB to 1.5 GB |
+| Longest phrase | two minutes | 30 seconds | 30 seconds, two minutes on whisper.cpp models |
+| Words to listen for | no | yes | on whisper.cpp models |
+| Devices | every phone, every build | 64-bit ARM phones, not the F-Droid build | every phone; the F-Droid build has the whisper.cpp models only |
+
+Pick Asr4All for English when you want to see the words as you go and get the phrase the moment you stop.
+
+## Setting it up
+
+<SettingsPath path="Voice typing" />
+
+Add **Asr4All** to the **Recognition engine** list and move it to the top, then press its row to open its screen and download a size from the **Asr4All models** group there:
+
+- **Small** (38.6 MB): quickest, and the model makers' choice for older and low-power phones.
+- **Medium** (72.5 MB): more accurate, still comfortable on most phones.
+- **Large** (123 MB): the most accurate.
+
+There is no separate switch for which one dictates: the largest size on the phone does. To go back to a smaller one, delete the larger. Each download comes from Hugging Face at a fixed revision, and both of its files are checked against their published SHA-256 before they count. A size that is part-way down resumes where it stopped.
+
+## How it hears
+
+The model is a streaming recogniser. Every 0.64 seconds of audio it commits the next 16 frames of text, each 40 ms long, looking 0.76 seconds further ahead to be sure of them, and carries what it has heard so far into the next step. So the cost is the same for every second you speak, however long the phrase runs, and a phrase can run to two minutes before the countdown under the microphone ends it.
+
+The words go into the field as they are recognised, underlined and without punctuation, the way the system recognizer's do, and the line under the microphone shows them too. When you stop, the second pass settles the last few words, and the finished phrase replaces the underlined one with its full stops, commas, question marks and capitals, then goes through the same spacing, spoken punctuation and undo as any other dictation (see [Voice typing](/tools/voice/)). A key typed in that last moment keeps the words as they stood and drops the second pass.
+
+In **Type while you speak** (see [Typing while you dictate](/tools/voice/#typing-while-you-dictate)), nothing goes into the field until the phrase is finished, so there the words are on the line under the microphone only.
+
+**How far it reads ahead.** Asr4All writes a word only once it has heard a little past it. **Streaming tier**, on its page under the models, sets how much. The default, the model's lowest-latency tier, shows the first words about 1.7 seconds in. The later tiers read further ahead and get more words right, at the cost of waiting: 3.3, 6.5 and 11 seconds for the first words, then **Highest accuracy** at about 18 and **Long audio** at 22.5, the one built for throughput. On the models' own test sets the spread between the fastest and the most accurate tier is under one word in a hundred. A model that lacks a tier runs its default.
+
+**Where a phrase ends.** The model has no ear for pauses of its own. With **Stop after a pause** set, the **Phrase end detector** on the Voice typing screen listens for it: by default loudness, the way Whisper's clips end, and Silero instead once ONNX Runtime and Silero's 1.8 MB file are on the phone. FireRedVAD, a model of your own and **Smart Turn** work here too; see [Hearing the end of a phrase](/tools/voice/#hearing-the-end-of-a-phrase).
+
+On a desktop, its output matched the model makers' own reference decoder word for word, punctuation included. Speed and accuracy on a phone are not yet measured by this project.
+
+## Details & edge cases
+
+**Not for other languages.** A dictation that listens for several languages (see [Language and engine](/tools/voice/#language-and-engine)) is Asr4All's only when every one of them is English; otherwise it goes to the system recognizer.
+
+**No words to listen for.** The model has a way to keep words a biasing decoder put there, but the decoder itself is not published, so **Words to listen for** has nothing to feed and does not show while Asr4All is the engine.
+
+**The runtime is built in.** Asr4All runs on [ExecuTorch](https://github.com/pytorch/executorch), built for these models alone, so it adds about 3.8 MB on a 64-bit ARM phone, shared with [Parakeet](/tools/parakeet/) and [Moonshine](/tools/moonshine/), where the general-purpose library would add over 10 MB.
+
+**No NPU build.** Parakeet and Moonshine have builds for Snapdragon and Dimensity NPUs; Asr4All doesn't. FUTO publish its ready-made programs but not the code that makes them, so there is nothing to compile for an NPU from.
+
+**The licence.** The model weights come with their own licence, which allows dictation and personal use and forbids surveillance, profiling and similar uses. Its text is in the app's About screen, with the other credits.
+
+**Every build.** The runtime is in every build; F-Droid compiles it from source. A build made without it does not offer the engine.

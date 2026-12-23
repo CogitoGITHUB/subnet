@@ -1,0 +1,276 @@
+---
+title: "Text editing & cursor tools"
+description: "A cursor pad, selection helpers, and undo/redo: precision editing from the keyboard."
+sidebar:
+  order: 14
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+Fixing a typo three lines up, selecting a whole paragraph, or nudging the cursor one character at a time is fiddly on a touchscreen with no physical arrow keys. WM Keyboard adds a dedicated text-editing panel, a set of one-tap cursor tools for the toolbar, and one-tap undo/redo. Together they stand in for the arrow keys and Ctrl-shortcuts a hardware keyboard would give you.
+
+<PhoneFrame caption="The text-editing panel: a d-pad for moving the cursor, Select/Select all/Copy/Paste on the right, and Home/End/Backspace along the bottom.">
+  <Shot id="tools/text-edit-panel" alt="The text-editing panel: a d-pad for moving the cursor, Select/Select all/Copy/Paste on the right, and Home/End/Backspace along the bottom." />
+</PhoneFrame>
+
+## Moving and selecting text
+
+Open **Text editing** from the toolbar, or from the toolbox if you haven't pinned it there (see [the toolbar](/tools/overview/) for pinning and the toolbox in general). Two shortcuts are off until you set them: a spacebar swipe set to [Another action](/typing/gestures/#running-any-action-from-a-spacebar-swipe) with Text editing picked, and a key on the symbol pages from <SettingsPath path="Layout & size / Bottom row keys / Text editing key on the symbol pages" />. On a hardware keyboard, use the [leader key](/reference/shortcuts/): double-tap <KeyCap>Ctrl</KeyCap>, then press <KeyCap>X</KeyCap>.
+
+The panel is a d-pad cluster: <KeyCap>◀</KeyCap> and <KeyCap>▶</KeyCap> span the full height on either side, with <KeyCap>▲</KeyCap>, a <KeyCap>Select</KeyCap> toggle, and <KeyCap>▼</KeyCap> stacked in the middle. A bottom row adds <KeyCap>Home</KeyCap>, <KeyCap>End</KeyCap>, and <KeyCap>Backspace</KeyCap>. Each of those keys sends the field a real key event, the same one a hardware arrow key would send, rather than a movement the keyboard computed itself. So the cursor behaves exactly as it would with a physical keyboard plugged in. Hold <KeyCap>Home</KeyCap> or <KeyCap>End</KeyCap> for the start or the end of the whole text. Those two are the exception: Ctrl+Home and Ctrl+End mean nothing to many apps, so the keyboard puts the cursor there itself, and falls back to the key press only in a field that hasn't said where its cursor is. With Select on, they select from the cursor to that end.
+
+Tap <KeyCap>Select</KeyCap> to turn selection mode on. The key lights up while it's active. With Select on, every arrow, Home, or End move extends the selection instead of just moving the caret. The panel wraps each move in a real Shift press rather than a background modifier flag, since some editors only pick up Shift state from the key events themselves. Tap <KeyCap>Select</KeyCap> again to turn it off, or see below for the two actions that flip it automatically. The toolbar's [Selection mode](#selection-mode) tool is the same mode from outside the panel: either one turns it on, either one turns it off, and both light up while it's on. The difference is how long it lasts. The panel's toggle ends when the panel does, and the tool's mode stays on until you press it again. Both end when you move to a different text field.
+
+<KeyCap>Select</KeyCap> answers the same three gestures the tool does. One tap toggles, two quick taps select the word at the cursor, three select the line, and a press and hold turns selection mode on only for as long as your finger stays down. Both extra gestures read the same two switches under <SettingsPath path="Tools / Selection mode / Options" /> the tool does, so turning either off turns it off on both surfaces. The one thing that overrides the hold is a long press you assigned yourself: give a Select key alternates in the [layout editor](/languages/custom-layouts/) and the hold opens those instead, which the editor warns you about as you bind them. Tapping is never affected.
+
+Once something is selected, the keyboard can offer what to do with it: [Selection actions](/smart/selection-actions/) puts the edits, a find and replace, the case options, Call, Open, QR and a good deal more above the keys, depending on what you selected. That bar is off by default and lives under Advanced.
+
+Holding <KeyCap>◀</KeyCap>, <KeyCap>▶</KeyCap>, <KeyCap>▲</KeyCap>, <KeyCap>▼</KeyCap>, or <KeyCap>Backspace</KeyCap> auto-repeats after the keyboard's own key repeat delay, then keeps repeating at an interval you can tune (see [Options](#options) below). That start delay defaults to 300 ms and is adjustable from 150 to 3000 ms under Key press.
+
+## Copying, pasting, and cutting
+
+The panel's second column holds <KeyCap>Select all</KeyCap>, <KeyCap>Copy</KeyCap>, and <KeyCap>Paste</KeyCap>. There's no Cut button in the panel: cutting lives elsewhere, as a press-and-hold letter shortcut (see [below](#press-and-hold-shortcuts)).
+
+- **Select all** selects the whole field and doesn't touch selection mode either way, so a follow-up arrow key moves the caret unless selection mode was already on for some other reason. The same goes for holding <KeyCap>A</KeyCap>, for Ctrl+A and for <KeyCap>⌘</KeyCap>+<KeyCap>A</KeyCap>. It's also a toolbar tool of its own (see [below](#one-tap-cursor-tools-for-the-toolbar)), so it needn't cost a panel.
+- **Copy** copies the current selection and turns selection mode back off. With nothing selected it copies the whole text, the same as holding C.
+- **Paste** inserts the clipboard content at the cursor (replacing any selection) and doesn't touch selection mode either way.
+
+All three also exist as their own toolbar tools, **Copy**, **Cut** and **Paste**, under the **Quick actions** group in <SettingsPath path="Tools" />. Pin any of them and the operation costs one tap with no panel to open first. They do exactly what the panel's keys do, including copy and cut ending selection mode. Like Copy, Cut takes the whole text when nothing is selected, the same as holding X. That goes for a layout's Cut key too, and for the keyboard's own boxes, such as a note or a search field. If a stray tap on Cut could cost you a long message, turn off **Copy and Cut take everything with nothing selected** on the Copy or Cut tool's page in <SettingsPath path="Tools" /> (the Text editing tool's page has it too). Then Copy, Cut and the holds on C and X do nothing until you select something. With it on, **Undo** right after a Cut that took everything puts the text back, as long as the field is still empty. Copy and cut work [before you unlock the phone](/tools/overview/#which-tools-work-before-you-unlock-your-phone); paste doesn't, because the clipboard isn't readable yet.
+
+Copy and paste run through the target field's own handling, the same as if you'd triggered them from that app's text-selection menu. What exactly gets copied, and whether a "Copied" system toast appears, therefore follows the app you're typing into. WM Keyboard can add its own **"Copied"** confirmation on top, off by default, under <SettingsPath path="Clipboard / Panel" /> (see [Clipboard manager](/tools/clipboard/)). After a normal copy, it waits for the clipboard to change before saying so, up to three seconds.
+
+Android may not be able to send very long text from the keyboard to an app. When the keyboard tries to put text in itself, for example with a clip, a note or a private copy, and Android says it couldn't be sent, a message says so. The keyboard doesn't count it as pasted, so the clip's chip stays up, nothing is deleted from your history and you can try again. The keyboard can't tell when the app's own Paste fails. That's also the case when a code or the typed-out effect goes in one character at a time.
+
+If the app takes too long to answer, the keyboard can't tell that nothing is selected. Unless its last report had text selected, **Copy** and **Cut** then do nothing and a message asks you to try again. They don't take the whole text on a guess. If nothing is selected and an app gives the keyboard less text than the field holds, and the keyboard can tell, it uses the app's own Select all for the copy or cut.
+
+Pasting into a password field clears the system clipboard afterward by default, so a copied password doesn't linger (also configured on the [Clipboard manager](/tools/clipboard/) page, not here).
+
+## One-tap cursor tools for the toolbar
+
+The panel above costs one tap to open and another to act. If you reach for the same cursor move often, pin its toolbar tool instead and skip the panel entirely. They call the same underlying handler, so the move itself is identical either way. The toolbar adds two things the panel has no room for: Shift extends the selection, and a hold repeats the move.
+
+| Tool | What it does |
+|---|---|
+| Cursor left / Cursor right | Move the cursor one character |
+| Word left / Word right | Jump a whole word (Ctrl+Arrow, or where you set a word to end) |
+| Cursor up / Cursor down | Move the cursor a line |
+| Line start / Line end | Jump to the start or end of the line |
+| Page up / Page down | Scroll the cursor a page |
+| Select word | Select the word at the cursor; press again to take the words beside it too |
+| Select line | Select the entire line at the cursor |
+| Select all | Select the whole field |
+| Delete everything | Clear the whole field in one tap |
+| Selection mode | Every cursor move selects text until you turn it back off |
+
+**Delete everything** clears the field in one tap, for the many fields that have no clear button of their own, and **Undo** brings the text back. A field longer than 200,000 characters on either side of the cursor keeps the rest, which a second tap takes. The same action is in the layout editor's key and flick actions as **Delete everything**, so a key, a swipe on a key or the text-editing panel can carry it too.
+
+**Delete everything before the cursor** and **Delete everything after the cursor** sit beside it in those action lists. They take all the text on one side of the cursor, not only the rest of the line the way **Delete line before the cursor** and **Delete line after the cursor** do, and a selection goes first. Both go on the strip's undo chip like any other delete. Neither is a toolbar tool: put them on a key or a flick, for example a swipe up and down on a key next to <KeyCap>⌫</KeyCap>. While a tool's own box has the keys, such as the clipboard's search, all of these work on that box: the line deletes take the line in it, and **Delete everything** empties it, never the app's text behind the tool.
+
+**Type the clipboard (for fields that refuse a paste)** is in the same lists, for a key, a swipe on a key or the text-editing panel. Some sites block pasting into their username and password fields, and some take the system menu's Paste but not the keyboard's. This action types the clipboard out instead, one key press per character as a hardware keyboard would send it, so the site sees typing. A character no key makes, such as an emoji, and a line break go in as typed text. The private clip and **Paste next**'s pick come first, as on the paste keys, and it stops after 2,000 characters. It's also on the list of actions for a tool's **Press and hold on the toolbar**, under **Other**, so holding Paste can type the clipboard instead.
+
+Five more actions sit under **Other** in the tool lists, for a flick's **Open a tool**, a key, a toolbar button's **Press and hold** or the floating button. None of them is a tile in the toolbox. Since 0.6.10:
+
+- **Switch the focus** sends the keys from a tool's own box to the app's field behind it, or brings them back, the same as the switch beside a tool's box.
+- **Write a clip** opens the row for typing a new clip, as the floating button's [Write a clip](/reference/settings/floating-button/#writing-down-text-you-cant-copy) does. Press it again to keep the clip.
+- **Delete word** deletes the word before the cursor.
+- **Collect copies** makes your newest text clip [collect each new copy](/tools/clipboard/), without opening the clipboard to find it. While a clip collects, the same action stops it.
+- **Decode** decodes the selected text in place: the `%20`-style codes of a link first, Base64 if that fails. Nothing changes when neither works.
+
+**Word one case up (lower, Title, UPPER)** and **Word one case down (UPPER, Title, lower)** are in those lists as well. Each takes the word at the cursor, or the word just typed, one step in its direction and stops at the end rather than wrapping round: `word` goes to `Word` and then `WORD`. The cursor stays where it was and Shift is left alone. The [Thumb-Key boards](/typing/gestures/#thumb-key-and-messagease-grids) run them when a shift arm is swiped out and back.
+
+**Change the other end of the selection** is in those lists too, for a key, a flick or the text-editing panel. It swaps which end of the selected text the next Shift and arrow move. After selecting a word to its right, for example, <KeyCap>→</KeyCap> then takes characters off the left end. It lasts only for that selection, and pressing it again swaps back. It works with <KeyCap>←</KeyCap>, <KeyCap>→</KeyCap> and [word steps](#where-a-word-ends) the keyboard measures. Some apps ignore it for Up, Down, Home, End and their own word steps, and for the arrows in right-to-left text. It does the same in the keyboard's own boxes.
+
+**Select all** is the panel's <KeyCap>Select all</KeyCap> key on the toolbar: it selects the whole field and leaves selection mode where it found it. Some editors with a text view of their own, such as MiXplorer's code editor, ignore the select-all request a keyboard sends. Since 0.6.8, when the text before or after the cursor is still there a moment later, the keyboard sends <KeyCap>Ctrl</KeyCap>+<KeyCap>A</KeyCap> as well, which those editors understand. That goes for every Select all: the tool, the selection bar's button and the hold on <KeyCap>A</KeyCap>. An editor that took the request as "start selecting" instead is told to stop first, so the arrows after it move the cursor rather than grow the highlight, and from then on that app gets <KeyCap>Ctrl</KeyCap>+<KeyCap>A</KeyCap> straight away. **Select word** and **Select line** don't send Ctrl+Shift+Arrow. The keyboard works out the word or line boundaries around the cursor itself and sets the selection directly. Neither turns selection mode on. Both do nothing if the cursor sits between two spaces or on an empty line. A cursor against marks takes the word behind them along with the marks, so `normal_|` selects `normal_` even inside `github.com/normal_`, and `|_normal` selects `_normal`. Marks with no word beside them, as in a lone `(|`, get the whole run between the spaces around them. A cursor after a space at the end of a line, as in `space after |`, selects the word before the space.
+
+Press **Select word** again while its selection is still there and the selection grows, the parts touching it first and anything past a space last. Each press takes the next ring out: with a stop at capitals or numbers set, the next part of the same word on each side, then across `-` and `_`, then across `.`, then across a single `/` (never the `//` of `https://`), then the whole run between two spaces, then a word past the space on each side, and on from there. With the cursor in `git|hub.com` inside `https://github.com/wasi-master/wmkeyboard`, the presses select `github`, `github.com`, `github.com/wasi-master/wmkeyboard` and then the whole link. With <KeyCap>Shift</KeyCap> up, a press goes back one step instead, down to the first word. While **Shift changes the case of the selection** is on, pressing Shift with text selected changes its case, so turn that off to use Shift this way.
+
+### Where a word ends
+
+Out of the box, **Word left** and **Word right** send Ctrl and an arrow key, and the app decides what a word is. Most apps treat `wmkeyboard.pages.dev` as one word and `GrapheneOS` as one word, so the cursor cannot stop at `wmkeyboard.|`. **Word steps**, on the settings page of each of the three word tools, lets the keyboard measure the steps itself:
+
+- **As the app decides**: Ctrl and an arrow key, as before.
+- **At spaces**: the cursor stops only at spaces.
+- **At spaces and punctuation**: the cursor also stops between letters and marks, so `wmkeyboard.pages.dev` is five steps. An underscore is a mark too, so `wordtwo_wordthree` is three.
+
+With either of the last two, **Stop at capitals** also splits a word at a capital inside it: `GrapheneOS` is `Graphene` and `OS`, and `HTMLParser` is `HTML` and `Parser`. **Stop at numbers** splits letters from digits, so `word1` is `word` and `1`. **Select word** takes its word by the same rules. Since 0.6.8, pressing it again also follows them: with **Stop at capitals** on, `OS` grows to `GrapheneOS` before it crosses any mark. All three tools follow these rules in the keyboard's own boxes too (since 0.6.8), such as the clip editor and the search boxes, where **Select word** also grows when you press it again. There, **As the app decides** stops at marks but takes a whole address as one word. A field that does not say where its cursor is gets the Ctrl and arrow key anyway.
+
+These stops also apply inside a web address. **Addresses go in one step** is only for the delete keys, which have their own switches for the same thing, on the [Key press](/reference/settings/keypress/#timing) screen.
+
+### Hold Shift to select
+
+Tap Shift before a cursor tool, or before an arrow key on the keys themselves, and the move extends the selection instead of collapsing it, the way Shift+Arrow does on a physical keyboard. Shift lock works too, which is the easier one for dragging a selection out over several taps. Shift isn't spent by the move, so it stays on and every following tap keeps extending. To stop, tap Shift again: that puts it back down and leaves the selection where it is. A cut or a paste puts Shift down for you, lock included, the way you let go of Shift on a physical keyboard once the shortcut is done, and so does leaving the letters for the symbols or the number pad. The cursor keys after it move the cursor again instead of selecting. One more Shift tap after that, with the selection still standing, re-cases it (see [Details & edge cases](#details--edge-cases)).
+
+Only a Shift you pressed yourself counts. The keyboard arms Shift by itself at the start of a sentence, and an ALL CAPS field arms the lock, so reading those would turn an ordinary cursor tap into a selection you never asked for and your next keystroke would type over it.
+
+Auto-capitalize leaves your Shift alone while a selection is live, so the second tap extends the selection instead of dropping it.
+
+A held or locked Shift reaches every cursor move you make from the keyboard itself, not only the toolbar's tools: the [spacebar cursor swipe](/typing/gestures/) on both axes, the [volume keys](/typing/gestures/) when they're set to move the cursor, and a layout's own arrow keys. Lock Shift and scrub the spacebar and you're dragging a selection out with one thumb each. In a one-line field such as a search box, Shift with up or down selects to the start or the end of the text, the way a desktop text box does, rather than stepping into the box's suggestions or out of the field. A box the app marks as holding several lines, or one that already has a line break in it, keeps its real Shift with up or down, so the selection moves a line at a time there, Firefox's text boxes included. A selection grown up or to the left keeps growing that way: the end you started from stays put. Some apps lose track of that when the keyboard sets the selection itself, as **Start of the text** does, and **Word left** with [word steps](#where-a-word-ends) the keyboard measures. There the keyboard moves the left end itself when you go on with <KeyCap>←</KeyCap> or <KeyCap>→</KeyCap>. Up, Down, Home and End go by what the app remembers, and so do the arrows in right-to-left text. The text-editing panel as shipped has no Shift key, so its own <KeyCap>Select</KeyCap> toggle is the answer there, unless you put a <KeyCap>Shift</KeyCap> key on the panel in its [layout editor](/languages/custom-layouts/#panel-layouts), where it works exactly like this.
+
+### Selection mode
+
+**Selection mode** is the toolbar's version of holding Shift down, without a hand tied up doing it. Press it once and it stays on: from then on every cursor move extends the selection instead of collapsing it. Press it again to turn it off. The tool lights up while it's on, and so does the panel's own <KeyCap>Select</KeyCap> key, because they're the same mode seen from two places.
+
+*Every* cursor move obeys it, not just the toolbar's:
+
+- the arrows, Home and End in the text-editing panel
+- the one-tap cursor tools above
+- the [spacebar cursor swipe](/typing/gestures/), including its 2-D mode
+- the [volume keys](/typing/gestures/), when you've set them to move the cursor
+- arrow keys on the keyboard itself, on a layout that has them
+
+That's the point of a mode over a held Shift: whichever hand you'd normally move the cursor with is free to do it, and navigating never cancels the selection you're building.
+
+Turning it off keeps the selection. Only the *extending* stops, so what you've selected is still there to copy, cut, or type over.
+
+Two more gestures on the same button:
+
+- **Press and hold** for a temporary mode. Selection mode is on for as long as your finger stays down and off the moment you let go, again leaving the selection intact. Good for one quick selection when you don't want to remember to switch the mode back off. It's on by default and can be turned off under [Options](#options).
+- **Press twice quickly** to select the word at the cursor, or three times to select the line. Both leave the mode on, so you can widen the selection from there with any cursor move. The first press of a pair still toggles the mode, exactly the way the first tap of a Shift double-tap still arms Shift. If that trips you up, the shortcut is switchable off.
+
+Selection mode ends by itself when you move to a different text field, and a press and hold ends when the keyboard closes. It survives everything else: panels opening and closing, layout switches, and any amount of cursor movement.
+
+### Hold to repeat
+
+Holding a cursor tool on the toolbar keeps the move going for as long as your finger is down, at the same repeat interval the panel uses. It saves a tap per character when you're crossing a paragraph.
+
+Eight tools repeat: **Cursor left**, **Cursor right**, **Word left**, **Word right**, **Cursor up**, **Cursor down**, **Page up** and **Page down**. **Line start**, **Line end**, **Select word**, **Select line** and **Select all** don't, because a second press of any of those lands exactly where the first one did. **Selection mode** doesn't either: its hold is the temporary mode described above.
+
+The toolbox grid can do it too, but that one is off until you ask for it, one tool at a time. See [Options](#options) for why.
+
+Two things a hold does on every *other* tool are worth knowing about here:
+
+- **Hold and drag still moves the tool.** Once your finger travels far enough to read as a drag, the repeat stops and the tool picks itself up as usual. The moves it already made stay, so a deliberate drag costs you a caret move or two. Move the caret back afterward.
+- **Hold opens a tool's settings page.** Repeat spends that gesture on whichever surface it's turned on for. With the toolbar switch on and the toolbox one off, which is how it ships, a toolbox hold still opens any tool's page. Turn a tool's toolbox switch on as well and that tool's page is only reachable under <SettingsPath path="Tools" />.
+
+A **Hide keyboard** tool (one tap dismisses the keyboard) shares the **Cursor** section with these on the <SettingsPath path="Tools" /> screen, but it isn't a cursor move itself.
+
+To keep a set of these in reach while the strip shows suggestions, put them on the [second toolbar](/reference/settings/appearance/#second-toolbar) instead: a row of its own that starts out with Select all, Cut, Copy, Paste, Line start, Line end, Undo and Redo, and that stays on screen whatever the toolbar is doing.
+
+None of the cursor tools is pinned to the toolbar out of the box, and Text editing is pinned only on a large tablet. A phone's default row is Emoji, Clipboard and Settings, a small tablet adds GIF and Voice, and a large tablet adds Translate and Text edit on top of those. A pinned tool that setup left switched off is dropped from the row rather than drawn dead, so the "keep it simple" answer on a large tablet gets five of the seven. Everything else waits in the toolbox. The onboarding answer matters too. "Recommended" turns on Text editing, Undo and Redo, but leaves out the numpad, Hide keyboard and every cursor tool above. If you don't see one, open <SettingsPath path="Tools" /> and turn it on.
+
+## Undo and redo
+
+The toolbar's **Undo** and **Redo** tools fire immediately, with no panel: one tap sends the field's own undo or redo keyboard shortcut. Undo always sends Ctrl+Z. Redo sends Ctrl+Shift+Z by default, or Ctrl+Y if you flip the [redo shortcut setting](#options).
+
+This isn't a typing history WM Keyboard keeps of its own. It has no way to reach into another app's private undo stack. It sends the same shortcut a hardware keyboard would, and relies entirely on the app you're typing in supporting it: an editor with no undo shortcut just ignores the tap.
+
+## The numeric keypad
+
+**Numpad** opens a dedicated number pad over whatever field you're in. Don't confuse it with the keyboard switching to a numeric layout on its own, which happens in a field already typed as a phone or number field. Numpad is a panel you open by hand, and it works over any field, numeric or not.
+
+There are several ways to open it: the Numpad tool, a press and hold on <KeyCap>?123</KeyCap>, a spacebar swipe set to Numpad, a <KeyCap>1234</KeyCap> key on the symbol pages (**1234 key on the symbol pages** under <SettingsPath path="Layout & size / Bottom row keys" />, off by default), or a Numpad key you add to your own layout in the editor. A [keyboard mode](/typing/modes/) set to open on **Number pad** opens it by itself in every text box the mode covers.
+
+<PhoneFrame caption="The numpad panel: the digits in phone or calculator order, operators either side, and ABC and !?# on the bottom row.">
+  <Shot id="tools/numpad-panel" alt="The numpad panel: the digits in phone or calculator order, operators either side, and ABC and !?# on the bottom row." />
+</PhoneFrame>
+
+The pad follows Gboard's arrangement: the digits in the middle, `+ − *` down the left, `%`, space and backspace down the right, and a bottom row of `ABC !?# , 0 = . ⏎`. <KeyCap>ABC</KeyCap> closes the pad and goes to the letters, and <KeyCap>!?#</KeyCap> closes it and opens the first symbols page, wherever you opened the pad from. Press and hold <KeyCap>*</KeyCap> for `/` and `#`, <KeyCap>+</KeyCap> for brackets and <KeyCap>−</KeyCap> for `^`.
+
+The digits come in two orders, switched under [Options](#options):
+
+- **Phone-style** (default): `1 2 3` on top, then `4 5 6` and `7 8 9`
+- **Calculator-style**: `7 8 9` on top, then `4 5 6` and `1 2 3`
+
+Backspace repeats on hold like the rest of the keyboard, and Enter sends a normal Enter key. On a tablet, or a phone turned on its side, the shipped pad stays about as wide as on a phone held upright and sits in the middle, so its keys don't stretch across the whole screen. A pad you laid out yourself uses the full width.
+
+## The quick alternative: spacebar cursor swipe
+
+You don't have to open a panel at all for the most common move: sliding the cursor a short distance. By default, a long swipe on the spacebar moves the cursor (a short swipe switches language instead), and there's an optional 2-D touchpad mode that adds vertical line movement to the same gesture. Full mechanics, including how to reassign what each swipe length does, live on [Gestures](/typing/gestures/).
+
+## Options
+
+### Text-edit panel repeat speed
+
+<SettingsPath path="Tools / Text editing / Options" />
+
+**Key repeat interval**: default **60 ms**, adjustable from 30–200 ms. It sets the pause between repeats while you hold an arrow key in the panel, and while you hold one of the toolbar's cursor tools. The panel's two delete keys are the exception: they repeat at the keyboard's own **Key repeat interval for delete** under Key press, because they *are* the delete keys (see below). Lower is faster. The delay before repeating starts is the keyboard's own key repeat delay in the panel, and the system's long-press timeout on the toolbar.
+
+### Panel layout
+
+<SettingsPath path="Tools / Text editing / Panel layout" />
+
+The panel's grid is a [panel layout](/languages/custom-layouts/#panel-layouts): the same editor, the same key sheet and the same undo as a key layout. The row reads **Standard** until you change something, then **Your own**.
+
+Every key on the panel is a key whose action is a **text editing action**, one of twenty-five: the four arrows, word left and right, page up and down, start and end of the line, start and end of the text, Select, Select all, Select word, Select line, Cut, Copy, Paste, Delete, Forward delete, Delete word, Delete word forward, [Retype word](/smart/suggestions/#retyping-the-last-word) and [No space](/typing/glide-typing/#the-space-after-a-glided-word). Holding a No space key arms it for the next key, so a key needs no second action for that. Delete word and Delete word forward take the word before or after the cursor in one press, the way Ctrl+Backspace and Ctrl+Delete do on a computer, and find the end of a word the same way a [word swipe on the delete key](/typing/gestures/#deleting-more-than-a-character-with-backspace) does. Pick a key in the preview and its settings open under it, where you can change its action, its width in grid units, how many rows it covers, and its alternates for press and hold. You can also put ordinary keys on the pad: Enter, a tool key, or anything else the Action picker offers.
+
+**Press and hold only works on keys that don't repeat.** The four arrows, word left and right, page up and down, the two deletes and the two word deletes all repeat while you hold them, at the repeat interval above, and that's the point of holding them, so the sheet doesn't offer alternates on those. Everything else (Home, End, start and end of the text, Select, the selects, Cut, Copy, Paste) has a hold going spare, and that's where an alternate goes. Holding such a key opens the alternates popup, the way it does on any key of the keyboard, and sliding onto the entry and letting go runs it.
+
+**The pad's Delete and Forward delete are the keyboard's own delete keys.** They carry every gesture the key on the letters row has: a swipe takes words or characters with the same select-first preview, **Holding delete clears words** applies, and each stops at the end of the text it eats into. The switch also covers a delete or forward delete put on a flick, a long-press hold or any other key: held, it takes words too. They use the delete key's repeat interval rather than the panel's for the same reason. Delete takes what is behind the cursor; Forward delete takes what is ahead of it, and its swipe runs rightward. See [Gestures](/typing/gestures/#deleting-more-than-a-character-with-backspace) for the settings that shape both.
+
+Two of those pairings ship: **Home** and **End** hold to the start and end of the *text* rather than the line. Widths and spans mean exactly what they mean in a key layout, and the panel places them with the same geometry the keyboard draws its keys with, so the tall left and right arrows in the standard arrangement are simply a key three rows deep. The pad has no component cell, so its rows share the height of the key area by their row heights. **Use the standard layout** at the bottom of the editor puts the shipped layout back.
+
+A layout you made on an earlier version, when the pad had an editor of its own, carries over the first time this version reads it, key for key.
+
+### Hold a cursor tool to repeat
+
+<SettingsPath path="Tools / Cursor left / Options" />
+
+**Hold to repeat on the toolbar**: on by default. Holding one of the eight repeating cursor tools on the toolbar keeps moving the cursor. Turn it off and a hold there does the tool's [press and hold action](/tools/overview/#hold-a-tool-for-a-second-action) instead: out of the box a word left or right for the arrows, page up or down for up and down, and the start or end of the line for the word moves. Page up and down hold to their settings page. It's one switch shown on all eight of their settings screens, so flipping it on any one of them flips it everywhere.
+
+**Hold to repeat in the toolbox**: off by default, and this one is per tool. Turn it on and holding that tool in the toolbox grid repeats the move as well.
+
+It's per tool, and off to start with, because of what it costs. A hold in the toolbox is how you reach any tool's settings page from the keyboard. A tool that repeats there has spent that gesture, so its own page is then only reachable under <SettingsPath path="Tools" />. That's a fair trade for the one or two moves you actually hold down and a bad one across the whole grid, which is why it's answered a tool at a time rather than all at once.
+
+The **Key repeat interval** slider sits under both, the same slider the text-editing panel uses, and it shows as soon as either surface repeats. Dragging a tool to move it survives both switches on both surfaces.
+
+### Selection mode gestures
+
+<SettingsPath path="Tools / Selection mode / Options" />
+
+**Press and hold to select**: on by default. Holding the tool on the toolbar turns selection mode on until you let go. Turn it off and a hold there opens the tool's settings page instead, the way a hold on any other toolbar tool does.
+
+**Two presses select a word**: on by default. Two quick presses select the word at the cursor and three select the line, on the same 350 ms window the Shift key uses for caps lock. Turn it off if you flip the mode on and off faster than that and don't want a word selected on the way past.
+
+Both switches cover the panel's <KeyCap>Select</KeyCap> key as well as the toolbar tool. The two buttons count their taps separately, so alternating between them never reads as a double tap.
+
+Dragging the tool to move it works with either switch on: once your finger travels far enough to read as a drag, the mode ends and the tool picks itself up as usual.
+
+### Numpad layout
+
+<SettingsPath path="Tools / Numpad / Options" />
+
+**Calculator-style layout**: off by default. It puts 7 8 9 on the top row like a desk keypad instead of 1 2 3 like a dialer. It only reaches the shipped pad: a pad you laid out yourself is drawn as you laid it out.
+
+**Shuffle the digits**: **Off** by default. It puts the digits 0 to 9 in a new order so someone looking over your shoulder, or a recording of your screen, can't read a PIN from where your finger went. **Each time the keyboard opens** draws one order and keeps it while you type; **After every digit** draws a new one after each digit you type on the pad, which is safer and slower. It reaches the Numpad, your own pad included, and the keypad a PIN or number password field opens. Ordinary number and phone fields keep their keypad as it is, and the keys around the digits (backspace, Enter, the operators) never move.
+
+**Panel layout**: the pad is a [panel layout](/languages/custom-layouts/#panel-layouts) like the text editing pad, so it has a shared grid under Layout & size → Panel layouts, a tab in every key layout's editor for a grid of that layout's own, and with them a theme, a "keep this layer open" switch, press-and-hold alternates on its keys, and any key the Action picker offers. What the keyboard draws, in order: the typing layout's own Numpad tab, the shared Numpad layout if you changed it, the layout's own **Number** layer if it authored one (key for key, in the order it drew them), and last the shipped pad in the digit order the switch above asks for.
+
+### Undo/redo shortcut
+
+<SettingsPath path="Tools / Undo / Options" />
+
+**Redo sends Ctrl+Y**: off by default, so Redo sends Ctrl+Shift+Z. The same toggle appears on both the Undo and Redo tool's own settings screen. Both are standard redo shortcuts, and which one an app responds to varies. If redo does nothing, flip this.
+
+### Press and hold shortcuts
+
+<SettingsPath path="Key press / Press and hold shortcuts" />
+
+One **Hold shortcuts** row with six chips, all on by default. Each one puts its command at the end of that letter key's press-and-hold popup, after the accents:
+
+- **Select all**
+- **Copy**: copies the current selection. If nothing is selected, it selects everything first, unless **Copy and Cut take everything with nothing selected** is off.
+- **Cut**: the same rule as copy, but it cuts.
+- **Paste**: pastes the clipboard at the cursor, replacing any selection.
+- **Undo**: the same shortcut as the toolbar's Undo tool.
+- **Redo**: the same shortcut as the toolbar's Redo tool.
+
+A **Shortcut keys** row sits under them. A, C, V, X, Z and Y are the QWERTY answer, so on a layout with no Latin letters that row is where you move the six onto keys you actually have.
+
+This is the only place cut lives: there's no Cut button in the text-editing panel itself, and no Cut toolbar tool.
+
+## Details & edge cases
+
+- **Shift on a live selection re-cases it, and the keys follow.** Lower case puts Shift down, Title case arms it, UPPER turns the lock on, so the case you just gave the selection is the case the next thing you type comes out in. There is no need to unselect, press Shift again and reselect. It re-cases rather than switching Shift off, with one exception: a Shift that's currently holding the selection open. There the first tap is read as putting the modifier down, so a selection you dragged out with Shift can always be ended with the same key; the tap after that re-cases. That's the "Tapping Shift with text selected cycles its case" toggle in the next bullet, on by default; turn it off and Shift goes back to being a plain Shift.
+- **Shift can change the case of a word with nothing selected.** Two switches sit under the selection one on the Typing screen, both off by default. With **Shift changes the case of the word before the cursor** on, Shift with the cursor right after a word steps that word through lowercase, Title Case and UPPERCASE, the way SwiftKey does: `cursor| touching`. **Shift changes the case of the word around the cursor** does the same with the cursor inside a word: `cur|sor`. A word that only starts at the cursor is left alone. The cursor stays where it was, and the Shift key follows the word's case, so UPPERCASE leaves caps lock on for what you type next. That lock lasts only while you stay on the word: move the cursor somewhere else without typing and Shift goes back to what the new spot calls for, the same as after a re-cased selection. A lock you set yourself with a double tap is never taken down this way. While you type a word, Shift is still for the next letter. A word you picked from the strip is finished, and so is one you put the cursor back at the end of, so Shift changes those at once (up to 0.6.8 it did nothing if you moved back within a second or two of typing). Since 0.6.10 a third switch, **Shift changes the case of the word just typed** (Advanced, off by default), covers the word with the space after it: type `wOrd`, then a space, and Shift steps `wOrd` through the same cases while the space and the cursor stay put, as SwiftKey's Shift does. It only works straight after the space the keyboard typed; once you type on or move the cursor, Shift is for the next word's capital again. The Shift key doesn't follow the word's case here, since what you type next is a new word.
+- **Title Case keeps names and short words as you wrote them.** It raises the first letter of each word and lowers the rest, except for a word written in a mix of cases (`iPhone`, `YouTube`) or in capitals (`SMS`), which comes back exactly as it was, even after a trip through lowercase. The exception is shouted text, where an acronym can't be told from any other word: a selection that was all capitals to begin with, and (since 0.6.9) any three or more words in capitals in a row, so `HOW ARE YOU? I'm fine` becomes `How Are You? I'm Fine`. An apostrophe inside a word belongs to it, so `don't` becomes `Don't`, while a quote in front of a word doesn't stop it getting its capital: `'hello'` becomes `'Hello'`. A word that starts with a digit keeps its letters as they are, so `2nd` and `4G` stay put.
+- **Title Case can come first.** The usual cycle sends text in a mix of cases to lowercase on the first press and to Title Case on the second. Turn on **Title Case first**, under the selection switch on the Typing screen, and the first press gives Title Case whatever the text was; the presses after it go on through UPPERCASE and lowercase. With caps lock still on from typing the text, selecting it by touch and pressing Shift changes its case at once since 0.6.9; before, that first press only took the lock off.
+- **A case change never changes the spelling.** UPPER CASE turns `ß` into the capital `ẞ`, not `SS`, so `Spaß` goes to `SPAẞ` and back down to `Spaß` again. The same holds for a word glided with caps lock on or shouted through the Shift key. A letter with no single capital form, such as the `ﬀ` ligature, stays as it is.
+- **A selection the keyboard sets is brought into view.** Find on the selection bar, and the Find & replace panel, select the match in the field. Many editors leave a selection set from outside where it is, under the keyboard or off the screen, so the keyboard nudges the selection a step and back, which makes the editor scroll to it. The same nudge puts the cursor back on screen when the keyboard grows under it, for example when the suggestion strip opens for a word you tapped. Since 0.6.8 it also runs once when the keyboard comes up for a field, because many apps and web pages scroll for the keys but not for the toolbar and strip above them, leaving the cursor of a tall box underneath. It waits until the keyboard has settled and is skipped if you've already typed or moved the cursor, and password and web address fields never get it. Before any nudge the keyboard asks the app where its cursor is on screen, and when the cursor is already in view above the keyboard nothing is moved at all; an app that doesn't answer gets the nudge as before. A key you press or a cursor move you make straight after is never taken for part of the nudge. Only a plain cursor gets it, and only once for the same spot: a selection you made yourself, Select all included, is left exactly as it is when the selection bar opens under it, and in a web page the selection bar doesn't try to scroll it either.
+- **Two Typing-screen toggles change what Select mode does elsewhere on the keyboard**, even though neither is on this page's own settings screens. Typing a bracket or quote with text selected wraps the selection in the pair instead of replacing it (on by default). Either half works: `(` and `)` both turn a selected "abc" into "(abc)". Tapping Shift with text selected cycles its case instead of arming Shift for the next letter (also on by default, and a no-op in caseless scripts like Bengali). Both live under <SettingsPath path="Typing / Automatic corrections" />.
+- **Every tool on this page works before you've unlocked your device for the first time after a restart** (direct boot). The panel, the cursor tools, undo/redo and the numpad only touch the input connection, never stored data, so none of them wait on your device being unlocked. Compare [Media controls](/tools/media/), which can't.
+- **Nothing here is build-gated.** The panel, every cursor tool, undo/redo, and the numpad all work identically in every build.
+- The hardware [leader key](/reference/shortcuts/) reaches Text editing (<KeyCap>X</KeyCap>) and Numpad (<KeyCap>N</KeyCap>) as panels, and fires Undo (<KeyCap>Z</KeyCap>) directly. There's no leader-key letter for Redo or for any individual cursor tool.
+- All copy and paste actions here go through the target app's own text-selection handling, not a WM-Keyboard-side clipboard bypass (see [Clipboard manager](/tools/clipboard/) for the separate clipboard history panel these actions feed into).

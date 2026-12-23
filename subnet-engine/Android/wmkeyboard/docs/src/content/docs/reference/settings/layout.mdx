@@ -1,0 +1,316 @@
+---
+title: "Layout & size"
+description: "Every row on the Layout & size screen, covering the number row, the arrow keys row, key and row sizing, per-screen overrides, one-handed, split & floating, and the bottom-row emoji keys."
+sidebar:
+  order: 10
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+The Layout & size screen collects every physical dimension WM Keyboard's keys can take: a digit row, key and row heights, per-screen-shape overrides, and one-handed, split and floating modes. The groups below appear in the same order they do on screen. This page is the field reference. The linked guides carry the reasoning and walk through each group in more depth.
+
+<PhoneFrame caption="The Layout & size screen, opening on Your layouts.">
+  <Shot id="reference/settings/layout-overview" alt="The Layout & size screen, opening on Your layouts." />
+</PhoneFrame>
+
+You can reach this screen from the home screen's **Layout & size** tile, from Accessibility → Touch → **Key size & spacing**, or from the **Split**, **Floating**, and **One-handed** toolbar tools' own Options panels, each of which has an **All layout & size settings** row.
+
+## Options
+
+<SettingsPath path="Layout & size" />
+
+Your layouts and Import and export are on the hub itself. Under them is one group of rows, each opening a page of its own: Size and position (with the per-screen overrides), One-handed, split and floating, Number row, Arrow keys row, Symbols layer (with Numerals) and Bottom-row keys. Number row and Arrow keys row show whether they are on, and Bottom-row keys shows the bottom row in use. Number row, Arrow keys row, Symbols layer, Numerals and Bottom-row keys used to be laid out on the hub as groups; they moved behind rows like the others so the hub fits on about one screen. Key layouts, Panel layouts and Download more sit in a group of their own under Your layouts. Key height, key spacing and side padding here apply to every layout. A layout can carry its own, set in its [layout editor](/languages/custom-layouts/), and those win on that layout.
+
+### Your layouts
+
+<SettingsPath path="Layout & size / Your layouts" />
+
+One row per layout you've made or installed yourself, each subtitled with the dictionary it types with, for example "Types with the English · QWERTY dictionary". The switch on a row turns the layout on or off; a tap anywhere else on the row opens it in the [layout editor](/reference/settings/keymaps/#editing-a-layout). A layout installed from an add-on repository is the exception: its row is a switch only, since the next update of the add-on would throw an edit away. It's your own layouts specifically: an edited copy of a shipped layout stays attached to its original language instead of showing here twice, and a secondary layout is left out too, since it can't be switched on at all. Turning one on is gated on it validating; switching one off never is. On a fresh install, with nothing of your own yet, the group isn't shown.
+
+Under the group, in a group of its own so the rows don't read as parts of the layout above them, a **Key layouts** row opens <SettingsPath path="Layout & size / Key layouts" />, documented in full on [Custom layouts & the layout editor](/languages/custom-layouts/). Its subtitle reads "Make your own key grid, or start from a built-in one" before you've built anything, and "Edit, add and delete layouts" after. **Panel layouts** opens <SettingsPath path="Layout & size / Panel layouts" />, the shared grids of the emoji, clipboard, text editing and other panels (see [Panel layouts](/languages/custom-layouts/#panel-layouts)). A **Download more** row comes last. It opens the add-on screen filtered to layouts, which lists the add-on repositories and the community repository together, so layouts other people shared are found there too.
+
+:::note[Two "Your layouts" groups]
+The Key layouts screen has its own, differently scoped **Your layouts** section: layouts you've made or edited there, each with its own buttons for export, copy and delete. Layout & size's Your layouts group above is for turning layouts on and opening them, for any custom layout, addon-installed ones included. See [Key layouts](/reference/settings/keymaps/) for the distinction in full.
+:::
+
+### Import and export
+
+<SettingsPath path="Layout & size / Import a layout" />
+
+Two rows under Your layouts bring layouts in from a file or send the ones in use out to one. They used to sit at the foot of Key layouts.
+
+- **Import a layout** ("From a layout file, another keyboard or an input method") opens a sheet with three sources:
+  - **Layout file** opens a `.wmlayout.json` file, or a `.wmlayouts.json` file of several.
+  - **Another keyboard** reads a layout from FlorisBoard, HeliBoard, FUTO, Samsung Keyboard (Keys Cafe), Multiling O, Unexpected Keyboard or a computer's keyboard layout file. See [Importing from other keyboards](/reference/importing-other-keyboards/).
+  - **Input method** reads a `.cin` table, a Rime schema with its dictionaries, an m17n `.mim` file, or a jquery.ime rule file. While a large one is still being read, the row says so and can't be picked again.
+- **Export layouts in use** writes every layout that is on, and every one of your own, to one file.
+
+What each import asks before it adds anything is described on [Key layouts](/reference/settings/keymaps/#managing-your-layouts).
+
+### Number row
+
+<SettingsPath path="Layout & size / Number row" />
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Number row | Toggle | On / Off | On |
+| Number row height | Slider | Same as keys, 24–100 dp | 42 dp (**40** small tablet / **38** large) |
+| Hints on the number row | Toggle | On / Off | On |
+| Symbols on shift | Toggle | On / Off | Off |
+| Number row in symbols | Toggle | On / Off | On |
+| Symbol row on number pads | Toggle | On / Off | On |
+| Number row keys | Screen | Any keys | The built-in digits |
+
+**Number row** adds a dedicated 1–0 row above the letters, so digits don't need a long-press. It's on out of the box on every device, phones included. Turning it on drops the top row's digit long-press alternate, which is redundant once the row exists. The sub-settings only appear once Number row is on. **Number row height** sizes the digit row independently of the letter keys. **Hints on the number row** turns off the small corner symbols on the digit keys alone, for a cleaner row, and leaves the hints on every other key as **Press and hold hints** has them. **Symbols on shift** swaps the row to `= \ < > [ ] { } | ~` while <KeyCap>Shift</KeyCap> is held, instead of showing digits. A tap of Shift, or the automatic capital at a sentence start, leaves the digits in place. **Number row in symbols** keeps the digit row on the ?123 layer too, and turning it off shrinks the keyboard by a row there. **Symbol row on number pads** keeps that same row over the keypad you get in a number, phone, date or time field, where it carries symbols rather than a second set of digits: `+ * # , ; ( ) - / .` on a phone field, `+ - * / = ( ) % : .` on the others. Turn it off for the bare keypad, one row shorter; the digit row over the letters is untouched either way.
+
+**Number row keys** sets the row's keys once, for every layout and every language. It opens the row drawn as keys: tap one to change it with the same settings a key in the [layout editor](/reference/settings/keymaps/#the-rows-around-the-grid) has, hold and drag one to move it, and use **Add a key to this row** for more. **Edit as JSON** shows the row as a list of keys, in the same format a layout's `numberRow` takes, so a row copied out of a layout's JSON pastes straight in. **Use the built-in row** puts the digits back. Every change saves as you make it, and changes made quickly one after another all stick. The row stands in for the digits above the letters, the symbols and an authored Fn layer; the second symbols page keeps its arrows and comparison signs. A layout that has its own number row (set in its layout editor, or brought in by an imported file) keeps that one, so the keyboard-wide row fills in only where a layout has none. Symbols on shift and the symbol row on number pads still take the row's place when they apply.
+
+The tablet heights in the table are what you get until you touch the slider. Set it yourself and your value applies on every device. See [On a tablet](/typing/size-position/#on-a-tablet). If you want the digit row on some screen shapes but not others (landscape is the usual one), Per-screen sizing below has its own **Number row** toggle per shape.
+
+See [Number row and numerals](/typing/basics/#number-row-and-numerals) for the full walkthrough.
+
+### Arrow keys row
+
+<SettingsPath path="Layout & size / Arrow keys row" />
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Arrow keys row | Toggle | On / Off | Off |
+| Arrow keys on top *(only while Arrow keys row is on)* | Toggle | On / Off | Off |
+| Arrow row height *(same visibility gate)* | Slider | Same as number row, or 20–80 dp | Same as number row |
+| Arrow keys row keys *(same visibility gate)* | Screen | Any keys | The four arrows |
+| Arrow order *(same gate, and only while the row is the built-in one)* | Drag list | Left, Up, Down, Right in any order | Left, Up, Down, Right |
+
+**Arrow keys row** adds a row of four arrow keys under the spacebar, so you can move the cursor without a toolbar tool or a drag on the spacebar. Each key sends a real arrow key press, and holding one keeps moving the cursor. The row shows on every layer except a secondary layout, which stays exactly as its author built it. It takes the height of the number row (the **Number row height** slider above, or a screen shape's own override), so the resize handle and one-handed mode scale it with the rest of the keyboard, and the keyboard grows by that much. **Arrow row height** gives the row a fixed height of its own instead, shorter or taller than the number row; slide it back to the bottom stop, **Same as number row**, to have it follow the number row again. **Arrow keys on top** and **Arrow order** appear once the row is on. **Arrow keys on top** moves the row to the top of the keyboard, above the number row when that's on, with the same keys, order and height. **Arrow order** has handles you drag to put the four keys in the order you want, left to right. **Arrow keys row keys** sets the row's keys once, for every layout and every language, on the same kind of screen as **Number row keys**: any key can go on it, such as Word left or a second Shift, and **Edit as JSON** takes the format a layout's `arrowRow` uses. While the row is your own, **Arrow order** is hidden, since the order is the row's; **Use the built-in row** brings the four arrows and the order list back. A layout can also put keys of its own on the row, and those win on that layout: the [layout editor](/reference/settings/keymaps/#the-rows-around-the-grid) draws the row in the same place the keyboard does while it's on, and editing a key there gives that layer its own row.
+
+### Symbols layer
+
+<SettingsPath path="Layout & size / Symbols layer" />
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Symbols page | Choice | Standard / Number pad | Standard |
+| Bottom row and number row from Letters | Toggle | On / Off | Off |
+| Go back to the letters | Toggle | On / Off | Off |
+| Characters that go back | Text field *(shown when the toggle is on)* | Any characters | `!?.,;:` |
+| Go back after a space | Toggle | On / Off | Off |
+| Go back after sending | Toggle | On / Off | On |
+| Go back after a new line | Toggle | On / Off | Off |
+| Back goes to the letters | Toggle | On / Off | Off |
+| Type brackets as written | Toggle | On / Off | Off |
+
+**Symbols page** picks the page <KeyCap>?123</KeyCap> opens. **Standard** is a row of digits over two rows of symbols. **Number pad** is the arrangement SwiftKey uses: the digits on the right in a phone keypad's 1-2-3 order, and the common symbols in narrow columns to their left. On it, <KeyCap>{'{&='}</KeyCap> opens the second symbols page, which is the same under both choices. The currency key shows your language's or region's currency, as on the standard page, so a phone in Britain gets £. A layout with its own symbols page, written in the [layout editor](/reference/settings/keymaps/) or brought in with an imported file, keeps it; the choice only changes the page every other layout borrows. Editing the symbols layer of such a layout starts from the page you picked here.
+
+The number pad page already has every digit, so the number row is not shown over it, and the **1234 key** and **Text editing key** from Bottom-row keys are left off it. The same goes for any symbols page of your own that holds all ten digits below its top row.
+
+**Bottom row and number row from Letters** puts the bottom row of your letters under both symbols pages, for when you changed that row in the [layout editor](/reference/settings/keymaps/) and want it everywhere. The <KeyCap>?123</KeyCap> key becomes the page's key back to the letters, and <KeyCap>Enter</KeyCap> and <KeyCap>Delete</KeyCap> stay on the page if your row has none. A **Bottom row** preset is carried over the same way. If you made a number row for the letters, the first symbols page shows it while the number row is on; the second page keeps its own row of arrows and comparison signs there. Rows you made on a symbols page are kept but not shown while this is on. The number pad page keeps its bottom row, which has digits in it, and so does any page whose last row has no spacebar.
+
+The rest of this group appears at the Advanced settings level.
+
+**Go back to the letters** returns the keyboard to the letter keys right after you type one of the listed characters on the ?123 layer, so a single full stop doesn't strand you in the symbols. It's the same idea as the emoji panel's **Return to keyboard after inserting**. It's off by default, because plenty of people open ?123 to type a run of punctuation.
+
+**Characters that go back** is the list itself. Type the characters you want, with or without spaces between them. Duplicates and spaces are dropped on save, and an empty box falls back to `!` `?` `.` `,` `;` `:`. Digits are deliberately out of that default, since typing "12" is exactly when you want to stay put.
+
+Only single-character keys count, so a `.com` key or an emoticon key never triggers the return. Long-press alternates do, since they insert a single character too. Both symbol pages are covered, so a character typed on the second page returns to the letters the same way.
+
+**Back goes to the letters** makes the Back button (or the back gesture) take you from either symbol page, or from Fn, to the letters instead of closing the keyboard. Back on the letters still closes it. With a tool open, Back closes the tool first, as always.
+
+**Type brackets as written** changes what the bracket keys type on a right-to-left board, such as Arabic, Persian or Hebrew. Right-to-left text shows every bracket mirrored. Off, each key types the bracket that the text shows as the glyph on the key, the same as Gboard, so you open a bracket with the key drawn `)`. On, each key types the character on it, as Samsung Keyboard does: `(` opens and `)` closes, and the text shows them mirrored. It covers `( )`, `[ ]`, `{ }`, `< >`, `« »`, `≤ ≥` and `≪ ≫`, in the hold popups too. Number and phone pads always type what is on the key.
+
+**Go back after a space** returns to the letters when you press the spacebar on either symbol page, so "at 5 pm" doesn't need an <KeyCap>ABC</KeyCap> press between the number and the word. A space can't go in the character list above (spaces are dropped from it), so it has its own toggle, and it works whether **Go back to the letters** is on or off. It's off by default, so a phone number or a time typed with spaces stays on ?123.
+
+**Go back after sending** returns to the letters when <KeyCap>Enter</KeyCap> runs the box's action on either symbol page: it sends the message, runs the search or finishes the box. Since 0.6.8, a message sent from ?123 leaves the next one starting on the letters. A line break doesn't count, and neither do Next and Previous, which move to another box that picks its own keys anyway. It works whether **Go back to the letters** is on or off, and it's on by default.
+
+**Go back after a new line** (from the next version after 0.6.9) does the same when <KeyCap>Enter</KeyCap> types a line break on either symbol page, so the new line starts on the letters. It's off by default, and it works on its own too.
+
+### Numerals
+
+<SettingsPath path="Layout & size / Symbols layer / Numerals" />
+
+| Setting | Control | Options | Default |
+|---|---|---|---|
+| Type native digits in | Choice | Text fields / Everywhere / Display only | Text fields |
+
+**Type native digits in** controls where a language's native digit glyphs get committed, not which glyphs it uses. That per-language picker (Auto, or a forced script like Arabic-Indic or Bengali) lives on each language's own screen under [Languages](/languages/overview/). **Text fields**, the default, keeps plain 0–9 in number, phone, date and time fields so they stay machine-readable, and types native digits everywhere else. **Everywhere** commits native digits in those fields too. **Display only** draws the native glyphs on the keys but always inserts 0–9.
+
+### Size and position
+
+<SettingsPath path="Layout & size / Size and position" />
+
+At the Simple settings depth this page shows **Resize by dragging**, **Key height** and **Bottom padding**. The rest are behind each group's **more settings** row, or set the depth under About › App to have them in place. A setting you reach from a link or search stays on the page until you leave it, whatever the depth.
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| Resize by dragging *(hidden while the keyboard test button is off)* | Button | Opens the keyboard in [resize mode](/tools/resize/) | |
+| Key height | Slider | 24–100 dp | 48 dp (**46** small tablet / **44** large) |
+| Number row height *(advanced, Number row on)* | Slider | Same as keys, 24–100 dp | The same setting as under Number row |
+| Bottom row height | Slider | 0–96 dp | 0 dp ("Follow keys") |
+| Toolbar height | Slider | 24–80 dp | 44 dp |
+| Left padding | Slider | 0–30% | 0% |
+| Right padding | Slider | 0–30% | 0% |
+| Key spacing | Slider | 0–200% | 100% |
+| Space between columns *(advanced)* | Slider | 0–200% of Key spacing's gap | 100% |
+| Space between rows *(advanced)* | Slider | 0–200% of Key spacing's gap | 100% |
+| Stretch short rows | Toggle | On / Off | Off |
+| Extend edge keys into the gaps | Toggle | On / Off | Off |
+| Bottom padding | Slider | 0–160 dp | 32 dp (Android 15+ with gesture navigation) / 8 dp (three-button navigation, or older) |
+| Hide the system keyboard bar *(Android 16 and up)* | Toggle | On / Off | Off |
+| Full-height keyboard window | Toggle | On / Off | On (Off on Huawei phones) |
+| Round top corners | Slider | Square, or 1–40 dp | Square |
+| Round bottom corners | Slider | Square, or 1–40 dp | Square |
+| Inverse top corners | Slider | Off, or 1–40 dp | Off |
+| Which corners *(shown once any corner slider is above Square or Off)* | Filter chips | Top left, Top right, Bottom left, Bottom right | All four |
+| Keyboard width | Slider | 50–100% | 100% |
+| Keyboard position *(shown only below 100% width)* | Choice | Left / Centre / Right | Centre |
+| Full-width toolbar *(shown once width or a padding narrows the keys)* | Toggle | On / Off | Off |
+
+**Toolbar height** sizes the toolbar and suggestion row above the keys, and a theme with its own toolbar height pins it. **Full-width toolbar** keeps that row, the suggestion strip and open panels at the screen's full width while **Keyboard width** and the two paddings narrow only the key rows, Samsung Keyboard's tablet arrangement. It has no effect in one-handed mode, while floating, or on a television.
+
+These sliders set the everyday shape of the keyboard: how tall the keys and the space/enter row are, how much air sits around each key and along the edges, and whether the keyboard docks narrower than the full screen width. For the full breakdown of each one, including how they interact with one-handed mode and split, see [Size, position & one-handed use](/typing/size-position/).
+
+Once you've moved anything in this group, a **Reset size and position** row appears at the bottom of it. It asks first, then puts every slider and switch here back at once, **Toolbar height** included (the Toolbar page's own reset clears that one too). Two sliders it reaches that don't sit in this group come with them: **Number row height** from the top of this screen, and **Key corner radius** over on [Appearance](/reference/settings/appearance/), which is sizing even though it doesn't live here. The per-screen overrides below are left alone.
+
+### Per-screen sizing
+
+<SettingsPath path="Layout & size / Size and position / Per screen" />
+
+The Size & position values above are your portrait sizes, and the in-app caption calls them your "portrait (folded)" sizes. Three more screen shapes can each override any of them, plus the **Number row** toggle from the top of the screen, or scale the whole keyboard at once: **Landscape**, **Portrait, unfolded**, and **Landscape, unfolded**. A shape counts as "unfolded" by a live check on the screen's smallest dimension (≥ 600 dp) rather than a fold-sensor read, so a tablet that never folds still counts. Each row reads "Follows portrait" until you set an override, and its own key height and width once you have. Tap a row to open that shape's own page:
+
+| Field | Range | Falls back to |
+|---|---|---|
+| Keyboard scale | 50–150% | 100% |
+| Key height | 24–100 dp | this screen's base Key height (48 dp); **33 dp** on landscape |
+| Number row height *(only if Number row is on)* | 24–100 dp | base Number row height (42 dp); **29 dp** on landscape |
+| Bottom padding | 0–160 dp | base Bottom padding |
+| Keyboard width | 50–100% | base Keyboard width (100%) |
+| Full-width toolbar *(only if this shape's keys are narrowed)* | On / Off | base Full-width toolbar (Off) |
+| Toolbar height | 24–80 dp | base Toolbar height (44 dp); **70%** of it on landscape |
+| Font size | 0.7×–2.0× | global Key label font size (1.0×) |
+| Key spacing | 0–200% | base Key spacing (100%) |
+| Left padding | 0–30% | base Left padding (0%) |
+| Right padding | 0–30% | base Right padding (0%) |
+| Bottom row height | 0–96 dp | base Bottom row height (0, "Follow keys") |
+| Number row | On / Off | base Number row (On); **Off** on landscape unless you set the base toggle yourself |
+| Keyboard position *(only if resolved width < 100%)* | Left / Centre / Right | base Keyboard position |
+| One-handed mode on this screen | On / Off | On, or **Off** on the two landscape shapes while **Portrait only** is on |
+| Split keyboard on this screen | On / Off | On |
+
+The last two are gates rather than switches: one-handed mode and split stay one setting each, and these say whether this screen shape shows them. Turn **Split keyboard on this screen** off on **Portrait, unfolded** and an opened foldable held upright gets one-handed mode on its own, while landscape keeps the split. They also beat **Portrait only** and **Split only on wide screens** for this shape, so a landscape shape can allow one-handed mode even with **Portrait only** on.
+
+A **Follow portrait again** row appears at the bottom of the editor once any field is set, clearing the whole override back to "Follows portrait" in one tap. On landscape that returns the shape to its own defaults rather than to your portrait numbers.
+
+<PhoneFrame side caption="A Per-screen sizing row expanded, with Keyboard scale and the other override sliders.">
+  <Shot id="reference/settings/layout-per-screen-editor" alt="A Per-screen sizing row expanded, with Keyboard scale and the other override sliders." />
+</PhoneFrame>
+
+**Keyboard scale** has no portrait equivalent. It's a whole-keyboard multiplier that only exists on these three override shapes. It earns its keep on a foldable, whose roomy inner display often wants a smaller keyboard than the cover screen. **Font size** here is the same field as **Key label font size** under [Appearance settings](/reference/settings/appearance/). This screen doesn't own it, but you can still give it a different value per screen shape from here. **Number row** is the one override that isn't a number, and landscape is what it's for: least room for a sixth row, most need for the keys under it.
+
+Landscape is also the one shape that doesn't fall back to portrait for the three fields marked above. A phone on its side has under half the height it has upright, so a portrait-sized board overflowed the window and had its bottom rows cut off; sideways starts from its own shorter numbers instead, and the toolbar is scaled to 70% to keep the tool circles smaller than the keys. See [What landscape starts at](/typing/size-position/#what-landscape-starts-at). Setting a field here still wins over all of it.
+
+### One-handed, split and floating
+
+<SettingsPath path="Layout & size / One-handed, split and floating" />
+
+| Setting | Control | Range | Default |
+|---|---|---|---|
+| One-handed mode | Choice | Off / Left / Right | Off |
+| Layout in one-handed mode | Choice | Same as normal, or an enabled layout that shares its language with another enabled layout | Same as normal |
+| Portrait only *(shown only when One-handed mode is not Off)* | Toggle | On / Off | Off |
+| Portrait · width *(shown only when One-handed mode is not Off)* | Slider | 40–85% | 78% |
+| Portrait · height *(shown only when One-handed mode is not Off)* | Slider | 60–100% | 100% |
+| Portrait · side | Choice | Left / Right | Right |
+| Landscape · width *(shown only when One-handed mode is not Off)* | Slider | 40–85% | 55% |
+| Landscape · height *(shown only when One-handed mode is not Off)* | Slider | 60–100% | 100% |
+| Landscape · side | Choice | Left / Right | Right |
+| Split keyboard | Toggle | On / Off | Off |
+| Split only on wide screens *(shown only when Split keyboard is on)* | Toggle | On / Off | Off |
+| Split gap *(shown only when Split keyboard is on)* | Slider | 5–60% | 12% |
+| Left half width *(shown only when Split keyboard is on)* | Slider | 40–100% | 100% |
+| Right half width *(shown only when Split keyboard is on)* | Slider | 40–100% | 100% |
+| Split the spacebar *(shown only when Split keyboard is on)* | Toggle | On / Off | On |
+| See-through gap *(shown only when Split keyboard is on)* | Toggle | On / Off | Off |
+| Floating keyboard | Toggle | On / Off | Off |
+| Floating keyboard width *(shown only when Floating keyboard is on)* | Slider | 240–500 dp | 320 dp |
+| Floating keyboard height *(shown only when Floating keyboard is on)* | Slider | 60%–160% | 100% |
+| Dock button *(shown only when Floating keyboard is on)* | Choice | Tap / Tap twice / Press and hold | Tap |
+| Move the halves separately *(shown only when Floating keyboard and Split keyboard are on)* | Toggle | On / Off | Off |
+| Full-screen typing in landscape | Toggle | On / Off | On |
+| Full-screen typing upright | Toggle | On / Off | Off |
+| Keep the keyboard on screen | Toggle | On / Off | Off |
+
+One-handed mode tunes separately per orientation. The rail's arrow inside the keyboard flips the side, and it remembers the answer here for whichever orientation you're in. **Layout in one-handed mode** swaps in another layout of the same language while one-handed mode is on; a Keyboard Mode's layout still wins (see [One-handed mode](/typing/size-position/#one-handed-mode)). **Portrait only** switches the mode off while the phone is sideways and back on when it is upright again, so a thumb-sized portrait keyboard and a split landscape one can coexist. Split divides every row into left and right halves with a gap between them; **See-through gap** makes that gap a window onto the app behind, which also takes the taps that land in it. **Split only on wide screens** holds that back until you're in landscape or on an unfolded screen, so rotating out of landscape doesn't leave a portrait phone split in two. It also keeps the floating keyboard whole, since the panel is narrow on any screen. Floating detaches the keyboard into a movable, resizable panel. While it's active it replaces the width, position and bottom-padding logic above, though split still works alongside it unless **Split only on wide screens** is on. The app behind keeps its full size, except for the strip at the bottom where Android draws its own keyboard bar (the arrow that hides the keyboard): the app's text field moves up above that strip, so a full-screen game's chat box isn't left under it. **Full-screen typing in landscape** off keeps the app in view while a phone is sideways, instead of Android's full-screen text box with its Done button. **Keep the keyboard on screen** stops the keyboard from closing when a text field loses focus, so it stays up over screens with no field at all until you hide it yourself. See [Keeping the keyboard on screen](/typing/size-position/#keeping-the-keyboard-on-screen) for what reaches the app and how to close it. The floating button that opens the keyboard without a text field used to sit here too; it has its own screen now, [Advanced › Floating button](/reference/settings/floating-button/).
+
+<PhoneFrame side caption="One-handed mode set to Right, with the Portrait width, height, and side sliders below it.">
+  <Shot id="reference/settings/layout-one-handed-split-floating" alt="One-handed mode set to Right, with the Portrait width, height, and side sliders below it." />
+</PhoneFrame>
+
+Full detail on all three (plus the floating panel's drag pill and resize grip) is on [Size, position & one-handed use](/typing/size-position/).
+
+### Bottom-row keys
+
+<SettingsPath path="Layout & size / Bottom row keys" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Bottom row | Choice: As laid out, Classic, iPhone-like, Minimal, With emoji | As laid out |
+| Key with your hold actions | Choice: Enter, Comma, 🌐 | Enter |
+| Hold actions | List of actions | None |
+| Comma key opens emoji | Toggle | Off |
+| 1234 key on the symbol pages | Toggle | Off |
+| Text editing key on the symbol pages | Toggle | Off |
+| Show the 🌐 language key | Toggle | On |
+| Emoji key instead of 🌐 | Toggle | On |
+| Key in place of 🌐 *(shown while Emoji key instead of 🌐 is on)* | Tool picker | Emoji |
+| Swap the comma and 🌐 keys | Toggle | On |
+| Keep the 🌐 key in one place | Toggle | On |
+| Ignore 🌐 right after typing | Slider, Off or 50–1000 ms | Off |
+
+<PhoneFrame side caption="The Bottom-row keys group: Comma key opens emoji and Emoji key instead of the globe key.">
+  <Shot id="reference/settings/layout-bottom-row-keys" alt="The Bottom-row keys group: Comma key opens emoji and Emoji key instead of the globe key." />
+</PhoneFrame>
+
+**Emoji key instead of 🌐** is on by default. The bottom-row <KeyCap>🌐</KeyCap> key opens the emoji panel instead of switching language, and language switching moves to a spacebar swipe (Language, by default). **Key in place of 🌐** picks what that key opens: the emoji panel, or any tool, such as Stickers, Clipboard or Translate, whose icon the key then wears. **Comma key opens emoji** takes over the comma key the same way, with comma demoted to a long-press alternate. Turning it on also removes the emoji tool from the toolbar, since the key is meant to replace it. Both also act on a layout that keeps its own bottom row, such as the Japanese flick pad or a layer with **Keep this bottom row as it is here** on: the key opens emoji in its own place and nothing moves. The first time one of those layouts shows its own 🌐 key as the emoji key, and you have another layout to switch to, the keyboard says so once, with the way to keep the 🌐 key.
+
+**Bottom row** draws one bottom row on the letters page of every layout in place of the row the layout comes with. **As laid out**, the default, changes nothing. **Classic** is `?123` · `,` · space · `.` · ⏎, with no 🌐 key, so languages change on a spacebar swipe. **iPhone-like** is `?123` · 🌐 · space · ⏎. **Minimal** is `?123` · space · ⏎, the widest spacebar, with punctuation on the symbols page. **With emoji** is `?123` · emoji · `,` · 🌐 · space · `.` · ⏎, for a multilingual keyboard that wants both keys: on this row the 🌐 key stays a language key even with **Emoji key instead of 🌐** on, and **Comma key opens emoji** does nothing, so the row never has two emoji keys. The rows below still apply to whichever row is drawn: **Show the 🌐 key** off removes the 🌐 key and gives its width to the spacebar, **Emoji key instead of 🌐** turns it into the emoji key, and **Swap the comma and 🌐 keys** trades the two. **Keep the 🌐 key in one place** stands down, because the preset already puts the key where it goes. The preset reuses the layout's own keys and keeps the row's total width. The symbols pages, a secondary layout, the expanded tablet grid, a layer you arranged by hand in the layout editor, and a layout whose bottom row is its own (a 12-key pad, a kana or CJK board, or a row with letters on it) keep their rows.
+
+**Key with your hold actions** and **Hold actions** add your own list of actions to the long-press popup of Enter, the comma or the 🌐 key, on every layout. The actions come after whatever the popup already offers, so Enter keeps its line break first in a field that sends. See [Your own actions on a long press](/typing/gestures/#your-own-actions-on-a-long-press).
+
+**1234 key on the symbol pages** is off by default. Turn it on and both symbol pages get a <KeyCap>1234</KeyCap> key straight after <KeyCap>ABC</KeyCap>, as in Gboard, which opens the [number pad](/tools/text-editing/#the-numeric-keypad) over the current field. The spacebar gives up one key's width to make room, so the row keeps its length. A layout that already has a number pad key, a symbol page you arranged by hand in the layout editor, and a spacebar too narrow to give up the width are all left as they are.
+
+**Text editing key on the symbol pages** is off by default. Turn it on and both symbol pages get a key that opens the [text editing panel](/tools/text-editing/), the arrows, select, copy, cut, paste, undo and redo. It wears the tool's own icon and sits straight after the 1234 key when that is on, otherwise straight after <KeyCap>ABC</KeyCap>. The spacebar gives up one key's width, as it does for the 1234 key. It stays off by default because a new key on a bottom row people know by touch gets pressed by accident; HeliBoard added a switch to hide its own version for that reason. A spacebar swipe set to Another action can open the same panel without a key.
+
+**Swap the comma and 🌐 keys** is on by default. Without it the bottom row reads `?123` · `,` · 🌐 · space · `.` · ⏎; with it the two keys either side of the spacebar trade places, so it reads `?123` · 🌐 · `,` · space · `.` · ⏎. It's a straight positional swap and it runs after the emoji rewrites, so whichever of the two you turned into an emoji key travels with its slot. On the default settings that puts the emoji key in the outer position and the comma next to the spacebar. It applies to every layout, imported and custom ones included, and to the symbol layers too, so the row doesn't reshuffle on the way into `?123`.
+
+**Keep the 🌐 key in one place** is on by default. Layouts don't all agree on where the 🌐 key goes: many imported ones, most of the converted Keyman layouts among them, put it at the far left, straight after `?123`, or after the spacebar. With this on, the key moves to the slot the built-in layouts use, so it sits under the same spot on the screen in every language you switch between. That slot is measured as a share of the row, not counted in keys: the key starts a quarter of the way along the row and is a tenth of it wide, or, with **Swap the comma and 🌐 keys** on, it starts at 15% with the comma after it. The keys before it get wider or narrower to fill the space up to it, the spacebar grows or shrinks to fit, and every other key keeps its width and its order. When nothing sits before the key, the key itself widens to reach its slot, so a thumb aimed at the usual place still lands on it. A row where the move would squeeze keys to under half their width, stretch them past two and a half times it, or leave the spacebar under a fifth of the row is left as it is, and so is a row with a key that spans two rows. The built-in layouts already have the key in its slot, so nothing about them changes. A second layout you open from a key is always drawn as its author made it, and so is the expanded tablet grid.
+
+**Show the 🌐 language key** is on by default. Turn it off and the key is gone from the bottom row of every layout, on the symbol layers too, and so is the emoji key that **Emoji key instead of 🌐** puts in its place. The spacebar takes its width, so the row stays the same length. A layout that keeps its own bottom row (the Japanese flick pad, or a layer with **Keep this bottom row as it is here** on) can't lose a key without sliding the keys after it out of their columns, so there the 🌐 key becomes the emoji key in the same place, or a comma if the row already has an emoji key. While the key is hidden, **Emoji key instead of 🌐**, **Swap the comma and 🌐 keys** and **Keep the 🌐 key in one place** have nothing to change and are hidden. They come back with the key. Language switching stays on the spacebar: a quick swipe does it by default. See [Switching languages](/languages/switching/).
+
+None of the settings that move keys (**Bottom row**, **Keep the 🌐 key in one place**, **Swap the comma and 🌐 keys**) touches a layer you've laid out by hand in the layout editor. Moving or changing a key there that one of them had moved or changed turns on that layer's **Keep this bottom row as it is here** switch, and from then on every key in that row stays where the editor shows it. The settings that change what a key is still apply there, each in the key's own place: **Emoji key instead of 🌐**, **Comma key opens emoji**, and **Show the 🌐 language key** turned off. See [The bottom row and its settings](/languages/custom-layouts/#the-bottom-row-and-its-settings).
+
+**Ignore 🌐 right after typing** is off by default. Set a time and a tap on 🌐 that comes sooner than that after a typed key (a letter, space, backspace or enter) does nothing, so a thumb that misses the comma or the spacebar mid-word no longer changes the language. Holding 🌐 still opens the picker. Hidden while the key is hidden. See [Switching languages](/languages/switching/#ignoring-a--tap-right-after-typing).
+
+See [Switching languages](/languages/switching/#using-the-globe-key) and [Opening the emoji panel](/emoji/picker/) for what each toggle changes in daily use.
+
+## Details & edge cases
+
+- **Both emoji-key toggles sit out the expanded tablet grid.** A tablet-width grid draws a real emoji key of its own, so applying either toggle there would give you two, and turning the globe into an emoji key would take language switching off the board entirely. On that grid the keyboard ignores both switches, whatever they say here.
+- **Bottom padding goes a lot higher than it looks like it needs to.** The slider runs to 160 dp because the inline **Resize** tool drives the same value, and dragging the keyboard well up the screen has to land somewhere.
+- **Per-screen sizing has no "folded" shape.** Portrait itself is the base folded size. "Unfolded" is decided live by screen width rather than a fold sensor, so it can flip mid-session on a foldable device.
+- **"Type native digits in" is not the digit-glyph picker.** Which glyphs a language's digits use (Latin, Arabic-Indic, Bengali, Devanagari and so on) is set per language under [Languages](/languages/overview/). This screen only controls where the resulting glyphs get committed.
+- **Bottom row height's 0 value reads as "Follow keys," not "0 dp."** It's the default, and it means the space/enter row matches the letter-key height exactly.
+- **Bottom padding's default depends on your Android version and navigation mode.** It's 32 dp on Android 15 and up with gesture navigation, where the IME window draws behind the gesture bar and the system's hide-keyboard and switch-keyboard buttons, and 8 dp with three-button navigation or on older versions. A phone that hides the gesture line counts as gesture navigation here. While the padding is automatic, the keys also never sit under the system's keyboard bar: where it would cover them, the padding grows to clear it. A padding you set yourself is kept as set, even if the bar's buttons then sit beside the bottom row's keys.
+- **Hide the system keyboard bar needs Android 16.** With gesture navigation, Android draws a bar under the keyboard with a hide-keyboard chevron and a switch-keyboard button. Android 16 is the first version that lets a keyboard ask for that bar to go, so the switch is greyed out on older versions. It is greyed out as well with three-button navigation, and on a build that draws the bar into the system navigation bar, because no keyboard can remove it there. With it gone, Back hides the keyboard, the 🌐 key changes keyboards, and the keys move down into the bar's space while still clearing the gesture handle. Automatic Bottom padding drops to 8 dp then; set it lower still if you want the space bar nearer the edge.
+- **Full-height keyboard window.** Since 0.6.6 the keyboard's window covers the whole screen, with the keys at its bottom and the rest see-through, so a change of keyboard height (selection mode's row, a panel's height bar, a tool opening) redraws in place. Before, each change resized the window, and some phones showed a stale frame or the app's own toolbar for a moment. Up to 0.6.7, hiding the keyboard shrank that window back to the keyboard's height while some phones were still sliding it away, so the keys flashed at the top of the screen or jumped up before they vanished. In landscape the same shrink hit Android's full-screen text box, which left a pale copy of the keyboard and the white box half-way down a game for a moment. The window now keeps its size until the keyboard is gone. HarmonyOS 4.2 on a Huawei nova 9 showed the jump too, so the switch starts out off on Huawei phones. If the keys still jump when the keyboard hides on your phone, turn it off and the window is as tall as the keyboard again. Turn it off as well if an app in a floating (small) window gets squashed to a sliver at the top of the screen whenever the keyboard opens: HarmonyOS moves such a window clear of the keyboard's whole window, the see-through part included. **Key press › Key popup › Space above the keyboard** does the same on a smaller scale, so turn that off too. The full-height window costs memory as well: its drawing buffers are the size of the screen, about 10 MB each on a 1080 × 2400 phone with two or three of them kept, where a window as tall as the keyboard needs about 4 MB each. So if the keyboard doesn't flicker on your phone with the switch off, turning it off saves some 13 to 20 MB while the keyboard is up.
+- **Per-screen overrides don't reset one field at a time.** **Follow portrait again** clears a whole shape instead. **Characters that go back** has no restore button either, since it's a plain text field: empty it and the built-in `!?.,;:` comes back. Everything else on this screen has the usual [per-setting restore button](/reference/settings/#putting-one-setting-back).
+- **No build differences.** Every control on this screen behaves the same in every build.
+
+## Related pages
+
+- [Size, position & one-handed use](/typing/size-position/): the full guide to Size & position, per-screen sizing, one-handed mode, split and floating, with screenshots of each in action.
+- [Key basics](/typing/basics/#number-row-and-numerals): the Number row and Numerals groups, explained alongside the rest of everyday typing.
+- [Switching languages](/languages/switching/#using-the-globe-key) and [Opening the emoji panel](/emoji/picker/): what the two Bottom-row keys toggles change.
+- [Appearance settings](/reference/settings/appearance/): **Key label font size**, the same field this screen's per-screen **Font size** override adjusts.
+- [Accessibility](/reference/settings/accessibility/): the **Key size & spacing** shortcut that also opens this screen, plus its own touch and vision accommodations.

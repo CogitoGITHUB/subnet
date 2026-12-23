@@ -1,0 +1,867 @@
+* Theme Engine :EMACS_MECHANISM:S0:
+:PROPERTIES:
+:ID:       205f6671-ec49-47eb-8052-971eed153d5f
+:MM_PARENT: none
+:MM_ORDER:  16.2
+:END:
+
+
+#+begin_src emacs-lisp
+(defvar theme-preset-overrides-faint
+  '((bg-completion       bg-inactive)
+    (bg-hl-line          bg-dim)
+    (bg-paren-match      bg-cyan-subtle)
+    (bg-region           bg-active)
+
+    (bg-mode-line-active        bg-inactive)
+    (border-mode-line-active    fg-dim)
+    (bg-mode-line-inactive      bg-dim)
+    (border-mode-line-inactive  bg-active)
+
+    (bg-tab-bar      bg-inactive)
+    (bg-tab-current  bg-main)
+    (bg-tab-other    bg-active)
+
+    (fringe unspecified)
+    (builtin maroon)
+    (comment fg-dim)
+    (constant blue-faint)
+    (docstring fg-alt)
+    (docmarkup magenta-faint)
+    (fnname pink)
+    (keyword indigo)
+    (preprocessor rust)
+    (string slate)
+    (type cyan-faint)
+    (variable cyan-faint)
+    (rx-construct gold)
+    (rx-backslash olive)
+
+    (underline-err red-faint)
+    (underline-warning yellow-faint)
+    (underline-note cyan-faint)
+
+    (bg-button-active bg-main)
+    (fg-button-active fg-main)
+    (bg-button-inactive bg-inactive)
+    (fg-button-inactive "gray50")
+
+    (date-common cyan-faint)
+    (date-deadline red-faint)
+    (date-event fg-alt)
+    (date-holiday magenta)
+    (date-scheduled yellow-faint)
+    (date-weekday fg-dim)
+    (date-weekend fg-dim)
+
+    (name maroon)
+    (identifier fg-dim)
+
+    (fg-line-number-active fg-main)
+    (fg-line-number-inactive "gray50")
+    (bg-line-number-active unspecified)
+    (bg-line-number-inactive unspecified)
+
+    (fg-link blue-faint)
+    (bg-link unspecified)
+    (underline-link bg-active)
+
+    (fg-link-symbolic cyan-faint)
+    (bg-link-symbolic unspecified)
+    (underline-link-symbolic bg-active)
+
+    (fg-link-visited magenta-faint)
+    (bg-link-visited unspecified)
+    (underline-link-visited bg-active)
+
+    (mail-cite-0 cyan-faint)
+    (mail-cite-1 yellow-faint)
+    (mail-cite-2 green-faint)
+    (mail-cite-3 red-faint)
+    (mail-part olive)
+    (mail-recipient indigo)
+    (mail-subject maroon)
+    (mail-other slate)
+
+    (fg-prompt cyan-faint)
+
+    (fg-prose-code olive)
+    (fg-prose-macro indigo)
+    (fg-prose-verbatim maroon)
+
+    (prose-done green-faint)
+    (prose-tag rust)
+    (prose-todo red-faint)
+
+    (rainbow-0 fg-main)
+    (rainbow-1 magenta)
+    (rainbow-2 cyan)
+    (rainbow-3 red-faint)
+    (rainbow-4 yellow-faint)
+    (rainbow-5 magenta-cooler)
+    (rainbow-6 green)
+    (rainbow-7 blue-warmer)
+    (rainbow-8 magenta-faint))
+  "Preset for palette overrides with faint coloration.
+
+This changes many parts of the theme to make them look less
+colorful/intense.  Grays are toned down, gray backgrounds are
+removed from some contexts, and almost all accent colors are
+desaturated.
+
+All the preset overrides the themes provide (including this one):
+
+- `theme-preset-overrides-faint'
+- `theme-preset-overrides-intense'
+- `theme-preset-overrides-cooler'
+- `theme-preset-overrides-warmer'
+
+To set a preset, assign its symbol without a quote as the value
+of the `palette-common-overrides' or as the value of
+theme-specific options such as `palette-light-overrides'.
+
+For overriding named colors and/or semantic color mappings read
+")
+
+(defvar theme-preset-overrides-intense
+  '((bg-region bg-cyan-intense)
+
+    (bg-completion       bg-cyan-subtle)
+    (bg-hover            bg-yellow-intense)
+    (bg-hover-secondary  bg-magenta-intense)
+    (bg-hl-line          bg-cyan-subtle)
+
+    (bg-mode-line-active      bg-blue-subtle)
+    (fg-mode-line-active      fg-main)
+    (border-mode-line-active  blue-intense)
+
+    (fringe bg-inactive)
+    (comment red-faint)
+
+    (date-common cyan)
+    (date-deadline red)
+    (date-event blue)
+    (date-holiday magenta-warmer)
+    (date-now blue-faint)
+    (date-range blue)
+    (date-scheduled yellow-warmer)
+    (date-weekday fg-main)
+    (date-weekend red-faint)
+
+    (keybind blue-intense)
+
+    (mail-cite-0 blue)
+    (mail-cite-1 yellow-cooler)
+    (mail-cite-2 green-warmer)
+    (mail-cite-3 magenta)
+    (mail-part cyan)
+    (mail-recipient magenta-cooler)
+    (mail-subject red-warmer)
+    (mail-other cyan-cooler)
+
+    (fg-prompt blue-intense)
+
+    (bg-prose-block-delimiter bg-dim)
+    (fg-prose-block-delimiter red-faint)
+    (prose-done green-intense)
+    (prose-metadata magenta-faint)
+    (prose-metadata-value blue-cooler)
+    (prose-table blue)
+    (prose-todo red-intense)
+
+    (fg-heading-0 blue-cooler)
+    (fg-heading-1 magenta-cooler)
+    (fg-heading-2 magenta-warmer)
+    (fg-heading-3 blue)
+    (fg-heading-4 cyan)
+    (fg-heading-5 green-warmer)
+    (fg-heading-6 yellow)
+    (fg-heading-7 red)
+    (fg-heading-8 magenta)
+
+    (bg-heading-0 unspecified)
+    (bg-heading-1 bg-magenta-nuanced)
+    (bg-heading-2 bg-red-nuanced)
+    (bg-heading-3 bg-blue-nuanced)
+    (bg-heading-4 bg-cyan-nuanced)
+    (bg-heading-5 bg-green-nuanced)
+    (bg-heading-6 bg-yellow-nuanced)
+    (bg-heading-7 bg-red-nuanced)
+    (bg-heading-8 bg-magenta-nuanced)
+
+    (overline-heading-0 unspecified)
+    (overline-heading-1 magenta-cooler)
+    (overline-heading-2 magenta-warmer)
+    (overline-heading-3 blue)
+    (overline-heading-4 cyan)
+    (overline-heading-5 green)
+    (overline-heading-6 yellow-cooler)
+    (overline-heading-7 red-cooler)
+    (overline-heading-8 magenta))
+  "Preset for palette overrides with intense coloration.
+
+This changes many parts of the theme to make them look more
+colorful/intense.  Many background colors are accented and
+coloration is increased to pop out more.
+
+All the preset overrides the themes provide (including this one):
+
+- `theme-preset-overrides-faint'
+- `theme-preset-overrides-intense'
+- `theme-preset-overrides-cooler'
+- `theme-preset-overrides-warmer'
+
+To set a preset, assign its symbol without a quote as the value
+of the `palette-common-overrides' or as the value of
+theme-specific options such as `palette-light-overrides'.
+
+For overriding named colors and/or semantic color mappings read
+")
+
+(defvar theme-preset-overrides-cooler
+  '((fg-prompt blue-cooler)
+
+    (builtin magenta-faint)
+    (constant blue-cooler)
+    (fnname cyan-cooler)
+    (keyword magenta-cooler)
+    (preprocessor blue)
+    (string blue-warmer)
+    (type green-cooler)
+    (variable cyan)
+    (rx-construct blue-cooler)
+    (rx-backslash red)
+
+    (name blue-warmer)
+    (identifier magenta-faint)
+
+    (date-deadline magenta-cooler)
+    (date-scheduled yellow-cooler)
+    (date-weekday blue-faint)
+    (date-weekend red-faint)
+
+    (mail-cite-0 blue-faint)
+    (mail-cite-1 cyan-cooler)
+    (mail-cite-2 magenta-faint)
+    (mail-cite-3 yellow-cooler)
+    (mail-part cyan)
+    (mail-recipient blue-warmer)
+    (mail-subject magenta-cooler)
+    (mail-other blue)
+
+    (prose-tag fg-dim)
+    (fg-prose-verbatim blue-cooler))
+  "Preset of palette overrides with cooler colors.
+
+This changes parts of the palette to use more blue and
+blue-tinted colors.
+
+All the preset overrides the themes provide (including this one):
+
+- `theme-preset-overrides-faint'
+- `theme-preset-overrides-intense'
+- `theme-preset-overrides-cooler'
+- `theme-preset-overrides-warmer'
+
+To set a preset, assign its symbol without a quote as the value
+of the `palette-common-overrides' or as the value of
+theme-specific options such as `palette-light-overrides'.
+
+For overriding named colors and/or semantic color mappings read
+")
+
+(defvar theme-preset-overrides-warmer
+  '((fg-prompt magenta-warmer)
+
+    (builtin magenta)
+    (constant blue-warmer)
+    (fnname magenta-cooler)
+    (keyword magenta-warmer)
+    (preprocessor red-cooler)
+    (string green-warmer)
+    (type cyan-cooler)
+    (variable cyan)
+    (rx-construct blue-cooler)
+    (rx-backslash red-warmer)
+
+    (name blue-warmer)
+    (identifier magenta)
+    (keybind magenta-warmer)
+
+    (accent-0 magenta-warmer)
+    (accent-1 cyan)
+    (accent-2 blue-warmer)
+    (accent-3 red-cooler)
+
+    (date-common cyan-cooler)
+    (date-holiday magenta-warmer)
+
+    (mail-cite-0 magenta-faint)
+    (mail-cite-1 cyan-cooler)
+    (mail-cite-2 green-warmer)
+    (mail-cite-3 red-faint)
+    (mail-part cyan)
+    (mail-recipient magenta)
+    (mail-subject blue-warmer)
+    (mail-other magenta-warmer)
+
+    (fg-prose-macro red-cooler)
+    (prose-tag fg-dim))
+  "Preset of palette overrides with warmer colors.
+
+This changes many parts of the theme to use warmer colors,
+including green and yellow.
+
+All the preset overrides the themes provide (including this one):
+
+- `theme-preset-overrides-faint'
+- `theme-preset-overrides-intense'
+- `theme-preset-overrides-cooler'
+- `theme-preset-overrides-warmer'
+
+To set a preset, assign its symbol without a quote as the value
+of the `palette-common-overrides' or as the value of
+theme-specific options such as `palette-light-overrides'.
+
+For overriding named colors and/or semantic color mappings read
+")
+
+
+
+;;;; Helper functions for theme setup
+
+(defvar theme--hex-regexp
+  (concat
+   "\\`#"
+   "\\(?:[[:xdigit:]]\\{3\\}"
+   "\\|"
+   "[[:xdigit:]]\\{6\\}\\)"
+   "\\'")
+  "Regular expression to match a color in hexadecimal RGB notation.")
+
+(defun theme--color-hex-p (color)
+  "Return non-nil if COLOR is hexadecimal RGB."
+  (and (stringp color) (string-match-p theme--hex-regexp color)))
+
+(defun theme--hex-or-name-to-rgb (color)
+  "Convert COLOR to a list of normalized RGB values.
+COLOR can be a hexadecimal RGB value like #123456 or a named color
+like those produced by `list-colors-display'."
+  (cond
+   ((theme--color-hex-p color)
+    (when-let* ((spec (color-values-from-color-spec color)))
+      (mapcar (lambda (x) (/ x 65535.0)) spec)))
+   ((color-name-to-rgb color))
+   (t
+    (error "The color `%s' cannot be resolved" color))))
+
+;; This is the WCAG formula: https://www.w3.org/TR/WCAG20-TECHS/G18.html
+(defun theme--wcag-contribution (channel weight)
+  "Return the CHANNEL contribution to overall luminance given WEIGHT."
+  (* weight
+     (if (<= channel 0.03928)
+         (/ channel 12.92)
+       (expt (/ (+ channel 0.055) 1.055) 2.4))))
+
+(defun theme-wcag-formula (color)
+  "Get WCAG value of color value COLOR.
+The value is defined in hexadecimal RGB notation, such #123456, or
+as a named color like those of `list-colors-display'."
+  (when-let* ((channels (theme--hex-or-name-to-rgb color)))
+    (let ((weights '(0.2126 0.7152 0.0722))
+          (contribution nil))
+      (while channels
+        (push (theme--wcag-contribution (pop channels) (pop weights)) contribution))
+      (apply #'+ contribution))))
+
+;;;###autoload
+(defun theme-contrast (color-1 color-2)
+  "Measure WCAG contrast ratio between COLOR-1 and COLOR-2.
+Color values are of the form accepted by `theme-wcag-formula'."
+  (if-let* ((hex1-weight (theme-wcag-formula color-1))
+            (hex2-weight (theme-wcag-formula color-2)))
+      (let ((contrast (/ (+ hex1-weight 0.05) (+ hex2-weight 0.05))))
+        (max contrast (/ contrast)))
+    (error "Both `%s' and `%s' must be valid hexadecimal RGB or named colors" color-1 color-2)))
+
+(defun theme--color-eight-to-six-digits (hex-color)
+  "Reduce representation of hexadecimal RGB HEX-COLOR from eight to six digits.
+If HEX-COLOR is three or six digits, then return it as is."
+  (if (theme--color-hex-p hex-color)
+      hex-color
+    (let* ((color-no-hash (substring hex-color 1))
+           (triplets (seq-split color-no-hash 4))
+           (triplets-shortened (mapcar
+                                (lambda (string)
+                                  (substring string 0 2))
+                                triplets)))
+      (concat "#" (string-join triplets-shortened)))))
+
+(defun theme-adjust-value (color percentage)
+  "Adjust value of COLOR by PERCENTAGE.
+COLOR is either a hexadecimal RGB string or a named color."
+  (when-let* ((rgb (theme--hex-or-name-to-rgb color)))
+    (pcase-let* ((`(,r ,g ,b) rgb)
+                 (`(,h ,s ,l) (color-rgb-to-hsl r g b))
+                 (adjusted (color-lighten-hsl h s l percentage))
+                 (adjusted-rgb (apply #'color-hsl-to-rgb adjusted))
+                 (value (apply #'color-rgb-to-hex adjusted-rgb)))
+      (theme--color-eight-to-six-digits value))))
+
+(defvar theme-registered-items nil
+  "List of defined themes.
+This list is instantiated by the `theme-theme' macro.  Themes
+that build on top of another theme but cannot use that macro
+must define theme properties to include those that the macro specifies.
+
+Also see `theme-get-themes'.")
+
+(defvar theme--activated-themes nil
+  "List of themes that `theme-activate' operated on.")
+
+;;;###autoload
+(defun theme-activate (theme)
+  "Load THEME if neeeded, so that it can be used by other commands."
+  ;; If it is already in the `theme--activated-themes', then we
+  ;; have already processed it.
+  (unless (memq theme theme--activated-themes)
+    (let ((properties (get theme 'theme-properties)))
+      ;; If it has no properties, then we need to load it so that
+      ;; those are reified.
+      (if (null properties)
+          (progn
+            (push theme theme--activated-themes)
+            (load-theme theme t t))
+        (let ((core-palette (plist-get properties :theme-core-palette))
+              (user-palette (plist-get properties :theme-user-palette)))
+          ;; If its core palette is void or nil, then we need to load it.
+          ;; Same if its user palette is void, but it is okay if that
+          ;; one is nil.
+          (unless (and (boundp core-palette)
+                       core-palette
+                       (boundp user-palette))
+            (push theme theme--activated-themes)
+            (load-theme theme t t)))))))
+
+(defun theme--belongs-to-family-p (theme family)
+  "Return non-nil if THEME has FAMILY property."
+  (when-let* ((properties (get theme 'theme-properties))
+              (theme-family (plist-get properties :family)))
+    (eq theme-family family)))
+
+(defun theme-get-all-known-themes (&optional theme-family)
+  "Return all known themes or derivatives, enabling them if needed.
+With optional THEME-FAMILY, operate only on the themes whose :family
+property is that.  Else consider the themes as well as all their
+derivatives.
+
+Also see `theme-sort'."
+  (let ((themes (pcase theme-family
+                  ('cyberdeck theme-items)
+                  ((pred identity) theme-registered-items)
+                  (_ (seq-union theme-items theme-registered-items)))))
+    (if theme-family
+        (seq-filter
+         (lambda (theme)
+           (theme--belongs-to-family-p theme theme-family))
+         themes)
+      themes)))
+
+(defun theme--background-p (theme background-mode)
+  "Return non-nil if THEME has BACKGROUND-MODE :background-mode property."
+  (when-let* ((properties (get theme 'theme-properties))
+              (background (plist-get properties :background-mode)))
+    (eq background background-mode)))
+
+(defun theme-sort (themes background-mode)
+  "Reorder THEMES so that those with BACKGROUND-MODE come first.
+BACKGROUND-MODE is either `dark' or `light'."
+  (unless (memq background-mode '(dark light))
+    (error "The BACKGROUND-MODE can be either `dark' or `light'"))
+  (sort
+   themes
+   (lambda (theme1 theme2)
+     (and (theme--background-p theme1 background-mode)
+          (theme--background-p theme2 (if (eq background-mode 'dark) 'light 'dark))))))
+
+(cl-defgeneric theme-get-themes ()
+  "Return a list of all themes with the `cyberdeck' :family property.
+Use `theme-sort' to sort by light and then dark background."
+  (if-let* ((themes (theme-get-all-known-themes 'cyberdeck))
+            (sorted-themes (theme-sort themes 'light)))
+      sorted-themes
+    theme-items))
+
+(defun theme-known-p (themes)
+  "Return THEMES if they are among `theme-get-themes' else nil.
+THEMES is either a list of symbols, like `theme-items' or a
+symbol.
+
+With optional SHOW-ERROR, throw an error instead of returning nil."
+  (let ((known-themes (theme-get-all-known-themes)))
+    (cond
+     ((symbolp themes)
+      (memq themes known-themes))
+     ((listp themes)
+      (when (seq-every-p (lambda (theme) (memq theme known-themes)) themes)
+        themes))
+     (t
+      (error "Themes `%S' is not a symbol or a list of symbols" themes)))))
+
+(defun theme--family-theme-p (theme)
+  "Return non-nil if THEME has a :theme-core-palette property."
+  (when-let* ((properties (get theme 'theme-properties))
+              (core (plist-get properties :theme-core-palette)))
+    theme))
+
+(defun theme-get-current-theme ()
+  "Return currently enabled theme.
+More specifically, return the first of the currently enabled family
+themes among the `custom-enabled-themes'.
+
+Assume that a theme has a `theme-properties' entry of
+`:theme-core-palette'."
+  (seq-find #'theme--family-theme-p custom-enabled-themes))
+
+(defun theme--get-theme-palette-subr (theme with-overrides with-user-palette)
+  "Get THEME palette without `theme-known-p'.
+WITH-OVERRIDES and WITH-USER-PALETTE are described in
+`theme-get-theme-palette'.
+
+If THEME does not have at least a `:theme-core-palette' among its
+`theme-properties', return nil.
+
+Else return (append OVERRIDES USER CORE)."
+  (when-let* ((properties (get theme 'theme-properties))
+              (core-palette-name (plist-get properties :theme-core-palette)))
+    ;; If the palette variable hasn't been loaded into memory yet, load the theme silently
+    (unless (boundp core-palette-name)
+      (load-theme theme t t))
+    (when (boundp core-palette-name)
+      (let* ((core-palette (symbol-value core-palette-name))
+             (user-palette-name (plist-get properties :theme-user-palette))
+             (user-palette (when (and with-user-palette
+                                      user-palette-name
+                                      (boundp user-palette-name))
+                             (symbol-value user-palette-name)))
+             (overrides-palette-name (plist-get properties :theme-overrides-palette))
+             (overrides-palette (when (and with-overrides
+                                           overrides-palette-name
+                                           (boundp overrides-palette-name))
+                                  (symbol-value overrides-palette-name)))
+             (all-overrides (when with-overrides
+                              (append overrides-palette palette-common-overrides))))
+        (append all-overrides user-palette core-palette)))))
+
+(defun theme-get-theme-palette (&optional theme with-overrides with-user-palette)
+  "Return palette value of active `theme-get-themes' THEME.
+If THEME is nil, use the return value of
+`theme-get-current-theme'.  With WITH-OVERRIDES, include all
+overrides in the combined palette.  With WITH-USER-PALETTE do the same
+for the user-defined palette extension.
+
+If THEME is unknown, return nil.  Else return (append OVERRIDES USER CORE)."
+  (theme--get-theme-palette-subr (or theme (theme-get-current-theme)) with-overrides with-user-palette))
+
+(defun theme--disable-themes (themes)
+  "Disable THEMES per `theme-disable-other-themes'."
+  (mapc
+   #'disable-theme
+   (if theme-disable-other-themes
+       themes
+     (seq-filter #'theme--family-theme-p themes))))
+
+(defun theme--get-color-schemes ()
+  "Return `custom-enabled-themes' of :kind `color-scheme'."
+  (seq-filter
+   (lambda (theme)
+     (eq (plist-get (get theme 'theme-properties) :kind) 'color-scheme))
+   custom-enabled-themes))
+
+(defun theme-load-theme (theme &optional hook)
+  "Load THEME while disabling other themes.
+
+Which themes are disabled is determined by the user option
+`theme-disable-other-themes'.
+
+Run the `cyberdeck-after-load-theme-hook' as the final step
+after loading the THEME.  If HOOK, then call that instead.
+
+Return THEME."
+  (load-theme theme :no-confirm)
+  (theme--disable-themes (remq theme (theme--get-color-schemes)))
+  (run-hooks (or hook 'cyberdeck-after-load-theme-hook))
+  theme)
+
+(define-obsolete-function-alias
+  'theme--retrieve-palette-value
+  'theme-retrieve-palette-value
+  "5.3.0")
+
+(defun theme-retrieve-palette-value (color palette)
+  "Return COLOR from PALETTE.
+Use recursion until COLOR is retrieved as a string.  Refrain from
+doing so if the value of COLOR is not a key in the PALETTE.
+
+Return `unspecified' if the value of COLOR cannot be determined.
+This symbol is accepted by faces and is thus harmless.
+
+This function is used in the macro `theme-theme'"
+  (let ((value (car (alist-get color palette))))
+    (cond
+     ((or (stringp value)
+          (eq value 'unspecified))
+      value)
+     ((and (symbolp value)
+           value)
+      (theme-retrieve-palette-value value palette))
+     (t
+      'unspecified))))
+
+;; NOTE 2025-09-29: We keep THEME at that position for backward-compatibility.
+(defun theme-get-color-value (color &optional with-overrides theme)
+  "Return color value of named COLOR for current theme.
+
+COLOR is a symbol that represents a named color entry in the
+palette.
+
+If the value is the name of another color entry in the
+palette (so a mapping), recur until you find the underlying color
+value.
+
+With optional WITH-OVERRIDES as a non-nil value, include palette
+overrides.  Else use the default palette.
+
+With optional THEME among `theme-get-themes', use the palette of
+that item.  Else use the current theme.
+
+If COLOR is not present in the palette, return the `unspecified'
+symbol, which is safe when used as a face attribute's value."
+  (when theme
+    (theme-activate theme))
+  (if-let* ((palette (theme-get-theme-palette theme with-overrides :with-user-palette))
+            (value (theme-retrieve-palette-value color palette)))
+      value
+    'unspecified))
+
+;;;; Commands
+
+;;;;; Select a theme with completion
+
+(defvar theme--select-theme-history nil
+  "Minibuffer history of `theme-select-prompt'.")
+
+(defun theme--annotate-theme (theme)
+  "Return description of THEME ."
+  (when-let* ((symbol (intern-soft theme))
+              (properties (get symbol 'theme-properties))
+              (doc-string (or (get symbol 'theme-documentation)
+                              (plist-get properties :theme-documentation))))
+    (format " %s"
+            (propertize (concat "-- " (car (split-string doc-string "\\.")))
+                        'face 'completions-annotations))))
+
+(defun theme--group-themes (theme transform)
+  "Group THEME by its background for minibuffer completion.
+If TRANSFORM is non-nil, return THEME as-is."
+  (let ((symbol (intern-soft theme)))
+    (cond
+     (transform
+      theme)
+     ((eq symbol (theme-get-current-theme))
+      "Current")
+     ((when-let* ((properties (get symbol 'theme-properties))
+                  (background (plist-get properties :background-mode)))
+        (capitalize (format "%s" background)))))))
+
+(defun theme--display-sort (themes)
+  "Put the current theme before other THEMES for minibuffer completion."
+  (let* ((current (theme-get-current-theme))
+         (current-theme-p (lambda (theme) (eq (intern-soft theme) current))))
+    (nconc
+     (seq-filter current-theme-p themes)
+     (seq-remove current-theme-p themes))))
+
+(defun theme--completion-table (themes)
+  "Pass appropriate metadata to THEMES for minibuffer completion."
+  (lambda (string pred action)
+    (if (eq action 'metadata)
+        (list 'metadata
+              (cons 'category 'theme)
+              (cons 'annotation-function #'theme--annotate-theme)
+              (cons 'group-function #'theme--group-themes)
+              (cons 'display-sort-function #'theme--display-sort))
+      (complete-with-action action themes string pred))))
+
+(defun theme-select-prompt (&optional prompt background-mode)
+  "Minibuffer prompt to select a theme.
+With optional PROMPT string, use it as the first argument of
+`format-prompt'.  Else use a generic prompt.
+
+With optional BACKGROUND-MODE as either `dark' or `light' limit the
+themes accordingly."
+  (intern
+   (completing-read
+    (format-prompt (or prompt "Select theme") nil)
+    (theme--completion-table
+     (if background-mode
+         (theme-filter-by-background-mode
+          (theme-get-themes)
+          background-mode)
+       (theme-get-themes)))
+    nil t nil
+    'theme--select-theme-history)))
+
+;;;###autoload
+(defun theme-select (theme)
+  "Load a theme THEME using minibuffer completion.
+With optional prefix argument, prompt to limit the set of themes to
+either dark or light variants.
+
+Run `cyberdeck-after-load-theme-hook' after loading the theme.
+Disable other themes per `theme-disable-other-themes'."
+  (interactive
+   (list
+    (if current-prefix-arg
+        (theme-select-prompt nil (theme-background-mode-prompt))
+      (theme-select-prompt))))
+  (theme-load-theme theme))
+
+;;;###autoload
+(defun theme-select-dark (theme)
+  "Like `theme-select' for a dark THEME."
+  (interactive (list (theme-select-prompt nil 'dark)))
+  (theme-load-theme theme))
+
+;;;###autoload
+(defun theme-select-light (theme)
+  "Like `theme-select' for a light THEME."
+  (interactive (list (theme-select-prompt nil 'light)))
+  (theme-load-theme theme))
+
+;;;;; Toggle between two themes
+
+;;;###autoload
+(defun theme-toggle ()
+  "Toggle between the two `theme-to-toggle'.
+If `theme-to-toggle' does not specify two themes,
+prompt with completion for a theme among our collection (this is
+practically the same as the `theme-select' command).
+
+Run `cyberdeck-after-load-theme-hook' after loading the theme.
+Disable other themes per `theme-disable-other-themes'."
+  (declare (interactive-only t))
+  (interactive)
+  (if-let* ((themes (theme-known-p theme-to-toggle))
+            (one (car themes))
+            (two (cadr themes)))
+      (theme-load-theme (if (eq (theme-get-current-theme) one) two one))
+    (theme-load-theme (theme-select-prompt "No two valid themes to toggle; select other"))))
+
+;;;;; Rotate through a list of themes
+
+(defun theme-rotate-subr (themes &optional reverse)
+  "Return a new theme for `theme-rotate'.
+The theme is the next among THEMES if it is possible to rotate to it.
+When REVERSE is non-nil, move to the left, else to the right."
+  (if-let* ((valid-themes (theme-known-p themes)))
+      (if-let* ((index (or (seq-position valid-themes (theme-get-current-theme)) -1))
+                (offset (mod
+                         (if reverse (1- index) (1+ index))
+                         (length valid-themes)))
+                (new-theme (nth offset valid-themes)))
+          new-theme
+        (theme-select-prompt "Cannot determine next rotation; select other"))
+    (theme-select-prompt "No valid theme to rotate; select other")))
+
+;;;###autoload
+(defun theme-rotate (themes &optional reverse)
+  "Rotate to the next theme among THEMES.
+When called interactively THEMES is the value of `theme-to-rotate'
+and REVERSE is the prefix argument.
+
+If the current theme is already the next in line, then move to the one
+after.  The rotation is performed rightwards if REVERSE is nil (the
+default), and leftwards if REVERSE is non-nil.  Perform the rotation
+such that the current element in the list becomes the last.  Do not
+modify THEMES in the process."
+  (interactive
+   (list
+    (or theme-to-rotate (theme-get-themes))
+    current-prefix-arg))
+  (let ((theme (theme-rotate-subr themes reverse)))
+    (message "Rotating to `%s'" theme)
+    (theme-load-theme theme)))
+
+;;;;; Load a random theme
+
+(defun theme-filter-by-background-mode (themes background-mode)
+  "Return list of THEMES by BACKGROUND-MODE property.
+BACKGROUND-MODE is the symbol `dark' or `light'.  It corresponds to the
+theme property of :background-mode.  Any other value means to use all
+THEMES."
+  (if background-mode
+      (progn
+        (unless (memq background-mode '(dark light))
+          (error "The BACKGROUND-MODE can be either `dark' or `light'"))
+        (seq-filter
+         (lambda (theme)
+           (theme--background-p theme background-mode))
+         themes))
+    themes))
+
+(defun theme-background-mode-prompt ()
+  "Select `dark' or `light' and return it as a symbol."
+  (intern
+   (cadr
+    (read-multiple-choice
+     "Variant"
+     '((?d "dark" "Load a random dark theme")
+       (?l "light" "Load a random light theme"))
+     "Limit to the dark or light subset of the themes."))))
+
+(defun theme-load-random-subr (background-mode)
+  "Return theme for `theme-load-random' given BACKGROUND-MODE."
+  (let* ((themes (theme-filter-by-background-mode
+                  (theme-get-themes)
+                  background-mode))
+         (current (theme-get-current-theme))
+         (themes-minus-current (delete current (copy-sequence themes))))
+    (or (nth (random (length themes-minus-current)) themes-minus-current)
+        (car themes-minus-current))))
+
+;;;###autoload
+(defun theme-load-random (&optional background-mode)
+  "Load a theme at random, excluding the current one.
+
+With optional BACKGROUND-MODE as a prefix argument, prompt to limit the
+set of themes to either dark or light variants.  When called from Lisp,
+BACKGROUND-MODE is either the `dark' or `light' symbol.
+
+Run `cyberdeck-after-load-theme-hook' after loading a theme."
+  (interactive
+   (list
+    (when current-prefix-arg
+      (theme-background-mode-prompt))))
+  (if-let* ((theme (theme-load-random-subr background-mode)))
+      (progn
+        (message "Loading `%s'" theme)
+        (theme-load-theme theme))
+    (error "Could not find a theme to load at random")))
+
+;;;###autoload
+(defun theme-load-random-dark ()
+  "Load a random dark theme."
+  (declare (interactive-only t))
+  (interactive)
+  (theme-load-random 'dark))
+
+;;;###autoload
+(defun theme-load-random-light ()
+  "Load a random light theme."
+  (declare (interactive-only t))
+  (interactive)
+  (theme-load-random 'light))
+
+;;;;; Preview a theme palette
+#+end_src

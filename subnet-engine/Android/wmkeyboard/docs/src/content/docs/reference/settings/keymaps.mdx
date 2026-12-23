@@ -1,0 +1,262 @@
+---
+title: "Key layouts"
+description: "Every row across the layouts list, the visual editor, and the raw JSON editor, with each control's real default."
+sidebar:
+  order: 11
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+**Key layouts** is where you manage the key grids themselves for every layout you've switched on: which key sits where, what it types, what its long-press alternates are. This page is the field reference for its three screens. For the reasoning behind any of it, and a worked example, see [Custom layouts & the layout editor](/languages/custom-layouts/) instead.
+
+:::note
+Don't confuse this with [Layout & size](/reference/settings/layout/), a different screen (key/row height sliders, number row, split & floating) whose **Your layouts** group is where you open this one from.
+:::
+
+<PhoneFrame caption="The Key layouts screen: your own layouts, the two import rows, and the enabled built-ins.">
+  <Shot id="reference/settings/key-layouts-list" alt="The Key layouts screen: your own layouts, an import row, and the enabled built-ins." />
+</PhoneFrame>
+
+## Managing your layouts
+
+<SettingsPath path="Layout & size / Key layouts" />
+
+<PhoneFrame side caption="Confirming a reset on an edited built-in layout.">
+  <Shot id="reference/settings/key-layouts-delete-confirm" alt="Confirming a reset on an edited built-in layout." />
+</PhoneFrame>
+
+Reach it from the **Key layouts** row in <SettingsPath path="Layout & size / Your layouts" />, or by searching "Key layouts" in settings search. A layout of your own also opens straight in the editor from its row on Layout & size. The screen opens with a one-line caption: a layout types the language it's based on, so a rearranged Bangla grid still uses the Bangla dictionary. Below that sit its groups. The import rows listed with them are on Layout & size, under Your layouts, and the panel layouts have a page of their own at <SettingsPath path="Layout & size / Panel layouts" />:
+
+- **Your layouts**: leads with a **Start a new layout** row ("Begin from an empty grid with the usual rows"), which makes a layout called "My layout" from the default letters grid with every character key blanked out, then opens it. Enter, shift, space and delete are left in place, since re-adding them is nobody's idea of a start. Below that row sits every layout you've made or edited yourself, on or off, each with a switch at the start of its buttons that turns it on or off right there (the last layout on refuses to go off, with a toast). Addon-installed layouts stay out of this group even when enabled. They're grids you installed rather than grids you built here, so they live under [Languages](/languages/switching/) instead. With nothing of your own yet, one row reads "No layouts of your own yet," with "Copy a layout below to start from a grid that already works" underneath.
+- **Secondary layouts**: leads with a **Start a secondary layout** row ("A grid of your own that a key or the Secondary layout tool opens, such as a symbols page or a macro pad"), which makes a layout called "My secondary layout" from three rows of blank keys plus an <KeyCap>ABC</KeyCap> key, then opens it. Below that sits every secondary layout you've made, with the same three trailing buttons. A caption under the group explains that a secondary layout isn't a language and is reached from an "Open a layout" key or the Secondary layout tool. See [Secondary layouts](/languages/custom-layouts/#secondary-layouts).
+- **Import a layout** (on Layout & size): opens a sheet of three sources. **Layout file** opens a file picker for a `.wmlayout.json` file; the other two follow.
+- **Another keyboard** (in the Import a layout sheet): for a layout from another keyboard: FlorisBoard or HeliBoard (`.json` or `.txt`), FUTO (`.yaml`), Samsung Keyboard (`.kcf`) or Multiling O (layout text or a settings export). Subtitle: "Read a layout file from FlorisBoard, HeliBoard, FUTO, Samsung Keyboard (Keys Cafe) or Multiling O." A Multiling O settings export with more than one layout in it opens one dialog that lists them and imports them all, each in the language it was made for. See [Importing from other keyboards](/reference/importing-other-keyboards/) for what survives the conversion.
+- **Input method** (in the Import a layout sheet): for another input method's own data files: a `.cin` table (gcin, OpenVanilla), a Rime schema with its `.dict.yaml` dictionaries, or an m17n `.mim` file. Subtitle: "Read a .cin table, a Rime schema with its dictionaries, or an m17n .mim file. Pick all the files the method needs at the same time." The picker takes several files at once. The result is a layout that types through the method, with a confirm dialog and a **Language** row like the one above. See [Input methods](/reference/importing-other-keyboards/#input-methods-cin-rime-and-m17n).
+- **Built in**: the enabled shipped layouts, only shown at all once at least one is on.
+
+**Built in** is the only filtered group. A shipped layout appears there once you've switched it on under [Languages → Switching](/languages/switching/). Your own layouts are listed whether they're on or off, and that's deliberate. Duplicate and Import both leave their result switched off, so filtering by enabled state made the copy you'd just built vanish the moment you came back to the list. Whether a layout is on is a word in its summary line, not a reason to hide it.
+
+Each row shows the layout's name, then a summary line: on/off state, language, layout name, row and key counts, and how many layers this layout has authored its own copy of, e.g. "On · বাংলা · Bangla · Avro phonetic · 4 rows · 34 keys", plus three trailing icon buttons. A secondary layout's line starts "Secondary layout" instead of an on/off state and a language, and adds "Stays open" when its grid is set to keep itself open:
+
+| Button | What it does |
+|---|---|
+| Export | Writes the layout to a `.wmlayout.json` file you name. Reports "The app saved `<name>`." or "The app could not write that file." |
+| Duplicate | Creates a copy (id `custom_<timestamp>`) and opens it in the editor, but without switching to it. A half-finished copy becoming the live keyboard mid-edit is the situation that could leave you unable to type well enough to undo it. |
+| Delete / Reset | Removes a layout you made, or drops an override on a shipped one. See below. |
+
+Tapping the row itself (not a button) opens the visual editor.
+
+**Import** asks to confirm before adding anything. The dialog is headed `Import <name>?` and reads "The app adds the layout to your layouts. Import and turn on makes it a keyboard you can switch to at once. Import alone leaves it off, and the switch on its row turns it on later." Its two buttons are **Import** and **Import and turn on**; the second enables the layout as it lands, and the confirmation tells you to swipe the spacebar or hold the globe key to reach it. If the file needed automatic repairs to become usable, a bulleted "Changed during the import:" list joins that same dialog. A file that isn't a WM Keyboard layout shows "That file is not a WM Keyboard layout." and no confirm dialog at all. A successful import always gets a fresh `custom_<timestamp>` id, never the id inside the file, and reports "The app imported `<name>`."
+
+**Another keyboard** gets a confirm dialog of its own, because neither FlorisBoard nor HeliBoard states a language in a layout file and a layout stored without one reads back as English. The dialog carries a **Language** row, pre-filled with a guess from the letters on the keys, that opens the same searchable language picker the editor uses. Set it before importing: it decides the dictionary, the autocorrect, the script rules, dictation and how shift behaves.
+
+**Delete or Reset**, depending on which group the row came from:
+
+- On a layout under **Your layouts**, the button is always Delete: `Delete <name>?`, which reads "The app deletes this layout. If the layout is on under Languages, the app turns it off and the keyboard goes back to QWERTY."
+- On a **Built in** row, editing a shipped layout doesn't fork a new one, since your changes are stored as an override under that same built-in id. So the button only appears once there's an override to drop, and it reads Reset instead of Delete: `Reset <name>?`, which reads "The app discards your changes to this built-in layout. The original grid comes back. Nothing else changes." An untouched built-in row has no button here at all.
+
+WM Keyboard ships 4,180 layouts in total: 56 compiled built-ins and 4,124 JSON asset layouts, 862 of which are [converted Keyman keyboards](/languages/keyman/) covering the long tail of languages and scripts. The built-ins are QWERTY plus its English alternates like Dvorak and Colemak, Avro/Khipro/Probhat/Jatiya/BSTI for Bangla, and one-off grids for languages like French, Korean, Russian, Arabic, Greek, Hebrew and Hindi. Only a handful show up here at once, so see [Options](#options) for which ones a fresh install enables.
+
+## Editing a layout
+
+Tap any enabled layout's row to open **Edit layout**. The screen's title is the layout's own name, so you can see which one you're in while you edit. The grid is pinned edge to edge under the title and rendered with your actual theme, key shape and font, and through the same pass the keyboard draws a grid through, so it shows the corner hints, the enter key's icon, the spacebar's language name, the press and hold entries your settings add, and the number row, the Symbols fill row and the arrow keys row whenever [Layout & size](/reference/settings/layout/) has them on. What you edit is what you'll type on. It's always drawn left-to-right whatever your locale, since a key's serialized row order has to match "move right" and "move left" consistently. Keys whose action is "switch layout" or "emoji panel" draw the same monochrome icon the keyboard draws rather than the emoji stored as their label, in the grid and in the reorder dialog alike.
+
+<PhoneFrame side caption="The visual layout editor: the Letters layer, a key selected, and its row action bar.">
+  <Shot id="reference/settings/layout-editor-grid" alt="The visual layout editor: the Letters layer, a key selected, and its row action bar." />
+</PhoneFrame>
+
+### The layout's identity
+
+Four rows sit at the top of **The whole layout**, the group after the layer's rows, and between them they cover everything about the layout that isn't a key. A secondary layout shows only the first two, since it types with the language of whatever layout is under it:
+
+- **Name**: opens a rename dialog. This is the fix for "Probhat copy copy" after a second duplicate.
+- **Theme**: "Inherit the theme that is set" until you pick one. Opens the same theme picker the keyboard modes use, built-ins and your own themes alike, and a Clear button on the row puts it back to inheriting. While the layout is on screen the keyboard draws in that theme, over the one set elsewhere and over an automatic light-and-dark pair. A caption under the group says so whenever a theme is set.
+- **Language**: opens a searchable picker over the whole language registry, and shows "Not set" until one is chosen. It decides the dictionary, autocorrect, script rules, dictation and shift behaviour, so re-language a duplicate here if you rearranged its grid into another language.
+- **Typing method**: a choice, defaulting to **Follow the language**, over every composer the app has (plain keys, dead keys, phonetic, Indic clusters, Hangul, Telex, VNI, romaji, Pinyin, Khipro Classic and Khipro Dark for Bangla, and the rest). Leave it alone unless this layout types the same language a different way, which is the difference between a phonetic grid and a direct grid for one script.
+
+### Layers
+
+A layout has up to nine layers, switchable with a row of chips across the top: Letters, Symbols, Symbols 2, Number, Phone, Date, Time, Date & time, and Fn. The editor opens on Letters. After Fn comes one more chip per panel (Emoji, GIF, Sticker, Clipboard, Text editing, Trackpad, Numpad and, outside the F-Droid build, Handwriting): a panel tab edits this layout's own copy of that panel grid, forked from the shared panel layout on the first change, with a caption saying so until then and a **Use the shared panel** row once it exists. See [Panel layouts](/languages/custom-layouts/#panel-layouts). A secondary layout has one grid and no chips. None of the nine has to be defined. Any layer you leave untouched falls back to the built-in grid for that layer, so a layout that only rearranges letters still gets a working number pad without you drawing three hundred keys yourself. A pencil icon on a chip marks a layer this layout has authored its own copy of. Tap an unauthored chip and a caption explains that changing anything there forks a copy just for this layout. Fn is the one exception. Nothing ships an Fn layer, so there's no built-in to show, and the screen offers an **Add an Fn layer** row instead, which seeds a starting grid (<KeyCap>Esc</KeyCap>, F1–F12, <KeyCap>Tab</KeyCap>, the arrows, Home/End).
+
+On Letters, a **Show as in** row of chips under the layer chips redraws the grid for **Ordinary text** (the default), an **Email address** field or a **Web address** field, with a caption naming what that field changes and how to keep a key as you made it. With an address field selected, tapping the comma or full stop edits [the entries it has in that type of field](/languages/custom-layouts/#the-entries-of-an-address-field).
+
+Undo and redo icon buttons sit under the chips, next to a "The app saves every change" label, because every edit writes immediately. Undo holds up to 30 whole-layout snapshots, for the current session only. They aren't persisted and they aren't diffs: restoring a full snapshot per step is simpler than giving every edit an inverse. Editing one key coalesces into a single undo step for that key rather than one step per keystroke.
+
+Tap a key to select it and open its settings on the page (below). The chips and the grid stay at the top while the page scrolls, except while the keyboard is open for one of the key's text fields: then they step aside so the field and the settings around it have the room, and they come back when the keyboard closes. Selecting also reveals a **row action bar** under them: a "Row N" label, an **Add key** button that adds a key at the end of the row, and icon buttons that duplicate the row and delete it. A row with no keys draws as an **Empty row** cell in the preview; tap it to select the row, then delete it. Delete is disabled once only one row is left. If that row's total key width disagrees with the rest of the layer, a red warning reads "This row is *X* wide. The grid is *Y*.", and under it a **Fit the row to the grid (*Y*)** button scales every key in the row by the same factor until the row lands exactly on the grid. That keeps a row of deliberately mixed key sizes in proportion, which is the difference between it and the key sheet's "Fill the row", which grows one key into the slack. The button only appears while the row and the grid disagree.
+
+Right below that, a **row height** slider covers the selected row specifically: a continuous slider from ×0.4 to ×2.5, then a minus / value / plus stepper, then preset chips at ×0.75, ×1, ×1.25, ×1.5 and ×2. The range is the one the keyboard itself honours, so nothing you can set here gets clamped at typing time. The grid preview draws each row at its own height, so a row you make taller looks taller while you edit it.
+
+The rows for the layer on screen are in a group headed **This layer: *name***:
+
+| Row | What it does |
+|---|---|
+| Add a row | Appends an empty row to the current layer |
+| Reorder rows | Opens a drag-to-reorder dialog, each item labeled "Row N · *X* keys" |
+| Reorder the keys in row N | Only shown once a row with more than one key is selected |
+| Show the shift plane | Redraws every key with its shifted label instead of the primary one, so you can check the shift layer without switching to it |
+| Preview at your key height | A toggle, **default Off**. The preview normally clamps key height so the whole grid fits the screen. On, it draws your real proportions instead, which matters at a tall key height and can push the grid off screen |
+| Theme for the *layer* layer | Opens the theme picker for this one layer, not shown on a secondary layout. "Inherit the theme of the layout" until set; a Clear button on the row puts it back, and an **Edit** button opens a theme you made in the theme editor. A layer's theme beats the layout's |
+| Keep this layer open | A toggle, **default Off**, per layer, shown on every layer except an ordinary layout's Letters. On, the layer stays on screen when the keyboard closes, the app changes or another field takes focus, even across the keyboard being stopped and restarted in the background, until a key or a tool takes you somewhere else. On a panel layout, Back stops closing the panel too, so the navigation bar's ⌄ hides the keyboard instead. Its subtitle carries the warning: make sure the layer has a way off it. Stored as `persistent` on the layer |
+| Show flick arms here | A toggle, per layer and per panel, shown only where the grid has flick keys. Starts at whatever **Show flick arms on keys** says; flipped, that layer draws or hides its flick arms whatever the keyboard-wide setting does. Set back to match the setting, the layer follows it again. Stored as `flickHints` on the layer, absent when it follows |
+| Add tablet keys automatically | A toggle, **default On**, not shown on a secondary layout. Covers the whole layout rather than the current layer, like the JSON row below it. On a tablet it lets the keyboard widen this grid by a column each side and fill the space with Tab, backslash, caps lock, a second shift and the arrows. The widening declines on some grids anyway (flick pads, Braille, Morse, anything with no shift key). There the subtitle says the setting has no effect, though the switch still records your answer in case the layout changes later. Found through settings search, it opens the editor of the layout you are typing on, since the switch is on each layout's editor and not on the Key layouts list. |
+| Stretch short rows on this layout | **From settings** (the default, which follows **Stretch short rows** in [Layout & size](/reference/settings/layout/)), **On** or **Off**, for this layout only. Stored as `fillRows` in the layout's `appearance`, absent when it follows |
+| Corner hints in this layout | **From settings** (the default, which follows [Press and hold hints](/reference/settings/keypress/#press-and-hold-shortcuts)), **Show** or **Hide**. Stored as `cornerHints` on the layout, absent when it follows. One layer can have its own in the JSON |
+| Corner hint source, in this layout | Which character the corners show: **From settings** (the default, which follows [the keyboard-wide row](/reference/settings/keypress/#press-and-hold-shortcuts)), **Press and hold** or **Shift**. Stored as `cornerHintSource` on the layout, absent when it follows. One layer can have its own in the JSON |
+| Repeated hint with Shift on, in this layout | What a corner hint does in this layout when Shift puts the same character on the key: **From settings** (the default, which follows [the keyboard-wide row](/reference/settings/keypress/#press-and-hold-shortcuts)), **Hide it**, **Show the next one** or **Keep it**. Stored as `shiftCornerHintMode` on the layout, absent when it follows. One layer can have its own in the JSON |
+| Edit as JSON | Opens [Layout JSON](#the-raw-json-editor) for this same layout |
+| Reset this layer | Only shown once the current layer is authored. Drops it back to the built-in grid |
+
+#### The rows around the grid
+
+The keyboard draws one row above the grid rather than in it: the **number row**. On Letters and Symbols it holds the digits; on Symbols 2 it holds arrows and comparison signs (`← → ↑ ↓ ± ∞ ≈ ≠ ≤ ≥`). While the number row is on, the Symbols layer also gives up its own digit row, which would be a second copy directly under it, and shows `= \ < > [ ] { } | ~` there instead.
+
+With **Arrow keys row** on, the keyboard also draws a row under the grid (or above it, with **Arrow keys on top**), which holds the four arrows in the order the setting gives them.
+
+A layer that has no row of its own draws the keyboard-wide one: **Number row keys** and **Arrow keys row keys** in [Layout & size](/reference/settings/layout/#number-row) set those once for every layout. The preview shows them too, and the first change to a key here copies that row into this layer, which from then on keeps its own.
+
+None of these rows is part of the grid, but the preview draws each where the keyboard does, whenever the setting that shows it is on: the number row above Letters, Symbols, Symbols 2 and an authored Fn layer (on the symbols pages only with **Number row in symbols** on), the **row in place of the digits** as the first row of Symbols (only while that layer's first row is the digits), and the arrow keys row under all four. Tap a key on one to edit it with the same settings as any key, and hold and drag a key to move it along its row. A key can't be dragged between one of these rows and the grid. Selecting a key on one shows a group for its row, with **Add a key to this row** and, once the row is your own, **Use the standard row**. The first change stores the row in this layer: `numberRow`, `fillRow` for the Symbols stand-in, and `arrowRow` for the arrow keys row, which can hold any key, such as Word left or a second Shift.
+
+A closing caption sits under the whole screen, and which one you get depends on the layout. A layout that isn't switched on yet gets "Your changes here do not affect typing until you turn the layout on under Languages." A secondary layout gets "This layout is live as soon as a key or the Secondary layout tool opens it. It does not appear under Languages." A layout that *is* on gets the opposite. It's live while you edit it, so your changes reach typing straight away, and the caption adds that the keyboard puts a delete, space or enter key back if you remove the last one.
+
+### A key's settings
+
+<PhoneFrame side caption="The key edit sheet: label, output, action, width, and long-press alternates.">
+  <Shot id="reference/settings/key-edit-sheet" alt="The key edit sheet: label, output, action, width, and long-press alternates." />
+</PhoneFrame>
+
+Tapping a key opens its settings on the page under the pinned grid, headed "Row *N*, key *M*" (or "Number row, key *M*" and so on for the rows around the grid). A strip under the heading moves the key left, up, down and right, duplicates it, adds a key after it (**Add key after**), deletes it, and closes the settings (×). The settings come in groups: **Label and action**, **Press and hold**, then three folds that open with a press on their heading, **Flicks**, **Size and look** and **More**. **Flicks** is open on a key that already has flicks. In order:
+
+- **Label**: what's drawn on the key. On shift and caps lock keys a label other than `⇧` or `⇪` is drawn in place of the arrow, tinted while shift is on; blank keeps the arrow. On an action key a blank label draws the action's icon: Tab and the arrow keys their own glyphs, an "Open a layout" key a keyboard with a switch arrow, a layer key a stack of layers, a broadcast key a bolt, and any other key press a row of keys. Escape keeps the word `esc`.
+- **Output**: blank by default, meaning the key types its label.
+- **Shift label**: blank by default, meaning shift types the label's uppercase.
+- For any key but a braille dot or a panel component: **Flick directions**. The space bar, the delete keys, the arrows and a key with **Repeat while held** on take them too, and keep their swipes and their repeat for the directions and the still hold no arm takes. On a key that does something other than type, such as Enter or Shift, an arm can type text as well as run an action, and the tap keeps the key's own action. A key with none shows an **Add flick directions** row; once opened, or on a key that already has flicks, a 3×3 pad follows with the key's label in the middle and a cell for each of the eight directions, **Flick up left**, **Flick up**, **Flick up right**, **Flick left**, **Flick right**, **Flick down left**, **Flick down** and **Flick down right**. Tap a cell and its field appears under the pad, **default blank** (no flick that way), with a ⚡ button to make the arm an action and, once it has text, a **with Shift** field. A blank field removes that direction from the key; **Remove all flick directions** clears them all. The grid preview draws every flick's character at the matching edge or corner of its key. Stored as `flick`, `flickShift` and `flickActions`, keyed `left`, `up`, `right`, `down`, `up_left`, `up_right`, `down_left`, `down_right`. See [Flick keys](/typing/gestures/#flick-keys).
+- **Action**: opens a picker with 39 options across seven groups: Typing (types text, shift, caps lock, delete, forward delete, space, enter, new line, kana marks 小゛゜, add a stroke 획추가, double consonant 쌍자음, scrolling list, Simplified / Traditional Chinese), Layers (symbols page, letters page, emoji panel, switch layout, switch keyboard, Fn layer, open a layout, toggle a keyboard mode), Modifiers (Ctrl, Alt, Meta), keys apps understand (Tab, Escape, and the four arrow keys), a text editing action, chorded input (Braille dot, Morse dot, Morse dash), and Other (open a tool, broadcast intent, and nothing, a deliberate empty gap that swallows taps).
+  - Choosing **Open a layout** opens a picker of your secondary layouts by name straight away, and adds a "Layout" row to the sheet that reopens it. The layout's name lands as the key's label unless you already wrote one. With no secondary layouts yet, the picker says so and points at the Key layouts screen.
+  - Choosing **Toggle a keyboard mode** opens a picker of your keyboard modes by name, and adds a "Mode" row (**default Not set**) that reopens it. The mode's name lands as the key's label unless you already wrote one. With no modes yet, the picker says so and points at Modes.
+  - Choosing **Broadcast intent** adds a "Broadcast action" field for the intent-action string an automation app (like Tasker) listens for.
+  - Choosing **Braille dot** adds a "Dot number" field, **default 1**, valid range **1–6**. Type anything outside that range and it's ignored silently, with no error.
+- **Width**: three controls over the same number, default **1.0**. A continuous slider from **0.5 to 5.0**; a minus / value / plus stepper under it, where the buttons move by **0.05** and the field takes an exact value you type, up to two decimals; and preset chips at 1 / 1.25 / 1.5 / 2 / 4. A "Fill the row" button appears whenever the row has slack left and the key isn't already sized to it, and it hands over the exact remainder rather than a rounded one.
+  - Every width lands on a hundredth, so **1.43** is a width you can set, and the number in the field is the number in the file. Widths are stored to that same precision, so nothing is lost between what you set and what you type on.
+  - The slider stretches if it has to. A key already stored wider than 5.0, which the JSON editor and the import paths can write, keeps its real value on the slider rather than being pinned at 5.0 and quietly cut down the next time you touch it. The typed field reaches all the way to the 12.0 cap that repair enforces.
+- For every key except a panel component: **Icon**, **default None**. It opens a searchable grid of icons with each icon's name under it, and **No icon** takes it off again. An icon on an action key such as Shift, Enter or Delete replaces that key's usual glyph. On the space bar it replaces the language name, and a **Keep the language name** switch (**default off**) appears that draws the icon before the name instead.
+- For keys whose action is "Types text" only: **Icon hint** (**default None**, the same picker), **Alternates for press and hold** (with spaces or line breaks between them, a line each for a right-to-left list; the first one is what the keyboard draws in the key's corner unless the key has its own hint), **Alternates with Shift on** (**default blank**: the same list for while Shift is on, stored as `shiftLongPress`; blank keeps one popup for both), **Corner hint text** (**default blank**: what the corner shows in place of the first alternate, such as `,?!` on a full stop, without changing what a press and hold types; stored as `hint`, and an icon hint wins over it), and, under More, **Field adaptation**, a choice of **None / Comma slot / Full stop slot / Exactly as laid out** (**default None**). Comma slot swaps this key for `@` in an email field, and in a web address field keeps the comma and puts `/` first on its press and hold. Full stop slot keeps its own character and gains extra long-press alternates for domain endings in those same two field kinds.
+- **Shift output**, on a key that has a shift label: what it types while Shift is on, **default blank** (it types the shift label). Stored as `shiftText`.
+- **Becomes 小゛゜ after a kana**, on every key of a layout whose language is Japanese except the 小゛゜ key itself: a switch, **default off**. While the last kana of the reading you are typing has a small, ゛ or ゜ form (in hiragana or in katakana), the key draws 小゛゜ and a tap changes that kana, the same as the 小゛゜ key. The rest of the time it is the key you made it. Its press and hold is the 小゛゜ key's while it stands in, so a globe key's language picker waits until the word is done. The preview marks the key with a small 小゛゜ in its top corner. A key that already has the switch on keeps the row on any layout, so it can be turned off. Stored as `kanaVariantWhileComposing`.
+- **Repeat while held**, on a key whose press and hold isn't already busy: a switch, **default off**, that makes holding the key do its action over and over, after the same **Time before a key repeats** wait under [Key press](/reference/settings/keypress/#timing) and then at **Repeating key interval**. A row of arrow keys is what it's for: one press moves the cursor one place, and a hold walks it along. The switch doesn't appear on keys where a second press does nothing new or undoes the first (the layer and layout switches, modifiers, the language and keyboard pickers, a tool key, the emoji key, <KeyCap>Space</KeyCap> and the chorded keys), nor on the keys that already repeat, <KeyCap>Delete</KeyCap>, forward delete and the text editing moves and deletes. Turning it on spends the key's press and hold, though not its flicks: the alternates fields disappear from the sheet, with a line saying where they went, and anything already typed into them is kept and comes back when you turn the repeat off. Stored as `repeatOnHold`; a file that writes it onto a key that can't use it has it dropped on import.
+- **Action on press and hold**, on a key whose press and hold isn't already busy: one chip, **default none**. Tap "Choose an action" and pick from the same list as the popup actions; holding the key then runs it straight away, with no popup. A delete or a cursor move keeps going while you hold, after the same **Time before a key repeats** wait, at the delete or text editing speed; anything else runs once. It's offered on every key that can hold to alternates except <KeyCap>Space</KeyCap> and keys with flicks, which keep their own holds. Setting it spends the key's press and hold the way **Repeat while held** does: the alternates fields disappear from the sheet, with a line saying where they went, and what you typed into them comes back when you remove the action. Stored as `holdAction`, an object with the same `action`, `label` and `icon` as one popup action.
+- **Where the actions go**, once a key has both alternates and popup actions: a minus / value / plus stepper, **default Last**. It steps from **First** through **After** each of the key's alternates (it names them: "After ç") to **Last**, and moves the actions as one block, in their own order. The place is counted in the popup as it shows, and **Show number row** takes the digits out of the popup. So on a key whose alternates start with a digit, the steps count instead of naming ("After 1 alternate"): on <KeyCap>W</KeyCap>, which holds `2` then `\`, the actions after 1 alternate come after `2` with the number row off and after `\` with it on. After the first alternate, a plain hold still types that alternate and the actions are one slide away; First makes a plain hold run the first action. It also places the hold shortcuts on that key, over the **Action position** setting under [Key press](/reference/settings/keypress/#press-and-hold-shortcuts). Stored as `actionAlternatesAt`, counting from 0; a file that writes a number past the alternates gets Last, and a negative one is dropped on import.
+- **The popup**, once the key's press and hold opens one: the popup drawn as the keyboard draws it, in its theme and sizes and with all its layout settings. The entry a plain press and hold types is highlighted. Tap an entry to put it first, or press and hold it to drag it to another place or onto **Remove**. Entries the keyboard adds rather than the layout (the press and hold shortcuts, letters from your other languages, marks on the full stop) are faded, and some are there with every setting at its default. Moving or removing one turns on **Only this key's own entries**. The **Popups** chip above the grid opens the same popup over its key; see [Editing popups in the grid](/languages/custom-layouts/#editing-popups-in-the-grid).
+- **Entries one by one**: every entry of the popup as a numbered row with a drag handle and a remove button. Pressing a character opens **This entry types** and **This entry shows**. What it shows is stored as the entry's `label`.
+- **Add an alternate**: adds the whole text as one entry, spaces included.
+- **Only this key's own entries**: a toggle, **default Off**. On, the keyboard adds nothing to this key's popup and keeps its order. An address field's entries, which you can [change for that type of field](/languages/custom-layouts/#the-entries-of-an-address-field), still join it, unless the popup lists an ending of its own such as `.com`: since 0.6.8 the full stop then keeps only the endings you gave it, so `.com` there and no `www.` or `https://` is a popup you can make. The comma of a comma key that opens emoji still joins it. Stored as `holdAsLaidOut`.
+- **Corner hint**: a three-way choice, **default From settings**, for what this one key does about the app-wide **Press and hold hints** toggle under [Key press](/reference/settings/keypress/#press-and-hold-shortcuts). From settings follows it, Always forces the hint on, Never forces it off. It covers both kinds of hint, the icon hint and the first long-press alternate, and it changes nothing else: press and hold still opens the alternates either way. The row appears only when the key has a hint to show, or already carries an override. That means an icon hint on any key, or alternates on a text key whose press and hold isn't taken by a clipboard action. Stored as `hideHint` and `forceHint` on the key, and `hideHint` wins if a file sets both.
+- **Corner hint source, on this key**: **default Same as the layout**, or **Press and hold** or **Shift** for this key alone. The row appears only on a key whose Shift types a character of its own, or one that already has an answer. Stored as `hintSource`.
+- **Columns in the popup**: a minus / value / plus stepper, **default "From settings"**, then **3 to 11**. It fixes how many alternates this one key puts on a row. "From settings" defers to the keyboard-wide **Alternate key columns** row under [Key press](/reference/settings/keypress/#alternate-keys); a number overrides it for this key and leaves every other key alone. The row appears only on a key that opens an alternates popup, so a key with nothing to arrange doesn't carry the control. Stored as `alternateColumns`, where **0** is "from settings"; a file that writes something outside 3–11 is clamped into it on import, or dropped back to 0 if it's negative.
+- The strip at the top: move left/right (disabled at the row's edges) and up/down, duplicate key, **Add key after**, **Delete key**, and × to close.
+
+### Problems
+
+While you edit, the screen continuously lists anything wrong with the current layout under a **Problems** group, blocking findings first. This never rewrites your grid, it only reports. Findings are either **blocking** ("You must fix this before you turn this layout on") or a **warning** ("Look at this, but the layout still works"):
+
+| Finding | Severity |
+|---|---|
+| Letters layer has no keys | Blocking |
+| No <KeyCap>Delete</KeyCap> key in Letters | Blocking |
+| No <KeyCap>Enter</KeyCap> key in Letters | Blocking |
+| No <KeyCap>Space</KeyCap> key in Letters | Blocking |
+| No <KeyCap>Shift</KeyCap> key in Letters | Warning |
+| A layer with more than 8 rows | Blocking |
+| A row with more than 32 keys | Blocking |
+| A key with zero or non-finite width | Blocking |
+| Symbols, Symbols 2, or Fn with no way back to Letters | Blocking |
+| A Braille dot key naming a dot outside 1–6 | Blocking |
+| A key using an action this build doesn't recognize | Blocking |
+| An empty row | Warning |
+| A row wider than the rest of its layer | Warning |
+| A layer set to keep itself open (a reminder that it needs a way off) | Warning |
+| A secondary layout with no key that leaves it | Warning |
+
+A secondary layout skips the three Letters key checks (delete, enter, space) entirely, and the repair pass doesn't add those keys to one either.
+
+Of the four keys the Letters layer is checked for, shift is the one that only warns, since a symbols-forward layout may not want one, and its alternates still reach capitals through long-press.
+
+This list is also the gate. Turning a layout on under Layout & size runs the same check, and a layout with any blocking finding refuses. You get a "Cannot turn on *name*" dialog, headed "Fix these problems in the layout editor first:" and listing every blocking reason, and the switch stays off. It's the same list the editor shows, so the two can never disagree. Turning a layout *off* is never gated.
+
+Behind that sits a second, separate pass that repairs rather than reports. It force-adds a delete, space or enter key and drops keys this build doesn't recognise. It runs on import, on activation, and again when the keyboard draws the grid, so even a layout you're mid-edit on stays typeable. See [Details & edge cases](/languages/custom-layouts/#details--edge-cases) on the guide page for how the two relate.
+
+## The raw JSON editor
+
+<PhoneFrame side caption="The Layout JSON screen: the stored layout as text, with syntax highlighting.">
+  <Shot id="reference/settings/layout-json" alt="The Layout JSON screen: the stored layout as text, with syntax highlighting." />
+</PhoneFrame>
+
+**Layout JSON** opens from the editor's "Edit as JSON" row, and it covers anything the grid editor has no control for. It's a full-screen code editor with its own top bar (back, undo, redo, **Apply** and a menu), pre-filled with the layout exactly as it's stored: monospaced on a code background, with a numbered margin, the cursor's line lit, bracket pairs boxed, a fold chevron on every object and list, and the standard editor colors for keys, strings, numbers and keywords. Long lines scroll sideways unless **Wrap** in the menu says otherwise.
+
+It knows the layout format. Suggestions open inside a string, on a word typed without quote marks, after the colon of a property with a fixed set of values, and just inside a new object; **Suggest** on the code keys, or Ctrl+Space, opens them anywhere. A chosen property writes its colon and a blank of its type and opens the list again on that blank, an action type brings the field it needs, a word in a row offers whole keys, and `layers` offers the layers not yet written. Values come from the device: languages by name or id, tools, editing operations and panel components by their names in your language, icon names, themes, fonts and your secondary layouts. Checks run after each pause in typing. An error marks what Apply can't read and a warning what Apply ignores or changes, each with a squiggle, a colored line number and an entry under **Problems**; text that parses also gets the grid editor's own checks. A strip under the code explains the property or action at the cursor, with its type and default.
+
+The menu holds Find (with replace), Go to line, Format, Wrap, Fold all, Unfold all, text size, Code keys, Copy and Paste. Format indents at two spaces a level but leaves an object or a list on one line while it fits in 100 characters, the same printer the screen fills itself from. On a soft keyboard a row of code keys sits on it: `"`, `:`, `,`, the brackets, `true`, `false` and `null`, a page of commands, and two cursor keys that slide like a trackpad. Editing follows the usual code habits: a newline carries the indentation on and deepens after `{` or `[`, an opening bracket or quote brings its closing half, a typed closer steps over one already there, and backspace over an empty pair takes both. A hardware keyboard gets Ctrl+Z, Ctrl+Shift+Z, Ctrl+Space and Tab (Shift+Tab to move back out, and with a selection Tab moves every line it touches).
+
+:::note[Name, language and composer moved out of here]
+A layout's **name**, its **language** (`langId`) and its **composer** used to be reachable only through this screen, which was the wall most people hit straight after duplicating a layout. They're now three rows at the top of the grid editor: **Name**, **Language** and **Typing method**. This screen still edits all three as text, and it's still where you paste a whole layout someone sent you, but you no longer have to come here to rename a copy. In the JSON, `"langId"` takes a language id such as `"en"`, `"bn"` or `"fr"`, and `"composer"` takes a value like `TRANSLITERATE`, `KHIPRO`, `KHIPRO_DARK`, `TELEX`, `VNI`, `PINYIN` or `ROMAJI`. Leave `"composer"` out and the language's own default applies.
+:::
+
+Tap **Apply** to parse what you wrote. Text that isn't valid layout JSON shows "That is not valid layout JSON.", the cursor jumps to the first error with **Problems** open, and nothing changes. Otherwise the id inside the pasted text is discarded and replaced with the id of the layout you're editing, so pasting another layout's JSON here can never overwrite that other layout by accident. The result then runs through the same repair pass import uses. If nothing needed fixing, the screen closes on its own. If something did, a dialog headed "Applied, with changes" lists each repair, and the screen closes when you dismiss it.
+
+### The file format
+
+An exported `.wmlayout.json` is a small envelope: a format tag (`"wmkeyboard-layout"`), an envelope version (currently `1`, checked as a sanity tag rather than for migration), the app version and version name that wrote it, and the layout itself. Export uses MIME type `application/json`. Import deliberately accepts `application/json`, `text/plain` and `application/octet-stream`, since file providers routinely mislabel a plain `.json` file.
+
+Separately from the envelope version, the layout's own internal spec carries a version number, currently `2`, that tracks the shape of the stored fields. It was bumped when an older field describing the layout's base input mode was split into a language id and an explicit composer setting. A file from an older build migrates automatically on read.
+
+## Options
+
+<SettingsPath path="Layout & size / Key layouts" />
+
+The list screen itself holds no toggles: it manages a layout registry, not preferences. The one real default worth knowing is which layouts a fresh install starts with:
+
+| Setting | Default |
+|---|---|
+| Enabled layouts | Seeded on first run from your phone's language list, plus QWERTY, at most four (see [Languages overview](/languages/overview/#what-ships)) |
+| Your own layouts | None |
+
+<SettingsPath path="Layout & size / Key layouts / Edit layout" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Layer shown | Layer chips | Letters |
+| Typing method | Choice, per layout | Follow the language |
+| Show the shift plane | Toggle | Off |
+| Preview at your key height | Toggle | Off |
+| Add tablet keys automatically | Toggle, per layout | On |
+| Keep this layer open | Toggle, per layer, and per panel layout | Off |
+| Theme | Picker, per layout | Inherit |
+| Theme for the layer | Picker, per layer | Inherit |
+| Row height (selected row) | Slider 0.4–2.5, stepper of 0.05, or a typed value to two decimals | 1.00 |
+| Key width (selected key) | Slider 0.5–5.0 (wider if the key already is), stepper of 0.05, or a typed value to two decimals up to 12.0 | 1.0 |
+| Field adaptation (text keys) | Choice: None / Comma slot / Full stop slot | None |
+| Braille dot number | 1–6 | 1 |
+
+<SettingsPath path="Layout & size / Key layouts / Edit layout / Layout JSON" />
+
+No separate settings: it edits the same stored layout the visual editor does, as text.
+
+## Details & edge cases
+
+- **Editing a shipped layout doesn't create a new one.** A change to the built-in QWERTY or to a shipped regional grid is stored as an override under that same layout's id. That's why its delete button reads "Reset" rather than "Delete": there's nothing to delete, only an override to drop.
+- **Duplicating never switches to the copy.** The new copy opens for editing and never becomes the active grid, and that holds for a shipped layout and one of your own alike.
+- **Addon-installed layouts don't appear under "Your layouts."** A layout you installed from an [addon repository](/addons/installing/) lives under Languages, and it's uninstalled from Addons rather than from this screen. Editing it here would only produce changes a future update silently discards.
+- **What the JSON screen shows you is shorter than what's stored.** Its caption says re-opening it leaves out the values that match the default, and it means it. The editor uses its own encoder with defaults omitted. Storage uses the other one, writing every field every time, which is what lets a downgrade read what an upgrade wrote. The difference isn't small. A plain four-row QWERTY comes to about 33 kB stored, almost all of it `"output":null,"shiftLabel":null` repeated a few hundred times, and roughly a tenth of that on screen. Nothing is lost either way, since every omitted field has a default. Re-opening also reformats, so your own spacing doesn't survive.
+- **No per-setting restore button here.** The [restore control](/reference/settings/#putting-one-setting-back) that appears on a settings row once its value differs from the shipped default isn't wired up on these screens. "Show the shift plane" and "Preview at your key height" are editor state rather than preferences, and "Add tablet keys automatically" and "Typing method" are stored on the layout itself, so none of them declares a default to its row and none grows the icon. The way back on a layout is Reset this layer, or Reset on the row of an edited built-in.
+- **No build differences.** Everything on all three screens behaves the same in every build.
+
+## Related pages
+
+- [Custom layouts & the layout editor](/languages/custom-layouts/): the full guide, covering editing, sharing, installing layouts from addons, and every edge case in narrative form.
+- [Switching languages](/languages/switching/): where a shipped layout gets turned on or off. Your own layouts switch on from the row switch here, from the Layouts shelf of their language under Languages, or from Layout & size → Your layouts.
+- [Importing from other keyboards](/reference/importing-other-keyboards/): what the second import row does with a FlorisBoard or HeliBoard file.
+- [Installing addons](/addons/installing/) and [Updates & management](/addons/managing/): layout as an installable addon type.
+- [Languages overview](/languages/overview/#what-ships): how a fresh install picks which layouts start enabled.
+- [Layout & size](/reference/settings/layout/): the differently-named screen for key/row sizing, the number row, and split & floating mode.

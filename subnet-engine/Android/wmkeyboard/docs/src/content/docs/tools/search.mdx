@@ -1,0 +1,349 @@
+---
+title: "Search, Wikipedia & dictionary"
+description: "Web and image search, a three-tab Wikipedia reader that also works offline, and instant word definitions: four lookup tools built into the keyboard."
+sidebar:
+  order: 9
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+This page covers three tools, each with its own panel and its own settings screen: **Web search**, with its **All** and **Images** tabs (backed by the keyboard's own **Built-in search** with nothing set up, by Brave, by Tavily with a key of your own, by Mwmbl, Wiby, Marginalia or Wikipedia on their own, by your default browser, or by a SearXNG server you name), a three-tab **Wikipedia** reader, and an **English dictionary**. Web search and Wikipedia never read what's already in your field. You type a query into the panel's own search bar, and nothing out of the field you're typing in is sent anywhere. Dictionary is the one exception. With its auto-lookup setting on, which is the default, opening the tool reads your current selection or the word at the cursor and looks that up. See [Looking up definitions](#looking-up-definitions) below.
+
+<PhoneFrame caption="Web search results. Tap a row for its menu: open it in your browser, insert its link, or copy the link.">
+<Shot id="tools/web-search-results" alt="Web search results. Tap a row for its menu: open it in your browser, insert its link, or copy the link." />
+</PhoneFrame>
+
+## Web and image search
+
+Open **Web search** from the toolbar, or from the toolbox if you haven't pinned it. It isn't pinned by default. On a hardware keyboard, double-tap <KeyCap>Ctrl</KeyCap> for the [leader key](/reference/shortcuts/), then press <KeyCap>W</KeyCap>.
+
+Results come in two tabs under the search bar: **All**, the web results, and **Images**. Switch tabs after a search and the same search runs on the other tab, once; switching back shows what was already there. Image search used to be a tool of its own. Its **Image search** button is still in the toolbox and opens this panel on the Images tab, and so do the <KeyCap>I</KeyCap> leader key, a key or gesture bound to it, and a smart chip for "images". Its settings are all on web search's page now.
+
+Both tabs ask the providers in their **Providers** list, in order: the Brave Search API when the build has a key, [Tavily](#searching-with-tavily) with a key of your own, a SearXNG instance you name, and last the [Built-in search](#built-in-search), which needs nothing set up, on any build. If the first one fails, the next one that is on answers. Typing routes into the panel's own header search bar rather than your field, the same key-rerouting trick the GIF, sticker, and Wikipedia panels use. Unlike GIFs and stickers, the search doesn't run live as you type. It waits for you to press the search action before firing a request. To search in your browser instead, tap the open-in-browser icon at the end of the row of tabs: it opens the typed query as a search page on your SearXNG instance when that is your first provider, on Brave Search when Brave is, and on DuckDuckGo otherwise. Nothing is fetched by the keyboard for it.
+
+<PhoneFrame side caption="The Images tab: tap a thumbnail for its menu, to insert the picture, save it, or open, insert or copy its link.">
+<Shot id="tools/image-search-grid" alt="The Images tab. Tap a thumbnail for its menu: insert the picture, save it, or open, insert or copy its link." />
+</PhoneFrame>
+
+- **All**: each row shows the title, host, and an HTML-stripped snippet. From a SearXNG instance the host is followed by the engines that found the result, such as `en.wikipedia.org · google, duckduckgo`. Tap a result for its menu: **Open in the browser** (which leaves the keyboard), **Insert the link** at the cursor, or **Copy the link**. **Tap a result** in the options can skip the menu: set to **Insert**, a tap inserts the address and an open icon on each row opens the page; set to **Open in the browser**, it's the other way round. Press and hold a result for its menu whatever that says.
+- **The search engine's answer**: when the backend writes a short answer to your query, it sits in a box above the results. Tavily writes one from the pages it found, and some SearXNG instances give instant answers; Brave doesn't with a normal search key. It's drawn the way the [AI chat](/tools/ai-chat/) draws an answer: LaTeX formulas are typeset, Markdown shows as headings, lists, bold and links, and a code block sits in its own box with **Copy** and **Insert** for just that code. The box shows about four lines and a tap shows the rest. Two icons beside its label act on the whole answer: the copy icon puts it on the clipboard as written, and the insert icon puts it in your text without the Markdown marks. Press and hold either to see its name. Under the box, a row of up to five pictures for your query: Tavily sends them with its answer at no extra cost, and with another provider the row shows the Images tab's pictures when that tab already searched the same words. A picture there works as it does on the Images tab. Turn **Show the answer from the search engine** off to hide it.
+- **Images**: tap a thumbnail for its menu. **Insert the picture** downloads the full image and inserts it directly, on the same `commitContent` path the clipboard and GIF tools use. **Save to the gallery** downloads it into Pictures/WM Keyboard. **Open in the browser** opens the page the picture is on, or the picture itself when the search didn't say which page that is. **Insert the link** and **Copy the link** give the picture's own address. With **Tap a result** set to **Insert**, a tap inserts the picture, and set to **Open in the browser** it opens its page; press and hold for the menu either way. (New after 0.6.8, all of these can open in the keyboard's own [Browser](/tools/browser/#web-search-results) tool, without leaving the app.) The grid dedupes results by image URL before drawing them, since Brave can return the same full-size image for more than one widely-reposted result.
+- **More results**: at the end of either tab, it runs the same search again for the next page and adds what it finds under what you have. Press it again for the page after, as often as you like; when a page brings nothing new it reads "No more results" instead. Each press is one more request, which counts against your quota like a search. Tavily has no pages, so the keyboard asks it again without the sites already shown, and without the answer, which came with the first page. Brave gives ten pages of web results and up to 200 pictures, and a SearXNG instance pages as far as its engines go. With [data saving](/privacy/data-saver/) holding searches back on mobile data, the button says so and fetches nothing.
+
+To search with a picture instead of words, tap the **camera button** at the right of the search bar. It opens the [camera tool](/tools/camera/#searching-with-a-photo), and after the shutter the photo goes to Google Lens, a search site, or the share sheet, whichever **Search with** names on the camera tool's settings page. Back from the camera returns you here.
+
+Results stay put after you leave. Open one link in your browser, come back, and open the tool again: the same list is there under the same search, so reading several results costs one request, not one per visit, and the list can't change under you. Tap the **✕** at the end of the search bar to clear it and start a new search, or tap the bar itself to edit the search you ran. The two tabs each keep their own results. They're held in memory only, so they're gone once Android closes the keyboard.
+
+<PhoneFrame side caption="The Tools screen before a Brave API key is configured: the switch is greyed out.">
+<Shot id="tools/search-needs-key" alt="The web search panel before a Brave API key is configured." />
+</PhoneFrame>
+
+Built-in search is on the list from the start, so the tool is there on every build. Remove it, or switch it and every other row off, and the tool doesn't appear on the keyboard at all. There's no button that opens a panel with nothing behind it. Web search and its Image search button are off the toolbar, out of the toolbox, and out of the smart chips, and a hardware shortcut bound to either one does nothing. On the **Tools** screen they're still listed, with their switch greyed out and a reason in place of the usual description. Everywhere except the F-Droid build, that reads "Needs an API key. Press this row to add one." The F-Droid build reads "Needs a SearXNG instance" instead, since it offers a self-hosted server as another way in. Add a provider to the list and both come straight back.
+
+### Options
+
+<SettingsPath path="Tools / Web search" />
+
+Every setting for both tabs is on **Tools / Web search**. **Tools / Image search** only has the switch and icon colour for its button, and a row that leads here.
+
+- **Turn on**: already on, like every tool. Switching it off removes that tool from both the toolbar and the toolbox. The switch can't be pressed while there's nothing to search with, since there's nothing to turn on.
+- **Icon colour**: only shown if [colorful tool icons](/reference/settings/tools/) are turned on globally.
+- **Providers**: who answers, in order. It is a [provider list](/tools/providers/), shared by both tabs: drag to reorder, switch a row off, or add **SearXNG**, **Tavily**, **Brave Search**, **Mwmbl**, **Wiby**, **Marginalia Search**, **Wikipedia**, **Built-in search** or **Search in the browser**. A fresh install starts with Brave when the build has a Brave key, then Built-in search. Updating keeps the order your earlier settings gave (a SearXNG instance first, then Tavily, then Brave) and adds Built-in search at the end, unless you removed it.
+- **SearXNG**: the address of a SearXNG server, your own or one you trust, on any build. Add more than one, and the next is asked when one refuses. The instance has to allow its JSON API (`json` under `search.formats` in its `settings.yml`), which most public instances don't, and public instances also rate-limit anything that isn't a browser. The keyboard sends the headers a browser would, so SearXNG's own bot check doesn't refuse it outright, but a busy public instance can still answer "too many requests" (HTTP 429). Some public instances also sit behind a challenge page (Anubis or similar) that only a real browser can pass; the panel then says the instance answered with a web page, and the fix is another instance. One you run yourself, with its limiter off, never refuses. To keep your own instance private, put a login in front of it at the reverse proxy and fill in the row's API key: `user:password` is sent as HTTP basic auth, anything else as a bearer token.
+- **Brave Search**: its setup takes a key from `api-dashboard.search.brave.com` to use your own quota. Leave it blank and the app uses a key baked into the build, if this build ships one; the row then says "Uses the key in this build".
+- **Tavily**: its setup takes your key from `app.tavily.com`. No build ships a Tavily key.
+- **Built-in search**: new in 0.6.8. See [Built-in search](#built-in-search) below.
+- **Mwmbl**: new in 0.6.7. [Mwmbl](https://mwmbl.org/) is a free, non-profit search engine with an index of its own, built by volunteers. It needs no key and no account, so adding it is enough for Web search to appear on any build, F-Droid's included. It gives one page of web results, so **More results** reads "No more results" straight away, and it has no image search: the **Images** tab asks the next provider on the list. It has no SafeSearch either. Results are labelled "via Mwmbl". The query goes to `api.mwmbl.org` and nothing else is sent. The keyboard doesn't feed Mwmbl's index or log in to rank its results; that's done from Mwmbl's own site or its browser extension.
+- **Wiby**: new in 0.6.8. [Wiby](https://wiby.me/) searches the small web: personal and hobby pages, written the way the web used to be. It needs no key; its About page invites apps to use its JSON output, and the engine is free software (GPLv2), so the address can point at your own copy on the provider's screen. Expect old, niche pages rather than news or shops. Web results only, pages of twelve, no SafeSearch. Results are labelled "via Wiby".
+- **Marginalia Search**: new in 0.6.8. [Marginalia](https://marginalia-search.com/) is an independent engine that puts non-commercial, text-first sites first. Its API takes a key, but works without one on the shared `public` key, which Marginalia itself says often hits its rate limit; then the next provider on the list is asked. A free non-commercial key of your own comes by e-mailing Marginalia (see its API page), and goes in the provider's setup. Its results are licensed CC BY-NC-SA 4.0, so they're always labelled "via Marginalia". Web results only; SafeSearch maps to its experimental filter.
+- **Wikipedia**: new in 0.6.8. Searches Wikipedia's articles, in the [Wikipedia tool's](#reading-wikipedia) language, with no key. Handy as a last provider on the list, since it answers when the others don't, but it only ever finds articles. Results are labelled "via Wikipedia".
+- **Search in the browser**: new in 0.6.8. When this row is the one picked, or the first on the list, a search from the panel goes straight to your default browser's own search, with whatever search engine the browser is set to, and the keyboard does nothing more: no results in the panel, and no request from the keyboard. A browser that doesn't take a search that way gets the next provider's results page instead (or DuckDuckGo's). The AI's search tools skip this row, since they need results back.
+- **SafeSearch**: on by default. It filters explicit results. On the All tab it maps to Brave's "moderate" filter. Brave's image search only offers strict or off, so the same toggle maps to "strict" on the Images tab. Tavily has one level, on or off.
+- **Results for each search**: a slider from 1 to 20, defaulting to **8**. ("Each search uses one API request either way," the app notes.) 20 is the most the Brave and Tavily APIs give for one request.
+- **Show the answer from the search engine**: on by default. Shows the box described above when the engine sends an answer. On Tavily the answer costs no extra credits.
+- **Tap a result**: **Show the menu** by default. **Insert** puts the link in your text (on the Images tab, the picture itself), and **Open in the browser** opens the page. Press and hold a result for its menu whichever you pick. If you had turned on **Open results in the browser** before this replaced it, it starts on **Open in the browser**.
+- **Search depth**: on Tavily's own screen (press its row on the list), **Basic** by default. Tavily's API has four depths:
+  - **Ultra fast**: the quickest answer, with one short summary of each page. 1 credit.
+  - **Fast**: quicker than Basic, with results nearly as good. 1 credit.
+  - **Basic**: the balance of speed and good results. 1 credit.
+  - **Advanced**: the deeper search, which picks the parts of each page that match your query more closely. 2 credits.
+
+  Tavily takes no SafeSearch at the two fast depths, so results aren't filtered there whatever **SafeSearch** says.
+- **Images per row**: 3 by default. How many images sit side by side on the Images tab, from 2 to 5. Fewer columns means bigger previews, which is easier to judge before you send one.
+
+The settings page's own caption: "Web and image search share everything here. They search the whole web. The Brave plan includes a free monthly credit of about a thousand searches. Brave asks for attribution, so the panel shows 'via Brave'." That attribution is a small **"via Brave"** label inside the search bar, at its right end (just before the **✕** when there's a search to clear). It reads **"via Tavily"** while Tavily answers, and a SearXNG instance, being your own server, gets no label. The label hides while you type, so the whole bar shows your query, and a long one (the built-in search names all four of its engines) is cut short with "…" rather than crowding out the query.
+
+### Built-in search
+
+Built-in search is the keyboard's own metasearch, and the one provider that needs nothing set up. It asks Mwmbl, Marginalia, Wikipedia (in the Wikipedia tool's language) and Wiby at the same time, straight from your phone, then merges what they found: the same page from two engines becomes one result, and pages that several engines agree on rise to the top. Under each result's address are the engines that found it, such as `example.org · Mwmbl, Marginalia`, and the search bar reads "via Mwmbl, Marginalia, Wikipedia and Wiby". Wiby's small-web pages count for less, so they fill gaps rather than lead. An engine that fails or is slow is left out of that answer; only when every one fails does the next provider on the list answer.
+
+The **Images** tab searches Wikimedia Commons, the free picture library behind Wikipedia. Its photos are free to reuse, so it finds plenty of places, animals and objects, and little for brands, memes or famous faces.
+
+Commons limits how many searches it takes from one network address, and a mobile network or a VPN shares its address with many people. In 0.6.8 that could end even a first search with error 429. Since 0.6.9 the keyboard tells Commons which app is asking, which its rules want, and when Commons still refuses, the same search goes to [Openverse](https://openverse.org/), a search over openly licensed pictures run by the WordPress project. If both refuse, the panel says so; wait a few minutes or add another provider. A MediaWiki of your own in place of Commons is the only library asked.
+
+Every engine it asks publishes an API for apps to use. It doesn't read the result pages of Google, Bing or DuckDuckGo, which don't allow it. The results are thinner than theirs, so put Brave, Tavily or SearXNG above it for better ones and keep it as the backup. A Marginalia key of your own, set up on a **Marginalia Search** row, is used here too; without one it uses Marginalia's shared key, which is often rate-limited. SafeSearch maps to Marginalia's filter; the other engines have none. Your query goes to `api.mwmbl.org`, Marginalia's API, Wikipedia, `wiby.me` and, for pictures, Commons or Openverse, and nothing else is sent.
+
+### SearXNG categories
+
+<SettingsPath path="Tools / Web search / SearXNG / Search categories" />
+
+SearXNG sorts its engines into categories: general, images, videos, news, science, IT, music, files and more, depending on the instance. **Search categories**, on the SearXNG row's own screen, lists the ones your instance has and lets you pick any of them. The list comes from the instance's `/config` page, which answers even where the JSON search API is off; when the instance can't be reached, the screen offers the usual SearXNG categories and says so. General and images aren't in it, since they're the **All** and **Images** tabs already. None are picked by default.
+
+Each category you pick becomes a chip in the panel's row of tabs, between **All** and **Images**, in the order the instance lists them; the row scrolls sideways when there are more than fit. Tap one to search that category only. Its results look like the **All** tab's, with a title, the site, the engines and a snippet, and a video result shows its thumbnail at the start of the row. **More results** pages through the category, and a tap on **All** goes back to the general search. The search engine's answer only shows on **All**.
+
+The chips only show while a SearXNG instance is the one that searches: first in the **Providers** list, or picked in the panel's provider chooser. With Brave or Tavily first, the row is **All** and **Images** as before. A category search only asks the SearXNG instances in the list, never Brave or Tavily, whose general results would pass for the category's.
+
+### Searching with Tavily
+
+[Tavily](https://tavily.com) is a search API built for AI tools, and it works as a third backend for both tabs. Sign up at `app.tavily.com` for a key. The free plan gives 1,000 credits a month, and each search the keyboard makes uses one: it asks for Tavily's `basic` search unless you pick another **Search depth**, and only **Advanced** uses two. The answer Tavily writes for the query is free, and shows above the results while **Show the answer from the search engine** is on, with up to five of the pictures Tavily found under it, also free.
+
+- **All** looks the same as with Brave: a title, the site, and a snippet. The snippet is the passages Tavily picked from the page, joined with "…".
+- **Images** has no image index of its own behind it. Tavily sends back the pictures it found on the pages of its results, so a search usually finds fewer pictures than Brave, with no title under them. Tapping and long-pressing work as they do with Brave.
+- With both Brave and Tavily in the list, the one higher up answers, and the other one only when it fails. Drag them to change which comes first.
+- When your credits run out, or the key is wrong, the panel shows Tavily's own message for it.
+- Tavily's own screen in the search list counts the credits this phone spent this month, and **Check what is left** asks Tavily for your plan's balance. After that the search bar reads, for example, "via Tavily · 812 left". With your own Brave key the same appears for Brave, which reports it on every search. See [Usage and credit](/tools/providers/#usage-and-credit).
+
+## Reading Wikipedia
+
+Open **Wikipedia** from the toolbar, or the toolbox if you haven't pinned it. It isn't pinned by default either. Unlike the other tools on this page, Wikipedia has no [leader-key](/reference/shortcuts/) letter of its own out of the box. From a hardware keyboard the toolbox shortcut is the way in: double-tap <KeyCap>Ctrl</KeyCap>, then press <KeyCap>T</KeyCap>. You can also rebind a letter to it yourself. The panel takes the whole keyboard, the toolbar row included, with a back button and the search bar in its header. While you type a search it shrinks to that header so the keys fit underneath. Results list article titles with short descriptions, and tapping one opens the article.
+
+<PhoneFrame side caption="An open Wikipedia article, with its Summary, Links and Full article tabs.">
+<Shot id="tools/wikipedia-article" alt="An open Wikipedia article, with its Summary, Links and Full article tabs." />
+</PhoneFrame>
+
+An open article has three tabs:
+
+- **Summary**: the article's short description plus its extract, with **Insert summary**, **Insert link**, and **Insert title** chips.
+- **Links**: the article's outgoing links, namespace 0 only, so no Talk: or File: noise. The list is capped by **Links per article** in the tool's options: 50 to 500, defaulting to 200. 500 is as many as Wikipedia returns at once. The tab loads the first time you open it, and each link gets its own **Insert** chip.
+- **Full article**: the complete plain-text extract, split into paragraphs. Tap any paragraph to insert just that paragraph. Also loaded on first visit rather than up front. Formulas are typeset in place, the way the [AI chat](/tools/ai-chat/) draws maths, rather than spread over the screen one symbol per line. What you insert or copy has them written out in plain characters (`x²`, `√(x+1)`), since a text box can't show a typeset formula. **Ask AI** gets the formula's LaTeX.
+
+The speaker beside the article's title reads the article aloud: the whole text while the **Full article** tab is open, otherwise the summary. Press it again to stop. It uses the same voices, speed and pitch as the [Read back](/tools/read-back/) tool, in the language of the article, so a Spanish article needs a Spanish voice. The reading also stops when you close the article or the keyboard.
+
+Two more buttons there are for reading it in more room. The expand button grows the panel up the screen, to as much as 80% of its height, and tapping it again brings it back to the keyboard's height; search results always stay at the normal height. The other opens the article's page on wikipedia.org in your browser.
+
+Under the title, next to the tabs, **Copy** copies the article's text (the full article once you've opened that tab, otherwise the summary) with its address after it.
+
+When the phone has an app that looks words up, such as Kiwix with a Wikipedia file in it or Aard 2, an **Open in** chip sits after **Copy** and hands it the article's title. A search that finds nothing offers the same chip with your query. With one such app the chip names it; with several, tapping it lists them. Apps that offer themselves in the text selection menu count too, so a translator may be on the list. The chip doesn't show on a phone with none.
+
+Wikipedia counts requests by network address, so on a mobile network or a VPN, whose address many people share, it sometimes turns a search away with HTTP 429 even when it's your first. When Wikipedia says the wait is short, the keyboard waits and asks once more by itself. If it's still turned away, the panel says Wikipedia isn't taking requests from your network right now: try again in a few minutes, or with the VPN off.
+
+Once you've opened an article from a results list, a back arrow appears and returns you to those results instead of a blank search. The idle screen puts it simply, with `en` swapped for whichever language you've set below: "Search for a subject on en.wikipedia.org. Read the summary, open the links, and insert text or the address of the article."
+
+### Reading Wikipedia offline
+
+The tool can also read Wikipedia with no connection, from a ZIM file. ZIM is the format the free [Kiwix](https://kiwix.org) project publishes Wikipedia in, along with Wiktionary, Wikivoyage and many other sites. You download a file once, in your browser, and the keyboard reads it. You don't need the Kiwix app.
+
+To add a file:
+
+1. Open <SettingsPath path="Tools / Wikipedia / Offline files" /> and press **Get files**. It lists the [Kiwix library](https://library.kiwix.org/) and Kiwix's [plain list of Wikipedia files](https://download.kiwix.org/zim/wikipedia/). Open one in your browser, or copy its address for another device.
+2. Pick a file and download it to the phone or its SD card. Check its size first: the whole of a large Wikipedia takes many gigabytes. Kiwix names the kinds of file. **maxi** files have whole articles with their pictures, **nopic** files leave out the pictures, and **mini** files have only the start of each article. The keyboard shows the pictures of a file that has them: the article's first picture over the summary, and each picture in its place in the full article, with its caption. Tap a picture to see it across the whole panel, pinch or double-tap to zoom, drag to move around it, and press the arrow at the top left to go back to the article. A nopic file has the same text in less space. There are also smaller files on one subject.
+3. Press **Add** and pick the file.
+
+The file stays where you saved it. It isn't copied, so it takes no extra space, and the keyboard only ever reads it. Leave it where it is: Android lets the keyboard keep reading that one file in that one place. If you move it, delete it or take its SD card out, its row says that it can't be opened, and so does a search when there's no other file to look in. Adding the file again from its new place puts it back in its row. Some cloud drives only send a file from start to end, or don't let other apps keep access to it. The keyboard tells you when that happens, and the file works once it's saved on the phone.
+
+Each file's row shows its description, language, date, size and number of articles, and the creator and licence it names. The switch leaves a file out of searches without removing it. The row's menu has:
+
+- **Replace with another file**: puts another file in this one's place.
+- **Move up** and **Move down**: files are searched from top to bottom.
+- **Remove from the list**: stops using the file. The file itself isn't deleted. Swiping the row does the same.
+
+**Updating a file.** Kiwix makes a new edition of most files from time to time. How often depends on the file. The keyboard doesn't check for new ones, so compare the date on the row with the one in the Kiwix library. To update, download the new file, choose **Replace with another file** on the old one's row, pick the new file, then delete the old one in your file manager. If a newer file takes the place of the old one under the same name, the keyboard reads its details again the next time you open this page.
+
+**Searching goes by title, not by full text.** A search in the offline files finds the articles whose title *starts* with what you type. It doesn't look at the words inside the articles, so `einstein` finds *Einstein field equations*, and finds *Albert Einstein* only in a file that has *Einstein* as another name for him, as Wikipedia's usually do. An article found by another name shows the name under its title. Capital and small letters are the same, and accents count. An article named in full comes first, and a search shows up to about 40. The word index inside a ZIM file can only be read with GPL software, which the keyboard, being MIT-licensed, can't include.
+
+The article opens in the same three tabs, with the same **Copy**, **Insert**, **Quote** and **Ask AI**. The line under the title names the file and its date. **Summary** is what comes before the first heading, and **Links** lists the article's links to other articles of the file, in the order they appear. Formulas are typeset in **Full article**. Pictures, info boxes, references and navigation boxes are left out, and tables become lines of text. The page's scripts are never run. The browser button and the link chips appear only when the page gives its address on the web. Opening that address, or asking the AI about the article, can use the connection. Reading the article doesn't.
+
+**Where to search** decides where a search goes. With an offline file added and nothing changed, it goes to Wikipedia first, and to your files when Wikipedia can't be reached or finds nothing. A chip under the results searches the other place instead. The [offline build](/privacy/offline/#offline-wikipedia) searches only the files.
+
+Two kinds of file don't work: those split into parts (`.zimaa`, `.zimab`…), which have to be joined first, and very old ones, from before version 5 of the format. An article whose page is larger than 8 MB doesn't open. A file that's damaged or not fully downloaded is refused when you add it, or shows an error when you open the damaged article. It can't stop the keyboard.
+
+### Asking the AI about an article
+
+With the [AI tool](/tools/ai/) on, an **Ask AI** chip sits next to the tabs, beside **Copy**. It opens the AI panel's [chat](/tools/ai-chat/) on a new conversation with the article attached: the full article when you've opened that tab, otherwise the summary, along with its title, description and address. The keys come up under the message box so you can type your question straight away, or pick **Explain simply**, **Summarise** or **Hard words** to start one for you. Nothing is sent until you send it.
+
+To ask about one part, long-press a word in the summary or in a paragraph of the full article. The word is selected, with a handle at each end to drag it wider, and a bar over it offers **Ask AI**, **Copy**, **Insert**, **Quote** and **Select all**. **Ask AI** sends the passage along with the paragraph it came from, so the model reads it in context. **Quote** inserts the passage in quotation marks followed by the article it came from: `"…" (from [Wikipedia: Cat](https://en.wikipedia.org/wiki/Cat))` when **Markdown links** is on in the tool's options, `"…" (Wikipedia: Cat, https://en.wikipedia.org/wiki/Cat)` when it's off. Tap anywhere else to let the selection go. A selection stays inside one paragraph. **Copy** and **Quote** work without the AI tool.
+
+### Options
+
+<SettingsPath path="Tools / Wikipedia" />
+
+- **Turn on**: already on.
+- **Icon colour**: only shown if colorful tool icons are on globally.
+- **Where to search**: **Wikipedia only**, **Wikipedia, then offline files** (the default), **Offline files, then Wikipedia** or **Offline files only**. With two places, the second is searched when the first can't be reached or finds nothing. Until you add an [offline file](#reading-wikipedia-offline), the first three all search Wikipedia. **Offline files only** never goes online, with or without a file. The offline build doesn't show this row or **Wikipedia language**.
+- **Wikipedia language**: a free-text subdomain code (`en`, `bn`, `de`, `fr`, `es`…), defaulting to **`en`**. It changes which language's Wikipedia every request in the tool reads from. Search, summaries, links, and the full article all follow it. An offline file is in the language of the file.
+- **Markdown links**: off by default. Turn it on to insert links as `[Title](url)` instead of a bare URL, in both the Summary tab's "Insert link" chip and every Links-tab chip.
+- **Links per article**: how many outgoing links the Links tab lists, from 50 to 500 and defaulting to **200**. A long article can have hundreds, and anything past your number is cut.
+- **Offline files**: your ZIM files, and where to add them. See [Reading Wikipedia offline](#reading-wikipedia-offline).
+
+The settings page's caption: "The searches and the article text come from the free APIs of wikipedia.org, only while you use the tool, or from your own offline files. A search in the offline files uses no connection." No API key is needed anywhere in this tool. It calls Wikipedia's free public REST and MediaWiki APIs directly.
+
+## Looking up definitions
+
+:::note[Two kinds of dictionary]
+The keyboard has two things it calls a dictionary, and they don't share anything.
+
+- **Word lists**, under **Languages & layouts**, are for typing: suggestions, glide and autocorrect, in any language. They hold spellings and how common each is, never a meaning.
+- **The Dictionary tool**, under **Tools › Dictionary**, shows definitions. Downloading a word list does nothing for it. You don't need vocabulary packs or Anki either.
+
+Out of the box the tool defines English words, online or from an [offline dictionary](#offline-dictionaries). For any other language, [import a dictionary](#imported-dictionaries) in Yomitan or StarDict form, or send the word to a [dictionary app on the phone](#dictionary-apps-on-the-phone). [Translations](#translations) go from English into other languages, not the reverse.
+:::
+
+The dictionary looks up English words in a chain of sources you put in order (see [Dictionary sources](#dictionary-sources) below). None of them needs a key or an account. Open **Dictionary** with auto-lookup on, which is the default (see Options below), and it immediately looks up your current selection. With nothing selected it takes the word the cursor touches, or, when the cursor sits after a word and a space (`this ⌶`), that word. A word on the far side of the space is never taken: that's the next word, not the one you just typed. In the search bar the entry follows what you type, about 400 milliseconds after you stop, and a short result shows between the bar and the keys. Pressing return or the arrow puts the keys away so the whole entry shows. Each pause asks your sources in order, so with online sources on, a half-typed word can reach them too.
+
+**Suggestions as you type.** With an [offline dictionary](#offline-dictionaries) on the phone, a row of suggestions sits over the result while you type: the dictionary's entries that start with your text, the word itself left out since it's already looked up. Phrases and idioms are entries of their own, so `take o` offers *take on*, *take off* and *take over*, and `faux` offers *faux pas*. Tap one to look it up. Fewer words come before more and shorter before longer, English first, then the [language packs](#other-languages-offline). It takes two letters to start, and nothing is sent anywhere.
+
+<PhoneFrame side caption="A dictionary entry, showing serif headword, pronunciation audio, numbered definitions and synonym chips.">
+<Shot id="tools/dictionary-entry" alt="A dictionary entry: serif headword, pronunciation audio, numbered definitions and synonym chips." />
+</PhoneFrame>
+
+- Auto-lookup takes a word in any script, since the [language packs](#other-languages-offline) and [imported dictionaries](#imported-dictionaries) define more than English. Until 0.6.7 it skipped anything outside the Latin script. The word has to be 40 characters or fewer and hold at least one letter, and surrounding quotes and hyphens are trimmed off first. A selection can be a short phrase, such as *faux pas*.
+- If there's nothing to look up and no earlier result is still on screen, the tool drops straight into its own search field instead.
+- Headwords render in a serif display font (Lora), distinct from the rest of the keyboard's typography, falling back to the system serif if the font hasn't downloaded yet.
+- Each entry shows the word and, when the source has them, its IPA phonetic transcription. A word from a language pack or an imported dictionary that says its language, and is not English, has that language named under it, and the speaker reads it in that language rather than in English. Every entry has a speaker button, which plays a [recording of a real person](#recorded-pronunciations) saying the word when one exists. Otherwise it plays the source's own recording, and when there's none, or it can't be fetched, it says the word with a downloaded [offline voice](/tools/read-back/#offline-voices) or the phone's text-to-speech voice. Set the voice's speed and pitch under the Vocabulary tool. The **Wiktionary definitions** source has no phonetics and no recording. An **Insert** chip types the headword itself at the cursor, not a definition.
+- When an installed [vocabulary pack](/tools/vocabulary/) has the word and a translation for it, a line under the headword gives its meaning in your language: the one you picked under **Translation languages**, or else your keyboard's. It needs the Vocabulary tool on and translations shown in the keyboard under its **Card sections**; a word outside the packs has no such line. When the entry has [translations](#translations), that line is left out, because the translations already say it.
+- Each meaning lists its part of speech, numbered definitions with optional italic example sentences, and up to 12 tappable synonym/antonym chips per row. Tapping a chip looks that word up in turn, and so does tapping any word in a definition or an example: tap *unsought* in "an unsought gift" to see what it means. A long press still selects instead.
+- An entry from an [imported dictionary](#imported-dictionaries) can carry more: the reading in small kana over a Japanese headword, and a line under it with the pitch accent and the dictionary's frequency figure, as in "たべꜜる [2] · Frequency 512". The ꜜ marks the mora the pitch falls after; [0] is a flat word.
+- The same spelling in another language comes along. When an English source answers and **Other languages, offline** is on in your [sources](#dictionary-sources), each [language pack](#other-languages-offline) you downloaded that has the word adds its entry after the English ones, with the language named under the headword. *motte* shows the English castle mound and then German *Motte*, a moth; *gift* shows the present and then German *Gift*, poison.
+- A line under the last entry names the source that answered, for example "From Wiktionary". An imported dictionary is named by its own title, as in "From Jitendex".
+- A **Copy** chip beside the search bar copies everything the look-up found as text. With the [AI tool](/tools/ai/) on, an **Ask AI** chip beside it opens a [chat](/tools/ai-chat/) about the same text, and a long press on a definition or an example selects it, with **Ask AI**, **Copy** and **Insert** on a bar over it. See [Asking the AI about an article](#asking-the-ai-about-an-article), which works the same way.
+- "The app cannot reach the dictionary" means no source could be reached: you're offline, or every online source you left on is down. A word that every reachable source answered for, without an entry, shows "No entry for" instead.
+- When only the sources on the device answered and no online source could be reached, the panel says the word is not in the dictionaries on this device, rather than "No entry for". The vocabulary packs hold only the words of their own study lists, a few thousand at most. To define ordinary words with no connection, download one of the [offline dictionaries](#offline-dictionaries).
+
+The same look-up works over any other app: select a word and pick **Look up**, or tap it after the floating button's Look up action. See [Look up](/tools/look-up/).
+
+### Recorded pronunciations
+
+The first tap on an entry's speaker looks for recordings of people saying the word, in the word's language. Wiktionary is always asked. It needs no key, and its pages play audio files from Wikimedia Commons, many of them recorded through Lingua Libre, in a lot of languages the phone's voice reads badly or not at all. With your own [Forvo](https://forvo.com) API key added under the options below, Forvo's voices come first, best rated first.
+
+The speaker plays the first voice. Every voice found also gets a chip under the headword, named by its accent (US, UK, AU) or by the person who recorded it, and a Forvo voice is marked "Forvo:". Tap a chip to hear that voice instead; the speaker then plays the one you picked. When nobody has recorded the word, nothing changes: the speaker reads it with the phone's voice as before.
+
+With **Keep recordings for offline use** on (the default), a recording you've played stays on the phone, along with the list of voices the word had, so it plays again with no connection. They take at most 24 MB together, and the ones played longest ago go first. Turn the setting off and they're kept in the app's cache instead, which Android may clear.
+
+The word goes to Wiktionary, and to Forvo when you've set a key, only when you tap the speaker. Turn **Recorded pronunciations** off to keep the speaker on the phone's own voice.
+
+### Translations
+
+<SettingsPath path="Tools / Dictionary / Translations" />
+
+Under the definitions, a **Translations** section gives the word in other languages: one row per language, with the language's name and a chip for each translation. Tap a chip to type that translation at the cursor. A word in a script other than Latin shows its romanisation in the chip after a dot, as in "বাড়ি · baṛi".
+
+- The translations come from Wiktionary, the same kaikki.org page as the **Wiktionary** source. When that source answered, the page already had them, so nothing more is sent.
+- When another source answered (a vocabulary pack, an offline dictionary, the Free Dictionary API or **Wiktionary definitions**), the entry shows at once and the tool asks Wiktionary for the translations after it, with "Looking for translations…" in the meantime. It does this only if **Wiktionary** is on in your [dictionary sources](#dictionary-sources). With it off, the word goes nowhere else, and an entry from another source has no translations.
+- They're for the first entry, and they're English to other languages, like the rest of the tool.
+- A language Wiktionary has no translation for gets no row. With no translation in any of your languages, the section isn't shown.
+
+**Show translations** is on by default. **Translate into** picks the languages and their order. With nothing picked, it follows your keyboard languages other than English, so a keyboard with English and Bangla shows Bangla. The list offers the languages of the vocabulary packs' translations, your keyboard's languages, and the languages Wiktionary most often has. This list is separate from the Vocabulary tool's **Translation languages**.
+
+### Dictionary sources
+
+The tool asks the first source that is on. When that source doesn't know the word, or can't be reached, it asks the next one, so one service being down doesn't stop the tool. The default order, all on except the last:
+
+1. **Vocabulary packs**: the [vocabulary](/tools/vocabulary/) packs you downloaded, read on the device. Only knows the packs' words, but sends nothing and works offline. The **Vocabulary packs** row under the list opens the screen where you get them.
+2. **Wiktionary**: Wiktionary's full entry through kaikki.org, with definitions, examples, IPA and recordings.
+3. **Wiktionary definitions**: Wiktionary's own definition endpoint on wiktionary.org. Definitions and examples only, but small and fast.
+4. **Free Dictionary API**: dictionaryapi.dev. Last of the online sources because it's often down for days at a time; while it's down, every look-up waits about 8 seconds on it before giving up.
+5. **Wiktionary, offline**: the [offline dictionary](#offline-dictionaries) made from Wiktionary, once downloaded.
+6. **Open English WordNet**: the [offline dictionary](#offline-dictionaries) made from WordNet, once downloaded.
+7. **Bengali–English Wiktionary**: the [offline dictionary](#offline-dictionaries) of Bengali words with their English meanings, once downloaded. Only a Bengali word finds anything in it.
+8. **Other languages, offline**: the [offline dictionaries](#other-languages-offline) of other languages' words with their English meanings, whichever you downloaded.
+9. **Imported dictionaries**: the [Yomichan and Yomitan dictionaries](#imported-dictionaries) you imported, in any language. Every one that is on and knows the word answers, in their own order.
+10. **Urban Dictionary**: slang from urbandictionary.com, up to five definitions a word. Off until you turn it on, because anyone can write a definition and many are crude. At the bottom of the list it only answers for words the other sources don't know, so drag it higher if you want its reading first.
+
+The two offline dictionaries come after the online sources, so with a connection you get Wiktionary's fuller entries and recordings, and without one the tool still answers from the phone. Drag either one higher to have it answer first and send nothing. An update that adds a source puts it at the end of your list, switched on.
+
+Drag a source to change the order, and switch one off to never ask it. With every source off, the panel says so rather than looking anything up. Before version 0.5.12 the Free Dictionary API was the only source, so an outage there broke the tool on every device.
+
+### Offline dictionaries
+
+<SettingsPath path="Tools / Dictionary / Dictionary sources" />
+
+Press **Wiktionary (offline)** or **Open English WordNet** on the source list to open its screen, where it is downloaded. Two whole English dictionaries you can keep on the phone, so the tool defines ordinary words like "house" with no connection at all, and in the [build with no internet permission](/development/building/#a-build-with-no-internet-permission). Each row has a download button; once the dictionary is in, the row shows its size on the phone and a delete button.
+
+| Dictionary | What it holds | Download | License |
+|---|---|---|---|
+| **Wiktionary (offline)** | every English entry in Wiktionary but proper nouns, about 609,000: rare words such as *eke*, *petrichor* and *pauldron*, slang like "selfie" and "lol", and phrases, idioms and hyphenated words such as *faux pas*, *take off*, *motte-and-bailey* and *anti-*. Three senses per part of speech and six in all, a short example, synonyms, antonyms and IPA | 24 MB | CC BY-SA 4.0 and GFDL |
+| **Open English WordNet** | every single English word in Open English WordNet 2024 (about 79,000), every sense, one example, synonyms, antonyms and, where it has one, IPA | 5.0 MB | CC BY 4.0 |
+| **Bengali–English Wiktionary** | about 7,500 Bengali words from English Wiktionary with their English meanings, an example with its translation where Wiktionary has one, and the romanized spelling in place of IPA. Each inflected form Wiktionary lists (কলকাতার, বাড়িতে…) opens its word | 0.5 MB | CC BY-SA 4.0 and GFDL |
+
+Wiktionary (offline) looks a phrase up whole: *take off* is its own entry, not *take* and *off*, and a phrase whose first word is inflected finds it too ("took off" and "taking off" open *take off*). A word whose only senses Wiktionary marks obsolete, archaic, dated or rare keeps them, labelled "(archaic)" and so on; a word with other senses shows only those. Open English WordNet holds single words only. In both, a word form finds its headword: "mice" opens *mouse*, "houses" *house*, "running" *run*. Neither has recordings, so their entries have no play button.
+
+Until 0.6.7, Wiktionary (offline) held only the 65,000 or so words that are common in English text, all single words, at 5.1 MB. That left out words like *eke*, *zonk* and *motte*, and every phrase. If you downloaded it then, **Wiktionary (offline)** in the Dictionary's sources list says "Newer version out, open to update" (before 0.6.10 only its own page said so). Tap it, then tap the pack's row (or the download button beside it), and the new one replaces the old one once it has all arrived, so the old one keeps answering until then. If the app can't connect (the offline build, or a phone where the app's Network permission is switched off), there is no download button: the row says so, and the new pack comes in through **Import a dictionary** below it, with **Get the files** for the link. A compound written another way than Wiktionary writes it is found too: `anti-bacterial` finds *antibacterial*, and `faux-pas` finds *faux pas*.
+
+Open English WordNet takes about 14 MB on the phone once installed, and Wiktionary (offline) about 73 MB. A look-up reads a few kilobytes of that file; it does not load the dictionary into memory. Neither file is read before the phone is unlocked for the first time after a restart.
+
+### Other languages, offline
+
+<SettingsPath path="Tools / Dictionary / Dictionary sources / Other languages, offline" />
+
+One download per language, each made from English Wiktionary's entries for that language: Albanian, Arabic, Basque, Bulgarian, Catalan, Czech, Danish, Dutch, Estonian, Finnish, French, Galician, German, Greek, Hebrew, Hungarian, Icelandic, Italian, Latvian, Lithuanian, Persian, Polish, Portuguese, Romanian, Russian, Slovak, Slovene, Spanish, Swedish, Turkish and Ukrainian. They keep what the Bengali one keeps: English meanings, not definitions in the language itself, up to six senses a word, a short example with its translation, and IPA or a romanized spelling.
+
+They hold single words, and a form Wiktionary gives an entry of its own opens its word: German *Häuser* opens *Haus*, *gehst* opens *gehen*. A form with no entry of its own finds nothing. The packs run from about 0.1 MB (Basque, Slovene) to 5.4 MB (Finnish) to download, and about three times that on the phone.
+
+A second list holds dictionaries written in the language itself, made from that language's own Wiktionary: Chinese, Czech, Dutch, French, German, Greek, Indonesian, Italian, Japanese, Korean, Kurdish, Malay, Polish, Portuguese, Russian, Spanish, Thai, Turkish and Vietnamese. Each row names the language in its own words (Deutsch, 日本語) and is marked as its Wiktionary. A German word in the German one is explained in German, with its part of speech as German Wiktionary writes it, up to six senses, a short example and IPA where the edition gives one. They are bigger than the English-meaning packs: from 0.3 MB (Malay) to 18 MB (French) to download, about five times that on the phone. A form opens its word only where that Wiktionary gives the form an entry of its own.
+
+When a word is in two packs you have, as *hand* is in German and Dutch, the tool shows both and each part of speech says its language. When an English source answered first, the packs' entries for the same spelling still follow it; see [Looking up definitions](#looking-up-definitions). With a connection, the online Wiktionary sources above them answer first; drag this one higher to have it answer first and send nothing.
+
+### dict.cc word lists
+
+<SettingsPath path="Tools / Dictionary / Dictionary sources / Other languages, offline" />
+
+dict.cc lets anyone download its word lists for their own use but not pass them on, so the keyboard cannot offer them as downloads. Request one on dict.cc (search for `about:wordlist` there), pick the pair, and tap **Import a dict.cc word list** under **dict.cc word lists** to give it the file dict.cc sends, zipped or not. The keyboard turns it into an offline dictionary that works both ways round: a German–English list looks German words up in English and English words in German, with dict.cc's word classes and subject labels. Notes in braces and brackets (`{f}`, `[ugs.]`) stay in the meaning but not in the word you look up, and an English verb is found without its "to".
+
+A full list runs past a million lines, so making the dictionary takes a minute or two and the row counts the lines as it reads. It stays on the phone only; importing a list of the same pair again replaces it, and its row's delete button removes it.
+
+### Dictionary apps on the phone
+
+A dictionary app you already use can answer too. When the phone has one, an **Open in** chip after the "From" line at the bottom of an entry hands the word to it, and the "No entry" and "not in the dictionaries on this device" messages offer the same chip. It finds apps three ways: Aard 2's own lookup, the ColorDict intent that ColorDict, GoldenDict and most other offline dictionaries answer, and the text selection menu, which is how Kiwix and many others offer themselves. With one app the chip names it, and with several a tap lists them, each app once. Websites you turned on under [Look up in other apps](/tools/look-up/#options) (Takoboto, Shinjikai, Jisho, Wiktionary, or one of your own) are listed after the apps and open on the word in the browser. Nothing is sent anywhere but to the app or site you pick.
+
+The **Import a dictionary** row on each screen takes a `.wmdict.gz` file fetched elsewhere: **Get the files** lists both download links, to open in a browser on any device, and **Import** installs the file. See [Using it without internet](/privacy/offline/).
+
+### Imported dictionaries
+
+<SettingsPath path="Tools / Dictionary / Dictionary sources" />
+
+Press **Imported dictionaries** on the source list to open its screen. The dictionaries made for Yomichan and its successor Yomitan, the pop-up dictionaries that language learners use in their browser. There are hundreds of them: Japanese ones such as JMdict and Jitendex with readings, pitch accent and frequency lists, and Chinese, Korean and Wiktionary-based dictionaries for many other languages. **Get the files** opens the Yomitan wiki's list of dictionaries. Download a dictionary's `.zip` there, then tap **Import** and pick it. Any of the app's other **Import** rows takes it too; see [Using it without internet](/privacy/offline/).
+
+**StarDict** dictionaries work here too, in any language pair: pick the `.tar.bz2`, `.tar.gz`, `.tar` or `.zip` a book came in, with its `.ifo`, `.idx` and `.dict` files together inside. If you have the loose files, zip them first. Definitions show as plain text, so a book's HTML styling is dropped along with any pictures and sound. Other spellings in a `.syn` file find the entry too.
+
+- A large dictionary takes some minutes to import, and the import line shows how far it has got. On the phone it takes about as much space as the dictionary's text unpacked, so a big Japanese dictionary needs a few hundred megabytes free while it imports.
+- Each imported dictionary gets a row with its number of entries, its size, its languages, its version and its attribution. The switch turns it off without deleting it. The arrows set the order its entries are shown in, and the bin deletes it.
+- Importing a dictionary with the same title again replaces it, so a newer version simply goes over the old one.
+- In the [source list](#dictionary-sources) they are one source, **Imported dictionaries**, which you can drag above the English sources so that it answers first.
+- An inflected Japanese word finds its dictionary form: 食べました opens 食べる, 行かなかった opens 行く, 高くない opens 高い. A word typed in kana finds the entry written in kanji. Other languages are matched in any case.
+- They work with no connection, and nothing about a look-up in them leaves the phone.
+- Kanji dictionaries, which list one character's readings and strokes rather than words, are not supported. A dictionary with both keeps its words.
+- Some dictionaries put pictures in their definitions; those are left out.
+
+### Options
+
+<SettingsPath path="Tools / Dictionary" />
+
+- **Turn on**: already on.
+- **Icon colour**: only shown if colorful tool icons are on globally.
+- **Look up the word at the cursor**: on by default. Its description on the settings screen reads "The tool searches the selected word, or the word at the cursor or just before it, when it opens". Turn it off and Dictionary always opens on its own empty search field. [Translate](/tools/translate/#options) has the same choice, off by default.
+- **Show translations**: on by default. Shows the word in other languages under its definitions. See [Translations](#translations) above.
+- **Translate into**: the languages of those translations, in order. With none picked, your keyboard languages other than English.
+- **Dictionary sources**: a [provider list](/tools/providers/): drag to reorder, switch a source off, remove one, or add it back with **Add a provider**. See [Dictionary sources](#dictionary-sources) above.
+- Each source's own screen, opened by pressing its row: **Vocabulary packs** links to the packs, the two offline dictionaries download, delete or import there (see [Offline dictionaries](#offline-dictionaries) above), and **Imported dictionaries** imports, orders and deletes Yomichan and Yomitan dictionaries (see [Imported dictionaries](#imported-dictionaries) above).
+- **Look up in other apps**: the [Look up](/tools/look-up/#options) card's selection menu entry, its style for a tapped word, and how it sends words to AnkiDroid.
+- **Recorded pronunciations**: on by default. The speaker plays people's recordings of the word before the phone's voice. See [Recorded pronunciations](#recorded-pronunciations) above. With it on, two more rows show at the Advanced level: **Keep recordings for offline use** (on by default) and **Forvo API key** (empty by default). The key is never put in a backup.
+- **Servers** (F-Droid build only): on the screens of Wiktionary, Wiktionary definitions and the Free Dictionary API, the address each is called at, for a mirror or a copy you host yourself.
+
+The settings page's caption: "Definitions come from the sources below, in their order. The keyboard sends the word that you look up to an online source only when you use the tool." [Power saving](/typing/power-saving/)'s "Background network" toggle overrides this row. While that toggle is on, auto-lookup is forced off whatever you've set here. A look-up nobody explicitly asked for is exactly what it exists to stop.
+
+Web search, image search and Wikipedia are the **Web search** bundle on [Extensions](/reference/settings/extensions/). Off there, the three tools leave the toolbar, the toolbox and the Tools list until the bundle is switched back on; your search services stay set.
+
+## Details & edge cases
+
+- **Web search works out of the box.** Built-in search answers with no key. A Brave key, yours or the one baked into this build, a Tavily key of your own, or a SearXNG instance gives better results ahead of it. Wikipedia and Dictionary work out of the box against free, keyless public APIs.
+- **Default hardware letters:** <KeyCap>W</KeyCap> for web search, <KeyCap>I</KeyCap> for its Images tab, <KeyCap>D</KeyCap> for dictionary. Wikipedia has no letter of its own out of the box, so reach it through the toolbox (<KeyCap>T</KeyCap>), or [rebind a letter to it yourself](/reference/shortcuts/).
+- **Discoverable by typing.** Typing "search", "images", "wiki"/"wikipedia", or "define"/"dict" as the last word before your cursor offers a [smart chip](/smart/chips/) that opens the matching tool ("images" opens the Images tab). The keyword list is editable per tool, and only shows while that tool is enabled.
+- **None of these are build-gated.** Every build behaves identically across all the tools here.
+- **Attribution.** Brave Search and Tavily results, Wikipedia's article text, Wiktionary's entries, and the Free Dictionary API's definitions are all credited under "Online services" on the app's About → Open-source licences screen, alongside the terms each service is used under. Wikipedia's and Wiktionary's text is CC BY-SA, which keeps its own license independent of the app's. The offline dictionaries carry their sources' licenses with them: Wiktionary's CC BY-SA 4.0 and GFDL, and Open English WordNet's CC BY 4.0. An imported dictionary's own attribution line is shown on its row.
+
+The [AI tool](/tools/ai/#letting-the-model-look-things-up) can run searches of its own through this same backend, when you let it: it writes the query, reads the results and answers from them, and each one counts against your quota like a search you ran yourself.
+
+For what leaves your device and when, across every network tool, see [network policy](/privacy/network/). For the GIF and sticker tools' different, search-as-you-type behavior, see [GIFs](/emoji/gifs/).

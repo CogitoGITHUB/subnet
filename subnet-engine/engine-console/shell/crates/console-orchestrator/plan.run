@@ -1,0 +1,675 @@
+title start
+kind: plan
+tags: console-orchestrator orchestrator plan harvest runfile console
+console-orchestrator: one package, features harvested from twelve systems
+title end
+
+paragraph start
+One package for everything the console needs to run and coordinate
+agents: console-orchestrator, in subnet-engine/console-orchestrator. It replaces
+the orc/ layer described in console/orchestrator/plan.md. The twelve
+vendored projects in console/orchestrator/ stay pristine reference
+clones; a feature is taken by reading the clone, deciding what the
+console actually needs, and writing it once here with tests.
+paragraph end
+
+paragraph start
+Status: plan only. Nothing is built yet, and this package is not added
+to any PM manifest until a milestone delivers a binary.
+paragraph end
+
+chapter start
+name: chapter-one-package
+title start
+name: title-one-package
+Why one package
+title end
+
+paragraph start
+Twelve adapted upstreams would each keep their own config language,
+state folder, daemon and error style, and the glue between them would
+become the real product. One package means one JSON shape, one state
+root, one policy, one CLI, one MCP surface, one binary to install.
+paragraph end
+
+paragraph start
+A feature costs what its edges cost, not what its demo costs. hcom
+alone is 333 lock packages and adk-rust is 1771; most of that exists to
+solve problems the console does not have. So the harvest below takes the
+smallest proven design per need, and a clone's remaining features are
+revisited only when a need appears.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-the-rule
+title start
+name: title-the-rule
+The rule
+title end
+
+paragraph start
+Rust and JSON at the edges. Every config file, state file and
+interchange payload is JSON, with a fixed key order. The store is
+SurrealDB, embedded in the same binary (SurrealKV engine, pure Rust):
+documents, graph edges, full text and vector search in one engine, so
+the ledger and the mind maps share one model from the start. One store
+module owns SurrealQL; nothing else in the package speaks it. YAML,
+TOML, docker and JS runtimes exist only in an import path.
+paragraph end
+
+paragraph start
+runfile is the notation engine and the owner of the JSON shape: its
+machine surface is data/json.rs plus the orchestration elements agent,
+task, session and state, exposed by entry/mcp.rs as orchestration_read,
+orchestration_state and orchestration_render. This package speaks that
+shape and adds nothing to it.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-harvest
+title start
+name: title-harvest
+What each system can do, and what is taken
+title end
+
+paragraph start
+Each section lists what the clone actually offers, then every feature
+taken with the reason it makes sense for the console and runfile, then
+what is left behind.
+paragraph end
+
+chapter start
+name: chapter-hcom
+title start
+name: title-hcom
+1. hcom - the agent bus
+title end
+
+paragraph start
+Can do: real-time messaging between agents with mid-turn delivery and
+waking idle agents; observe status, transcripts, tool results, file
+edits, commands, live terminal screens, token usage, and search past
+conversations; subscribe to events (status, commands, file edits,
+collisions, session events); spawn, fork, resume and kill agents in any
+terminal or headless; cross-device messaging; bundled multi-agent
+scripts (debate, confess, fatcow, onidle); per-agent integration files
+written into each harness's plugin dir.
+paragraph end
+
+paragraph start
+Take:
+- The bus: one unix socket, JSON messages, an agent registry. Every
+  agent, the editor and the widgets on this phone talk through it.
+- Delivery semantics: mid-turn delivery, wake-idle, and inbox, because
+  they decide whether a message interrupts or waits.
+- Event subscription, so a widget or box can react to status and file
+  edits without polling.
+- The control verbs spawn, fork, resume, kill, which are the
+  supervisor's whole surface.
+- Terminal adapters, reduced to zellij panes and console-screen; no
+  tmux, kitty or the rest.
+- Per-agent hook files generated as JSON from the canonical document,
+  not hand-written fragments.
+paragraph end
+
+paragraph start
+Leave: SQLite state, TOML config, npm and Python packaging, the shell
+scripts, the other terminal emulators.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-cccc
+title start
+name: title-cccc
+2. cccc - the group ledger
+title end
+
+paragraph start
+Can do: an append-only Group ledger of messages and events with tasks
+and shared context that survives restarts; explicit delivery modes
+(Send, Send + Reply, Mail to inbox) where delivery, reading and reply
+are separate facts; connect existing Claude Code, Codex, Pi and OpenCode
+sessions or run agents on many CLI and web runtimes; a Waiting for you
+queue answered from a phone or computer; one daemon shared by web UI,
+terminal panel, CLI, MCP and IM bridges; a global assistant (Chet); CCCC
+Connect across machines; local-first state in CCCC_HOME.
+paragraph end
+
+paragraph start
+Take:
+- The ledger record types and the rule that delivery, read and reply
+  are separate facts, so the record can always be replayed.
+- The three delivery modes, which pair with hcom's.
+- The Waiting for you queue: it is the console inbox, answered from
+  the shell, the website or a widget.
+- The daemon-with-many-front-ends shape: console-server is that
+  daemon, and every view reads the same state.
+- Its MCP tool list, merged so agents see one vocabulary.
+- Local-first state under the console state root.
+paragraph end
+
+paragraph start
+Leave: the web UI (console views replace it), IM bridges (only if
+asked for later), Chet, the PyPI wheel, group.yaml.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-ralph
+title start
+name: title-ralph
+3. ralph-orchestrator - unattended loops
+title end
+
+paragraph start
+Can do: iterate a task until a completion signal or an iteration cap;
+drive many agent backends; a hat system of personas coordinating through
+events; backpressure gates that reject incomplete work (tests, lint,
+typecheck); persistent memories and tasks; builtin patterns
+(code-assist, debug, research, review, pdd-to-code-assist); planning
+sessions that produce specs; an MCP server scoped per workspace; a
+Telegram human-in-the-loop that blocks on questions.
+paragraph end
+
+paragraph start
+Take:
+- The loop contract: a task, a completion signal, an iteration cap,
+  one session per iteration.
+- Backpressure as acceptance gates: a loop step is done only when its
+  check passes, which runfile answers and contracts already give.
+- Hat transitions as state events, so a run can be replayed.
+- MCP workspace scoping, one orchestrator instance per root.
+- Ask and block for a human, wired to session_ask and the phone
+  notification, instead of a Telegram bot.
+paragraph end
+
+paragraph start
+Leave: the YAML configs, the web dashboard, docker, the Telegram bridge
+for now.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-aoe
+title start
+name: title-aoe
+4. agent-of-empires - sessions
+title end
+
+paragraph start
+Can do: persistent agent sessions, git worktrees per session, groups,
+a TUI dashboard, a daemon, a plugin API and derived settings.
+paragraph end
+
+paragraph start
+Take:
+- The session record: a name, a layout, a starting folder, and whether
+  it stays after its agent exits. It is runfile's session element.
+- One worktree per session, so parallel agents do not fight.
+- Groups, as a way to address several agents at once.
+- The dashboard read model, shown by console-screen boxes over
+  console-orchestrator state --json.
+paragraph end
+
+paragraph start
+Leave: the tmux backend (zellij and console-screen instead), TOML
+settings, the TS dashboard, and its daemon where console-server covers
+it.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-chidori
+title start
+name: title-chidori
+5. chidori - durable runs
+title end
+
+paragraph start
+Can do: every side effect flows through a host-call boundary and is
+recorded, so runs can be logged, cached, replayed, paused and resumed;
+byte-identical deterministic replay with a fixed clock and seeded
+randomness; checkpoint and resume after a crash; pause for human input
+and resume hours later; conversational agents and tool-using worker
+loops; TypeScript agents on an embedded Rust JS engine; SDKs over HTTP;
+structural prompt caching.
+paragraph end
+
+paragraph start
+Take:
+- The host-call boundary: a run's every effect is a recorded step, so
+  a session is a journal.
+- Checkpoints as JSON state, and resume from the last one.
+- The determinism policy (fixed clock, seeded randomness) so a replay
+  is the same run.
+- Pause for approval as a state, not a live process.
+paragraph end
+
+paragraph start
+Leave: the TypeScript DSL, the JS engine as the way agents are written,
+the YAML entry config, the SDKs and the website.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-rivet
+title start
+name: title-rivet
+6. rivet - the actor engine
+title end
+
+paragraph start
+Can do: actors that are long-lived processes with in-memory state, a
+SQLite database, WebSocket servers and scheduling; tiny per-actor
+memory; fast cold starts; hibernation when idle; HTTP and WebSocket
+networking; typed clients; cron and scheduling; actor-to-actor calls;
+scoped JWTs; OpenTelemetry; several deployment shapes.
+paragraph end
+
+paragraph start
+Take:
+- The actor as the unit of an agent process: a mailbox, state, a
+  schedule and hibernation. An agent that is idle costs nothing.
+- Leases and claims, the model for the mesh where a task is claimed by
+  one machine.
+- Scheduling semantics (wake at a time, on cron), shared with runfile
+  track files.
+- Scoped tokens for peer machines.
+paragraph end
+
+paragraph start
+Leave: S3 storage, the cluster, postgres, Terraform and helm, the TS
+SDKs and React hooks.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-nasiko
+title start
+name: title-nasiko
+7. nasiko - the runtime and token ops
+title end
+
+paragraph start
+Can do: discover the coding agents on a machine and put their spend in
+one place; report and import sessions; route models; policy and
+governance; deploy agents with an AgentCard over A2A; give agents MCP
+tools; pause for a human; an event store; secrets; pricing; a UI.
+paragraph end
+
+paragraph start
+Take:
+- AgentCard fields as the agent element's fields.
+- Session reporting and import from harnesses (opencode first), so the
+  ledger knows what each agent did.
+- A spend ledger per agent and model, shown in a box; useful on a phone.
+- Model routing as policy config, one place.
+- The event store shape for the runtime's own history.
+- Secrets through the console vault, never in a file.
+paragraph end
+
+paragraph start
+Leave: docker-compose infra, SQL migrations at runtime, the Python and
+Go agents, the TSX UI.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-codewhale
+title start
+name: title-codewhale
+8. Codewhale - a harness backend
+title end
+
+paragraph start
+Can do: a coding agent in a desktop or terminal app, any model, work
+split across agents, extensions, permissions and sandboxing.
+paragraph end
+
+paragraph start
+Take: the harness backend interface (start a turn, stream events, tool
+calls, stop), the permission model, and extension points declared as
+JSON. A harness is not a bus: it plugs in behind the orchestrator.
+paragraph end
+
+paragraph start
+Leave: the TOML config surface, the TS extensions, the desktop app.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-jcode
+title start
+name: title-jcode
+9. jcode - a second harness backend
+title end
+
+paragraph start
+Can do: low memory per session, a multi-model harness, swarm
+coordination, many tools, a harness API server, a sessions index, OAuth
+providers, self-customization.
+paragraph end
+
+paragraph start
+Take: a second implementation of the harness interface, its session
+index shape, its harness API protocol, and its memory-per-session
+design - the most relevant number on a phone.
+paragraph end
+
+paragraph start
+Leave: the TUI, the Python and shell tooling, packaging.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-autoagents
+title start
+name: title-autoagents
+10. AutoAgents - a library
+title end
+
+paragraph start
+Can do: ReAct and basic executors, streaming, structured outputs, tool
+derive macros, a sandboxed WASM tool runtime, memory backends, many LLM
+providers, guardrails, optimization passes (cache, retry), typed pub/sub
+multi-agent orchestration, speech, OpenTelemetry.
+paragraph end
+
+paragraph start
+Take: as a library dependency, the executor, the tool derive macros,
+the guardrails and the typed pub/sub for agent events. It is a crate to
+depend on, not a system to adapt.
+paragraph end
+
+paragraph start
+Leave: Python bindings, speech, vector stores, its CLI.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-adk
+title start
+name: title-adk
+11. adk-rust - selected crates
+title end
+
+paragraph start
+Can do: goals that iterate until a check passes; wake-ups on a
+schedule, a file change, a webhook, a queue message, an approval or a
+finished run; governance (tool policies default-deny, approvals, run
+budgets, a daily spend cap, a kill switch, a sandbox, a signed audit
+log); a durable runtime with checkpoints and an action ledger that
+keeps a non-idempotent call from running twice; observability and
+steering; a kernel with surfaces; session, artifact, memory and graph
+crates; A2A and ACP.
+paragraph end
+
+paragraph start
+Take:
+- Wake-up triggers, especially file change and queue, since the console
+  already watches files.
+- Approvals, run budgets, a spend cap and a kill switch as policy.
+- The action ledger for idempotency: a task step never runs twice.
+- Selected crates as dependencies only: adk-core, adk-session,
+  adk-artifact, adk-runner.
+paragraph end
+
+paragraph start
+Leave: the Tauri desktop tray, the site generator, the web home, and
+the whole workspace as a build target.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-windmill
+title start
+name: title-windmill
+12. windmill - reference only
+title end
+
+paragraph start
+Can do: scripts become UIs, APIs and cron jobs; flows; data tables;
+a worker pool and a job queue with retries and history.
+paragraph end
+
+paragraph start
+Take: nothing into the build. Its queue, retry and schedule semantics
+are read when the engine milestone needs them.
+paragraph end
+
+paragraph start
+Leave: all of it; it is not built and not in the manifest.
+paragraph end
+chapter end
+chapter end
+
+chapter start
+name: chapter-first-jobs
+title start
+name: title-first-jobs
+The first jobs
+title end
+
+paragraph start
+These are why the package exists. Each is a normal .run page plus tasks;
+the orchestrator runs them and keeps their state.
+paragraph end
+
+title start
+name: title-mindmaps
+Mind maps
+title end
+
+paragraph start
+A mind map is already a runfile shape: a list nested by indentation
+(model/nested-items.rs), which the editor, the website and the file
+manager all render. Nothing new is needed to show one.
+paragraph end
+
+paragraph start
+One mind map of a skill: the page's nested list has a branch per aspect
+(what it is, the steps, the tools, failure modes, sources), each node a
+line with a reference block. An agent expands one node per task, and the
+map's state records which branches are open, what was read, and how sure
+each node is.
+paragraph end
+
+paragraph start
+One mind map of a science: the same shape plus runfile's reference index
+and bibliography, tags per field, and the dashboard's hubs (the most
+linked sources) to show what the map rests on.
+paragraph end
+
+paragraph start
+Why the Rust systems help here: adk-rust is the only clone whose README
+mentions knowledge graphs and mind maps, and it ships adk-graph (graph
+workflows with checkpoints, durable resume, human-in-the-loop,
+subgraphs, and node-cache, delta and time-travel capabilities), adk-memory
+and adk-skill, plus adk-eval. That is the one system worth depending on
+for a map agents grow and revisit; AutoAgents adds memory backends.
+hcom, cccc, ralph, agent-of-empires, rivet, nasiko, Codewhale and jcode
+are about running agents, not representing knowledge, so they add
+nothing to a map.
+paragraph end
+
+title start
+name: title-news
+Watching the news
+title end
+
+paragraph start
+A track file (every: 30 minutes) runs one check task per interval. The
+sources are links, and one policy file holds the rules:
+paragraph end
+
+paragraph start
+- important: it affects me directly - the security of my systems,
+  money, health, local events, my projects. Goes to the inbox and the
+  phone (omalauncher notify).
+- might be important: adjacent - a tool I use, a field I follow, a rumor
+  with two sources. Goes to the inbox only.
+- ignore: noise - a repeat, no source, no consequence. Stays in the
+  ledger.
+paragraph end
+
+paragraph start
+Every check is a ledger record, so the rules can be reviewed and tuned
+later against what was actually ignored.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-package
+title start
+name: title-package
+The package
+title end
+
+code start
+language: text
+subnet-engine/console-orchestrator/
+  Cargo.toml
+  plan.run              this file
+  src/
+    main.rs             the binary: console-orchestrator
+    cli.rs              subcommands, JSON out, fixed key order
+    mcp.rs              the MCP surface, runfile tool names
+    contract/           Agent, Task, Session, State, Event; json.rs; error.rs
+    policy.rs           pure predicates: can_read, can_mutate, needs_human
+    supervisor.rs       one choke point for spawning and stopping
+    state_root.rs       the only module that reads HOME
+    bus.rs              N1, from hcom
+    ledger.rs           N2, from cccc
+    sessions.rs         N4, from agent-of-empires
+    loops.rs            N5, from ralph
+    runs.rs             N6, from chidori
+    runtime.rs          N7, from nasiko
+    engine.rs           S1, from rivet and windmill's queue
+    harness/            N8, Codewhale and jcode
+  fixtures/             golden JSON per milestone
+code end
+
+paragraph start
+Console integration stays as plan.md says: CLI, MCP, console-screen
+boxes reading console-orchestrator state --json, and one stage per
+binary in runpm/manifests/console.run.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-milestones
+title start
+name: title-milestones
+Milestones
+title end
+
+paragraph start
+Now means one phone, up to ten agents. Ten agents fit because a session
+is cheap when it is idle: jcode reports 71 MB for the first session and
+about 3 MB for each more, sessions hibernate, and the supervisor caps
+how many run at once. Each milestone ends with its fixtures passing; a
+PM manifest stage is added only when a milestone delivers a binary.
+Nothing here is built yet.
+paragraph end
+
+paragraph start
+Now, in order:
+paragraph end
+
+paragraph start
+N0 - the skeleton. The contract types, the fixed-key-order JSON
+builder, error codes, policy predicates, state_root, the SurrealDB store
+behind the ledger, the CLI and an MCP stub. One binary.
+paragraph end
+
+paragraph start
+N1 - the bus, from hcom. Register, list, send, watch, spawn, kill.
+paragraph end
+
+paragraph start
+N2 - the ledger, from cccc. Append-only records, delivery, read and
+reply as separate facts, the Waiting for you queue.
+paragraph end
+
+paragraph start
+N3 - policy, approvals, audit and kill switch, from adk-rust. Early,
+because agents act on the real phone: default-deny tools, a budget, a
+signed log.
+paragraph end
+
+paragraph start
+N4 - sessions, from agent-of-empires. A worktree per session, groups.
+paragraph end
+
+paragraph start
+N5 - loops, from ralph-orchestrator. Iterate until the check passes.
+The first jobs (mind maps, the news watcher) start as soon as this
+exists.
+paragraph end
+
+paragraph start
+N6 - durable runs, from chidori. Checkpoint, resume, replay.
+paragraph end
+
+paragraph start
+N7 - spend and routing, from nasiko.
+paragraph end
+
+paragraph start
+N8 - harness backends, from Codewhale and jcode.
+paragraph end
+
+paragraph start
+N9 - libraries: AutoAgents and the selected adk-rust crates (graph,
+memory, skill, session, artifact, runner).
+paragraph end
+
+paragraph start
+Later, at scale - a second machine, many agents:
+paragraph end
+
+paragraph start
+S1 - the engine, from rivet: actor state, leases, claims, scheduling,
+hibernation, with windmill's queue read for retries and schedules.
+paragraph end
+
+paragraph start
+S2 - the mesh: peer machines over the LAN, leased tasks, a replicated
+ledger.
+paragraph end
+
+paragraph start
+S3 - deployment: remote surfaces, per-device policy and tokens.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-not-done
+title start
+name: title-not-done
+What is not done
+title end
+
+paragraph start
+No porting of whole codebases. No YAML, TOML or SQLite in the runtime
+path. No docker. No building windmill. No editing of the clones: they
+are read, never changed.
+paragraph end
+chapter end
+
+chapter start
+name: chapter-open
+title start
+name: title-open
+Open questions
+title end
+
+paragraph start
+Whether the binary keeps the long name console-orchestrator or gets a
+short alias for typing. (Answered: console-orchestrator replaces orc/,
+and plan.md stays only as the upstream survey.)
+paragraph end
+chapter end

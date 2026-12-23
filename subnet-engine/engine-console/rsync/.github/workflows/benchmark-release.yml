@@ -1,0 +1,201 @@
+name: Criterion Benchmarks
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: 'Existing release tag to publish criterion results to (e.g. v0.6.1). Use when re-running benchmarks against a release whose tag-triggered workflow failed.'
+        required: false
+        default: ''
+
+concurrency:
+  group: criterion-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Plan criterion cells
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: List bench targets
+        id: plan
+        run: |
+          set -euo pipefail
+          matrix=$(python3 tools/ci/criterion_bench_matrix.py checksums core engine fast_io matching protocol transfer)
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+
+  criterion:
+    name: Criterion (${{ matrix.crate }}/${{ matrix.bench }})
+    needs: plan
+    runs-on: ubuntu-24.04
+    # One cell per [[bench]] target, not per crate. A per-crate cell runs every
+    # bench binary of its crate in series, and the engine crate's 24 binaries
+    # do not fit one timeout: on the v0.6.3 and v0.6.4 runs its cell reached
+    # the ninth binary (delta_transfer_benchmark) and was cut off at 90
+    # minutes, which cancelled the publish job. The slowest single binary
+    # measured so far takes about 40 minutes including the build.
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # Leave runners for release-cross, which the publish job waits on.
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust (stable)
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: criterion-benchmark-${{ matrix.crate }}
+
+      - name: Run criterion benchmarks
+        run: |
+          set -euo pipefail
+          cargo bench -p ${{ matrix.crate }} --bench ${{ matrix.bench }} --all-features 2>&1 \
+            | tee criterion_output_${{ matrix.crate }}_${{ matrix.bench }}.txt
+
+      - name: Upload criterion output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: criterion-results-${{ matrix.crate }}-${{ matrix.bench }}
+          retention-days: 90
+          path: |
+            criterion_output_${{ matrix.crate }}_${{ matrix.bench }}.txt
+            target/criterion/
+
+  publish:
+    name: Publish criterion summary
+    needs: criterion
+    if: always() && needs.criterion.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    # Waits for the tag's Release-cross run (see the release-notes-section action).
+    timeout-minutes: 330
+    # Shared with benchmark.yml's publish-release-notes job: both read the
+    # release body, append a section, and write it back.
+    concurrency:
+      group: release-notes-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tools/ci
+            .github/actions/release-notes-section
+          sparse-checkout-cone-mode: false
+
+      - name: Download all criterion artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: criterion-results-*
+          path: criterion-artifacts
+
+      - name: Merge criterion outputs
+        run: |
+          set -euo pipefail
+          : > criterion_output.txt
+          for f in criterion-artifacts/*/criterion_output_*.txt; do
+            [ -f "$f" ] || continue
+            { echo "### $(basename "$f" .txt | sed 's/^criterion_output_//')"; cat "$f"; echo; } >> criterion_output.txt
+          done
+
+      - name: Generate step summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Criterion Benchmark Results"
+            echo ""
+            echo "**Tag:** \`${GITHUB_REF##*/}\`"
+            echo "**Commit:** \`${GITHUB_SHA::8}\`"
+            echo "**Runner:** \`$(uname -m)\` on \`$(lsb_release -ds 2>/dev/null || echo 'Ubuntu')\`"
+            echo ""
+            echo "### Benchmark Groups"
+            echo ""
+            echo "| Crate | Benchmark | Target |"
+            echo "|-------|-----------|--------|"
+            echo "| checksums | checksums_benchmark, pipelined_benchmark | Checksum algorithms (Adler32, MD4, MD5, XXH3), SIMD vs scalar |"
+            echo "| core | transfer_benchmark | End-to-end transfer pipeline |"
+            echo "| engine | optimizations_benchmark, parallel_checksum, delta_transfer_benchmark | Delta engine, parallel checksumming |"
+            echo "| fast_io | io_optimizations | I/O strategies (mmap, buffered, sparse) |"
+            echo "| matching | delta_matching_benchmark, profiling_analysis | Block matching, rolling hash |"
+            echo "| protocol | delta_wire_benchmark, flist_benchmark, file_entry_memory | Wire encoding, file list serialization |"
+            echo "| transfer | map_file_benchmark, token_buffer_benchmark | Memory-mapped file access, token buffering |"
+            echo ""
+            echo "### Raw Output (excerpt)"
+            echo ""
+            echo '```'
+            grep -E '(^Benchmarking|^[a-zA-Z_/]+\s+time:)' criterion_output.txt | tail -100 || true
+            echo '```'
+            echo ""
+            echo "Full results available in the uploaded artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve release tag
+        id: release_tag
+        run: |
+          set -euo pipefail
+          if [ -n "${{ inputs.target_tag }}" ]; then
+            TAG="${{ inputs.target_tag }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF##*/}"
+          else
+            TAG=""
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ]; then
+            echo "Publishing criterion artifacts to release: $TAG"
+          else
+            echo "No release tag resolved; skipping release publish steps."
+          fi
+
+      - name: Write criterion section
+        if: steps.release_tag.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          {
+            echo "## Criterion Microbenchmarks"
+            echo ""
+            echo "Benchmark suite ran on \`ubuntu-24.04\` (\`x86_64\`), commit \`${GITHUB_SHA::8}\`."
+            echo ""
+            grep -E '(time:|thrpt:)' criterion_output.txt | head -50 || echo 'See CI artifacts for full results.'
+          } > criterion_section.md
+
+      - name: Append criterion summary to release notes
+        if: steps.release_tag.outputs.tag != ''
+        uses: ./.github/actions/release-notes-section
+        with:
+          tag: ${{ steps.release_tag.outputs.tag }}
+          section-file: criterion_section.md
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload criterion results to release
+        if: steps.release_tag.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.release_tag.outputs.tag }}"
+          gh release upload "$TAG" criterion_output.txt --clobber

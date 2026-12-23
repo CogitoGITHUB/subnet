@@ -1,0 +1,678 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Wikipedia tool panel: search, article summary, links and full text. -->
+    <string name="ime_wiki_tab_summary_label">Summary</string>
+    <string name="ime_wiki_tab_links_label">Links</string>
+    <string name="ime_wiki_tab_full_label">Full article</string>
+    <string name="ime_wiki_search_hint">Search Wikipedia…</string>
+    <!-- Shown in the search bar while the key rows type into it. -->
+    <string name="ime_wiki_search_active_hint">Search Wikipedia. Press enter to search</string>
+    <!-- %1$s is the Wikipedia language code, for example "en". -->
+    <string name="ime_wiki_idle_info">Search for a subject on <xliff:g id="language_code" example="en">%1$s</xliff:g>.wikipedia.org. Read the summary, open the links, and insert text or the address of the article.</string>
+    <!-- In place of ime_wiki_idle_info while the tool looks in the offline files first (ZIM files the user added). -->
+    <string name="ime_wiki_idle_files_info">Search your offline files. Type how the title of an article starts: the words inside the articles are not searched.</string>
+    <!-- The same, with no file to search. -->
+    <string name="ime_wiki_idle_no_files_info">There is no offline file to search. Add one in Settings › Tools › Wikipedia.</string>
+    <!-- Under the empty result of a search in the offline files. -->
+    <string name="ime_wiki_no_results_files_empty">No article in your offline files starts with “<xliff:g id="query" example="Bangla">%1$s</xliff:g>”. Only titles are searched, not the words inside the articles.</string>
+    <!-- Chips that run the same search in the other place. -->
+    <string name="ime_wiki_search_online_action">Search Wikipedia online</string>
+    <string name="ime_wiki_search_files_action">Search offline files</string>
+    <!-- Under a result of an offline file found by another name: %1$s is that name, %2$s the file. -->
+    <string name="ime_wiki_saved_redirect">Redirected from <xliff:g id="name" example="NYC">%1$s</xliff:g> · <xliff:g id="file" example="Wikipedia, 2026-10-15">%2$s</xliff:g></string>
+    <!-- Quoting an article of an offline file: passage, title, file. With its address, or with none. -->
+    <string name="ime_wiki_quote_saved_markdown">\"%1$s\" (from [%2$s](%4$s), %3$s)</string>
+    <string name="ime_wiki_quote_saved_plain">\"%1$s\" (%2$s, %3$s, %4$s)</string>
+    <string name="ime_wiki_quote_saved">\"%1$s\" (%2$s, %3$s)</string>
+    <string name="ime_wiki_no_summary_empty">This article has no summary.</string>
+    <string name="ime_wiki_links_empty">This article has no links to other articles.</string>
+    <!-- %1$s is what the user searched for. -->
+    <string name="ime_wiki_no_results_empty">The search found nothing for “<xliff:g id="query" example="Bangla">%1$s</xliff:g>”.</string>
+    <string name="ime_wiki_links_progress">Loading links…</string>
+    <string name="ime_wiki_full_progress">Loading the full article…</string>
+    <string name="ime_wiki_back_desc">Back to the results</string>
+    <!-- #348: the article panel grown up the screen, and back. -->
+    <string name="ime_wiki_expand_desc">Make the article taller</string>
+    <string name="ime_wiki_shrink_desc">Make the article the keyboard\'s height again</string>
+    <string name="ime_wiki_read_aloud_desc">Read the article aloud</string>
+    <string name="ime_wiki_stop_reading_desc">Stop reading</string>
+    <string name="ime_wiki_picture_open_desc">See the picture bigger</string>
+    <string name="ime_wiki_picture_back_desc">Back to the article</string>
+    <string name="ime_wiki_open_browser_desc">Open the article in the browser</string>
+    <!-- A selected passage inserted as a quote. %1$s is the passage, %2$s the article title, %3$s its address. The markdown form is used when Wikipedia links are inserted as markdown. -->
+    <string name="ime_wiki_quote_markdown">\"%1$s\" (from [Wikipedia: %2$s](%3$s))</string>
+    <string name="ime_wiki_quote_plain">\"%1$s\" (Wikipedia: %2$s, %3$s)</string>
+    <string name="ime_wiki_insert_summary_action">Insert summary</string>
+    <string name="ime_wiki_insert_link_action">Insert link</string>
+    <string name="ime_wiki_insert_title_action">Insert title</string>
+    <!-- Inserts the link of one article from the list of links. -->
+    <string name="ime_wiki_insert_action">Insert</string>
+    <string name="ime_wiki_full_error">The app cannot load the text of the article.</string>
+    <!-- #970: hands the word or article title to another app on the phone, such as an offline dictionary (Aard 2, ColorDict) or an offline Wikipedia (Kiwix). %1$s is that app's name. -->
+    <string name="ime_lookup_app_one">Open in <xliff:g id="app" example="Aard 2">%1$s</xliff:g></string>
+    <!-- The same, when several apps can; tapping lists them. -->
+    <string name="ime_lookup_app_many">Open in another app</string>
+
+    <!-- Dictionary tool panel: English word lookup. -->
+    <string name="ime_dict_search_hint">Look up a word…</string>
+    <!-- Shown in the search bar while the key rows type into it. -->
+    <string name="ime_dict_search_active_hint">Type a word…</string>
+    <string name="ime_dict_idle_info">Look up an English word. Press the search bar and type. You can also put the cursor on a word before you open the tool.</string>
+    <string name="ime_dict_synonyms_label">Synonyms</string>
+    <string name="ime_dict_antonyms_label">Antonyms</string>
+    <!-- Heading over the word's translations into other languages. -->
+    <string name="ime_dict_translations_label">Translations</string>
+    <string name="ime_dict_translations_loading">Looking for translations…</string>
+    <!-- %1$s is the word the user asked for. -->
+    <string name="ime_dict_lookup_progress">Looking up “<xliff:g id="word" example="keyboard">%1$s</xliff:g>”…</string>
+    <string name="ime_dict_lookup_desc">Look up the word</string>
+    <string name="ime_dict_play_desc">Play the pronunciation</string>
+    <string name="ime_dict_voices_desc">Recorded voices</string>
+    <string name="ime_dict_voice_forvo">Forvo: <xliff:g id="speaker" example="jsmith (United States)">%1$s</xliff:g></string>
+    <!-- Inserts the headword at the cursor. -->
+    <string name="ime_dict_insert_action">Insert</string>
+    <string name="ime_dict_error">The app cannot reach the dictionary. Check your network and try again.</string>
+    <string name="ime_dict_no_sources">All dictionary sources are off. Turn one on in the Dictionary tool settings.</string>
+    <string name="ime_dict_frequency">Frequency <xliff:g id="value" example="1234">%1$s</xliff:g></string>
+    <string name="ime_dict_from">From <xliff:g id="source" example="Wiktionary">%1$s</xliff:g></string>
+    <!-- %1$s is the word the user asked for. -->
+    <string name="ime_dict_not_found_empty">No entry for “<xliff:g id="word" example="keyboard">%1$s</xliff:g>”. Check the spelling, or try the base form of the word. Definitions are in English unless you import a dictionary under Tools › Dictionary.</string>
+    <string name="ime_dict_not_on_device">“<xliff:g id="word" example="keyboard">%1$s</xliff:g>” is not in the dictionaries on this device, and no online dictionary could be reached. The vocabulary packs hold only the words of their own lists; an offline dictionary from the Dictionary tool\'s settings defines common words with no connection.</string>
+
+    <!-- Text editing tool panel: cursor keys, selection and clipboard. -->
+    <string name="ime_textedit_select_label">Select</string>
+    <string name="ime_textedit_left_desc">Move left</string>
+    <string name="ime_textedit_right_desc">Move right</string>
+    <string name="ime_textedit_up_desc">Move up</string>
+    <string name="ime_textedit_down_desc">Move down</string>
+    <string name="ime_textedit_select_desc">Turn the selection on or off</string>
+    <string name="ime_textedit_home_desc">Move to the start of the line</string>
+    <string name="ime_textedit_end_desc">Move to the end of the line</string>
+    <string name="ime_textedit_word_left_desc">Move one word left</string>
+    <string name="ime_textedit_word_right_desc">Move one word right</string>
+    <string name="ime_textedit_page_up_desc">Move up one page</string>
+    <string name="ime_textedit_page_down_desc">Move down one page</string>
+    <string name="ime_textedit_doc_start_desc">Move to the start of the text</string>
+    <!-- Takes the word behind the cursor out so it can be typed again, and offers it back on the suggestion strip (#791). -->
+    <string name="ime_textedit_retype_word_desc">Retype word</string>
+    <!-- Takes back the space the keyboard added after a word, or ends the word without one (#851). -->
+    <string name="ime_textedit_no_space_desc">No space</string>
+    <string name="ime_textedit_no_space_next_desc">No space after the next key</string>
+    <!-- Deletes the word before / after the cursor, the way Ctrl+Backspace and Ctrl+Delete do (#980). -->
+    <string name="ime_textedit_delete_word_desc">Delete word</string>
+    <string name="ime_textedit_delete_word_forward_desc">Delete word forward</string>
+    <string name="ime_textedit_delete_line_desc">Delete line before the cursor</string>
+    <string name="ime_textedit_delete_line_forward_desc">Delete line after the cursor</string>
+    <string name="ime_textedit_delete_to_start_desc">Delete to the start</string>
+    <string name="ime_textedit_delete_to_end_desc">Delete to the end</string>
+    <string name="ime_textedit_type_clipboard_desc">Type the clipboard</string>
+    <string name="ime_textedit_case_up_desc">Word case up</string>
+    <string name="ime_textedit_case_down_desc">Word case down</string>
+    <string name="ime_tool_clear_field">Delete everything</string>
+    <string name="ime_tool_timestamp">Timestamp</string>
+    <string name="ime_textedit_doc_end_desc">Move to the end of the text</string>
+    <!-- Shift and an arrow key then change the other end of the selected text (#665). -->
+    <string name="ime_textedit_swap_selection_end_desc">Change the other end of the selection</string>
+    <string name="ime_textedit_select_word_desc">Select the word</string>
+    <string name="ime_textedit_select_line_desc">Select the line</string>
+
+    <!-- Password and passphrase generator tool panel. -->
+    <string name="ime_password_length_label">Length</string>
+    <string name="ime_password_words_label">Words</string>
+    <!-- Leaves out characters that look the same, such as 0 and O. -->
+    <string name="ime_password_exclude_ambiguous_label">No look-alike characters</string>
+    <!-- %1$s is the separator character, or "None". -->
+    <string name="ime_password_separator_label">Separator: %1$s</string>
+    <string name="ime_password_capitalize_label">Capital letters</string>
+    <string name="ime_password_add_digit_label">Add a digit</string>
+    <!-- Chip on the PIN tab: skip PINs like 1111, 1234, 1212 or a date. -->
+    <string name="ime_password_pin_avoid_weak_label">No easy PINs</string>
+    <!-- %1$d is how many bits of entropy the password has. -->
+    <!-- "bits" is the unit of an approximate measurement, not a count of things: no plural. -->
+    <string name="ime_password_entropy_info" tools:ignore="PluralsCandidate">≈%1$d bits of entropy</string>
+    <string name="ime_password_regenerate_desc">Generate again</string>
+    <!-- Inserts the generated password at the cursor. -->
+    <string name="ime_password_insert_action">Insert</string>
+    <string name="ime_password_copied_toast">Copied to the clipboard</string>
+    <!-- Easter egg: a rare extra caption under the entropy line. The quoted words are the
+         famous xkcd 936 example passphrase, left untranslated on purpose — it is a citation. -->
+    <string name="ime_password_egg_info">"correct horse battery staple" (xkcd 936 says length beats symbols)</string>
+
+    <!-- Text repeat tool panel. -->
+    <string name="ime_repeat_tab_repeat">Repeat</string>
+    <!-- Lengthens the last letter: "no" becomes "nooooo". -->
+    <string name="ime_repeat_tab_stretch">Stretch</string>
+    <!-- Each copy one longer than the last: "ha", "haha", "hahaha". -->
+    <string name="ime_repeat_tab_stairs">Stairs</string>
+    <string name="ime_repeat_text_hint">Text to repeat…</string>
+    <string name="ime_repeat_separator_hint">Between</string>
+    <string name="ime_repeat_count_label">Times</string>
+    <!-- The count in Stretch mode: how many extra letters. -->
+    <string name="ime_repeat_letters_label">Letters</string>
+    <string name="ime_repeat_sep_none">None</string>
+    <string name="ime_repeat_sep_space">Space</string>
+    <string name="ime_repeat_sep_newline">New line</string>
+    <string name="ime_repeat_sep_comma">Comma</string>
+    <string name="ime_repeat_sep_custom">Custom…</string>
+    <!-- The toggle's face: a number in front of each copy. Shown as the digits themselves. -->
+    <string name="ime_repeat_numbered_label">1. 2. 3.</string>
+    <string name="ime_repeat_numbered_desc">Number each copy</string>
+    <!-- The toggle's face: every second copy in capitals. -->
+    <string name="ime_repeat_alternate_label">a A a A</string>
+    <string name="ime_repeat_alternate_desc">Alternate the case</string>
+    <string name="ime_repeat_insert_action">Insert</string>
+    <string name="ime_repeat_empty_info">Type what to repeat on the keys below</string>
+    <!-- %1$d is how many copies, %2$d the length of the result. -->
+    <string name="ime_repeat_meta_info">×<xliff:g id="copies" example="10">%1$d</xliff:g> · <xliff:g id="chars" example="29">%2$d</xliff:g> characters</string>
+    <!-- The limit cut the run short. %1$d is how many copies fit, %2$d the limit. -->
+    <string name="ime_repeat_cut_info">Cut at <xliff:g id="copies" example="125">%1$d</xliff:g> copies: the limit is <xliff:g id="limit" example="5000">%2$d</xliff:g> characters</string>
+    <string name="ime_repeat_too_long_info">The text alone is over the limit</string>
+    <!-- Opened from the chip: what Insert does with the copies already typed. %1$d is how many there are. -->
+    <string name="ime_repeat_run_replace_info">Replaces the ×<xliff:g id="count" example="3">%1$d</xliff:g> you typed</string>
+    <string name="ime_repeat_run_append_info">Adds to the ×<xliff:g id="count" example="3">%1$d</xliff:g> you typed</string>
+    <string name="ime_repeat_recent_label">Recent</string>
+    <string name="ime_repeat_recent_desc">Recent text</string>
+    <string name="ime_repeat_recent_clear">Clear</string>
+    <string name="ime_repeat_copied_toast">Copied to the clipboard</string>
+    <!-- The × on a box. %1$s is the box's placeholder. -->
+    <string name="ime_repeat_clear_desc">Clear <xliff:g id="box" example="Text to repeat">%1$s</xliff:g></string>
+
+    <!-- QR code generator tool panel. -->
+    <string name="ime_qr_content_hint">Type the QR code text on the keys below…</string>
+    <!-- %1$d is how many characters the user typed, %2$s the error correction level (L, M, Q or H). -->
+    <plurals name="ime_qr_meta_info">
+        <item quantity="one">%1$d character · error correction <xliff:g id="level" example="M">%2$s</xliff:g></item>
+        <item quantity="other">%1$d characters · error correction <xliff:g id="level" example="M">%2$s</xliff:g></item>
+    </plurals>
+    <string name="ime_qr_image_desc">QR code</string>
+    <string name="ime_qr_send_action">Send as an image</string>
+    <string name="ime_qr_empty">Type on the keys below to make a QR code.</string>
+    <!-- %1$d is how many characters the user typed. -->
+    <plurals name="ime_qr_too_long_error">
+        <item quantity="one">The text is too long for one QR code. It has %1$d character.</item>
+        <item quantity="other">The text is too long for one QR code. It has %1$d characters.</item>
+    </plurals>
+
+    <!-- QR code scanner result card. -->
+    <!-- Easter egg: shown when a scanned code turns out to be the famous Rick Astley video. -->
+    <string name="ime_qr_rickroll_info">🎵 Rickroll detected. Never gonna scan you up.</string>
+
+    <!-- Typing speed tool panel: the run and the results. -->
+    <string name="ime_typing_new_best_label">New best</string>
+    <!-- Caption under the seconds that are left in a timed run. -->
+    <string name="ime_typing_time_left_label">left</string>
+    <!-- Caption under the count of words that are typed. -->
+    <string name="ime_typing_words_left_label">words</string>
+    <!-- Short for words per minute. It sits after a number. -->
+    <string name="ime_typing_wpm_label">wpm</string>
+    <!-- Short for accuracy. It sits after a number and there is little room. -->
+    <string name="ime_typing_accuracy_short_label">acc</string>
+    <string name="ime_typing_accuracy_label">accuracy</string>
+    <!-- Speed before the mistakes are subtracted. -->
+    <string name="ime_typing_raw_label">raw</string>
+    <string name="ime_typing_consistency_label">consistency</string>
+    <string name="ime_typing_time_label">time</string>
+    <string name="ime_typing_mode_time_label">Time</string>
+    <string name="ime_typing_mode_words_label">Words</string>
+    <string name="ime_typing_mode_quote_label">Quote</string>
+    <string name="ime_typing_punctuation_label">Punctuation</string>
+    <string name="ime_typing_numbers_label">Numbers</string>
+    <!-- Config chips: allow glide gestures / show word suggestions during a run. -->
+    <string name="ime_typing_glide_label">Glide</string>
+    <string name="ime_typing_suggestions_label">Suggestions</string>
+    <!-- Content description of the chip that opens the language list; its label is the language's own name. -->
+    <string name="ime_typing_language_desc">Test language</string>
+    <!-- Shown in place of the prompt when the language has no word list to deal one from. %1$s is the language's name. -->
+    <string name="ime_typing_no_words_info">No word list for %1$s yet. Download or import one under Languages in Settings, or pick another language.</string>
+    <!-- Shown in place of the prompt on a layout (Pinyin, kana) that converts what is typed, which the test cannot score. -->
+    <string name="ime_typing_converts_info">The test cannot score a layout that converts what you type. Pick another language.</string>
+    <!-- The results screen's config label with its language, e.g. "30s · বাংলা". -->
+    <string name="ime_typing_config_language_label">%1$s · %2$s</string>
+    <!-- %1$d is the best speed in words per minute for the current settings. -->
+    <string name="ime_typing_best_info">best %1$d</string>
+    <!-- The four counts are, in order: correct, wrong, extra and missed characters. -->
+    <!-- Four separate counts in one line, and each number is followed by an adjective, not by the
+         noun it counts: one <plurals> cannot agree with four quantities, so no plural. -->
+    <string name="ime_typing_char_counts_info" tools:ignore="PluralsCandidate">%1$d correct · %2$d wrong · %3$d extra · %4$d missed</string>
+    <!-- %1$d is how many past runs the graph below shows. -->
+    <plurals name="ime_typing_history_count">
+        <item quantity="one">The last %1$d run</item>
+        <item quantity="other">The last %1$d runs</item>
+    </plurals>
+    <!-- Starts one more run with the same settings. -->
+    <string name="ime_typing_again_action">Again</string>
+    <string name="ime_typing_insert_score_action">Insert score</string>
+    <!-- Heading of the achievements row on the results screen. -->
+    <string name="ime_typing_achievements_label">Achievements</string>
+    <!-- Badge on an achievement that this run unlocked. -->
+    <string name="ime_typing_achievement_new_label">New</string>
+    <!-- Achievement names. Each is a short badge on the results screen. -->
+    <string name="ime_typing_achievement_wpm100_label">100 wpm club</string>
+    <!-- Unlocked by a run with no wrong, extra or missed characters. -->
+    <string name="ime_typing_achievement_perfect_label">Flawless run</string>
+    <!-- Unlocked by finishing a quote that uses every letter of the alphabet. -->
+    <string name="ime_typing_achievement_pangram_label">Quick brown fox</string>
+    <!-- Unlocked by finishing 50 runs. -->
+    <string name="ime_typing_achievement_tests50_label">50 runs</string>
+
+    <!-- Symbols tool panel. -->
+    <!-- Chip for the symbols the user selected most recently. -->
+    <string name="ime_symbols_recents_label">Recents</string>
+
+    <!-- Calculator tool panel. -->
+    <!-- Short for degrees. It names the unit the trigonometry keys work in. -->
+    <string name="ime_calc_degrees_label">deg</string>
+    <!-- Short for radians. It names the unit the trigonometry keys work in. -->
+    <string name="ime_calc_radians_label">rad</string>
+    <!-- Inserts the result at the cursor. -->
+    <string name="ime_calc_insert_action">Insert</string>
+
+    <!-- Unit and currency converter tool panels. -->
+    <string name="ime_converter_from_label">From</string>
+    <string name="ime_converter_to_label">To</string>
+    <string name="ime_units_swap_desc">Swap the units</string>
+    <!-- Inserts the converted value at the cursor. -->
+    <string name="ime_units_insert_action">Insert</string>
+    <string name="ime_currency_search_desc">Search for a currency</string>
+    <string name="ime_currency_search_from_hint">Convert from: code or name</string>
+    <string name="ime_currency_search_to_hint">Convert to: code or name</string>
+    <string name="ime_currency_search_close">Close search</string>
+    <string name="ime_currency_search_empty">No currency by that name in the rates</string>
+    <string name="ime_currency_progress">Downloading the exchange rates…</string>
+    <string name="ime_currency_swap_desc">Swap the currencies</string>
+    <string name="ime_currency_refresh_desc">Update the exchange rates</string>
+    <!-- Inserts the converted amount at the cursor. -->
+    <string name="ime_currency_insert_action">Insert</string>
+    <!-- Pasted exchange rates (#1590): pages opened in the browser, copied and pasted here. -->
+    <string name="ime_currency_offline_empty">This is the offline build, so it cannot download exchange rates. Your browser can: open a rates page in it, copy the page and paste it here.</string>
+    <string name="ime_currency_paste_steps">1. Open one of these pages in your browser. The browser downloads it, not the keyboard.
+2. Select all of the page and copy it.
+3. Come back and press Paste rates. The keyboard reads the clipboard only then.</string>
+    <string name="ime_currency_paste_action">Paste rates</string>
+    <string name="ime_currency_paste_desc">Paste newer exchange rates</string>
+    <!-- Opens a rates page in the browser. Keep it short. -->
+    <string name="ime_currency_open_action">Open</string>
+    <!-- Copies the address of a rates page. Keep it short. -->
+    <string name="ime_currency_copy_link_action">Copy link</string>
+    <string name="ime_currency_link_copied">Link copied</string>
+    <!-- Headings in the currency picker: the pinned codes, the coins, everything else. -->
+    <string name="ime_currency_section_popular">Common</string>
+    <string name="ime_currency_section_crypto">Crypto</string>
+    <string name="ime_currency_section_all">All</string>
+
+    <!-- Compass tool panel. -->
+    <string name="ime_compass_calibrating_progress">Calibrating…</string>
+    <!-- %1$d is the bearing in degrees, %2$s the compass point, for example NNE. -->
+    <string name="ime_compass_qibla_info">Qibla %1$d° <xliff:g id="compass_point" example="NNE">%2$s</xliff:g></string>
+    <string name="ime_compass_qibla_no_location_info">Qibla needs a saved location. Save one in the settings of the weather tool.</string>
+    <string name="ime_compass_no_sensor_empty">Your device has no orientation sensor.</string>
+
+    <!-- Bubble level tool panel. -->
+    <string name="ime_level_no_sensor_empty">Your device has no accelerometer.</string>
+
+    <!-- Moon phase tool panel. -->
+    <!-- %1$d is the lit part of the moon in percent, %2$d the day of the 30 day cycle. -->
+    <!-- The first number is followed by the percent sign and the second is a position in a cycle
+         ("day 7 of 30"), not a count of days: neither field inflects a noun. -->
+    <string name="ime_moon_detail_info" tools:ignore="PluralsCandidate">%1$d%% illuminated · day %2$d of 30</string>
+    <!-- %1$s is a date. -->
+    <string name="ime_moon_full_info">Full moon: %1$s</string>
+    <string name="ime_moon_phase_at">%1$s: %2$s</string>
+    <!-- %1$s is a date. -->
+    <string name="ime_moon_new_info">New moon: %1$s</string>
+
+    <!-- Weather tool panel. -->
+    <!-- %1$d is the high temperature, %2$d the low temperature. H and L are short for high and low. -->
+    <string name="ime_weather_high_low_info">H %1$d° L %2$d°</string>
+    <!-- Caption under the temperature the weather feels like. -->
+    <string name="ime_weather_feels_like_label">feels like</string>
+    <string name="ime_weather_humidity_label">humidity</string>
+    <string name="ime_weather_wind_label">wind</string>
+    <!-- Caption under the chance of rain in percent. -->
+    <string name="ime_weather_rain_chance_label">rain chance</string>
+    <string name="ime_weather_clouds_label">clouds</string>
+    <!-- Caption under the highest ultraviolet index of the day. -->
+    <string name="ime_weather_uv_label">UV max</string>
+    <!-- #1369: the Weather panel's outlook under the current conditions. -->
+    <string name="ime_weather_outlook_hours">Next 24 hours</string>
+    <string name="ime_weather_outlook_days">This week</string>
+    <string name="ime_weather_outlook_today">Today</string>
+    <!-- %1$s is the UV index, a small whole number. Keep it short. -->
+    <string name="ime_weather_outlook_uv">UV %1$s</string>
+    <!-- %1$d is the air quality index (European for °C, US for °F). Keep it short; AQI is the usual abbreviation. -->
+    <string name="ime_weather_outlook_aqi">AQI %1$d</string>
+    <string name="ime_weather_sunrise_label">sunrise</string>
+    <string name="ime_weather_sunset_label">sunset</string>
+    <!-- %1$s is the phase of the moon, such as "Full moon"; %2$d is how much of it is lit. -->
+    <string name="ime_weather_moon_info">%1$s · %2$d%% illuminated</string>
+    <string name="ime_weather_progress">Loading the weather…</string>
+    <string name="ime_weather_refresh_desc">Update the weather</string>
+    <string name="ime_weather_open_settings_action">Open settings</string>
+    <string name="ime_weather_no_location_empty">No location is set. Search for your city in the settings of the weather tool.</string>
+    <string name="ime_weather_error">The app cannot download the weather. Check your network.</string>
+    <!-- The hourly forecast opened from the weather on a calendar event. -->
+    <string name="ime_weather_event_back_desc">Back to the calendar</string>
+    <!-- %1$s is the name of the place set in the weather tool, used because the event has no place the keyboard can find. -->
+    <string name="ime_weather_event_home_place">%1$s (your weather location)</string>
+    <string name="ime_weather_event_home_unnamed">Your weather location</string>
+    <!-- %1$d is the chance of rain in percent. -->
+    <string name="ime_weather_event_rain_info">%1$d%% chance of rain</string>
+    <string name="ime_weather_event_no_hours">The forecast does not reach this day yet.</string>
+    <!-- Read aloud for one hour of the forecast. %1$s is the time, %2$s the temperature, %3$s the sky (for example "Partly cloudy"), %4$s the chance of rain in percent. -->
+    <string name="ime_weather_event_hour_desc">%1$s: %2$s, %3$s, rain chance %4$s</string>
+
+    <!-- Calendar tool panel. -->
+    <string name="ime_calendar_today_label">Today</string>
+    <string name="ime_calendar_tomorrow_label">Tomorrow</string>
+    <string name="ime_calendar_yesterday_label">Yesterday</string>
+    <string name="ime_calendar_all_day_label">All day</string>
+    <!-- %1$d is how many days after today the selected day is. -->
+    <plurals name="ime_calendar_in_days_info">
+        <item quantity="one">in %1$d day</item>
+        <item quantity="other">in %1$d days</item>
+    </plurals>
+    <!-- %1$d is how many days before today the selected day is. -->
+    <plurals name="ime_calendar_days_ago_info">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
+    <!-- The first letter of each weekday, from Sunday to Saturday. -->
+    <string-array name="ime_calendar_weekday_initials">
+        <item>S</item>
+        <item>M</item>
+        <item>T</item>
+        <item>W</item>
+        <item>T</item>
+        <item>F</item>
+        <item>S</item>
+    </string-array>
+    <string name="ime_calendar_permission_info">See the events of the day from your calendar here.</string>
+    <string name="ime_calendar_previous_month_desc">Previous month</string>
+    <string name="ime_calendar_next_month_desc">Next month</string>
+    <string name="ime_calendar_previous_day_desc">Previous day</string>
+    <string name="ime_calendar_next_day_desc">Next day</string>
+    <!-- Gives the keyboard permission to read the calendar of the device. -->
+    <string name="ime_calendar_allow_action">Allow</string>
+    <string name="ime_calendar_no_events_empty">No events</string>
+    <string name="ime_calendar_new_event">New event</string>
+    <string name="ime_calendar_edit_event">Edit event</string>
+    <!-- %1$s is the title of an event that was being written and not saved. -->
+    <string name="ime_calendar_resume_draft">Unsaved event: %1$s</string>
+    <string name="ime_calendar_resume_action">Resume</string>
+    <string name="ime_calendar_discard_action">Discard</string>
+    <string name="ime_calendar_untitled">(No title)</string>
+    <!-- Read aloud for the weather on an event card. %1$s is the sky (for example "Partly cloudy"), %2$s the temperature, %3$s the place. -->
+    <string name="ime_calendar_weather_desc">%1$s, %2$s in %3$s. Opens the forecast for each hour</string>
+    <!-- #1368: a day with nothing on shows its weather every three hours. %1$s is the place. -->
+    <string name="ime_calendar_day_forecast_desc">The day\'s weather every three hours in %1$s. Opens the forecast for each hour</string>
+    <!-- #1368: in an event's details, the chance of rain at its hour. -->
+    <string name="ime_calendar_weather_rain">%1$d%% rain</string>
+    <string name="ime_calendar_title_hint">Title</string>
+    <string name="ime_calendar_location_hint">Add a place</string>
+    <string name="ime_calendar_notes_hint">Add notes</string>
+    <string name="ime_calendar_guest_hint">Name or email address</string>
+    <string name="ime_calendar_add_guest">Add guest</string>
+    <string name="ime_calendar_guests_invite_note">Your calendar account may email guests an invitation when it syncs.</string>
+    <string name="ime_calendar_contacts_action">Suggest from contacts</string>
+    <string name="ime_calendar_starts">Starts</string>
+    <string name="ime_calendar_ends">Ends</string>
+    <string name="ime_calendar_repeat_none">Doesn\'t repeat</string>
+    <string name="ime_calendar_repeat_custom">Custom repeat</string>
+    <plurals name="ime_calendar_repeat_daily">
+        <item quantity="one">Every day</item>
+        <item quantity="other">Every %d days</item>
+    </plurals>
+    <!-- %1$d is how many weeks apart; %2$s lists weekdays, like "Mon, Wed". -->
+    <plurals name="ime_calendar_repeat_weekly">
+        <item quantity="one">Weekly on %2$s</item>
+        <item quantity="other">Every %1$d weeks on %2$s</item>
+    </plurals>
+    <string name="ime_calendar_repeat_workdays">Every weekday (Monday to Friday)</string>
+    <plurals name="ime_calendar_repeat_monthly_day">
+        <item quantity="one">Monthly on day %2$d</item>
+        <item quantity="other">Every %1$d months on day %2$d</item>
+    </plurals>
+    <!-- %2$s is like "second Tuesday" or "last Friday". -->
+    <plurals name="ime_calendar_repeat_monthly_nth">
+        <item quantity="one">Monthly on the %2$s</item>
+        <item quantity="other">Every %1$d months on the %2$s</item>
+    </plurals>
+    <!-- %2$s is a day and month, like "19 Oct". -->
+    <plurals name="ime_calendar_repeat_yearly">
+        <item quantity="one">Yearly on %2$s</item>
+        <item quantity="other">Every %1$d years on %2$s</item>
+    </plurals>
+    <!-- Follows a repeat rule: ", until 3 Dec". -->
+    <string name="ime_calendar_repeat_until">, until %1$s</string>
+    <plurals name="ime_calendar_repeat_count">
+        <item quantity="one">, once</item>
+        <item quantity="other">, %d times</item>
+    </plurals>
+    <string-array name="ime_calendar_ordinals">
+        <item>first</item>
+        <item>second</item>
+        <item>third</item>
+        <item>fourth</item>
+        <item>fifth</item>
+    </string-array>
+    <string name="ime_calendar_ordinal_last">last</string>
+    <!-- %1$s is an ordinal like "second", %2$s a weekday like "Tuesday". -->
+    <string name="ime_calendar_nth_weekday">%1$s %2$s</string>
+    <string name="ime_calendar_repeat_every">Every</string>
+    <plurals name="ime_calendar_unit_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <plurals name="ime_calendar_unit_weeks">
+        <item quantity="one">week</item>
+        <item quantity="other">weeks</item>
+    </plurals>
+    <plurals name="ime_calendar_unit_months">
+        <item quantity="one">month</item>
+        <item quantity="other">months</item>
+    </plurals>
+    <plurals name="ime_calendar_unit_years">
+        <item quantity="one">year</item>
+        <item quantity="other">years</item>
+    </plurals>
+    <string name="ime_calendar_repeat_ends">Ends</string>
+    <string name="ime_calendar_repeat_never">Never</string>
+    <!-- %1$s is a date. -->
+    <string name="ime_calendar_repeat_on_date">On %1$s</string>
+    <plurals name="ime_calendar_repeat_after">
+        <item quantity="one">After %d time</item>
+        <item quantity="other">After %d times</item>
+    </plurals>
+    <string name="ime_calendar_more_repeats">More options</string>
+    <string name="ime_calendar_reminder_none">No reminder</string>
+    <string name="ime_calendar_reminder_at_start">At the start</string>
+    <plurals name="ime_calendar_reminder_minutes">
+        <item quantity="one">%d minute before</item>
+        <item quantity="other">%d minutes before</item>
+    </plurals>
+    <plurals name="ime_calendar_reminder_hours">
+        <item quantity="one">%d hour before</item>
+        <item quantity="other">%d hours before</item>
+    </plurals>
+    <plurals name="ime_calendar_reminder_days">
+        <item quantity="one">%d day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <string name="ime_calendar_add_reminder">Add reminder</string>
+    <string name="ime_calendar_busy">Busy</string>
+    <string name="ime_calendar_free">Free</string>
+    <!-- %1$s is the title of another event at the same time. -->
+    <string name="ime_calendar_overlaps">Overlaps %1$s</string>
+    <plurals name="ime_calendar_overlaps_more">
+        <item quantity="one">Overlaps %1$s and %2$d more</item>
+        <item quantity="other">Overlaps %1$s and %2$d more</item>
+    </plurals>
+    <!-- %1$s is a time zone, like "GMT-4". -->
+    <string name="ime_calendar_zone_note">Times in %1$s</string>
+    <string name="ime_calendar_minutes_short">%1$d min</string>
+    <string name="ime_calendar_hours_short">%1$d h</string>
+    <string name="ime_calendar_hours_minutes_short">%1$d h %2$d min</string>
+    <string name="ime_calendar_save">Save</string>
+    <string name="ime_calendar_cancel">Cancel</string>
+    <string name="ime_calendar_done">Done</string>
+    <string name="ime_calendar_edit">Edit</string>
+    <string name="ime_calendar_delete">Delete</string>
+    <string name="ime_calendar_insert">Insert as text</string>
+    <string name="ime_calendar_open_app">Open in calendar app</string>
+    <string name="ime_calendar_back_desc">Back to the month</string>
+    <string name="ime_calendar_settings_desc">Calendar settings</string>
+    <string name="ime_calendar_read_only">You can\'t change this event here: you\'re a guest, or the calendar is read-only.</string>
+    <string name="ime_calendar_scope_edit_title">Change a repeating event</string>
+    <string name="ime_calendar_scope_delete_title">Delete a repeating event</string>
+    <string name="ime_calendar_scope_this">This event</string>
+    <string name="ime_calendar_scope_following">This and following</string>
+    <string name="ime_calendar_scope_all">All events</string>
+    <string name="ime_calendar_error_end">The end is before the start.</string>
+    <string name="ime_calendar_error_no_calendar">There\'s no calendar you can add events to.</string>
+    <string name="ime_calendar_error_no_access">Calendar access wasn\'t allowed.</string>
+    <string name="ime_calendar_error_failed">Your calendar didn\'t accept the change.</string>
+    <string name="ime_calendar_error_no_app">No calendar app is installed.</string>
+    <string name="ime_calendar_undo_added">Event added</string>
+    <string name="ime_calendar_undo_changed">Event changed</string>
+    <string name="ime_calendar_undo_deleted">Event deleted</string>
+    <string name="ime_calendar_guest_yes">Going</string>
+    <string name="ime_calendar_guest_no">Not going</string>
+    <string name="ime_calendar_guest_maybe">Maybe</string>
+    <string name="ime_calendar_remove_desc">Remove</string>
+    <!-- The header's view toggle: the month as a grid, or as a list down a day rail. -->
+    <string name="ime_calendar_view_month">Month</string>
+    <string name="ime_calendar_view_day">Day</string>
+    <string name="ime_calendar_view_agenda">Agenda</string>
+    <string name="ime_calendar_pick_month_desc">Pick a month</string>
+    <string name="ime_calendar_previous_year_desc">Previous year</string>
+    <string name="ime_calendar_next_year_desc">Next year</string>
+    <string name="ime_calendar_agenda_allow_title">Your events, as a list</string>
+    <string name="ime_calendar_agenda_empty_title">Nothing this month</string>
+    <string name="ime_calendar_agenda_empty_body">Add an event, or swipe to another month.</string>
+    <!-- On a busy day the agenda has not loaded yet. -->
+    <string name="ime_calendar_agenda_peek">Tap to see this day</string>
+    <!-- Holidays in the Calendar panel (#1589). -->
+    <string name="ime_calendar_holiday_public">Public holiday</string>
+    <string name="ime_calendar_holiday_other">Religious or optional day</string>
+    <!-- The date was worked out from a religious or lunar calendar. Keep it short. -->
+    <string name="ime_calendar_holiday_may_shift">May be a day off</string>
+    <!-- "On this day": what happened on the selected day in other years. Keep it short, it is a button too. -->
+    <string name="ime_calendar_otd_title">On this day</string>
+    <!-- A year before the year 1. %1$d is the year, such as 44. -->
+    <string name="ime_calendar_otd_year_bc">%1$d BC</string>
+    <!-- An event typed as text: %1$s is the day ("29 Nov"), %2$s the year, %3$s what happened, %4$s a web link. -->
+    <string name="ime_calendar_otd_insert">%1$s, %2$s: %3$s (Wikipedia, %4$s)</string>
+    <string name="ime_calendar_otd_source">From Wikipedia</string>
+    <string name="ime_calendar_otd_license" translatable="false">CC BY-SA 4.0</string>
+    <string name="ime_calendar_otd_empty_title">Nothing listed</string>
+    <string name="ime_calendar_otd_empty_body">Wikipedia lists no events for this day.</string>
+    <string name="ime_calendar_otd_offline_title">No connection</string>
+    <string name="ime_calendar_otd_offline_body">The events come from Wikipedia. Connect and try again. Days you opened before still show.</string>
+    <string name="ime_calendar_otd_data_title">Data saver is on</string>
+    <string name="ime_calendar_otd_data_body">Each new day usually downloads 30 KB or less from Wikipedia.</string>
+    <string name="ime_calendar_otd_incognito_title">Incognito is on</string>
+    <string name="ime_calendar_otd_incognito_body">New days are not fetched in incognito. Days you opened before still show.</string>
+    <string name="ime_calendar_otd_error_title">Could not get the events</string>
+    <!-- The composer's main button: a new event, and one being changed. -->
+    <string name="ime_calendar_add_to_calendar">Add to calendar</string>
+    <string name="ime_calendar_save_changes">Save changes</string>
+    <plurals name="ime_calendar_guests_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> guest</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> guests</item>
+    </plurals>
+
+    <!-- Themes tool panel. -->
+    <!-- %1$s is the name of the keyboard mode that is active. -->
+    <string name="ime_themes_mode_locked_info">The <xliff:g id="mode_name" example="Work">%1$s</xliff:g> mode sets the theme while it is active.</string>
+    <!-- Shown while the automatic theme is on and the light half is the one on
+         screen, so a press sets the light theme of the pair. -->
+    <string name="ime_themes_auto_light_info">The automatic theme is on. Press a theme to set your light theme.</string>
+    <!-- The dark half of the same pair. -->
+    <string name="ime_themes_auto_dark_info">The automatic theme is on. Press a theme to set your dark theme.</string>
+    <!-- Shown while the half on screen selects from a set at random, so there
+         is no one theme for a press to set. -->
+    <string name="ime_themes_auto_random_info">The automatic theme selects from a set at random. You can change the set in Settings.</string>
+    <string name="ime_themes_pick_info">Press a theme to use it. More themes, and which show here, are in Settings.</string>
+    <!-- Above the theme grid while the keyboard takes the colours of the app
+         it is typing into. Labels the row of that app's colours. -->
+    <string name="ime_app_colors_label">This app</string>
+    <!-- Spoken for one of the app's colours in that row. %1$d is its place
+         in the row, counted from 1. -->
+    <string name="ime_app_colors_pick_desc">App color <xliff:g id="number" example="2">%1$d</xliff:g></string>
+    <!-- Spoken for the circle that keeps the plain theme in this app. -->
+    <string name="ime_app_colors_off_desc">Do not use this app\'s colors</string>
+    <!-- Shown in place of the colour row when the app gave no colour that a
+         theme can use (only greys, black or white). -->
+    <string name="ime_app_colors_none">No colors found in this app</string>
+    <string name="ime_themes_edit_action">Edit themes</string>
+    <string name="ime_themes_edit_desc">Create and edit themes in the settings</string>
+    <!-- Chips that switch the panel between the theme grid, the icon pack
+         grid and the emoji face grid. -->
+    <string name="ime_themes_tab_themes">Themes</string>
+    <string name="ime_themes_tab_icons">Icons</string>
+    <string name="ime_themes_tab_emoji">Emoji</string>
+    <string name="ime_themes_tab_fonts">Fonts</string>
+    <!-- Last entry of each grid: the add-on store, filtered to that kind. -->
+    <string name="ime_themes_more_label">More themes</string>
+    <string name="ime_icons_more_label">More icon packs</string>
+    <string name="ime_emoji_font_more_label">More emoji fonts</string>
+    <!-- The icon pack half of the themes tool panel. -->
+    <string name="ime_icons_builtin_label">Built-in</string>
+    <string name="ime_icons_pick_info">Press an icon pack to use it on the keys and tools.</string>
+    <string name="ime_icons_empty_info">To add icon packs, open the settings.</string>
+    <string name="ime_icons_edit_action">Edit icons</string>
+    <string name="ime_icons_edit_desc">Manage icon packs in the settings</string>
+    <!-- The emoji face half of the themes tool panel. -->
+    <string name="ime_emoji_font_pick_info">Press a face to draw emoji with it.</string>
+    <!-- The phone's own emoji font. -->
+    <string name="ime_emoji_font_system_label">System</string>
+    <!-- Noto Color Emoji, from the Google font provider. -->
+    <string name="ime_emoji_font_noto_label">Google</string>
+    <string name="ime_emoji_font_edit_action">Edit emoji</string>
+    <string name="ime_emoji_font_edit_desc">Manage emoji fonts in the settings</string>
+    <!-- The key label font half of the appearance tool panel. -->
+    <string name="ime_font_pick_info">Press a font to letter the keys with it.</string>
+    <string name="ime_font_edit_action">Edit fonts</string>
+    <string name="ime_font_edit_desc">Manage key fonts in the settings</string>
+    <string name="ime_font_more_label">More fonts</string>
+
+    <!-- Sound and haptics tool panel. -->
+    <string name="ime_sound_haptics_title">Haptics</string>
+    <string name="ime_sound_key_sound_title">Key sound</string>
+    <string name="ime_sound_intensity_label">Intensity</string>
+    <string name="ime_sound_duration_label">Duration</string>
+    <string name="ime_sound_volume_label">Volume</string>
+    <string name="ime_sound_style_click_label">Click</string>
+    <string name="ime_sound_style_standard_label">Standard</string>
+    <string name="ime_sound_style_pop_label">Pop</string>
+    <!-- The deep sound of a mechanical key. -->
+    <string name="ime_sound_style_thock_label">Thock</string>
+    <string name="ime_sound_style_chime_label">Chime</string>
+    <!-- A sound pack: many recordings of one keyboard, one per key press. -->
+    <string name="ime_sound_style_pack_label">Pack</string>
+    <!-- The installed sounds / sound packs the two file-backed styles pick from. -->
+    <string name="ime_sound_customs_empty">No sounds installed yet.</string>
+    <string name="ime_sound_packs_empty">No sound packs installed yet.</string>
+    <string name="ime_sound_customs_more_label">More sounds</string>
+    <string name="ime_sound_packs_more_label">More packs</string>
+    <string name="ime_sound_haptic_system_key_info">The system button haptic. Use this if the keyboard tap feels wrong on your phone. It follows the haptic intensity setting of your device.</string>
+    <string name="ime_sound_haptic_system_tap_info">The system keyboard tap. Most phones tune this for keyboards, so it is usually the best choice. It follows the haptic intensity setting of your device.</string>
+    <string name="ime_sound_vibrate_info">Your device is on vibrate. The key press sounds do not play.</string>
+    <string name="ime_sound_silent_info">Your device is silent. The key press sounds do not play.</string>
+
+    <!-- Number pad tool panel. -->
+    <string name="ime_numpad_enter_desc">Enter</string>
+
+    <!-- Trackpad tool panel: the hint drawn on the idle surface, and its spoken name. -->
+    <string name="ime_trackpad_hint">Drag to move the cursor</string>
+    <string name="ime_trackpad_surface_desc">Trackpad. Drag to move the cursor, hold and drag to select, tap twice to select a word</string>
+    <!-- The Trackpad tool's mouse mode (#1411). The two chip labels switch the surface between moving the text cursor and moving a mouse pointer over the app. -->
+    <string name="ime_trackpad_mode_cursor">Cursor</string>
+    <string name="ime_trackpad_mode_mouse">Mouse</string>
+    <string name="ime_trackpad_mouse_hint">Drag to move the pointer, tap to click</string>
+    <string name="ime_trackpad_mouse_surface_desc">Trackpad in mouse mode. Drag to move the pointer, tap to click, tap with two fingers to right-click, drag with two fingers to scroll, hold and drag to drag and drop</string>
+    <!-- Shown on the trackpad in mouse mode when neither Shizuku nor the touch mouse accessibility service is set up. Tapping it explains the service and opens Android's accessibility settings. -->
+    <string name="ime_trackpad_mouse_setup">Clicks need the touch mouse service. Tap to turn it on</string>
+
+</resources>

@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The calculator tool's math pages (#1574): the tabs in its header, the
+  scientific page's memory, the constants list, the fill-in formulas,
+  the function graph and the chart. Key labels such as sin, nPr and MC stay in
+  the code: a calculator prints them the same way in every language.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- The tabs that take the calculator's title in its header. -->
+    <string name="ime_math_tab_calculator">Calculator</string>
+    <string name="ime_math_tab_scientific">Scientific</string>
+    <string name="ime_math_tab_equations">Equations</string>
+    <string name="ime_math_tab_constants">Constants</string>
+    <string name="ime_math_tab_formulas">Formulas</string>
+    <string name="ime_math_tab_graph">Graph</string>
+    <string name="ime_math_tab_chart">Chart</string>
+    <string name="ime_math_tab_elements">Elements</string>
+
+    <!-- Scientific page: what the memory holds, beside its keys. %1$s is the number. -->
+    <string name="ime_math_memory_value">M = <xliff:g id="value" example="42">%1$s</xliff:g></string>
+
+    <!-- Paper display: what TalkBack calls its two actions on the expression. -->
+    <string name="ime_math_caret_back_desc">Move the cursor back</string>
+    <string name="ime_math_caret_forward_desc">Move the cursor forward</string>
+
+    <!-- Equations page. -->
+    <!-- Shown on an empty line: examples of what to type there. -->
+    <string name="ime_math_sheet_hint">5 + 4, a = 5 or 2x = 6</string>
+    <!-- %1$s is the name of a line's answer, such as r3. Pressing it types the name. -->
+    <string name="ime_math_sheet_use_desc">Use <xliff:g id="name" example="r3">%1$s</xliff:g>, the answer to this line</string>
+    <string name="ime_math_sheet_delete_desc">Delete this line</string>
+    <string name="ime_math_sheet_insert_all">Insert all</string>
+    <!-- The list of formulas the user saved, as a button and as its title. -->
+    <string name="ime_math_sheet_saved">Saved</string>
+    <string name="ime_math_sheet_saved_title">Saved formulas</string>
+    <string name="ime_math_sheet_saved_empty">Type a formula on a line, such as F = m a, and press Save to keep it here.</string>
+    <string name="ime_math_sheet_name_hint">Name for this line</string>
+    <string name="ime_math_sheet_back_desc">Back to the lines</string>
+    <!-- %1$s is a saved formula's name. -->
+    <string name="ime_math_sheet_forget_desc">Delete <xliff:g id="name" example="Area">%1$s</xliff:g></string>
+    <!-- %1$s is one name or more, such as x, y. -->
+    <string name="ime_math_sheet_function">Function of <xliff:g id="names" example="x">%1$s</xliff:g></string>
+    <!-- An equation with every value known. %1$s and %2$s are numbers. -->
+    <string name="ime_math_sheet_true">True: both sides are <xliff:g id="value" example="4">%1$s</xliff:g></string>
+    <string name="ime_math_sheet_false">False: the sides are <xliff:g id="left" example="5">%1$s</xliff:g> and <xliff:g id="right" example="6">%2$s</xliff:g></string>
+    <!-- An equation's solutions. %1$s is the name it was solved for, such as x. -->
+    <string name="ime_math_sheet_always">Every value of <xliff:g id="name" example="x">%1$s</xliff:g> solves this</string>
+    <string name="ime_math_sheet_always_between">Both sides are equal for <xliff:g id="name" example="x">%1$s</xliff:g> from <xliff:g id="from" example="0">%2$s</xliff:g> to <xliff:g id="to" example="1000">%3$s</xliff:g></string>
+    <!-- Follows the one above, as a sentence of its own. -->
+    <string name="ime_math_sheet_always_more">There are other solutions too</string>
+    <string name="ime_math_sheet_none">No value of <xliff:g id="name" example="x">%1$s</xliff:g> solves this</string>
+    <string name="ime_math_sheet_none_real">No real number solves this</string>
+    <string name="ime_math_sheet_only">There are no other solutions</string>
+    <!-- A quadratic equation whose two solutions are the same. -->
+    <string name="ime_math_sheet_only_twice">This is the only solution. It counts twice</string>
+    <!-- The equation was searched for solutions between two numbers, %1$s and %2$s. -->
+    <string name="ime_math_sheet_none_between">No solution found between <xliff:g id="from" example="0">%1$s</xliff:g> and <xliff:g id="to" example="360">%2$s</xliff:g></string>
+    <string name="ime_math_sheet_none_beyond">No solution found. The search went from <xliff:g id="from" example="-1000">%1$s</xliff:g> to <xliff:g id="to" example="1000">%2$s</xliff:g> in small steps, and then to ±10⁴⁰ in larger ones</string>
+    <string name="ime_math_sheet_found_beyond">None found between <xliff:g id="from" example="-1000">%1$s</xliff:g> and <xliff:g id="to" example="1000">%2$s</xliff:g>. This one is further out, and others are possible</string>
+    <!-- %1$d is how many were found. This range was the keyboard's own choice. -->
+    <plurals name="ime_math_sheet_found">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> solution found between <xliff:g id="from" example="-1000">%2$s</xliff:g> and <xliff:g id="to" example="1000">%3$s</xliff:g>. Others are possible outside this range</item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> solutions found between <xliff:g id="from" example="-1000">%2$s</xliff:g> and <xliff:g id="to" example="1000">%3$s</xliff:g>. Others are possible outside this range</item>
+    </plurals>
+    <!-- The same, where the user gave the range. -->
+    <plurals name="ime_math_sheet_found_in_range">
+        <item quantity="one"><xliff:g id="count" example="1">%1$d</xliff:g> solution found between <xliff:g id="from" example="0">%2$s</xliff:g> and <xliff:g id="to" example="360">%3$s</xliff:g></item>
+        <item quantity="other"><xliff:g id="count" example="3">%1$d</xliff:g> solutions found between <xliff:g id="from" example="0">%2$s</xliff:g> and <xliff:g id="to" example="360">%3$s</xliff:g></item>
+    </plurals>
+    <!-- Follows either of the two above, as a sentence of its own. -->
+    <string name="ime_math_sheet_nearest">Only the ones nearest to 0 are listed. Add a range such as [0, 360] to see others</string>
+    <!-- Keys of the page's keypad, for TalkBack. -->
+    <string name="ime_math_sheet_enter_desc">Next line</string>
+    <string name="ime_math_sheet_letters_desc">Letters</string>
+    <string name="ime_math_sheet_numbers_desc">Numbers and signs</string>
+    <string name="ime_math_sheet_shift_desc">Capital letter</string>
+    <string name="ime_math_sheet_space_desc">Space</string>
+    <string name="ime_math_sheet_range_desc">Range bracket</string>
+    <string name="ime_math_sheet_up_desc">Line above</string>
+    <string name="ime_math_sheet_down_desc">Line below</string>
+
+    <!-- Elements page: the periodic table. -->
+    <!-- An element in the table, read by TalkBack: its name, atomic number and kind. -->
+    <string name="ime_math_element_desc"><xliff:g id="name" example="Iron">%1$s</xliff:g>, <xliff:g id="number" example="26">%2$d</xliff:g>, <xliff:g id="kind" example="Transition metal">%3$s</xliff:g></string>
+    <string name="ime_math_element_back_desc">Back to the periodic table</string>
+    <string name="ime_math_element_insert_symbol">Insert symbol</string>
+    <string name="ime_math_element_insert_name">Insert name</string>
+    <string name="ime_math_element_number">Atomic number</string>
+    <string name="ime_math_element_weight">Standard atomic weight</string>
+    <!-- For an element with no standard atomic weight. -->
+    <string name="ime_math_element_mass_number">Mass number of one isotope</string>
+    <string name="ime_math_element_configuration">Electron configuration</string>
+    <!-- Calculated, because nobody has measured it. -->
+    <string name="ime_math_element_configuration_predicted">Predicted electron configuration</string>
+    <string name="ime_math_element_electronegativity">Electronegativity (Pauling scale)</string>
+    <string name="ime_math_element_melting">Melting point</string>
+    <!-- For arsenic, which only melts under high pressure. -->
+    <string name="ime_math_element_melting_pressure">Melting point under pressure</string>
+    <string name="ime_math_element_boiling">Boiling point</string>
+    <!-- For arsenic, which turns from a solid straight into a gas. -->
+    <string name="ime_math_element_sublimation">Sublimation point</string>
+    <string name="ime_math_element_density">Density</string>
+    <!-- In place of an element's value. -->
+    <string name="ime_math_element_no_value">No agreed value</string>
+
+    <!-- Constants page. -->
+    <string name="ime_math_constants_search">Search</string>
+    <string name="ime_math_constants_search_hint">Search constants</string>
+    <string name="ime_math_constants_search_close">Close search</string>
+    <string name="ime_math_constants_use_desc">Use in the calculator</string>
+    <!-- Marks a value fixed by the definition of the SI units. -->
+    <string name="ime_math_constants_exact">exact</string>
+    <!-- %1$s is what was searched for. -->
+    <string name="ime_math_constants_none">No constant matches “<xliff:g id="query" example="planck">%1$s</xliff:g>”</string>
+
+    <!-- Formulas page. -->
+    <string name="ime_math_formulas_back_desc">All formulas</string>
+    <string name="ime_math_formulas_hint">Type the values you know. Tap a symbol to work that one out instead.</string>
+    <string name="ime_math_formulas_need_values">Type the values you know</string>
+    <string name="ime_math_formulas_no_solution">These values have no solution</string>
+    <string name="ime_math_formulas_insert">Insert</string>
+    <string name="ime_math_formulas_insert_working">Insert with formula</string>
+    <string name="ime_math_formulas_next_desc">Next field</string>
+    <string name="ime_math_formulas_sign_desc">Change the sign</string>
+    <string name="ime_math_formulas_exponent_desc">Times ten to the power</string>
+
+    <!-- Graph page. -->
+    <string name="ime_math_graph_add_desc">Add a function</string>
+    <string name="ime_math_graph_remove_desc">Remove this function</string>
+    <string name="ime_math_graph_done">Done</string>
+    <string name="ime_math_graph_placeholder">A function of x</string>
+    <string name="ime_math_graph_zoom_in_desc">Zoom in</string>
+    <string name="ime_math_graph_zoom_out_desc">Zoom out</string>
+    <string name="ime_math_graph_reset_desc">Fit the graph</string>
+    <string name="ime_math_graph_table">Table</string>
+    <string name="ime_math_graph_plot">Graph</string>
+    <string name="ime_math_graph_insert_table">Insert table</string>
+    <string name="ime_math_graph_insert_value">Insert</string>
+    <string name="ime_math_graph_trace_hint">Tap the graph to read its values</string>
+
+    <!-- Chart page. -->
+    <string name="ime_math_chart_bar">Bar</string>
+    <string name="ime_math_chart_line">Line</string>
+    <string name="ime_math_chart_pie">Pie</string>
+    <string name="ime_math_chart_paste">Paste</string>
+    <string name="ime_math_chart_keypad">Type</string>
+    <string name="ime_math_chart_empty">Paste a list of numbers or a table with a label and a number on each line, or type the numbers.</string>
+    <!-- The figures under a chart. -->
+    <string name="ime_math_chart_stats">n <xliff:g id="count" example="5">%1$d</xliff:g> · sum <xliff:g id="sum" example="40">%2$s</xliff:g> · mean <xliff:g id="mean" example="8">%3$s</xliff:g> · median <xliff:g id="median" example="7">%4$s</xliff:g> · min <xliff:g id="min" example="2">%5$s</xliff:g> · max <xliff:g id="max" example="15">%6$s</xliff:g></string>
+    <string name="ime_math_chart_insert_stats">Insert figures</string>
+</resources>

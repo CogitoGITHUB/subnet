@@ -1,0 +1,21 @@
+[package]
+name = "zellij-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The AI pane for zellij: a box UI over ACP, plus the pipe that feeds it panes"
+
+[[bin]]
+name = "zellij-ai"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+unicode-width = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+nix = { workspace = true, features = ["term", "poll"] }

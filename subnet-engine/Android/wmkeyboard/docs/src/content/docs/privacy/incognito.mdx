@@ -1,0 +1,389 @@
+---
+title: "Incognito & secure fields"
+description: "When the keyboard deliberately forgets: incognito mode, passwords, and secure fields."
+sidebar:
+  order: 2
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+import PhoneFrame from '@components/PhoneFrame.astro';
+import KeyCap from '@components/KeyCap.astro';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard has two separate ways of not learning from you. Incognito mode is
+a switch that you, or a private-browsing tab, control. Secure fields are
+declared outright by the app you're typing into. They pause different things,
+so it's worth keeping them apart.
+
+<PhoneFrame caption="The incognito badge next to the toolbar, and the toolbox tool that turns it on.">
+  <Shot id="privacy/incognito-toolbar-badge" alt="The incognito badge next to the toolbar, and the toolbox tool that turns it on." />
+</PhoneFrame>
+
+The badge sits at the right end of the toolbar whenever incognito is on, from either source. It never pushes a tool off the bar: when the pinned tools fill it, they shrink a little together to make room. Tap it to see why: a toast names the app when its field asked for incognito, which some apps do outside any private tab, or says the Incognito switch is on. When the Incognito tool is pinned to the toolbar, the badge stays hidden: the tool's highlighted button already shows that incognito is on. **Badge on the toolbar**, under <SettingsPath path="Tools / Incognito" />, switches the badge off, so the toolbar's tools stay where they are. Two more signs are in the same place, both off by default. **Mark on the keyboard** puts a large, faint incognito mark behind the keys, centred on the key rows, the number row and an arrow row included, so the sign stays in view while a tool or the clipboard has taken the toolbar's place. A tool with no keys under it, such as the clipboard before you search it, has the mark centred on the tool's own area instead. **Colour behind the keys** adds a colour of your choice over the board behind the keys.
+
+## Turning incognito on
+
+Incognito is one boolean, flipped from either of two places:
+
+- The **Incognito** tool in the toolbox. Tap it to toggle. You feel a short
+  vibration and see a toast, either `Incognito is on. The keyboard does not
+  learn what you type.` or `Incognito is off`. The tool isn't pinned to the
+  toolbar by default, so open the toolbox (the grid button) to find it the
+  first time.
+- <SettingsPath path="Privacy / Incognito / Incognito mode" />, which
+  is the same switch, off by default.
+
+Both control one underlying setting, so toggling either place flips the
+other.
+
+WM Keyboard can also turn incognito on for you. When a field asks Android not
+to personalize learning from it, incognito switches on for that field alone
+and switches back off the moment you leave it. A Chrome incognito tab sets
+that flag on every field inside it, and other browsers and some password
+managers do the same for their own private screens. This never touches the
+manual switch, so a private tab can't leave incognito on everywhere else.
+It's controlled by <SettingsPath path="Privacy / Incognito / Follow private browsing" />,
+on by default.
+
+That automatic trigger relies entirely on a flag the host app has to set. An
+app that never sends it can't be detected this way, and the keyboard has no
+other way to know it's inside a private tab. Tap the Incognito tool while a
+field is already auto-incognito and there's nothing left for the switch to
+turn off, so you get a toast instead: `This field is always incognito`.
+
+## What incognito pauses
+
+Turning incognito on does nine things:
+
+1. **Pauses clipboard capture.** Nothing you copy joins clipboard history
+   while it's on.
+2. **Pauses learning.** The on-device word and phrase lexicon stops picking
+   up anything new, and so does the CJK pick history. The two go quiet
+   together. "Add words to the system dictionary" rides on the same gate, so
+   it stops writing out to Android's dictionary too.
+3. **Pauses emoji history.** Emoji you tap stop joining the panel's Recent
+   and Most used tabs, under the same **Pause learning** switch as the
+   lexicon. Emoji favourites and the skin tone you picked for each are
+   unaffected.
+4. **Stops the typing counters.** [Typing statistics](/reference/settings/statistics/)
+   record nothing while incognito is on, not even taps on the heatmap, and the paused stretch is kept out
+   of the active-time sums rather than counted as idle. Same **Pause
+   learning** switch again.
+5. **Blocks smart replies.** The system's [smart replies](/smart/autofill/)
+   don't appear. A proposed reply means the system read the conversation,
+   which is what incognito is there to stop. The saved-login chips a
+   password manager draws above the keyboard are *not* blocked: they record
+   nothing, the keyboard never sees what is in them, and a private tab is
+   where you log in.
+6. **Pauses AI history.** If you've turned [AI history](/tools/ai/#history)
+   on, nothing is recorded while incognito is: not the text you send, not
+   the answer. This one has no switch of its own, because a record of what
+   you wrote in incognito is the exact thing incognito exists to prevent.
+   [AI memory](/tools/ai-memory/) stops too: an AI action or a chat in an
+   incognito field neither reads the saved facts nor saves new ones, and a
+   chat started in incognito never touches memory, even after it ends.
+7. **Keeps the text away from LanguageTool.** With
+   [LanguageTool](/smart/grammar/#checkers-harper-and-languagetool) switched
+   on for Grammar check, nothing typed in incognito is sent to its server.
+   Harper, on the phone, still checks English, and the panel says why
+   nothing else does. No switch here either.
+8. **Opens incognito tabs.** A new tab in the [Browser](/tools/browser/) tool
+   is an incognito one while incognito is on, and pages opened meanwhile stay
+   out of its history. No switch here.
+9. **Shows a badge.** A small icon appears next to the toolbar, and the
+   Incognito tool itself lights up as active, so you can tell at a glance
+   that it's on. With the tool pinned to the toolbar, its lit button does
+   the job and the badge stays away.
+
+The first four of those nine answer to switches of their own, tucked away
+from the Privacy screen under <SettingsPath path="Tools / Incognito" />.
+**Pause learning** covers the lexicon, the emoji history and the typing
+counters together, and **Pause clipboard capture** covers the clipboard: with
+it off, copies keep joining clipboard history in incognito. Both are on by
+default. Turn both off there and flipping "Incognito mode" on
+Privacy still blocks smart replies, still pauses AI history and AI memory, still
+keeps the text from LanguageTool, still opens incognito tabs in the Browser tool,
+and still shows the badge. Those five are the effects neither switch can reach, because they
+follow incognito unconditionally. If you turned on
+[Recent searches](/emoji/gifs/#recent-searches) for GIFs and stickers, it does
+too: in incognito no search is kept and the list doesn't show. The [one-time-code chip](/smart/one-time-codes/)
+and the "you just copied a code" chip keep working in incognito: reading a
+code out of a notification or offering back what you just copied records
+nothing, and a login in a private tab is where a code is wanted.
+
+Voice typing uses the engine you picked, in incognito too. To keep your voice
+off a server for as long as incognito is on, turn on
+<SettingsPath path="Voice typing / Stay on the phone in incognito" />: a model
+you downloaded [dictates instead](/tools/voice/#staying-on-the-phone-offline-or-in-incognito).
+
+## Keeping copies off the system clipboard
+
+Pausing clipboard capture keeps copies out of the keyboard's history. It
+doesn't stop them landing on Android's system clipboard, where any app you
+open next can read them. **Keep copies in the keyboard**, under
+<SettingsPath path="Tools / Incognito" /> and off by default, closes that gap
+for the copies the keyboard makes itself.
+
+With it on and incognito active:
+
+- **Copy and cut stay inside the keyboard.** That covers the text-editing
+  panel's buttons, the Copy, Cut and Paste tools, the selection bar,
+  hold-<KeyCap>C</KeyCap> and hold-<KeyCap>X</KeyCap>, and the on-screen
+  <KeyCap>Ctrl</KeyCap> key with <KeyCap>C</KeyCap> or <KeyCap>X</KeyCap>.
+  The keyboard reads the selection and keeps it in memory. Nothing is written
+  to the system clipboard.
+- **So do the Copy buttons in the keyboard's tools and panels**, including a
+  part of a clip, links from the [Send files](/tools/send/) tool, and tools
+  opened outside the keyboard. If you tap **Copy link** on a Send notification
+  before the keyboard has started, the link isn't copied. A message asks you
+  to open the keyboard and try again. In 0.6.8rc2 and earlier, some of these
+  buttons still used the system clipboard: Files (0.6.8rc2 only), Kaomoji, Music,
+  the shared board, Send links outside the Send files panel, parts of a clip, and
+  tools opened outside the keyboard.
+- **Copy and cut need the whole selection.** Some apps give the keyboard less
+  text than you selected. If the keyboard can't be sure it has all of it, a
+  message says so, nothing is kept, and a cut deletes nothing.
+- **The keyboard's paste pastes that copy back.** Until you've copied
+  something with the keyboard, paste falls through to the system clipboard
+  as usual. The app reads it then, not the keyboard.
+- **Leaving incognito forgets it.** The private copy is held in memory only,
+  never on disk, and it's gone the moment incognito switches off, including
+  when you leave a private-browsing field that turned incognito on by
+  itself.
+
+To keep the keyboard's copies off the system clipboard all the time, not only
+in incognito, turn on **Keep the keyboard's copies private** under
+<SettingsPath path="Clipboard" />. Outside incognito those copies go into the
+[clipboard history](/tools/clipboard/) instead of being forgotten.
+
+It only reaches what the keyboard does. The long-press menu of the app you're
+typing in still copies and pastes through the system clipboard, because the
+keyboard isn't involved there. These still use the system clipboard too:
+
+- pictures and files, whether you copied them or the field wouldn't accept
+  them, because only text can be kept private
+- text arriving from a paired computer over KDE Connect
+- the app's own screens, such as settings, AI chat history and the notes
+  screen, apart from links in Send files
+
+:::note[What incognito leaves alone]
+Incognito never turns off the suggestion strip, autocorrect or gesture
+typing. Those keep using whatever the keyboard already knows. Only the
+*writing* of new words and clips pauses. Reading what's already learned
+carries on. If you want the strip itself gone, that's what secure fields are
+for, below.
+:::
+
+## Password and secure fields
+
+Independently of incognito, the keyboard checks whether the field you're
+typing into is a password field. That's the input type declared by Android
+password boxes, visible-password fields and PIN-style number fields alike.
+Detection needs no permission and no guessing, because it reads straight off
+the field's declared input type. For a login box that doesn't declare itself
+one, tap the [Fill password tool](/smart/autofill/#asking-in-any-field) and the
+keyboard treats it the same way.
+
+<PhoneFrame side caption="A password field: no suggestion strip, no smart chips.">
+  <Shot id="privacy/secure-field-no-suggestions" alt="A password field: no suggestion strip, no smart chips." />
+</PhoneFrame>
+
+A secure field switches off, for as long as it has focus, whether you type on
+the keys or on a physical keyboard with the keys hidden:
+
+- The suggestion strip. This is the one thing the
+  [Suggestions in every field](/typing/field-adaptation/) override can never
+  bring back.
+- Autocorrect and gesture typing.
+- Autocapitalization for handwritten words.
+- Smart suggestion chips (calculator, currency, unit conversions, tool
+  shortcuts).
+- Learning. The same lexicon incognito pauses is paused here too.
+- [Typing statistics](/reference/settings/statistics/) and the tap heatmap.
+  Nothing typed in a password field is counted, and no key it touches warms up.
+- The GIF and sticker panels' [recent searches](/emoji/gifs/#recent-searches),
+  if you turned them on. None are kept or shown.
+- **Voice dictation, entirely.** Tap the voice tool in a password field and
+  you get `You cannot use voice typing in a password field` instead of a
+  recording. That's a hard block rather than a hidden strip.
+- **The AI actions, DeepL Write and LanguageTool.** All three send the
+  field's text to a server, so in a password field no AI action runs, the
+  Grammar panel has no DeepL Write button, and Grammar check never asks
+  LanguageTool. Nothing goes out even if you have a cloud provider set up.
+
+What a secure field does *not* switch off is character entry itself.
+Transliteration composing still runs in password fields. That's the
+mechanism that turns romanized keystrokes into Bengali script, or into any
+other script you transliterate for, and without it the raw Latin letters
+would commit instead. Handwriting recognition still commits the word you
+wrote. It just offers no candidate list to pick from, and doesn't remember
+the word afterward.
+
+## Clipboard hygiene around passwords
+
+The clipboard tool treats password-shaped clips two different ways,
+depending on whether you're copying or pasting.
+
+When you copy something, a clip can be flagged sensitive two ways. The
+app it came from can mark it: Android lets an app label what it puts on the
+clipboard, and a password manager does exactly that when you copy a login.
+Or, while **Let the keyboard find them** is on, an on-device check can flag
+it. That check only counts a clip when the *whole* thing is one token that
+reads as generated rather than typed, meaning a short one-time-code shape or
+a longer mix of cases, digits and symbols. A code quoted inside a message,
+or a copied link, is left alone.
+
+<SettingsPath path="Clipboard / Sensitive clips" /> decides what
+happens to a flagged clip: keep it like any other (the default), hide it and
+delete it quickly, or never save it at all. A hidden clip renders as a row
+of dots behind a lock icon, with a character count under them. Tap it and
+it pastes straight into the field, the same as any other clip, so there's no
+reveal-in-place. Pinning one overrides all of that, because pinning is an
+explicit "keep this."
+
+<PhoneFrame caption="A sensitive clip, masked in the clipboard panel.">
+  {/* shot: privacy/clipboard-sensitive-masked */}
+</PhoneFrame>
+
+Pasting is the other half, and it ignores the sensitivity detection
+above entirely. Paste anything into a password field (from the clipboard
+panel, the paste chip, hold-<KeyCap>V</KeyCap>, or
+<KeyCap>Ctrl</KeyCap>+<KeyCap>V</KeyCap>)
+and the keyboard deletes that entry from history *and* clears the system
+clipboard behind it. Nothing is left sitting there for every other app on
+the device to read. This only fires for pastes the keyboard itself makes, so
+a paste through the field's own long-press menu isn't covered. It's
+controlled by **Forget after you paste a password**, off by default, under
+<SettingsPath path="Clipboard / Passwords and codes" />. That switch sits
+beside the sensitive-clip options below rather than with the rest of
+clipboard history.
+
+<PhoneFrame caption="Sensitive-clip handling under Passwords & codes, both turned on.">
+  <Shot id="privacy/clipboard-settings-passwords" alt="Passwords & codes: sensitive-clip handling and the paste-time purge, both on by default." />
+</PhoneFrame>
+
+Neither of these depends on incognito being on. They run any time the
+clipboard tool is enabled. And regardless of all of the above, nothing is
+captured into history at all, sensitive or not, while you're inside a secure
+field or while incognito's clipboard pause applies.
+
+## What incognito doesn't hide
+
+Incognito and secure fields are local-processing decisions: pause learning,
+pause clipboard capture, hide a strip. Neither one stops text you type from
+reaching the app you typed it into. That was never their job. Two things to
+know:
+
+- **Network tools aren't gated by either.** Translate, web and image search,
+  GIF and sticker search, and the AI tool all send whatever you type into
+  their panel to that tool's own provider, exactly as normal. That holds
+  whether incognito is on or off, and it holds inside a password field too,
+  since only voice dictation is blocked there. If you don't want a
+  particular tool touching the network, disable that tool. Incognito won't
+  do it for you. The calendar's [On this day](/tools/calendar/#on-this-day)
+  is the exception: in incognito it fetches nothing new. See
+  [Network policy](/privacy/network/) for the full rundown of what each
+  tool sends.
+- **Voice dictation can leave the device even when it isn't blocked.** By
+  default it uses Android's own speech recognizer, which prefers an
+  on-device model but falls back to a network recognizer for languages the
+  on-device model doesn't cover. That fallback has nothing to do with
+  incognito. Only the secure-field check above ever blocks it.
+
+:::tip[Hiding the toolbar on the lock screen]
+That's a related but separate setting:
+<SettingsPath path="Appearance / Toolbar / Hide toolbar & clipboard on lock screen" />,
+off by default. It drops the whole suggestion-and-toolbar strip and blocks
+the clipboard panel while the device is locked, so copied one-time codes and
+passwords can't be read off a screen anyone can wake. It isn't tied to
+incognito or secure fields at all.
+:::
+
+## Options
+
+<SettingsPath path="Privacy / Incognito" />
+
+- **Incognito mode** (default **off**). Pauses learning and clipboard
+  capture until you turn it off again.
+- **Follow private browsing** (default **on**). Switches incognito on by
+  itself for a field that asks for it, for as long as that field has focus.
+- **Incognito by app**. Decide for an app instead of going by its fields:
+  **Add an app** and every field in it is incognito; tap it to switch to
+  **Never incognito**, which keeps incognito off there even in a field that
+  asks for it. The bin takes the app off the list, and its fields go back to
+  Follow private browsing. A choice here holds whether Follow private browsing
+  is on or off.
+- **Hide the keyboard from screenshots** (default **on**). In a password
+  field, and whenever incognito is on, the keyboard asks Android to keep its
+  window out of screenshots, screen recordings, screen sharing and the recent
+  apps preview, which show black where the keyboard is. The app you're typing
+  in decides for itself whether its own window is hidden. Turn it off if you
+  need to record the keyboard in those fields.
+
+<SettingsPath path="Tools / Incognito" />
+
+- **Pause learning** (default **on**). Covers the lexicon, the CJK pick
+  history and the emoji history together.
+- **Pause clipboard capture** (default **on**). Covers clipboard history.
+- **Keep copies in the keyboard** (default **off**). Copy and cut from the
+  keyboard stay in memory instead of going to the system clipboard. See
+  [Keeping copies off the system clipboard](#keeping-copies-off-the-system-clipboard).
+- **Mark on the keyboard** (default **off**). A large, faint incognito sign
+  in the middle of the keyboard, behind the keys.
+- **Badge on the toolbar** (default **on**). The small incognito sign at the
+  end of the toolbar. Off, nothing on the toolbar moves over for it. Turn on
+  the mark or the colour if you still want a sign.
+- **Colour behind the keys** (default **off**). On, the board behind the keys
+  takes a colour of its own while incognito is on, so the whole keyboard looks
+  different at a glance. It starts as a see-through deep purple; **Incognito
+  colour**, under it, picks another, transparency included. The keys and their
+  labels keep the theme's colours.
+- **Follow private browsing** is the same setting as above, shown again here
+  because this is also where you'd look for it.
+
+<SettingsPath path="Clipboard / Passwords and codes" />
+
+- **Forget after you paste a password** (default **off**). Deletes a clip from
+  history and from the system clipboard the moment it's pasted into a
+  password field.
+- **Sensitive clips** (default **Keep it like any other clip**). The other
+  options are "Hide it and delete it quickly" and "Never save it".
+- **Let the keyboard find them** (default **on**). Only shown once Sensitive
+  clips isn't set to "Keep it like any other clip". Extends the app's own
+  sensitive-clip flag with an on-device shape check.
+- **Forget sensitive clips after** (default **5 minutes**, adjustable from 1
+  to 120). Only shown while Sensitive clips is "Hide it and delete it
+  quickly". Independent of the ordinary clipboard history expiry.
+
+For every other clipboard and tool setting, see the
+[tool settings reference](/reference/settings/tools/) and
+[Privacy settings reference](/reference/settings/privacy/).
+
+## Details & edge cases
+
+- **Incognito and secure fields stack independently.** A password field is
+  already secure on its own account, and its detection doesn't depend on
+  incognito being on. Learning is off there either way. Autofill chips are
+  gated by neither: a password field is where a password manager has
+  something to offer, and incognito is where you're most likely to be
+  logging in, so the chips stay in both.
+- **Existing learned words are never touched.** Turning on incognito, or
+  turning off "Learn from typing" entirely, only stops *new* words and
+  patterns from being recorded. Nothing already learned is deleted. Wiping
+  what's already stored is a separate action; see
+  [Your data on device](/privacy/data/).
+- **"Add words to the system dictionary"** follows the same learning and
+  incognito gate as the keyboard's own lexicon, so it pauses alongside it
+  rather than needing incognito awareness of its own.
+- **The badge is the only visual difference.** Outside the small icon next
+  to the toolbar and the active state on the Incognito tool, the keyboard
+  looks identical whether incognito is on or off. There's no separate
+  "incognito theme."
+- **A field can't be un-incognito'd from the app side.** Once a field sets
+  the no-personalized-learning flag, the only way to type into it without
+  incognito is to leave the field. "Follow private browsing" reads that
+  flag, and there's nothing you can override per-field.
+
+See [Network policy](/privacy/network/) for what leaves the device outside
+of typing itself, and [Your data on device](/privacy/data/) for the full
+inventory of what's stored locally and how to clear it.

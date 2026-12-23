@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools"
+    xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Settings search screen: the search field and the line shown when it finds nothing. -->
+    <!-- Placeholder inside the search field at the top of the search screen. -->
+    <string name="shell_search_hint">Search settings</string>
+    <!-- Shown when a search finds nothing. %1$s = the text the user typed. -->
+    <string name="shell_search_empty">No setting matches \"<xliff:g id="query" example="haptic">%1$s</xliff:g>\".</string>
+    <!-- Heading over the settings opened from search before, shown while the field is empty. -->
+    <string name="shell_search_recent_title">Recent</string>
+    <!-- #1317: heading over the settings pages visited lately, shown on the search screen while the field is empty. -->
+    <string name="shell_search_recent_pages_title">Recent pages</string>
+    <!-- Heading over the results that only carry the search words in their description or their path, not in their name. -->
+    <string name="shell_search_mentions_title">Mentioned in the description</string>
+    <!-- Name of the ranked results on the index beside a long list of results. Kept to one word: it is drawn in a small bubble beside the reader's finger. -->
+    <string name="shell_search_results_stop">Matches</string>
+    <!-- Name of the weaker results on the index beside a long list of results. See shell_search_results_stop. -->
+    <string name="shell_search_mentions_stop">Mentions</string>
+
+    <!-- #970: the bar at the bottom of the settings screens after an update, walking through the settings the update added. -->
+    <plurals name="shell_new_settings_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> new setting in this version</item>
+        <item quantity="other"><xliff:g id="count" example="7">%d</xliff:g> new settings in this version</item>
+    </plurals>
+    <!-- Above the open setting's name. %1$d = which new setting is open, %2$d = how many there are. -->
+    <string name="shell_new_settings_step">New setting <xliff:g id="position" example="2">%1$d</xliff:g> of <xliff:g id="count" example="7">%2$d</xliff:g></string>
+    <!-- Under the open setting's name: the screens it is on. %1$s = the path, e.g. "Typing › Glide typing". -->
+    <string name="shell_new_settings_where">In <xliff:g id="path" example="Typing › Glide typing">%1$s</xliff:g></string>
+    <!-- Before the first one is opened, under the count. -->
+    <string name="shell_new_settings_hint">Each one opens on its own screen with a gold border around it</string>
+    <!-- The button that opens the first new setting. -->
+    <string name="shell_new_settings_show">Show me</string>
+    <!-- Beside Show me: puts the bar away and takes the gold border off every new setting at once (#1242). -->
+    <string name="shell_new_settings_clear">Clear the borders</string>
+    <!-- Under the name of a new setting the walk opened that another setting on its page is hiding, so it is drawn greyed out. -->
+    <string name="shell_new_settings_hidden">Greyed out: it only appears once another setting on this page allows it</string>
+    <!-- The button that goes back to the new setting before the open one. -->
+    <string name="shell_new_settings_previous">Previous</string>
+    <string name="shell_new_settings_dismiss_desc">Stop showing the new settings</string>
+    <!-- #1673: screen reader label of the bar's list button, and of its long press, which open a list of every new setting. -->
+    <string name="shell_new_settings_list_desc">See all the new settings</string>
+    <!-- In that list, beside the new setting the bar has open now. -->
+    <string name="shell_new_settings_list_open">Open now</string>
+    <!-- In that list, screen reader label of the tick beside a new setting that has already been on screen. -->
+    <string name="shell_new_settings_list_seen">Seen</string>
+
+    <!-- The path strip under the heading, on screens more than one step below the settings home. -->
+    <!-- Name of the settings home in the path strip. The screen itself is titled with the app name. -->
+    <string name="shell_breadcrumb_home">Home</string>
+    <!-- Screen reader label for one step of the path strip. %1$s = the name of that screen. -->
+    <string name="shell_breadcrumb_open_desc">Go to <xliff:g id="screen" example="Appearance">%1$s</xliff:g></string>
+    <!-- Screen reader label for the last step of the path strip, the screen being shown. Pressing it scrolls the screen back to its top. -->
+    <string name="shell_breadcrumb_top_desc">Back to the top</string>
+    <!-- #1317: what a long press on a step of the path strip does, read out by TalkBack. -->
+    <string name="shell_breadcrumb_siblings_desc">List the pages beside this one</string>
+    <!-- Under the path strip, on a screen the user has reached before by another path in this session. %1$s = that other path, e.g. "Home › Emoji". -->
+    <string name="shell_breadcrumb_also_under">Also under <xliff:g id="path" example="Home › Emoji">%1$s</xliff:g></string>
+
+    <!-- Full screen image viewer for add-on screenshots. -->
+    <!-- Screen reader description of one screenshot. %1$d = its position, %2$d = how many there are.
+         %1$d is a position in the list, not a count of screenshots, and the
+         word after it is "of": always one screenshot, never a plural. -->
+    <string name="shell_image_viewer_page_desc" tools:ignore="PluralsCandidate">Screenshot %1$d of %2$d</string>
+    <!-- Counter under the image. %1$d = the current position, %2$d = how many images there are. -->
+    <string name="shell_image_viewer_counter">%1$d / %2$d</string>
+
+    <!-- Debug log screen: the text above the first group. -->
+    <string name="shell_debug_log_intro_body">This log shows what the keyboard recorded about itself since the app last started. It also shows a crash that the app did not survive. The keyboard never records what you type.</string>
+
+    <!-- Debug log screen: the Report group. -->
+    <string name="shell_debug_log_report_title">Report</string>
+    <string name="shell_debug_log_share_title">Share diagnostics</string>
+    <string name="shell_debug_log_share_subtitle">Send the report to an email, an issue tracker or a notes app</string>
+    <string name="shell_debug_log_copy_title">Copy to clipboard</string>
+    <string name="shell_debug_log_copy_subtitle">The same report, as text</string>
+    <string name="shell_debug_log_system_title">Include the system log</string>
+    <string name="shell_debug_log_system_subtitle">Add the Android log of this app to the report</string>
+    <!-- Long explanation behind the "?" button on the "Include the system log" row. -->
+    <string name="shell_debug_log_system_info">The keyboard writes the app log above. It holds only what the keyboard chose to record. The system log is everything this app printed, including its libraries. It helps more with a problem that is difficult to repeat. The keyboard does not control what goes into it. Read the system log before you send it to anyone.</string>
+
+    <!-- Debug log screen: the Diagnostic build group. Only a build made with the crash screen turned on shows it. -->
+    <string name="shell_debug_log_diagnostic_title">Diagnostic build</string>
+    <string name="shell_debug_log_diagnostic_body">This build shows a crash report on the screen. It does not show the \"app has stopped\" dialog of Android. You can then copy a crash trace from a device with no computer.</string>
+    <string name="shell_debug_log_crash_test_title">Test the crash screen</string>
+    <string name="shell_debug_log_crash_test_subtitle">The app crashes on purpose so you can check that the report opens</string>
+
+    <!-- Debug log screen: the Crashes group. -->
+    <string name="shell_debug_log_crashes_title">Crashes</string>
+    <string name="shell_debug_log_crashes_body">Hold the text to copy it. The version and device lines are copied with it. Keep those lines when you paste the crash somewhere: they say which build it came from, and without them the crash cannot be read back.</string>
+    <string name="shell_debug_log_delete_crashes_action">Delete crashes</string>
+
+    <!-- Debug log screen: the Unexpected stops group. -->
+    <string name="shell_debug_log_exits_title">Unexpected stops</string>
+    <string name="shell_debug_log_exits_body">This is Android\'s own record of when it closed the app: a crash in a native library, the app not responding, or low memory. It shows where in the code the app was, never what you typed. Hold the text to copy it with the version and device lines.</string>
+
+    <!-- Debug log screen: the App log group. -->
+    <string name="shell_debug_log_app_log_title">App log</string>
+    <!-- Label of the field that narrows the log down to the lines that contain this text. -->
+    <string name="shell_debug_log_filter_hint">Filter</string>
+    <string name="shell_debug_log_delete_app_log_action">Delete the app log</string>
+    <string name="shell_debug_log_empty">The keyboard recorded nothing yet. Open the keyboard, make the problem happen, then come back. The app keeps the log in memory. The log stays only while the app runs.</string>
+    <string name="shell_debug_log_filter_empty">No entries match this filter.</string>
+
+    <!-- Debug log screen: the System log group. -->
+    <string name="shell_debug_log_system_log_title">System log</string>
+    <string name="shell_debug_log_system_unavailable">This device did not let the app read its own log.</string>
+
+    <!-- Debug log screen: what the user sees outside the app once the report leaves it. -->
+    <!-- Subject of the shared report, and the name the clipboard gives it. -->
+    <string name="shell_debug_log_report_subject">WM Keyboard diagnostics</string>
+    <string name="shell_debug_log_copied_info">The app copied the report.</string>
+    <!-- Shown after the user presses and holds one line of the log. -->
+    <string name="shell_debug_log_line_copied_info">The app copied that line.</string>
+    <string name="shell_debug_log_block_copied_info">The app copied the text, with the version and device lines in front.</string>
+    <string name="shell_debug_log_write_error">The app cannot write the report.</string>
+
+    <!-- ================================================================== -->
+    <!-- Debug log screen: the chips that select how much of the log to      -->
+    <!-- show. Each one names a level of the log, from the most detailed to  -->
+    <!-- the most serious.                                                   -->
+    <!-- ================================================================== -->
+
+    <string name="shell_debug_log_level_debug_label">Debug</string>
+    <string name="shell_debug_log_level_info_label">Info</string>
+    <string name="shell_debug_log_level_warn_label">Warn</string>
+    <string name="shell_debug_log_level_error_label">Error</string>
+
+</resources>

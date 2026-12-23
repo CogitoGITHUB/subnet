@@ -1,0 +1,176 @@
+---
+title: "Privacy"
+description: "Every row on the Privacy screen: learning on this device, incognito, Android backup, other apps controlling the keyboard, how much of Google's code runs, download verification, and the one button that clears learned data."
+sidebar:
+  order: 18
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+The Privacy screen is six groups, in this order: the way into the permissions inventory, the network log and the app lock; incognito; whether other apps may control the keyboard; how much of Google's code runs (not in the F-Droid edition, which has none); downloads (the GitHub mirror and whether downloads are checked against their checksum); and the one button that clears learned data. Nothing else. This page is the field reference. For the reasoning and the rest of the privacy story, start at [Privacy at a glance](/privacy/overview/).
+
+<PhoneFrame caption="The Privacy screen: the Permissions row, then its groups.">
+  <Shot id="reference/settings/privacy-screen-groups" alt="The Privacy screen and its groups." />
+</PhoneFrame>
+
+## Options
+
+<SettingsPath path="Privacy" />
+
+### Permissions
+
+<SettingsPath path="Privacy / Permissions" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Permissions | Opens a sub-screen | n/a |
+
+An unnamed group holding three navigation rows, sitting above everything else on the screen. The first is "See what the keyboard can reach, and give or take back a permission". It opens the permissions inventory, which is a screen of its own and has its own page here, [Permissions](/reference/settings/permissions/). Nothing on this row is a setting, so there's nothing to reset.
+
+### Network activity
+
+<SettingsPath path="Privacy / Network activity" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Network activity | Opens a sub-screen | n/a |
+| Keep a network log | Switch, on that screen | On |
+| Show activity on the keyboard | Switch, on that screen | Off |
+
+The second row opens the log of every request the keyboard makes: which feature, which server, how much data, and whether it happened by itself. It keeps addresses and sizes only, never what you typed. The whole screen, and exactly what it does and doesn't record, is on [Network activity](/privacy/network-activity/).
+
+### App lock
+
+<SettingsPath path="Privacy / App lock" />
+
+| Setting | Control | Default |
+|---|---|---|
+| App lock | Opens a sub-screen | Off |
+
+The second row in the same group: "Ask for your fingerprint, a PIN, a password or a pattern before the screens and the delete buttons that you pick". The right-hand side reads **On**, **Off**, or **Not available** when the lock uses the fingerprint and this phone has no fingerprint and no screen lock to check against.
+
+It opens a screen of its own, where you turn the lock on, choose what it covers, and choose whether a fingerprint or a PIN, password or pattern answers it. Turning it on and turning it off both ask for a check. See [App lock](/reference/settings/app-lock/) for the full field list.
+
+Before you turn it on, note that the lock hides screens inside the settings app, and it does not encrypt anything. An export file, the Android backup, USB debugging and a rooted phone all still reach the same data.
+
+### Incognito
+
+<SettingsPath path="Privacy / Incognito" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Incognito mode | Toggle | Off |
+| Follow private browsing | Toggle | On |
+| Incognito by app | List of apps, each Always incognito or Never incognito, and Add an app | Empty |
+| Hide the keyboard from screenshots | Toggle | On |
+
+**Incognito mode** and **Follow private browsing** are covered in full on [Incognito & secure fields](/privacy/incognito/), including exactly what pausing learning and clipboard capture means. **Follow private browsing** defaults to **on**, the opposite of its neighbour "Incognito mode". Two related toggles, **Pause learning** and **Pause clipboard capture**, both on by default, live on <SettingsPath path="Tools / Incognito" /> rather than here, next to a third, **Keep copies in the keyboard**, off by default, which keeps the keyboard's own copies off the system clipboard while incognito is on. "Follow private browsing" appears on that Tools screen too. It's the same setting shown in both places, not a second copy.
+
+What the keyboard learns from typing, and the Android dictionary switches, were in this group until 0.6.6. They are on the Suggestions page now: see [Learning on this device](/reference/settings/typing/#learning-on-this-device). Android's own backup moved to [Backup & restore](/reference/settings/backup/#android-backup).
+
+### Other apps
+
+<SettingsPath path="Privacy / Other apps" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Let other apps control the keyboard | Toggle | Off |
+| Allowed actions | Opens a sub-screen, shown only while the toggle is on | n/a |
+
+**Let other apps control the keyboard** decides whether the keyboard listens to commands from `adb`, Tasker, MacroDroid and other apps that send Android intents. While it is off, it ignores all of them. Turn it on and **Allowed actions** appears under it, with the number of actions that are on at the right.
+
+**Allowed actions** has one switch per kind of command, in two groups. The **Keyboard controls** are on by default: switch language and layout, apply a keyboard mode, change the theme, show and pin the keyboard, sound and haptics, power saving and data saver, size and position, open a tool, and turn incognito on. The **Needs more trust** group is off by default: turn incognito off, add and block words, back up now, announce layout changes, and type text. The commands behind each row, and how to send them, are on [Automation: adb and Tasker](/reference/automation/).
+
+### Google
+
+<SettingsPath path="Privacy / Google libraries" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Google libraries (not in the F-Droid edition) | No analytics, Off | No analytics |
+
+**Google libraries** decides how much of Google's code the keyboard runs. Outside the F-Droid edition, ML Kit reads handwriting, text and QR codes and translates on the device; LiteRT and LiteRT-LM run on-device AI, offline Whisper dictation and search by meaning; Gemini Nano, the Google Home APIs and Google's WebRTC library (for PairDrop) are there too; and Play services runs the document scanner, the sticker background remover, Google Drive sign-in and Google Fonts. The F-Droid edition has none of them, so the group isn't there.
+
+- **No analytics** keeps them and cuts out what they would tell Google about your use. ML Kit's usage reports are removed when the app is built, and its on-device translator's requests to Firebase (an installation identifier, then its settings) are refused as if the phone were offline. Models still download from Google, and what Play services runs itself (the document scanner, the background remover, and in the Play edition the text and barcode readers) is out of the app's reach. [Network policy](/privacy/network/#google-components-and-what-they-report) has the detail.
+- **Off** keeps every one of them from running. Each feature built on one works the way it does in the F-Droid edition:
+
+| Feature | With Google libraries off |
+|---|---|
+| Text scan | PaddleOCR for Chinese and Japanese, Tesseract for the other scripts |
+| QR and barcode scanning | zxing-cpp |
+| Document scanner | the built-in scanner |
+| On-device translation | Firefox's engine (Bergamot), or NLLB-200 |
+| Handwriting | zinnia for Chinese and Japanese, PaddleOCR for several other scripts |
+| Offline Whisper dictation | whisper.cpp models only |
+| On-device AI | GGUF models on llama.cpp only, and no Gemini Nano |
+| Search by meaning, the sticker background remover, Google Drive backups, Google Home | not offered |
+| PairDrop | servers that relay files only |
+| Google Fonts | the system font |
+
+The Play edition keeps the Play Store's own libraries at both levels, because they install the app and its on-demand parts, update it and take tips. Open-source code from Google that the F-Droid edition carries as well, such as AndroidX and the Mozc converter, isn't counted.
+
+Changing the setting restarts the app and opens this screen again, and the keyboard comes back with the new level the next time a text field opens it. Before switching to **Off**, the dialog lists what you've set up that stops working or changes: downloaded LiteRT models for on-device AI or Whisper, Gemini Nano, ML Kit's translation and handwriting models, the search-by-meaning model, the background remover, an ML Kit text-scan engine you picked, PaddleOCR's files (which download again in the format the F-Droid edition uses), a Google Drive backup, Google Home, PairDrop and a Google font as the keyboard font. Nothing is deleted. The files stay on the phone, and switching back to **No analytics** uses them again.
+
+### Downloads
+
+<SettingsPath path="Privacy / Downloads" />
+
+| Setting | Control | Default |
+|---|---|---|
+| Verify downloaded files | Toggle | On |
+| Download feature libraries (F-Droid edition) | Toggle | Off |
+| Feature libraries (offline build) | Get the files, Import | — |
+| Qualcomm NPU runtime (GitHub edition, phones with a supported Snapdragon) | Toggle | Off |
+
+**Verify downloaded files** holds every file the keyboard downloads or imports to the SHA-256 checksum it was published with: Chinese, Japanese and Cantonese dictionary packs, Whisper, Whistle, Parakeet, Moonshine, Asr4All and Sherpa voice models, the FUTO Swipe glide models, the sticker cutout model, script fonts, add-ons, Rboard theme packs, Keyman layouts from the mirror, and app updates on the GitHub build. A file that doesn't match is refused and deleted, because it's either damaged or not the file that was published.
+
+Leave it on. It exists for one situation: a file had to change on the server, your installed version still expects the old checksum, and the update that knows the new one hasn't reached you yet. Turning it off lets that version take the new file in the meantime. Turning it off asks you to confirm first, and while it's off the row's subtitle says so. Turn it back on once you've updated.
+
+**Download feature libraries** appears only in the F-Droid edition. The GitHub and F-Droid editions leave the native libraries behind some features out of the app, and fetch each one the first time its feature needs it. In the F-Droid edition, those are offline voice typing, grammar checking and the built-in document scanner, among others. F-Droid allows an app to download code only when you opt in, so these features do nothing until you turn this on. You don't have to come here for it: a feature that needs a library shows a banner with **Turn on**, and once you confirm, its own **Download** button takes the banner's place. In the F-Droid edition and the offline build this group shows at every settings depth, though **Verify downloaded files** still appears only at Everything. Turning it on asks you to confirm, because F-Droid did not build or review those files. Each file is still checked against a checksum built into the app before it's used. You can also import the files yourself: copy them from the data repository's `natives` release, then use **Import** on the [Storage](/reference/settings/about/) screen.
+
+**Feature libraries** replaces both rows above in the offline build, which has no internet permission and so can't download a library at all. Its subtitle counts the libraries on the phone out of all the build can use. **Get the files** lists each missing one by file name, size and address: a `<sha256>-<library>.so` on the data repository's `natives` release, or the vendor's `.aar` for Google's, Microsoft's and Qualcomm's libraries, which you import whole. **Import** opens the file picker. Each file has to match the checksum built into the app. See [The offline build](/privacy/offline/#feature-libraries).
+
+**Qualcomm NPU runtime** appears in the GitHub edition on a Snapdragon phone that can run on-device AI on its NPU. A Dimensity or a Tensor phone doesn't show it: its NPU runtime isn't Qualcomm's and has no licence to accept. The runtime is Qualcomm's, and the keyboard fetches it from Qualcomm's own package on Maven Central, so you accept Qualcomm's AI Stack License before the download. Picking **NPU** under Compute asks you the same thing. Turning this off withdraws your acceptance, and the NPU is no longer used.
+
+Some checks stay no matter what. An app update still has to carry the developer's signing certificate, so an APK someone else signed is never installed. An add-on that runs code still has to publish a checksum at all. Models with a fixed file size (Whistle, the ExecuTorch voice models, the cutout model) still have to be that size.
+
+### Your data
+
+<SettingsPath path="Privacy / Your data" />
+
+A single row, **Learned words**, with a **Delete the learned words** button that asks to confirm first. Confirming deletes thirteen files: your word and word-pair lexicon, the new words still waiting to be counted, your emoji-usage history, autocorrect's revert memory (which corrections you undid), your Chinese/Japanese/Cantonese pick history, and the language-mix tracker that remembers which language you tend to reach for. It also takes the hand and tap key-offset models that learn where your fingers land, what your own manual fixes taught autocorrect, your per-app language habit, the glide-outcome store that remembers which word you picked or undid, the glide-shape store that learns how you draw each word (with the previous copy it keeps beside it), and the word-rank file. The dialog names the first four, warns that your personal dictionary goes with them, and promises that your snippets and your imported word lists stay.
+
+Your personal dictionary does go. The [Personal dictionary](/reference/settings/dictionaries/) screen edits the same word and word-pair lexicon file the keyboard learns into, so a word you added by hand and a word the keyboard picked up sit side by side, and this button takes both.
+
+<PhoneFrame caption="Learned words, the only control in the Your data group.">
+  <Shot id="reference/settings/privacy-clear-learned-words" alt="Clear learned words, the only control in the Your data group." />
+</PhoneFrame>
+
+This is the only bulk clear on this screen. Personal dictionary entries, clipboard history, and downloads each have their own per-item controls elsewhere. See [Your data on device](/privacy/data/#clearing-whats-stored) for the complete map of where every other category's clear control lives.
+
+## Details & edge cases
+
+- **"Delete the learned words" is one bulk action, not a per-category picker.** No dialog lets you choose which of the thirteen files to wipe. Confirming deletes all thirteen at once, with no undo.
+- **"Follow private browsing" isn't two settings.** The row here and the row of the same name under <SettingsPath path="Tools / Incognito" /> both read and write `autoIncognito`; flip it in either place and the other reflects the change.
+- **Saved API keys are included in an Android backup**, not excluded the way large downloads are. If that matters to you, use [Backup & restore](/privacy/backup/)'s manual export instead, which never leaves the device.
+- **A cloud backup needs an encryptable screen lock.** On a device without one, turning "Back up with Android" on has nothing to back up into: Android's own backup system requires it.
+- **The footer caption names the whole network side.** The screen's own note reads: "Typing works fully on this device. The word lists, prediction, autocorrect, transliteration and emoji search are part of the app, and none of them needs a network connection. The app collects nothing about you and has no analytics of its own. Outside the F-Droid build, handwriting, text scanning and QR scanning use Google's ML Kit, with the reports it would send Google about its use cut out. Google libraries, below, can switch it and Google's other libraries off. Only a tool uses the network, and only at the moment that you press it: translate, weather, web search, image search, GIFs, stickers, dictionary lookup and the AI tools. You can turn off each one of them on the Tools screen." See [Privacy at a glance](/privacy/overview/) for the same list with per-tool detail, plus the few fetches that happen without you pressing a tool.
+- **Allowed actions keeps its switches while the master toggle is off.** Turning **Let other apps control the keyboard** off hides the row and blocks every command, but the choices under it are kept for the next time you turn it on.
+- **Turning off "Verify downloaded files" is logged.** Each file it lets through despite a wrong checksum leaves a line in the debug log, so a bug report shows it happened.
+- **One build difference.** The Google group is missing from the F-Droid edition, which carries no Google library to switch off. Every other setting on this screen behaves the same in every build.
+
+## Related pages
+
+- [Privacy at a glance](/privacy/overview/): what leaves the device and what never does, with the receipts.
+- [Permissions](/reference/settings/permissions/): the field list for the sub-screen the top row on this page opens.
+- [App lock](/reference/settings/app-lock/): the field list for the third sub-screen, including everything the lock does not protect.
+- [Your data on device](/privacy/data/): everything stored locally, where it sits, and every way to clear it. Not just the one button on this screen.
+- [Incognito & secure fields](/privacy/incognito/): incognito mode, private-browsing detection, and password/secure-field handling in full.
+- [Network policy](/privacy/network/): the complete tool-by-tool table of what reaches the network and why.
+- [Network activity](/privacy/network-activity/): the log of every request the keyboard makes, on your device.
+- [Backup & restore](/privacy/backup/): the guide covering both this screen's "Back up with Android" and the separate manual export/import screen.
+- [Backup & restore reference](/reference/settings/backup/): the field list for that separate screen.
+- [Automation: adb and Tasker](/reference/automation/): every command the Other apps group lets through, with adb and Tasker examples.
+- [Tool settings reference](/reference/settings/tools/): the master tool list. The "Tools / Incognito" toggles that live outside this screen are covered above and in [Incognito & secure fields](/privacy/incognito/). Clipboard's own settings are on its [tool guide](/tools/clipboard/).

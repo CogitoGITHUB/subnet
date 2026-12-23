@@ -1,0 +1,407 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- Shared by several in-keyboard tool panels (search box, settings link, insert). -->
+    <string name="ime_media_search_active_hint">Type to search…</string>
+    <string name="ime_open_settings_action">Open settings</string>
+    <!-- Button that types the result of a tool into the text the user is writing. -->
+    <string name="ime_insert_action">Insert</string>
+
+    <!-- Shown in place of a panel's results when data saving is holding the fetch. -->
+    <string name="ime_metered_ask_body">Data saver is on. This uses mobile data.</string>
+    <string name="ime_metered_off_body">Turned off while you are on mobile data. You can change this in Settings, under Data saver.</string>
+    <string name="ime_metered_allow_action">Use mobile data</string>
+
+    <!-- Action rail on the right of the voice and handwriting panels. Screen reader labels. -->
+    <string name="ime_rail_space_desc">Space</string>
+    <string name="ime_rail_enter_desc">Enter</string>
+    <string name="ime_rail_back_desc">Back to the keyboard</string>
+
+    <!-- Voice typing panel. -->
+    <string name="ime_voice_secure_field_notice">Voice typing does not work in password fields.</string>
+    <string name="ime_voice_permission_body">Voice typing needs permission to use the microphone. The app records audio only while you speak.</string>
+    <string name="ime_voice_unavailable_notice">This phone has no speech recognition service, so the system engine can\'t run. An engine that runs on the keyboard, such as Whisper, works without one.</string>
+    <string name="ime_voice_unavailable_action">Choose a voice engine</string>
+    <string name="ime_voice_permission_action">Allow microphone</string>
+    <string name="ime_voice_prompt_too_long">This server takes a prompt of up to %2$d characters, and this one is %1$d: Prompt %3$d, More words to listen for %4$d, Listen for my words %5$d.</string>
+    <string name="ime_voice_prompt_fix_prompt">Shorten Prompt, on the server\'s screen in Voice typing settings, to under %1$d characters.</string>
+    <string name="ime_voice_prompt_fix_personal">Turn off Listen for my words in Voice typing settings, or shorten Prompt.</string>
+    <string name="ime_voice_prompt_fix_custom">Remove some of More words to listen for in Voice typing settings, or shorten Prompt.</string>
+    <string name="ime_voice_undo_action">Undo</string>
+    <!-- Screen reader labels for the big microphone button. -->
+    <string name="ime_voice_start_desc">Start listening</string>
+    <string name="ime_voice_stop_desc">Stop listening</string>
+    <!-- Line under the microphone button that reports what the panel is doing. -->
+    <string name="ime_voice_status_idle">Press to speak</string>
+    <string name="ime_voice_status_listening">Listening…</string>
+    <!-- Shown while an offline model listens. It gives no live text, so the user says when to stop. -->
+    <string name="ime_voice_status_listening_hint">Listening. Press when you are done.</string>
+    <!-- Replaces the line above for the last seconds of a clip. The offline
+         model can hear only 30 seconds (two minutes for a whisper.cpp model),
+         and it stops by itself at the end, so words said after that are lost
+         (#315). -->
+    <plurals name="ime_voice_status_stops_in">
+        <item quantity="one">Stops in %d second. Press to finish now.</item>
+        <item quantity="other">Stops in %d seconds. Press to finish now.</item>
+    </plurals>
+    <string name="ime_voice_status_transcribing">Transcribing…</string>
+    <!-- The phrase just dictated is in the field and the AI model is cleaning
+         it up: filler words and self-corrections removed (#499). -->
+    <string name="ime_voice_status_tidying">Tidying up…</string>
+    <!-- Heading of the menu on the voice panel's language chip (#416), and
+         what TalkBack says the chip does. -->
+    <string name="ime_voice_language_menu_title">Voice typing language</string>
+    <!-- Menu entry: dictation hears the language of the keyboard layout in use. -->
+    <string name="ime_voice_language_follow">Follow the keyboard</string>
+    <!-- Menu entry: dictation listens for every keyboard language at once and
+         tells them apart where the recognizer can. -->
+    <string name="ime_voice_language_all">All my languages</string>
+    <!-- Menu entry: opens the Voice typing settings to choose any language. -->
+    <string name="ime_voice_language_more">More languages…</string>
+    <!-- Offline voice typing is selected, but no model is downloaded, so the
+         microphone can do nothing. Keep this to one short line: the two chips
+         directly below it are what name the ways forward. -->
+    <string name="ime_voice_status_no_model">Offline voice typing has no model yet</string>
+    <string name="ime_voice_status_no_server">The transcription server has no address yet</string>
+    <string name="ime_voice_server_setup_action">Set up the server</string>
+    <string name="ime_voice_status_error">Speech recognition did not work. Try again.</string>
+    <!-- Android gave the microphone only silence. "Microphone access" is the
+         name of the Quick Settings tile on Android 12 and later. -->
+    <string name="ime_voice_status_mic_blocked">The microphone is blocked. Turn on Microphone access in Quick Settings, then try again.</string>
+    <string name="ime_voice_download_model_action">Download a voice model</string>
+    <!-- Chip that switches the recognition engine back to the one built into the
+         phone, which needs no download. "System recognizer" is the same name the
+         engine picker in settings uses. -->
+    <string name="ime_voice_use_system_action">Use the system recognizer</string>
+    <!-- Chip that turns translation to English on and off. The first value is the on state. -->
+    <string name="ime_voice_translate_on_label">English translation is on</string>
+    <string name="ime_voice_translate_label">Translate to English</string>
+    <!-- %1$s is the English name of a language, for example "Spanish". -->
+    <string name="ime_voice_model_get_language_action">Get <xliff:g id="language" example="Spanish">%1$s</xliff:g> for offline voice typing</string>
+    <string name="ime_voice_model_get_action">Get this language for offline voice typing</string>
+    <string name="ime_voice_model_downloading">Downloading the offline model…</string>
+    <!-- %1$d is the download progress, from 0 to 100. -->
+    <string name="ime_voice_model_downloading_progress">Downloading the offline model: %1$d%%</string>
+    <!-- %1$s is the English name of a language, for example "Spanish". -->
+    <string name="ime_voice_model_downloading_language">Downloading the offline model for <xliff:g id="language" example="Spanish">%1$s</xliff:g>…</string>
+    <!-- %1$s is the English name of a language. %2$d is the progress, from 0 to 100. -->
+    <string name="ime_voice_model_downloading_language_progress">Downloading the offline model for <xliff:g id="language" example="Spanish">%1$s</xliff:g>: %2$d%%</string>
+
+    <!-- Compact voice typing bar that replaces the suggestion strip. One short line only. -->
+    <string name="ime_voice_strip_idle">Press the mic to use voice typing</string>
+    <string name="ime_voice_strip_listening_hint">Listening. Press when you are done.</string>
+    <string name="ime_voice_strip_secure_field">Not available in password fields</string>
+    <string name="ime_voice_strip_permission">The app needs microphone permission</string>
+    <string name="ime_voice_strip_unavailable">Speech recognition is not available</string>
+    <string name="ime_voice_strip_mic_blocked">Microphone blocked in Quick Settings</string>
+    <!-- The compact bar fits one short line beside its Settings button, which is
+         where both the model downloads and the engine choice are. -->
+    <string name="ime_voice_strip_no_model">No offline voice model yet</string>
+    <string name="ime_voice_strip_no_server">No transcription server set</string>
+    <string name="ime_voice_strip_allow_action">Allow</string>
+    <!-- Opens the voice typing settings from the compact bar. -->
+    <string name="ime_voice_strip_settings_action">Settings</string>
+    <string name="ime_voice_strip_undo_desc">Undo voice typing</string>
+    <string name="ime_voice_strip_close_desc">Stop voice typing</string>
+
+    <!-- Collapsed voice bar: the small pill that takes the keyboard's place
+         while the user dictates. One short line only. -->
+    <string name="ime_voice_bar_speak_now">Speak now</string>
+    <string name="ime_voice_bar_paused">Paused</string>
+    <string name="ime_voice_bar_restore_desc">Show the keyboard</string>
+    <string name="ime_voice_bar_menu_desc">More voice typing options</string>
+    <string name="ime_voice_bar_menu_back_desc">Back</string>
+    <!-- Menu action: dock the bar upright against a screen edge. -->
+    <string name="ime_voice_bar_vertical_desc">Stand the bar upright</string>
+    <!-- Menu action: lay the upright bar back along the bottom edge. -->
+    <string name="ime_voice_bar_horizontal_desc">Lay the bar flat</string>
+    <!-- Collapse button on the voice panel and the compact bar: switch
+         dictation to the small pill and make that the new default. -->
+    <string name="ime_voice_collapse_desc">Collapse to the small bar</string>
+    <string name="ime_voice_mic_auto">Automatic mic</string>
+    <string name="ime_voice_mic_phone">Built-in mic</string>
+    <string name="ime_voice_mic_wired">Wired mic</string>
+    <string name="ime_voice_mic_usb">USB mic</string>
+    <string name="ime_voice_mic_bluetooth">Bluetooth mic</string>
+    <!-- "Bluetooth mic (X7)": the kind of microphone, then the name the device gives itself. -->
+    <string name="ime_voice_mic_named">%1$s (%2$s)</string>
+    <string name="ime_voice_mic_using">Using %1$s</string>
+    <string name="ime_voice_mic_desc">Microphone: %1$s</string>
+    <string name="ime_voice_mic_switch">Switch microphone</string>
+    <!-- The voice panel's engine chip and its menu: the engine, and the
+         model, the language being dictated uses. Engine names are product
+         names; keep them as they are. -->
+    <string name="ime_voice_engine_desc">Change the voice engine</string>
+    <!-- Menu heading. %1$s is a language name, such as "English". -->
+    <string name="ime_voice_engine_menu_title">Engine for %1$s</string>
+    <string name="ime_voice_engine_default">As in settings</string>
+    <string name="ime_voice_engine_more">Engine settings</string>
+    <string name="ime_voice_engine_system">System</string>
+    <string name="ime_voice_engine_whistle" translatable="false">Whistle</string>
+    <string name="ime_voice_engine_whisper" translatable="false">Whisper</string>
+    <string name="ime_voice_engine_asr4all" translatable="false">Asr4All</string>
+    <string name="ime_voice_engine_parakeet" translatable="false">Parakeet</string>
+    <string name="ime_voice_engine_moonshine" translatable="false">Moonshine</string>
+    <string name="ime_voice_engine_sherpa" translatable="false">Sherpa</string>
+    <string name="ime_voice_engine_omnilingual" translatable="false">Omnilingual</string>
+    <string name="ime_voice_engine_qwen3" translatable="false">Qwen3-ASR</string>
+    <string name="ime_voice_engine_vosk" translatable="false">Vosk</string>
+    <string name="ime_voice_engine_server">Server</string>
+    <string name="ime_voice_engine_gemini">Gemini</string>
+    <!-- The bar's expand button: go back to the surface it replaced. -->
+    <string name="ime_voice_bar_expand_panel_desc">Open the voice panel</string>
+    <string name="ime_voice_bar_expand_strip_desc">Open the bar over the keys</string>
+
+    <!-- Menu that a press and hold on the toolbar's Voice tool opens: pick
+         how voice typing shares the field, and dictation starts in that mode
+         at once. The three options match the "Voice typing mode" choices in
+         settings; keep the wording the same as there. -->
+    <string name="ime_voice_mode_menu_title">Voice typing mode</string>
+    <string name="ime_voice_mode_block">One block at a time</string>
+    <string name="ime_voice_mode_interactive">Type while you speak</string>
+    <string name="ime_voice_mode_plain">Type while you speak, plain text</string>
+
+    <!-- Handwriting panel. -->
+    <string name="ime_handwriting_checking_progress">Checking the handwriting model…</string>
+    <!-- %1$s is the name of a language, for example "English". -->
+    <string name="ime_handwriting_downloading_progress">Downloading the <xliff:g id="language" example="English">%1$s</xliff:g> model…</string>
+    <string name="ime_handwriting_preparing_progress">Preparing the <xliff:g id="language" example="English">%1$s</xliff:g> model…</string>
+    <string name="ime_handwriting_download_size_progress"><xliff:g id="downloaded" example="8.4 MB">%1$s</xliff:g> downloaded • <xliff:g id="rate" example="1.2 MB">%2$s</xliff:g>/s</string>
+    <string name="ime_handwriting_download_of_total_progress"><xliff:g id="downloaded" example="8.4 MB">%1$s</xliff:g> of <xliff:g id="total" example="24.6 MB">%2$s</xliff:g> • <xliff:g id="rate" example="1.2 MB">%3$s</xliff:g>/s</string>
+    <string name="ime_handwriting_download_stalled_info">Nothing has arrived for a while. Keep waiting, or cancel and try again.</string>
+    <!-- %1$s is the name of a language, for example "English". -->
+    <string name="ime_handwriting_offline_build_body">This offline build cannot download handwriting models. Get the files and import them in Settings › Tools › Handwriting › Recognition models. Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="ime_handwriting_need_model_body">Handwriting for <xliff:g id="language" example="English">%1$s</xliff:g> needs a one-time model download.</string>
+    <!-- Same, with the size ML Kit lists for this particular language. -->
+    <string name="ime_handwriting_need_model_sized_body">Handwriting for <xliff:g id="language" example="English">%1$s</xliff:g> needs a one-time model download of <xliff:g id="size" example="24.6 MB">%2$s</xliff:g>.</string>
+    <!-- The recogniser's engine library is not on the phone yet, so the download fetches it first and the model after it. -->
+    <string name="ime_handwriting_need_model_and_library_body">Handwriting for <xliff:g id="language" example="English">%1$s</xliff:g> needs two one-time downloads: first the handwriting engine, then the <xliff:g id="language" example="English">%1$s</xliff:g> model.</string>
+    <string name="ime_handwriting_need_model_and_library_sized_body">Handwriting for <xliff:g id="language" example="English">%1$s</xliff:g> needs two one-time downloads: first the handwriting engine (<xliff:g id="library_size" example="6.9 MB">%2$s</xliff:g>), then the <xliff:g id="language" example="English">%1$s</xliff:g> model (<xliff:g id="model_size" example="25.8 MB">%3$s</xliff:g>).</string>
+    <string name="ime_handwriting_need_model_sized_and_library_body">Handwriting for <xliff:g id="language" example="English">%1$s</xliff:g> needs two one-time downloads: first the handwriting engine, then the <xliff:g id="language" example="English">%1$s</xliff:g> model (<xliff:g id="model_size" example="25.8 MB">%2$s</xliff:g>).</string>
+    <string name="ime_handwriting_library_step_progress">Step 1 of 2: downloading the handwriting engine…</string>
+    <string name="ime_handwriting_model_step_progress">Step 2 of 2: downloading the <xliff:g id="language" example="English">%1$s</xliff:g> model…</string>
+    <!-- On the empty canvas while it writes with an older model. A tap starts the download. %1$s is its size. -->
+    <string name="ime_handwriting_newer_model_action">Get the better model (<xliff:g id="size" example="27.2 MB">%1$s</xliff:g>)</string>
+    <string name="ime_handwriting_canvas_hint">Write here</string>
+    <string name="ime_handwriting_undo_stroke_desc">Undo the last stroke</string>
+    <string name="ime_handwriting_full_screen_desc">Write over the whole screen</string>
+    <string name="ime_handwriting_exit_full_screen_desc">Back to the handwriting panel</string>
+    <string name="ime_handwriting_bar_handle_desc">Move the bar: drag it, or tap to send it to the other end of the screen</string>
+    <string name="ime_handwriting_ink_on_desc">Writing. Tap to use the app instead</string>
+    <string name="ime_handwriting_ink_off_desc">Using the app. Tap to write</string>
+    <string name="ime_handwriting_stylus_hint">Write with your stylus over a text field</string>
+    <!-- Shown in place of the writing area of a handwriting layout in a
+         build without the recognizer (F-Droid's). -->
+    <string name="ime_handwriting_unsupported_info">This version of the app cannot read handwriting in this language. It reads Chinese, Japanese, Korean, and the Latin, Cyrillic, Arabic, Devanagari, Tamil, Telugu, Thai and Greek scripts.</string>
+
+    <!-- Camera panel. -->
+    <string name="ime_camera_permission_body">The camera tool needs permission to use the camera. The app takes a photo only when you press the shutter.</string>
+    <string name="ime_camera_starting_progress">Starting the camera…</string>
+    <string name="ime_camera_permission_action">Allow camera</string>
+    <string name="ime_camera_retake_action">Retake</string>
+    <string name="ime_camera_send_action">Send</string>
+    <!-- Confirm step: search the web with this photo instead of sending it (#349). -->
+    <string name="ime_camera_search_action">Search</string>
+    <string name="ime_camera_translate_action">Translate</string>
+    <string name="ime_camera_translate_metered_ask">You are on a metered connection. Press Translate again to send the photo.</string>
+    <string name="ime_camera_translate_blocked">Data saver stops photo translation on this connection.</string>
+    <string name="ime_camera_copy_action">Copy</string>
+    <string name="ime_camera_save_action">Save to the gallery</string>
+    <string name="ime_camera_copied_toast">Photo copied</string>
+    <string name="ime_camera_saved_toast">Saved to the gallery</string>
+    <string name="ime_camera_pick_desc">Pick a photo</string>
+    <string name="ime_camera_picture_error">That picture could not be opened.</string>
+    <!-- Screen reader labels for the controls over the viewfinder. -->
+    <string name="ime_camera_close_desc">Close the camera</string>
+    <string name="ime_camera_captured_photo_desc">The photo you took</string>
+    <string name="ime_camera_shutter_desc">Take a photo</string>
+    <string name="ime_camera_flash_desc">Flash mode</string>
+    <string name="ime_camera_timer_desc">Self-timer</string>
+    <string name="ime_camera_switch_desc">Change to the other camera</string>
+    <!-- %1$f is the zoom of the lens. It shows as "2.0x". -->
+    <string name="ime_camera_zoom_label">%1$.1fx</string>
+    <string name="ime_camera_code_spotted">Read code: <xliff:g id="code" example="https://example.com">%1$s</xliff:g></string>
+    <string name="ime_camera_mode_photo">Photo</string>
+    <!-- %1$d is the self-timer delay in seconds. It shows as "3s". -->
+    <string name="ime_camera_timer_seconds_label">%1$ds</string>
+    <string name="ime_camera_no_camera_error">Your device has no camera.</string>
+
+    <!-- Media control panel: the track that plays now, and its buttons. -->
+    <string name="ime_media_control_empty_title">Nothing plays now</string>
+    <string name="ime_media_control_empty_body">Start a song, video or podcast in any app. The controls show here.</string>
+    <!-- Shown in place of the track name when the app gives none. -->
+    <string name="ime_media_control_unknown_title">Unknown title</string>
+    <!-- Screen reader labels for the transport buttons. -->
+    <string name="ime_media_control_previous_desc">Previous</string>
+    <string name="ime_media_control_play_desc">Play</string>
+    <string name="ime_media_control_pause_desc">Pause</string>
+    <string name="ime_media_control_next_desc">Next</string>
+    <string name="ime_media_control_access_body">WM Keyboard needs notification access to show and control the media. This tool reads no notification content, only the media session. The same access powers the optional one-time code chip, which reads notification text only while you have that turned on.</string>
+    <string name="ime_media_control_access_action">Allow access</string>
+
+    <!-- GIF and sticker panel. -->
+    <string name="ime_gif_search_hint">Search GIFs</string>
+    <string name="ime_sticker_search_hint">Search stickers</string>
+    <!-- Hint in the search box while KLIPY or GIPHY answers. KLIPY's brand terms
+         ask for this wording. %1$s is the provider, "KLIPY" or "GIPHY". Keep the
+         name in capitals. -->
+    <string name="ime_media_search_provider">Search <xliff:g id="provider" example="KLIPY">%1$s</xliff:g></string>
+    <!-- Credit under the search box. %1$s is a list of providers, for example "KLIPY · GIPHY". -->
+    <string name="ime_media_attribution">from <xliff:g id="providers" example="KLIPY · GIPHY">%1$s</xliff:g></string>
+    <!-- Spoken name of the KLIPY logo next to the search box. KLIPY is a brand name. -->
+    <string name="ime_media_powered_by_klipy">Powered by KLIPY</string>
+    <!-- Spoken name of the GIPHY logo next to the search box. GIPHY is a brand name. -->
+    <string name="ime_media_powered_by_giphy">Powered by GIPHY</string>
+    <!-- Who made a GIF or sticker, under its name in the long-press menu. %1$s is a GIPHY username. -->
+    <string name="ime_media_creator">by @<xliff:g id="username" example="giphystudios">%1$s</xliff:g></string>
+    <!-- Bar over the grid when the text field takes no pictures. -->
+    <string name="ime_gif_unsupported_field_notice">This field does not accept GIFs. Try a chat app or a notes app.</string>
+    <string name="ime_sticker_unsupported_field_notice">This field does not accept stickers. Try a chat app or a notes app.</string>
+    <!-- GIPHY is a service name. Shown when GIPHY refuses requests made with the key that ships in the app. -->
+    <string name="ime_media_giphy_shared_key_limited">GIPHY has hit its limit for now. Without a key of your own, the keyboard uses the developer\'s key, which everyone in the same position shares. A free GIPHY key of your own gets past the limit.</string>
+    <string name="ime_media_add_own_key_action">Add your own key</string>
+    <string name="ime_gif_need_key_body">The GIF tool needs an API key from KLIPY or GIPHY. Both keys are free. Add a key in the settings for this tool.</string>
+    <string name="ime_sticker_need_key_body">The sticker tool needs an API key from KLIPY or GIPHY. Both keys are free. Add a key in the settings for this tool.</string>
+    <string name="ime_media_trending_empty">No trending results now</string>
+    <!-- The first chip in the category row: what is popular now, no category. -->
+    <string name="ime_media_category_trending_label">Trending</string>
+    <string name="ime_gif_favourites_label">Favourites</string>
+    <string name="ime_gif_recent_label">Recent</string>
+    <string name="ime_gif_favourites_empty">No favourites yet. Long-press a GIF to add it.</string>
+    <string name="ime_gif_recent_empty">The GIFs you send show here.</string>
+    <!-- Shown when the GIF panel opens on the Recent GIFs list, and the list is empty. -->
+    <string name="ime_gif_recent_home_empty">No recent GIFs yet. Search for a GIF and send it, and it shows here.</string>
+    <!-- The same, when the Recent GIFs setting is off. "Recent GIFs" is the name of that setting. -->
+    <string name="ime_gif_recent_home_off">Recent GIFs is off, so there is nothing to show. Turn it on in the settings for this tool, or search for a GIF.</string>
+    <!-- TalkBack reads these three. The first is a chip that runs a recent search again, the second is its cross. %1$s is what the user searched for. -->
+    <string name="ime_media_recent_search_desc">Search again for “<xliff:g id="query" example="cat">%1$s</xliff:g>”</string>
+    <string name="ime_media_recent_search_remove">Remove “<xliff:g id="query" example="cat">%1$s</xliff:g>” from recent searches</string>
+    <string name="ime_media_recent_searches_clear">Clear recent GIF and sticker searches</string>
+    <!-- The empty panel before a search, when the Trending view is turned off. -->
+    <string name="ime_gif_home_empty">Search to find GIFs.</string>
+    <string name="ime_sticker_home_empty">Search to find stickers.</string>
+    <string name="ime_meme_home_empty">Search to find memes.</string>
+    <string name="ime_gif_favourite_add_action">Add to favourites</string>
+    <string name="ime_gif_favourite_remove_action">Remove from favourites</string>
+    <string name="ime_gif_offline_add_action">Add to offline GIFs</string>
+    <string name="ime_gif_offline_remove_action">Remove from offline GIFs</string>
+    <!-- %1$s is what the user typed in the search box. -->
+    <string name="ime_gif_search_empty">No GIFs for “<xliff:g id="query" example="cat">%1$s</xliff:g>”</string>
+    <!-- %1$s is what the user typed in the search box. -->
+    <string name="ime_sticker_search_empty">No stickers for “<xliff:g id="query" example="cat">%1$s</xliff:g>”</string>
+    <!-- Empty result inside the packs the user made. %1$s is the search text. -->
+    <string name="ime_sticker_local_search_empty">No stickers of yours match “<xliff:g id="query" example="cat">%1$s</xliff:g>”</string>
+    <string name="ime_sticker_no_packs_empty">No sticker packs yet. Make a pack in the settings. You can also press and hold a sticker from KLIPY or GIPHY to save it here.</string>
+    <string name="ime_sticker_pack_empty">This pack is empty.</string>
+    <!-- Chip that shows the stickers of every pack together. -->
+    <string name="ime_sticker_pack_all_label">All</string>
+    <string name="ime_sticker_manage_packs_action">Manage packs</string>
+    <string name="ime_sticker_edit_keywords_action">Change title and keywords</string>
+    <string name="ime_sticker_add_desc">Add stickers</string>
+    <string name="ime_sticker_create_desc">Create a sticker from a prompt</string>
+    <string name="ime_sticker_add_to_pack_action">Add to <xliff:g id="pack" example="My stickers">%1$s</xliff:g></string>
+    <string name="ime_sticker_save_new_pack_action">Save to a new pack</string>
+    <!-- %1$s is the name the user gave the pack. -->
+    <string name="ime_sticker_save_to_pack_action">Save to <xliff:g id="pack" example="My stickers">%1$s</xliff:g></string>
+    <string name="ime_media_report_action">Report</string>
+    <!-- Screen reader label for one picture in the GIF grid. -->
+    <string name="ime_gif_item_desc">GIF</string>
+
+    <!-- Web search panel. -->
+    <string name="ime_web_search_idle">Type a search and press enter.\nPress a result to open it, insert its link or copy it.</string>
+    <string name="ime_web_search_need_key_body">Web search needs an API key from Brave Search. Add a key in the settings for this tool.</string>
+    <!-- %1$s is what the user typed in the search box. -->
+    <string name="ime_web_search_empty">No results for “<xliff:g id="query" example="weather">%1$s</xliff:g>”</string>
+    <string name="ime_web_search_open_desc">Open in the browser</string>
+    <string name="ime_web_search_insert_desc">Insert the link</string>
+    <string name="ime_web_search_answer_label">Answer from the search engine</string>
+
+    <!-- The search panel's tabs: web results and images. -->
+    <string name="ime_search_tab_all">All</string>
+    <string name="ime_search_tab_images">Images</string>
+    <!-- At the end of the search results: fetches the next page of the same search. -->
+    <string name="ime_search_more">More results</string>
+    <string name="ime_search_no_more">No more results</string>
+    <!-- A search result's menu, opened by a tap or a long press on it. -->
+    <string name="ime_search_menu_copy_link">Copy the link</string>
+    <string name="ime_search_menu_insert_image">Insert the picture</string>
+    <string name="ime_search_menu_save_image">Save to the gallery</string>
+
+    <!-- Image search panel. -->
+    <string name="ime_image_search_idle">Type a search and press enter.\nPress an image to insert it, save it or copy its link.</string>
+    <string name="ime_image_search_need_key_body">Image search needs an API key from Brave Search. Add a key in the settings for this tool.</string>
+    <!-- %1$s is what the user typed in the search box. -->
+    <string name="ime_image_search_empty">No images for “<xliff:g id="query" example="weather">%1$s</xliff:g>”</string>
+
+    <!-- Translate panel. -->
+    <!-- Stands for the source language while the app still works out which one it is. -->
+    <string name="ime_translate_auto_detect_label">Detect language</string>
+    <string name="ime_translate_idle">The translation shows here as you type.</string>
+    <string name="ime_translate_idle_manual">Type the whole text, then tap Translate. Nothing is sent before that.</string>
+    <string name="ime_translate_now_action">Translate</string>
+    <string name="ime_translate_speak_desc">Read the translation aloud</string>
+    <string name="ime_translate_progress">Translating…</string>
+    <string name="ime_translate_select_language_desc">Select the language</string>
+    <string name="ime_translate_replace_action">Replace text</string>
+    <string name="ime_translate_select_source_desc">Select the source language</string>
+    <string name="ime_translate_select_engine_desc">Select where the translation comes from</string>
+    <string name="ime_translate_swap_desc">Swap the languages</string>
+    <!-- The source language was guessed, not detected. The question mark says so. -->
+    <string name="ime_translate_source_guessed_label"><xliff:g id="language" example="Bengali">%1$s</xliff:g>?</string>
+    <string name="ime_translate_engine_online_info">Uses the online service.</string>
+    <string name="ime_translate_engine_on_device_info">Private. Works with no connection.</string>
+    <string name="ime_translate_engine_auto_info">On device when the languages are downloaded. Online for the rest.</string>
+    <string name="ime_translate_online_only_label">Online only</string>
+    <string name="ime_translate_downloaded_desc">Downloaded</string>
+    <string name="ime_translate_all_languages_label">All languages</string>
+    <string name="ime_translate_all_languages_info">Also the languages to download</string>
+    <!-- Shown above the download button before the NLLB-200 model's first download; the button then reads ime_translate_nllb_licence_accept_action. -->
+    <string name="ime_translate_nllb_licence_body">NLLB-200 comes from Hugging Face under Meta\'s licence for it, Creative Commons Attribution-NonCommercial 4.0: for non-commercial use only, with no warranty. Press again to accept it and download.</string>
+    <string name="ime_translate_nllb_licence_accept_action">Accept and download</string>
+    <string name="ime_translate_need_models_body">To translate on the device, download: <xliff:g id="languages" example="Bengali, German">%1$s</xliff:g>. About <xliff:g id="size" example="60 MB">%2$s</xliff:g>.</string>
+    <!-- Names the Bergamot engine's own library in the download offer, beside model names like "French → English". -->
+    <string name="ime_translate_bergamot_engine_name">Firefox Translations engine</string>
+    <string name="ime_translate_downloading_progress">Downloading: <xliff:g id="languages" example="Bengali, German">%1$s</xliff:g>…</string>
+    <string name="ime_translate_download_of_total_progress"><xliff:g id="done" example="9.1 MB">%1$s</xliff:g> of <xliff:g id="total" example="30 MB">%2$s</xliff:g></string>
+    <string name="ime_translate_download_failed_error">The download did not finish. Check the connection, then try again.</string>
+    <string name="ime_translate_offline_unsupported_error"><xliff:g id="language" example="Malayalam">%1$s</xliff:g> is not available on the device. Select the online engine for this language.</string>
+    <string name="ime_translate_offline_romanized_error"><xliff:g id="language" example="Hindi">%1$s</xliff:g> in Latin letters is not supported on the device. Select the online engine for this text.</string>
+    <string name="ime_translate_offline_undetermined_error">The language is not clear from this text. Select it with the first chip.</string>
+    <string name="ime_translate_module_missing_body">On-device translation is an extra part of the keyboard that downloads separately. Download it to translate with no connection.</string>
+    <string name="ime_translate_module_installing_action">Downloading…</string>
+    <string name="ime_translate_offline_build_error">This offline build cannot translate on this phone: its one engine, Firefox Translations, needs a 64-bit phone with Android 9 or later. To translate, install the standard build.</string>
+    <string name="ime_translate_offline_import_body">This offline build cannot download. To translate this, fetch these on another device and import them: <xliff:g id="languages" example="French → English">%1$s</xliff:g>. Open Settings › Tools › Translate › Providers › On device (Firefox Translations). Or install the standard build over this one from the same release page, which downloads it by itself. Your settings and learned words stay.</string>
+    <string name="ime_translate_module_failed_error">The download did not finish. Check the connection, then try again. If it fails again, download it from Settings, Tools, Translate.</string>
+    <string name="ime_translate_offline_failed_error">On-device translation did not start. Try again, or select the online engine.</string>
+
+    <!-- Plugins panel. -->
+    <string name="ime_plugin_empty_title">No plugins yet</string>
+    <string name="ime_plugin_empty_body">A plugin is a small tool in a sandbox. You can add plugins from an add-on repository or from a .wmplugin file. A plugin cannot see what you type.</string>
+    <string name="ime_plugin_manage_action">Manage plugins</string>
+    <string name="ime_plugin_needs_permission">This plugin asked for something you have not allowed: <xliff:g id="permissions" example="Internet access">%1$s</xliff:g>.</string>
+    <string name="ime_plugin_allow_action">Allow…</string>
+    <string name="ime_plugin_permission_title">Allow <xliff:g id="plugin" example="Open Food Facts">%1$s</xliff:g> to:</string>
+    <string name="ime_plugin_permission_allow">Allow</string>
+    <string name="ime_plugin_permission_deny">Don\'t allow</string>
+    <string name="ime_plugin_permission_risky_note">This also turns on risky permissions for plugins. You can turn either off again on the plugin\'s page in Settings.</string>
+    <string name="ime_plugin_access_mark">This plugin can use the internet or read what you write</string>
+    <!-- Second line of a plugin row when the plugin gives no description. %1$s is its version. -->
+    <!-- A plugin's options, behind a hold or a swipe on its row, in the keyboard's Plugins panel and in Settings. -->
+    <string name="ime_plugin_action_settings">Settings and permissions</string>
+    <string name="ime_plugin_action_toolbar_add">Add to toolbar</string>
+    <string name="ime_plugin_action_toolbar_remove">Remove from toolbar</string>
+    <string name="ime_plugin_action_toolbox_add">Add to toolbox</string>
+    <string name="ime_plugin_action_toolbox_remove">Remove from toolbox</string>
+    <string name="ime_plugin_action_turn_off">Turn off</string>
+    <string name="ime_plugin_action_turn_on">Turn on</string>
+    <!-- What TalkBack reads for the button that opens a plugin's options. -->
+    <string name="ime_plugin_more">More options for <xliff:g id="plugin" example="Math Mode">%1$s</xliff:g></string>
+    <string name="ime_plugin_version_label">Version <xliff:g id="version" example="1.2.0">%1$s</xliff:g></string>
+    <!-- Toast when a plugin sets an alarm in the keyboard's Clock tool. -->
+    <string name="ime_plugin_clock_alarm_set"><xliff:g id="plugin" example="Transit Planner">%1$s</xliff:g> set an alarm for <xliff:g id="time" example="8:05 AM">%2$s</xliff:g> in Clock</string>
+    <!-- Toast when a plugin starts a timer in the keyboard's Clock tool. -->
+    <string name="ime_plugin_clock_timer_set"><xliff:g id="plugin" example="Transit Planner">%1$s</xliff:g> started a <xliff:g id="duration" example="25:00">%2$s</xliff:g> timer in Clock</string>
+
+    <!-- The chooser of providers in a panel, for a list in pick mode (#727) -->
+    <string name="ime_provider_choose_desc">Choose the provider</string>
+</resources>

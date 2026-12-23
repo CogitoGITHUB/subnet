@@ -1,0 +1,77 @@
+---
+title: "Resize the keyboard"
+description: "Drag the keyboard's height, position and side margins in place, over the keys, instead of hunting for sliders in Settings."
+sidebar:
+  order: 18
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+**Resize** is the tool for the moment you think "this keyboard is a bit too short," without wanting to go digging through Settings for a slider. Tap it and the keyboard dims, an outline appears around it with a handle on each edge, and you drag until it looks right. Nothing is saved until you press **Done**.
+
+<PhoneFrame caption="Resize mode: the keyboard dimmed behind its outline, with drag handles on all four edges and the Reset / move / Done row in the middle.">
+  <Shot id="tools/resize-overlay" alt="Resize mode: the keyboard dimmed behind its outline, with drag handles on all four edges and the Reset / move / Done row in the middle." />
+</PhoneFrame>
+
+## Turning it on
+
+<SettingsPath path="Tools / Resize" />
+
+Resize is one of the 116 toolbar tools, filed under **Keyboard modes** on the Tools screen next to Modes, One-handed, Split and Floating. Its row is just a switch: everything it changes already has a slider on the <SettingsPath path="Layout & size" /> screen, and the tool is only the in-place way to drag them.
+
+You don't need the tool switched on to use resize mode once: **Resize by dragging** at the top of <SettingsPath path="Layout & size / Size and position" /> opens the test field with the keyboard already in resize mode.
+
+Once it's on, it waits in the toolbox like any other tool, and you can drag it up onto the toolbar if you resize often enough to want it one tap away. See [The toolbar](/tools/overview/) for how pinning works.
+
+## Dragging
+
+Six things move:
+
+- **The top handle** scales the keys. Both the key height and the number row height change together, keeping their ratio, so a taller keyboard doesn't leave the number row looking stranded. The bottom edge stays put.
+- **The bottom handle** moves the bottom edge and leaves the top edge where it is. Drag it down and the keys grow into the gap below the keyboard; drag it up and the gap grows while the keys shrink. It stops when the gap runs out either way, so it can never lift the top edge.
+- **The left and right handles** set the margin on that side of the keyboard, the same **Left padding** and **Right padding** values the Layout screen has as sliders. Each side is independent, so a right-handed thumb can shave the left edge alone.
+- **The round move button** in the middle slides the whole keyboard up and down without changing its height, so you can lift it off the navigation bar with a thumb in the middle of the board rather than reaching for its edge.
+- **The Toolbar chip** at the left of the toolbar sets the toolbar's height on its own, the same **Toolbar height** the Layout screen has as a slider. Drag it up for a taller toolbar and down for a shorter one; the keys keep their size. With the tools on a row of their own, both rows take the new height.
+
+While the tool is open the keyboard area on screen is held at the tallest the keyboard could reach, or the tallest window your phone will actually give the keyboard, so nothing moves under your finger mid-drag. Where that window is short, the held space shrinks to fit it rather than pushing the keys off the bottom of the screen. The app above doesn't move at all: it stays laid out where the keyboard's top edge was when you entered, dimmed behind that held space, and a keyboard you drag taller grows over it. The app catches up once, when you press Done.
+
+Either side of the move button:
+
+- **Reset** puts everything back to the values the tool opened with. It doesn't reset to the app's defaults, just to where you started this session, so a drag you regret costs you nothing.
+- **Done** saves and leaves.
+
+Below them, **Back to defaults** is the reset that does go to the app's defaults: the key and number-row heights, the bottom padding, the side gaps, the full-width toolbar and the toolbar height all go back to how they shipped, and the tool closes. On a screen shape with sizes of its own, such as landscape, they go back to the portrait sizes instead. It asks for a second tap first, since it also throws away sizes you saved before.
+
+Below those, once the keys are narrower than the screen, sits a **Full-width toolbar** chip. Tap it and the toolbar and suggestion strip stretch back across the whole screen while the keys keep the width the side handles gave them, which is the tablet arrangement Samsung Keyboard uses. Tap it again to narrow them with the keys. Like the drags, it only previews until **Done**, and it saves to the same **Full-width toolbar** switch as the Layout screen, for the screen shape you're in.
+
+Everything behind the outline is covered by a scrim that swallows every touch, so you cannot type by accident while you're dragging. Push a handle as far as it goes and it turns red and buzzes once, which is how you know you've hit the limit rather than lost the drag.
+
+The limits are the same ones the sliders in Settings use: key height and number row height run from **32dp to 100dp**, the toolbar from **24dp to 80dp**, the gap under the keyboard runs from **0dp to 160dp**, and each side margin runs from **0% to 30%** of the screen width.
+
+## What gets saved, and where
+
+Done writes to whichever screen shape you're currently in. In portrait, that's the plain **Key height**, **Toolbar height**, **Bottom padding**, **Left padding** and **Right padding** values under <SettingsPath path="Layout & size / Size and position" />, plus the **Number row height** slider that sits one group higher under <SettingsPath path="Layout & size / Number row" />. If your theme or your key layout has sizes of its own, they go there instead (see below). In landscape, or unfolded, it writes that shape's own override instead, exactly as if you'd opened the per-screen group in Settings and moved the sliders there yourself. Resizing in landscape therefore never disturbs your portrait sizing. See [Size, position & one-handed use](/typing/size-position/) for how the per-screen overrides work.
+
+Only the values you actually moved get written, and the **Full-width toolbar** chip counts as one of them only if you left it changed. Nudge the keyboard up without touching the top handle and no key height is saved at all, so a tablet still keeps its larger shipped default rather than being frozen at whatever number the drag happened to start from.
+
+## Details & edge cases
+
+- **Tapping the tool again cancels.** A second tap while resize mode is open closes it without saving, which is also what happens if you reach it twice from a hardware shortcut.
+- **Done is the only thing that saves.** Anything else that takes the keyboard down drops the session unchanged: switching apps, hiding the keyboard, or the system **Back** gesture, which just dismisses the keyboard here. So does rotating, folding, unfolding, or moving to another display, since that swaps the screen shape out from under a preview that belongs to the old one.
+- **It only works docked.** With the [floating keyboard](/typing/size-position/) on, the tool refuses and says "Dock the keyboard to resize it": floating has its own drag grip on the frame, and these handles are laid out against the docked shape.
+- **One-handed mode switches off when you enter.** So does any open panel, which closes through the normal path rather than just vanishing, so nothing is left behind it.
+- **It does nothing while the voice bar is up.** Finish or dismiss the dictation strip first.
+- **It works before you unlock.** Resize is one of the 55 tools available during [direct boot](/tools/overview/#which-tools-work-before-you-unlock-your-phone), since it only touches the keyboard's own geometry.
+- **A theme with its own layout keeps what you drag.** A theme of yours with **Layout for this theme** switched on in the theme editor holds its own key height, number row height, side gaps and toolbar height, and in portrait those win over the Settings values. So in portrait, Done writes those sizes into the theme itself, the same numbers its **Layout** group in the editor shows, and the bottom padding and full-width toolbar still go to Settings. Before 0.6.8 they went to Settings, where the theme covered them, and the keyboard sprang back to the theme's sizes the moment you pressed Done. Landscape and unfolded have their own override, which beats the theme already.
+- **So does a key layout with its own sizes.** A layout of yours with **Key height on this layout**, or a left or right padding of its own, keeps those over both the theme and Settings. In portrait, Done writes the sizes the layout holds into the layout. Up to 0.6.8 they went to Settings, where the layout covered them.
+- **Back to defaults clears those too.** In portrait it takes the key height, number row height, side gaps and toolbar height off the theme and the layout you are using, so the keyboard really does return to the sizes it shipped with. <SettingsPath path="Data / Backup & restore / Undo and restore points" /> can put them back.
+- **No hardware shortcut letter by default.** About two dozen tools have a default leader-key letter and Resize isn't one of them, but you can bind one under <SettingsPath path="Typing / Physical keyboard" />. See [Hardware keyboards](/typing/hardware-keyboard/).
+- **The pill toolbox draws no arrow on it.** Resize doesn't open a panel or an activity, so it reads as an action rather than a destination, alongside Undo and Flashlight.
+
+## Related pages
+
+- [Size, position & one-handed use](/typing/size-position/): every sizing slider the tool drags, plus per-screen overrides, split and floating.
+- [The toolbar](/tools/overview/): pinning, the toolbox, and direct boot.
+- [Tools](/reference/settings/tools/): the master list of all 116 tools and what each row on the Tools screen does.

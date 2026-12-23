@@ -1,0 +1,143 @@
+title start
+name: title-console-tui-configuration
+kind: plan
+tags: console tui configuration plan
+Console TUI configuration plan
+title end
+
+paragraph start
+name: paragraph-tui-goal
+Goal. One TUI configurator for the whole console, in the same
+interface for every part. People never edit configuration files
+by hand, which skips a whole class of problems. Colors come only
+from the theme engine.
+paragraph end
+
+paragraph start
+name: paragraph-tui-state
+State. Only the web-interface part exists: settings-tui.rkt in this
+folder edits runfile/layouts/layout-settings.run and reloads the
+page. Nothing else is configured yet, on purpose. The interface
+is built once here so other parts do not need a new one.
+paragraph end
+
+
+paragraph start
+name: paragraph-tui-decided-floating
+Decided. Each configurator is a floating full screen pane in the
+multiplexer. It is never opened and never closed. It is only shown
+and hidden by a key, so nothing loads when the key is pressed.
+paragraph end
+
+paragraph start
+name: paragraph-tui-decided-server
+Decided. The server loads the settings data once and keeps it. It
+changes only when a setting changes, otherwise it does no work.
+The pane already has the data and is real time, so it appears
+instantly. This is light for the server.
+paragraph end
+
+
+paragraph start
+name: paragraph-tui-decided-order
+Decided. First make the web-interface configurator a first class part:
+the key, the floating pane and the server data. Only then move
+forward. No other part is configured before that.
+paragraph end
+
+paragraph start
+name: paragraph-tui-decided-same-pattern
+Decided. The same pattern, server loaded, floating full screen
+pane, key to show and hide, is wanted for the RUN jump, which is
+the custom zoxide inside the shell, and for the theme settings.
+The pane is built once and reused for all of them.
+paragraph end
+
+
+paragraph start
+name: paragraph-tui-decided-key
+Decided. Key e in the multiplexer Visual mode shows and hides the
+settings float, beside 1 2 3 for the editor floats. Hiding never
+closes it.
+paragraph end
+
+paragraph start
+name: paragraph-tui-state-pane
+State. The settings pane is the fifth float of the multiplexer,
+named settings, full size. It runs settings-pane.sh in this
+folder, which starts the TUI once. Written, not yet confirmed on
+screen. The TUI no longer runs stty size on every redraw.
+paragraph end
+
+paragraph start
+name: paragraph-tui-open
+Open, in this order. 1. Confirm key 4 on screen. 2. Server holds
+the settings data and pushes changes, so the pane never loads. 3.
+RUN jump on the same pattern. 4. Style settings on the same
+pattern. 5. The full feature plan for the other parts.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-consolidation
+Consolidation. Create console/tui-settings/ as the one owner
+for console configuration. Move the Rust console-settings crate,
+its CLI, the style engine and the theme picker files here. Keep
+console/styles/ as the theme file store unless moving it proves
+necessary during the implementation. Move no unrelated console
+packages.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-layout
+Directory shape. console/tui-settings/crate/ owns the Rust
+workspace crate and all settings plus theme data types.
+console/tui-settings/run-style owns the style command shim.
+console/tui-settings/run-styles.toml owns the fzf-tui source.
+console/tui-settings/settings-pane.sh owns the multiplexer launch.
+console/tui-settings/settings-catalog.toml owns the settings
+catalog. The package PM manifest builds and delivers this package
+as one unit.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-one-interface
+One TUI. console-settings is the only operator interface. Tab 1
+is Styles, Tab 2 is Settings, Tab 3 is OpenCode, where the shared
+background server is started, stopped, restarted and asked for its
+address. The existing list, preview, set,
+check and direct-name commands stay compatible. fzf-tui and shell
+commands call the same implementation rather than duplicating
+theme logic. One save path updates one live state.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-build
+Build ownership. Add console/tui-settings/crate/ to the console
+workspace. Replace every old path in Cargo and PM manifests.
+Deliver console-settings, run-style and run-styles.toml at the
+existing public names. Deliver settings-pane.sh and the catalog
+from the new directory. Remove old duplicate launch and style
+shims only after the new paths load.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-steps
+Steps. 1. Copy the inventory and list every old path and caller.
+2. Create the new directory in a plan and register its files.
+3. Move the Rust crate and update its workspace member.
+4. Move the shell, catalog and fzf-tui definitions.
+5. Point the PM manifest and console-entrypoint callers at the new
+paths. 6. Build through the PM and verify every public command.
+7. Confirm the same TUI opens by settings, run-style and fzf-tui.
+No commit or push is requested.
+paragraph end
+
+paragraph start
+name: paragraph-tui-settings-proof
+Proof. The plan is complete only when console-settings starts
+with all three Tabs, theme selection changes console/styles/active,
+layout edits write the existing settings file, list preview set
+and check return the same results, settings-pane.sh starts the
+pane, fzf-tui opens run-styles, and PM build and delivery find all
+old paths gone.
+paragraph end

@@ -1,0 +1,25 @@
+[package]
+name = "shell-history-server-sqlite"
+edition = "2024"
+description = "server sqlite database library for shell-history"
+
+version = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+homepage = { workspace = true }
+repository = { workspace = true }
+
+[dependencies]
+shell-history-common = { workspace = true }
+shell-history-server-database = { workspace = true }
+derive_more = { workspace = true, features = ["as_ref", "deref", "display", "error", "from", "into"] }
+
+eyre = { workspace = true }
+tracing = { workspace = true }
+time = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["sqlite", "regexp"] }
+async-trait = { workspace = true }
+uuid = { workspace = true, features = ["v4", "v7", "serde"] }
+metrics = "0.24"
+futures-util = "0.3"

@@ -1,0 +1,210 @@
+---
+title: "Tools"
+description: "The master tool list: how to enable, disable, recolour, and open each of the 116 tools' own settings, plus what each tool's in-panel manager does."
+sidebar:
+  order: 15
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+import Shot from '@components/Shot.astro';
+
+The Tools screen is the enable switch and the settings entry point for all 81 of WM Keyboard's tools. Turn a tool on or off, tint its icon, or tap through to its own options. This page is the field reference for that one screen. For how the toolbar and toolbox work, including pinning, dragging, groups and direct boot, see [The toolbar](/tools/overview/) instead.
+
+<PhoneFrame caption="The Tools screen: Colorful tool icons, then every tool grouped by what it does.">
+  <Shot id="reference/settings/tools-list" alt="The Tools screen: Colorful tool icons, then every tool grouped by what it does." />
+</PhoneFrame>
+
+## The tool list
+
+<SettingsPath path="Tools" />
+
+Reach it from Home → **Tools**, or by searching "Tools" in settings search. A deep link also works: `wmkeyboard://settings/tools`.
+
+A search field sits above everything else on the screen, pinned under the title bar so it stays in reach however far down the list you have scrolled. Type into it and the colour toggles and groups give way to a flat **Results** list. It matches each tool's name and description, folded so a Bangla install matches text typed in Bangla. Clear the field to bring the groups back.
+
+A **Colorful tool icons** toggle sits above the list, on by default. It tints each tool's icon with its own accent colour, here and in the toolbox alike. Turn it off and every icon falls back to the theme's plain foreground colour.
+
+**Shortcuts to tools** opens one page for every tool's home-screen icon, its entry in the app list and its line in the app icon's menu, which you can reorder and fill with settings pages and tools. See [Tools outside the keyboard](/tools/overview/#tools-outside-the-keyboard).
+
+**Built-in file manager**, on by default, decides what a tool opens when it wants a file: the keyboard's own [file manager](/tools/files/), or with it off, Android's picker. The Play Store build doesn't have this switch or the file manager.
+
+**Show permission bars again** brings back every permission bar you hid with **Don't ask again** in a tool: the calendar's **Allow** bar, the clock's three alarm grants and the gallery's bars for more photos or for videos. Its line says how many are hidden, and the button is grayed out while none are.
+
+**Close floating boxes on a tap outside**, off by default, is for the tools that can open in a [box over other apps](/tools/overview/#tools-in-a-floating-box). On, a tap anywhere else on the screen closes the box. Taps on the keyboard don't count.
+
+**Swipe up on a tool to float it**, on by default, opens a tool that can float in its box when you swipe up on it on the toolbar, or in a toolbox that doesn't scroll. Its button greys while the tool is out there, and a tap on it brings the tool back into the keyboard. **Floating tool animation** sets how long the tool takes to rise into its box and drop back, from Off to 800 ms; the default is 240 ms. See [Tools in a floating box](/tools/overview/#tools-in-a-floating-box).
+
+**Tool height** sets how tall Snippets, AI, Translate and the other tools that take the keyboard's place open: **Same as the keyboard** by default, up to 400 dp taller or 400 dp shorter. It's the same height the bar on top of such a tool drags. See [Making a tool taller](/tools/overview/#making-a-tool-taller).
+
+**Each tool keeps its own height**, off by default, makes the bar on top of a tool or panel set that tool's height alone, so a taller search panel no longer makes the emoji panel taller. **Reset tool heights** appears under it once a tool has a height of its own. See [Making a tool taller](/tools/overview/#making-a-tool-taller).
+
+Turning it on reveals **Gradient tool colors** underneath, off by default. On, each icon is painted with a two-colour gradient instead of one flat colour, running from its own colour at the top left to a second colour at the bottom right. The second colour is worked out from the first, so you get a gradient without picking anything. To choose both ends by hand, open the tool and set them there. The row is nested under the switch above rather than greyed out, because with the colours off there'd be nothing for a gradient to be made of.
+
+Once you've recoloured at least one tool (either end of a gradient counts), a **Reset custom colors** button appears above the list and clears every per-tool override in one tap. It rides on the same switch: turn Colorful tool icons off and the button goes with the colours, overrides and all, until you turn them back on.
+
+Below that, every tool gets one row: icon, name, a one-line description, an optional tune icon, and a switch. Tap the switch to enable or disable the tool. Tap anywhere else on the row to open that tool's own settings screen.
+
+:::note[This screen doesn't control toolbar or toolbox placement]
+Disabling a tool here removes it from the toolbar, the toolbox, and its hardware leader-key letter all at once, and that part is this screen's job. But *which* enabled tools are pinned to the toolbar itself, versus waiting in the toolbox, is a separate mechanism. You drag tools between the two on the keyboard's own toolbox. And the toolbar's display options live under <SettingsPath path="Appearance / Toolbar" />: height, spread vs. scroll, labels, grid size, and "Reset pinned tools". See [The toolbar](/tools/overview/) for all of that.
+:::
+
+### Groups
+
+Tools are grouped by what they do, in this order. Each group starts folded shut, and its closed heading names a few of its tools so you can tell what's inside without opening it. Press the heading to open a group, and the screen remembers which ones you've opened next time you visit.
+
+| Group | Tools |
+|---|---|
+| Panels | Emoji, Kaomoji, Clipboard, Snippets, Notes, To-do list, Text editing, Trackpad, Numpad, Handwriting, Voice typing, Camera, Gallery, Dictionary, Vocabulary, Learn from text, Find & replace, Grammar check, App launcher, Media controls, KDE Connect, Smart home, Send files, Files, Music ID, WM Chroma, Remote |
+| Scanners | Text scan (OCR), QR & barcode scanner, Document scanner |
+| Online tools | Translate, GIFs, Stickers, Web search, Image search, Browser, Wikipedia, Currency converter, Internet speed test, AI writing tools, AI reply |
+| Create and convert | Special symbols, Calculator, Unit converter, QR code generator, Password generator, Text repeat, Read back, Typing speed test |
+| Keyboard modes | Keyboard modes, One-handed mode, Split keyboard, Floating keyboard, Keep on screen, Resize |
+| Cursor | The twelve one-tap cursor moves, Selection mode, plus Hide keyboard |
+| Quick actions | Undo, Redo, Copy, Cut, Paste, Autocorrect, Selection actions, English words, Switch language, Next layout, Fancy text, Secondary layout, Incognito, Privacy shade, Show or hide suggestions, Sound & haptics, Themes, Power saving, Settings shortcut, Statistics, Resources |
+| Utilities | Flashlight, Screenshot, Compass, Bubble level, Calendar, Clock, Weather, Location, Moon phase, Plugins |
+
+Panels is the longest group by far. If twenty rows are too many to scan, turn on **Split the Panels group**, the switch just above the groups. It's off by default. On, Panels gives way to two groups in the same place: **Writing** holds Emoji, Kaomoji, Clipboard, Snippets, Notes, Text editing, Trackpad, Numpad, Handwriting, Voice typing, Dictionary, Vocabulary, Learn from text, Find & replace and Grammar check, and **Connect and media** holds Camera, Gallery, App launcher, Media controls, Music ID, KDE Connect, Send files, Files, WM Chroma and Remote. Each of the two remembers whether you left it open, separately from Panels. The switch only changes this screen: the tool pickers elsewhere in settings, such as the floating button's, keep the one Panels group.
+
+The two AI tools are also on the Home screen's **AI** row, next to the chat and the history. Their switches there and here are the same switch.
+
+A tool that belongs to a feature bundle switched off on [Extensions](/reference/settings/extensions/) is not on this list at all, nor in any tool picker, until the bundle comes back; its own switch here is kept as it was. The Scanners group, for one, is a bundle in itself.
+
+A tool that a future group forgets to claim still shows. It would fall into a trailing **Other** catch-all, so nothing ever goes missing from the list. Every tool has a named home today, though, so that catch-all currently has nothing in it and doesn't appear.
+
+A tune icon marks the tools with settings beyond the switch. The app works the mark out from the settings it files under each tool's page, the same list settings search reads, so a tool that gains an option gains the icon with it. A tool whose page holds only its switch, such as a shortcut to another screen or a quick toggle whose options live under <SettingsPath path="Appearance" /> or <SettingsPath path="Layout & size" />, has none.
+
+<Flavor edition="fdroid" /> keeps every row of the **Scanners** group: Text scan reads with PaddleOCR, QR & barcode scanner with zxing-cpp, and the document scanner is the built-in one. **Panels** keeps all its rows: Handwriting is there too, reading Chinese and Japanese through zinnia. See [F-Droid build](#f-droid-build) below for the complete gating rule.
+
+## Opening a tool's own screen
+
+Every tool's detail screen, reached by tapping its row above, starts with its switch, then the tool's own settings. The rows every tool shares come last, so they never push the tool's own settings down:
+
+<PhoneFrame side caption="A tool's own detail screen: Turn on above the tool's own settings, the shared rows folded at the end.">
+  <Shot id="reference/settings/tool-detail-top" alt="A tool's own detail screen: Turn on above the tool's own settings." />
+</PhoneFrame>
+
+1. **Turn on**: the same switch as on the list screen, repeated here. Its subtitle reads "Show this tool on the toolbar and in the toolbox".
+2. The ways the tool opens outside the keyboard, on every tool with a panel: **Open outside the keyboard** opens it now, full screen, on its own screen in the app or over a text box of its own; **Add to home screen** asks the launcher for an icon; **Show in the app list** (off by default) gives the tool an icon among your apps; **In the app icon's menu** (off by default) adds it to the menu a press and hold on the WM Keyboard icon opens. All but the first sit at the Standard depth. See [Tools outside the keyboard](/tools/overview/#tools-outside-the-keyboard).
+3. The tool's own settings: see the tool's guide page, linked from the table below.
+4. **Toolbar and toolbox**: a closed fold at the end, its heading naming what it holds. It stays open on that device once you open it.
+   - **Show in toolbox**: on by default, and only shown while the tool is on. Switch it off and the tool leaves the toolbox grid but stays on everywhere else: pinned on the toolbar, opened by its keyword, reached from [selection actions](/smart/selection-actions/) or a hardware leader-key letter. It is for a tool you only ever reach one of those other ways, such as AI through a selection action, so the grid is one cell shorter. Each tool has its own switch.
+   - **Icon colour**: only shown while **Colorful tool icons** is on. Tap it to open the [colour picker](/themes/editor/#the-color-picker) for just this tool's icon. The row reads Auto until you customise it, then shows the swatch with a restore control beside it. With **Gradient tool colors** on as well, this one row becomes two: **Icon colour, top left** and **Icon colour, bottom right**, one per end of the gradient. Leave the bottom-right one alone and it keeps tracking whatever you pick for the top left.
+   - **Press and hold**: what a press and hold on the tool does while it is pinned to the toolbar.
+5. **Keyword shortcut**: a collapsed card, shown only for the tools that ship a built-in keyword. Tap its header to open it, and it stays open on that device. It holds a "Trigger words" field and a **Match capitals** switch, plus a "Reset to defaults" row once you've edited the words. Type one of a tool's words on its own (`wiki`, `calc`, `qr`, and so on) and a chip appears that opens the tool. [Smart chips](/smart/chips/#keyword-chips-open-a-tool) documents the feature in full. This screen only lets you edit or clear the words for one tool at a time. While smart chips or Tool keywords are off, a note under the card says so, and its **Turn on** button switches both on from here.
+
+The tool's own settings are specific to it, and most of them are already covered on that tool's own guide page, linked from the table below rather than repeated here. Where a tool page used to repeat a switch that another screen owns (the emoji key on the toolbar, the split gap, the floating width, automatic incognito, the three smart-chip switches), it now shows a row with the current value that opens the owner.
+
+## Managers built into a tool's screen
+
+A handful of tools carry something bigger than a row of toggles: a model downloader, a list editor, a location picker. They live inside that tool's own detail screen, or, where they belong to one provider of a [provider list](/tools/providers/), on that provider's own screen. None of them is a separate destination in Settings' navigation, apart from the three exceptions called out at the bottom of this table.
+
+| Tool | What's there | Notes |
+|---|---|---|
+| Voice typing | The **Recognition engine** provider list. Each engine's own screen, opened from its row, holds its models (Whisper, Whistle, Asr4All, Parakeet, Moonshine, Sherpa, Omnilingual, Qwen3-ASR, Vosk), **Recognition service** and **Prefer on-device recognition** (the phone's recognizer) or what a transcription server is sent with | Default engine is **Phone's recognizer**. Whisper's screen adds **Translate to English** (off by default) above the model list, and **Compute** (Automatic, CPU or GPU; Automatic by default) once a whisper.cpp model is downloaded. A transcription server's setup sheet takes **Server address**, **Endpoint path**, **Model** and **API key**, with a **Test** button; its screen adds **Send the keyboard language** (on by default), the prompt and the server languages. **Gemini Transcribe** takes an optional **API key** (blank uses the AI tool's Gemini key) and **Model** (blank sends whole clips, `gemini-3.5-transcribe-live` streams), with a **Test** button. Full details: [Voice typing](/tools/voice/), [Offline voice (Whisper)](/tools/whisper/), [Transcription server](/tools/transcription-server/), [Gemini voice typing](/tools/voice/#gemini-voice-typing). |
+| AI writing tools | An AI providers list (Anthropic, OpenAI, Gemini, xAI, DeepSeek, Brave Answers, Ollama, LM Studio, OpenAI-compatible services, On your device), each row with its own screen (its key, address and model, its extra headers, and for On your device the local-model manager), an **In use** choice, plus the action list, the changes view and the history. The **Chat** group adds suggested follow-up questions and Deep research's depth and plan review | On your device is the only kind not offered on <Flavor edition="fdroid" />. See [AI tools](/tools/ai/). |
+| AI reply | Replies per run, length, emoji, what the drafts should know about you, reply language, how much conversation is sent, how screenshots are read, whether the copies it used are cleared afterwards, and whether drafts are kept in the AI history | Borrows the AI tool's provider and key. Reading a screenshot on the device is <Flavor edition="google" />. See [AI reply](/tools/ai-reply/). |
+| Handwriting | A recognition-model manager, one entry per typed language, and, where ML Kit is in the build, **Offline recogniser for Chinese and Japanese** (off by default) | Each model is an on-demand download, roughly 8&nbsp;MB to 26&nbsp;MB from ML Kit, 26&nbsp;MB to 52&nbsp;MB for zinnia's. See [Handwriting](/tools/handwriting/). |
+| Snippets | Full add/edit/delete list, plus import and export | Stored as a JSON file the tool manages itself. See [Snippets & text expansion](/tools/snippets/). |
+| Weather | A location picker with Use my location, a Fahrenheit toggle (off by default), and Fetch the forecast as you type (on by default, off in the F-Droid edition) | See [Instruments](/tools/instruments/). |
+| Clock | An **Open the clock** row for the Clock screen, the grants an alarm still needs, the hour format, seconds, the default format, the alarm and timer sounds, vibration, snooze, fade in, when a ring stops, volume keys, the Pomodoro lengths, the planner's working hours and how long history is kept | See [Clock](/tools/clock/). |
+| Gallery | Photo access, what a tap does, columns, the camera tile, videos, fast scroll, the starting height, the last album, the album order, haptics, the picture size, how many can be picked, the caption, where a refused send goes, closing after a send, keeping edited photos, the privacy switches (location, camera details, random names, the sent list), and the Immich server address, API key and connection check | The Play Store build has no grid, so it shows only the size, the limit, the fallback, the privacy rows and Immich. See [Gallery](/tools/gallery/). |
+| Document scanner | **Use the built-in scanner** (only where Google's scanner can run), **Save to the gallery**, and a **Paperless-ngx** group: the server address, the API token, a connection check, **After a scan**, the default tags, correspondent and document type, **One PDF per scan**, **Upload on Wi-Fi only**, and the scans waiting to upload | See [Sending scans to Paperless-ngx](/tools/scanner/#sending-scans-to-paperless-ngx). |
+| Location | The default format, the map a link opens, the precision, the address lookup, locate on open, a custom template with a live example, the saved places, and the permission | See [Location](/tools/location/). |
+| Music ID | The **Song recognisers** provider list (AudD, ACRCloud, AudioTag, Shazam via RapidAPI, your own server), what Insert types, the picture style, the store a link opens, how long it listens, the now-playing check, and the history | Every recogniser needs a key of yours; the tool stays off until one is set up. See [Music ID](/tools/music-id/). |
+| Send files | The Send instance (a list of public ones and your own), the default expiry, download count and password of a new link, what happens to the link once it is ready, the chip that offers to receive a pasted or copied link, opening a received file, Nearby and the direct link between two phones, the share sheet entry, and the history | See [Send files](/tools/send/). |
+| Files | **Two lists side by side**, **Show files as a grid**, **Tap a file to preview it**, **Thumbnails**, **Folders first** and **Show hidden files**; the first two and the last are also buttons in the panel | See [File manager](/tools/files/). |
+| Typing speed test | The default test's mode and length, its Punctuation and Numbers switches, a Typing aids group (Glide typing, Suggestions), a Records group (tests completed, recent average, best score per test length and language, and a "Clear records" row once there's something to clear), then an Achievements group | See [Utility tools](/tools/utilities/). |
+| Browser | Open at full height, Page text size, Open web search results here, Search engine, Keep history, and the two clear buttons | See [Browser](/tools/browser/). |
+| Internet speed test | The run (seconds per direction, connections at once, Measure upload, Unit), the Result card (Style, Size, Layout, how a sticker-sized card is sent, Save sent cards to the gallery, Show my IP address), then the Servers list | See [Internet speed test](/tools/speed-test/). |
+| Plugins | A "Manage plugins" row | **This one opens a separate screen.** <SettingsPath path="Tools / Plugins" /> is an entry point into [Plugins overview](/plugins/overview/), not an inline manager. |
+| Stickers | A "Sticker packs" row alongside the tool's own settings, and a **Suggest while typing** group: **Offer your stickers as you type** (on by default), **Where they show** (Tray, On the strip or One chip, default **Tray**; the tray's place is set under Rows & bars) and **After you send one** (Remove the typed text or Keep the typed text, default **Remove**) and **Hold to see them bigger** (on by default: hold a sticker in the tray to see it large, slide to see the others). The same group has **Wait before they appear** (Automatic, or 100 ms to 5 seconds of not typing, default **Automatic**) and **Keep the tray's height** (off by default: the tray's space stays while it's empty, so only the tray changes when stickers come up) | **Also a separate screen.** See [Stickers](/emoji/stickers/) and [Stickers as you type](/emoji/stickers/#stickers-as-you-type). Under Sticker packs, **Create stickers** has its own **Engines** list (On this phone, and online image services, Pollinations and AI Horde starting off) and an engine chooser above the prompt; see [Engines](/emoji/sticker-generator/#engines). |
+| Media controls | A "Music players" row, plus a notification-access row that reports the grant | **Also a separate screen.** The picker lists every installed app, players first. See [Media controls](/tools/media/#which-apps-count-as-music). |
+
+## F-Droid build
+
+<Flavor edition="fdroid" /> hides no tool. Text scan (OCR) stays, reading Chinese, Japanese and Latin-script text with PaddleOCR on MNN, and its **Text recognition** row offers only Automatic and Online model there.
+
+Grammar check stays: F-Droid compiles Harper from source. Handwriting stays too, with zinnia in place of ML Kit, so it reads Chinese and Japanese only. Two more flags narrow what's *inside* a tool without removing the tool itself. Whisper's LiteRT models are left out, and the **On your device** AI provider runs only GGUF models on llama.cpp, since LiteRT and LiteRT-LM are Google's. AI writing tools and Voice typing still exist there, and still have a settings row, with fewer choices on it.
+
+**Document scanner** is in every build and on every phone: Google's scanner where Google Play services can run it, the keyboard's [built-in scanner](/tools/scanner/#scanning-a-document) everywhere else. **QR & barcode scanner** is too: it reads with ML Kit where ML Kit's barcode reader can run and with [zxing-cpp](/tools/scanner/#which-reader-decodes-codes) everywhere else, and its settings screen has **Read codes with zxing-cpp** to pick the open-source reader where both can.
+
+## Every tool's guide page
+
+Every tool is documented somewhere outside this reference page, so use this table to jump straight to a tool's full write-up instead of hunting for it:
+
+| Guide page | Tools covered |
+|---|---|
+| [The toolbar](/tools/overview/) | Pinning, toolbox groups, direct boot, hardware leader key (mechanics for all 86) |
+| [Custom layouts & the layout editor](/languages/custom-layouts/) | Secondary layout |
+| [Clipboard manager](/tools/clipboard/) | Clipboard |
+| [Snippets & text expansion](/tools/snippets/) | Snippets |
+| [Text editing & cursor tools](/tools/text-editing/) | Text editing, all fourteen cursor tools, Undo, Redo, Numpad |
+| [Trackpad](/tools/trackpad/) | Trackpad |
+| [KDE Connect](/tools/kde-connect/) | KDE Connect |
+| [Smart home](/tools/home-assistant/) | Home Assistant, Google Home, SmartThings, Hue, openHAB, Smart Life (Tuya), SwitchBot |
+| [Send files](/tools/send/) | Send files |
+| [File manager](/tools/files/) | Files |
+| [Handwriting](/tools/handwriting/) | Handwriting |
+| [Camera tool](/tools/camera/) | Camera |
+| [Voice typing](/tools/voice/) | Voice typing |
+| [Offline voice (Whisper)](/tools/whisper/) | Whisper (part of Voice typing) |
+| [Scanner](/tools/scanner/) | Text scan (OCR), QR & barcode scanner, Document scanner |
+| [Translate](/tools/translate/) | Translate |
+| [Search & Wikipedia](/tools/search/) | Web search, Image search, Wikipedia, Dictionary |
+| [Browser](/tools/browser/) | Browser |
+| [Vocabulary](/tools/vocabulary/) | Vocabulary |
+| [Notes](/tools/notes/) | Notes |
+| [To-do list](/tools/todo/) | To-do list |
+| [AI tools](/tools/ai/) | AI writing tools |
+| [AI reply](/tools/ai-reply/) | AI reply |
+| [Read back and offline voices](/tools/read-back/) | Read back |
+| [Utility tools](/tools/utilities/) | Calculator, Unit converter, Currency converter, Special symbols, QR code generator, Password generator, Text repeat, Typing speed test |
+| [Instruments](/tools/instruments/) | Flashlight, Compass, Bubble level, Moon phase, Weather, Screenshot |
+| [Internet speed test](/tools/speed-test/) | Internet speed test |
+| [Location](/tools/location/) | Location |
+| [Clock](/tools/clock/) | Clock |
+| [Music ID](/tools/music-id/) | Music ID |
+| [Gallery](/tools/gallery/) | Gallery |
+| [Media controls](/tools/media/) | Media controls |
+| [Calendar](/tools/calendar/) | Calendar |
+| [Emoji picker](/emoji/picker/) | Emoji |
+| [Kaomoji](/emoji/kaomoji/#a-button-for-kaomoji) | Kaomoji |
+| [GIFs](/emoji/gifs/) | GIFs |
+| [Stickers](/emoji/stickers/) | Stickers |
+| [Plugins overview](/plugins/overview/) | Plugins |
+| [Size & position](/typing/size-position/) | One-handed mode, Split keyboard, Floating keyboard, Keep on screen |
+| [Statistics](/reference/settings/statistics/) | Statistics |
+| [Resize the keyboard](/tools/resize/) | Resize |
+| [App launcher](/tools/app-launcher/) | App launcher |
+| [Power saving](/typing/power-saving/) | Power saving |
+| [Modes & the symbol row](/typing/modes/) | Keyboard modes |
+| [Sound & haptics](/typing/feedback/) | Sound & haptics |
+| [Autocorrect](/smart/autocorrect/) | Autocorrect |
+| [Selection actions](/smart/selection-actions/) | Selection actions |
+| [Mixed-language typing](/smart/mixed-language/#english-on-avro-and-hindi-phonetic) | English words |
+| [Grammar](/smart/grammar/) | Grammar check |
+| [Themes overview](/themes/overview/) | Themes |
+| [Incognito & secure fields](/privacy/incognito/) | Incognito |
+| [Privacy shade](/privacy/privacy-shade/) | Privacy shade |
+
+**Settings** (the shortcut tool) has no guide page of its own. It opens this settings app and does nothing else.
+
+## Details & edge cases
+
+- **Setup decides what starts enabled, not the shipped default.** The shipped default is all 116 tools on, but you only ever see it after a settings reset. The [setup wizard](/start/setup/) overwrites it the moment you answer its "how much keyboard do you want" question: 8 tools for "keep it simple", 22 for the middle answer, 43 for "show me everything", or all 116 if you tap **Everything** on its Tools page. Answering "extra strict" on privacy adds Incognito. A set that loses tools this build or device can't run (grammar, handwriting, the scanners) gets Wikipedia and Power saving in their place, so the exact count moves a little. The wizard only writes over an untouched default, so a reinstall with your settings intact keeps your selection.
+- **Disabling a tool is one switch, not three.** The tool disappears from the toolbar, the toolbox, and its hardware leader-key letter at the same moment. The one piece you can drop on its own is the toolbox: **Show in toolbox** on the tool's own screen takes it out of the grid and leaves it working everywhere else.
+- **Folders and the toolbox search live on the keyboard.** Neither has a switch here. You make a folder by dropping one tool on the middle of another in the toolbox, and the magnifier at the top of the toolbox searches it by name. See [Folders](/tools/overview/#folders) and [Searching the toolbox](/tools/overview/#searching-the-toolbox). Folders are part of a settings backup.
+- **A tool hidden from the toolbox can still be pinned.** If it is already on the toolbar it stays there. Drag it off the bar and it unpins without landing in the grid, since the grid no longer takes it; turn **Show in toolbox** back on to see it there again.
+- **The tune icon is a hint, not a guarantee of depth.** Some tools with a tune icon add only one or two settings past the shared Turn on, Icon colour and Keyword shortcut rows. The icon means "there's at least one more setting," not "there's a lot here."
+- **A tool's icon colour override survives disabling and re-enabling it.** Turning a tool off and back on doesn't reset any customisation made on its detail screen.
+- **Build-gated tools leave no trace.** A tool a build doesn't carry never appears as a disabled row: not in this list, not in settings search, not in the toolbox. Every build carries every tool today, the F-Droid one included.
+- **Rows here get the same restore button as everywhere else.** Any switch or colour you've moved off its shipped value grows a small reset icon. See [putting one setting back](/reference/settings/#putting-one-setting-back) for how it behaves.
+
+## Related pages
+
+- [The toolbar](/tools/overview/): pinning, dragging, toolbox groups, direct boot, and the hardware leader key.
+- [Appearance](/reference/settings/appearance/): toolbar display options such as height, labels and grid size, plus where pinning itself is configured.
+- [Smart chips](/smart/chips/): keyword chips, including the "Tool keywords" toggle that turns this screen's per-tool trigger words on or off globally.
+- [Which build you have](/start/editions/): the complete edition comparison, tools included.

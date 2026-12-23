@@ -1,0 +1,154 @@
+---
+title: "Theming overview"
+description: "Material You, light/dark/AMOLED, and automatic theme switching."
+sidebar:
+  label: "Overview"
+  order: 1
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import ThemePreview from '@components/ThemePreview.astro';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard's look is driven by a theme: a full set of colors, gradients, key shapes and corner radii bundled together. Pick a built-in theme, let it follow your wallpaper, switch it automatically between day and night, or [build your own](/themes/editor/) from scratch.
+
+<ThemePreview caption="A sample of built-in themes. Gradients, translucent keys, pill and cut key shapes, and a hue-cycling animation." />
+
+## Choosing a theme
+
+<SettingsPath path="Appearance / Keyboard themes" />
+
+<PhoneFrame side caption="The theme gallery: Default (system) first, then custom themes, then built-ins.">
+  <Shot id="themes/gallery-grid" alt="The theme gallery: custom themes on top, built-in themes below." />
+</PhoneFrame>
+
+The theme gallery is a two-column grid: the **Default (system)** card first, then your saved custom themes (if you have any), then every built-in theme below them. Tapping a card applies it to the keyboard immediately. With [Auto theme](#switching-automatically) on, the card goes into whichever half of the pair, light or dark, is due right now, and the selection ring sits on the theme the keyboard is showing; a half set to Random takes no single card, so the tap changes nothing there.
+
+The eye in the corner of a card opens the theme without switching to it: a keyboard you can type on, drawn in that theme, with its looks as dots above. From there, **Use this theme** applies it, and **Use in light mode** and **Use in dark mode** put it in one half of Auto theme, turning Auto theme on if it was off.
+
+Below the built-ins, **From the addon repositories** shows the themes you don't have yet from every [repository](/addons/overview/) you've added, the official and community ones included. Press one to try it in the same way. Nothing is installed until you press **Install**. The lists are fetched by the rules you set on the Addons screen (**Check when you open this screen** and **Only on Wi-Fi**), and only when the saved copy is more than six hours old.
+
+Each card is drawn once and then kept as a picture, so a gallery full of photo, glass and moving themes scrolls as lightly as a gallery of plain ones, in settings and in the keyboard's **Appearance** tool alike. The picture is redrawn whenever anything it shows changes: the theme itself, a picture it uses, the wallpaper a glass theme samples, or the app being updated.
+
+A layout, one of its pages or a panel can keep a [theme of its own](/languages/custom-layouts/#a-theme-of-its-own), and that grid then ignores the card you tap here. When one of the layouts you type with does, a notice above the gallery names each place and the theme it uses, for example "the Numpad tab of QWERTY uses Default (system)". **Clear** takes those themes off, so the whole keyboard follows your pick again.
+
+The toolbox also has an **Appearance** tool that draws live mini-previews right over the keys. It carries a shortlist rather than the whole gallery. Your custom and downloaded themes always show up in it, along with whichever built-ins you pin: each built-in card in the settings gallery carries a pin that adds it to the tool or takes it out, and a fresh install starts with a spread of six. That makes the tool a quick mood switch, with a handful of favourites to flip between mid-typing and the full collection one tap away in Settings (the tool's caption says so too). The tool runs full-bleed. The toolbar row hides while it's open and its space becomes a header, with a back button on the left and the **Themes** / **Icons** / **Emoji** / **Fonts** tabs beside it, so the cards get the reclaimed rows. On the Themes tab, pressing a card while Auto theme is on sets whichever half of the pair, light or dark, is due right now. The grid goes read-only only when that half is set to Random, or when the active keyboard mode carries a theme of its own. A caption at the top names which of those two is holding it.
+
+There are 49 built-in themes. Twenty-seven are original WM Keyboard designs: plain colours like Ocean and Forest, the true-black Pitch black and All black, gradient themes like Nebula and the animated Sunset drift and Aurora, two shape examples (Bubble for pill keys, Facet for cut corners), the four [frosted glass](/themes/glass/) looks of the Frost family, [Swell](/themes/editor/#font-axes-and-motion) with its moving letters, the two [Expressive](#expressive) looks, and Cyberpunk, which puts the whole feature set on screen at once. The other ten (Dracula, Alucard, Nord, Solarized Dark, Solarized Light, Catppuccin Mocha, Catppuccin Latte, Catppuccin Frappé, Catppuccin Macchiato and Tokyo Night) are ports of well-known editor colour schemes. Alucard is Dracula's own light half, spelled backwards, so it draws as a second look on the Dracula card rather than a theme of its own. Cyberpunk is filed beside them in the source because it is written in that style, but the palette is ours. The last twelve are redrawn from the designs of [Expressive Keyboard](https://github.com/kotlalipopus/Expressive-Keyboard), another open-source keyboard: **Soft**, neumorphic keys pressed out of the board in a light and a dark look; **Dot matrix**, monochrome with dotted letters and one red key; **Blocks**, pixel-textured game buttons in stone, planks, basalt and magma; and **Droplet**, glass keys that meld into their neighbours when pressed, with two **Orbs** looks that lay soft pools of colour under the glass instead. The MIT notices for the ones with upstream licences ship in the app's About screen.
+
+They don't all get a card of their own, though. Forty-three of the 49 belong to one of twelve families (Nightfall, Pastel, Gradients, Expressive, Frost, Dracula, Solarized, Catppuccin, Soft, Dot matrix, Blocks and Droplet), and a family shows as a single card with one dot per look, so the grouped built-in grid is eighteen cards rather than 49. [Theme families and looks](/themes/families/) covers the dots, the Grouped/Separate choice, and building a family of your own.
+
+None of the built-in themes are editable in place. Tapping the pencil on one makes a copy in Your themes and opens the editor on that copy, before you have changed anything, so the originals stay put as a fallback you can always get back to. See [the theme editor](/themes/editor/) for building or duplicating a theme, [image backgrounds](/themes/backgrounds/) for putting a photo behind your keys, and [sharing themes](/themes/sharing/) for exporting, importing, and addon repositories.
+
+## Expressive
+
+**Expressive** and **Expressive dark** take their look from Material 3 Expressive home screen widgets. The keyboard is one block of your wallpaper's own color, pale or deep, with flat rounded keys on it and no borders or shadows. A few keys get a shape from Material's library:
+
+| Key | Shape and color |
+|---|---|
+| Enter | A cookie in the main accent color |
+| Shift | Four soft lobes |
+| Delete | A pill in the second accent color |
+| Space, `?123` and `ABC` | Pills |
+| Comma, full stop, emoji and language keys | Circles |
+
+The labels are bold, and a pressed key widens and springs back. The spring stops under [reduced motion](/accessibility/overview/) and while power saving is on.
+
+Both looks follow your wallpaper's colors on Android 12 and up, with **Material You colors** on or off. Older phones get violet with a coral Delete key. To keep one set of colors, edit a copy and turn off **Follow wallpaper colors**. To switch looks with the system's light and dark mode, pick the two as the halves of [Auto theme](#switching-automatically).
+
+## Matching your wallpaper
+
+Turn on **Material You colors** and the **Default (system)** theme pulls its palette from your phone's wallpaper, the same way Android's own system UI does. It's off by default, because the app and the Default theme ship with a palette of their own (the deep indigo and violet the launcher icon is built from), and wallpaper color replaces it. It only takes effect on Android 12 and up. The switch still shows on older versions, where it has nothing to do. This switch only changes the Default theme, and it recolors the settings app as well as the keyboard.
+
+The Expressive looks and Frost follow the wallpaper from the start. Any other theme can too, one theme at a time. Open it in the [theme editor](/themes/editor/#following-your-wallpaper) and turn on **Follow wallpaper colors**. That works for your own themes, copies of the built-in ones, and themes imported from FlorisBoard, Gboard, Rboard or HeliBoard. A FlorisBoard theme written in Material You colors, such as FloriStyle, has it on from the moment you import it.
+
+## Matching the app you type in
+
+<SettingsPath path="Appearance / Keyboard themes / Theme modes / Match the app colors" />
+
+Turn on **Match the app colors** and the keyboard dresses itself in the colors of whatever app you are typing in: green in WhatsApp, red in YouTube, blue in Telegram. Nothing is written into your theme. Switch to another app and the colors change with it, also when the keyboard stays on screen through the switch (a taskbar or split screen on a tablet or foldable); turn the switch off and your theme is back exactly as it was.
+
+The colors come from two places. One is the colors an app sets for its own screens, such as its toolbar. That is how AnySoftKeyboard does it, and it matches the app most closely when the app sets them. Many newer apps set none, or leave the template's purple in place, so the keyboard also looks at the app's launcher icon, which every app has. **Find colors in** picks between **Auto** (the app's screen colors first, then its icon), **App icon** and **App screens**. Grays, black, white and the stock template colors are skipped, because a palette made from them looks the same in every app.
+
+The app's color is not used as is. It is grown into a full palette (light and dark tones of a primary, a secondary, a tertiary and two neutrals), the same way Android grows one from your wallpaper. **Palette style** decides how, with the same styles Android offers for wallpaper colors:
+
+| Style | Looks like |
+|---|---|
+| Tonal spot *(default)* | Calm colors. Android's own default |
+| Vibrant | The strongest version of the color |
+| Expressive | The colors turned well away from the app's, for a playful look |
+| Fidelity | As near to the exact app color as a palette can stay |
+| Neutral | Nearly gray, with a hint of the color |
+| Monochrome | Gray only |
+| Rainbow | Colored accents over plain grays |
+| Fruit salad | Colored accents turned away from the app's color |
+
+**Themes that change** decides which themes take the app's colors. **Default and wallpaper themes** (the default) covers the Default theme and any theme with **Follow wallpaper colors** on, the themes that already take their colors from outside. Every other theme keeps its own colors. **All themes** recolors every theme. Each color keeps its lightness, so a dark theme stays dark, a light one stays light, and the contrast between keys and labels does not change.
+
+### Another color, or none, for one app
+
+While the setting is on, the keyboard's **Appearance** tool shows a **This app** row above the theme cards. It holds the colors the keyboard found in the app you are in (up to four), then a struck-through circle that keeps your plain theme in this app. Press one and the keyboard remembers it for that app only, so an app whose icon has two brand colors can wear the second one, and an app you would rather keep plain can stay plain. After them come the palette styles, each drawn in this app's color, so you can compare them before you pick. A style applies to every app.
+
+The settings screen counts the apps you changed under **Color for each app**, with a **Reset** button that puts every app back on its first color.
+
+The first time the keyboard opens in an app it reads that app's colors, which takes a moment, and then fades into them. After that it remembers them and opens in them straight away. The keyboard's own settings screens are never recolored, so a theme you are editing always shows as it is.
+
+## Dark mode and AMOLED
+
+**Mode** is a four-way switch: System, Light, Dark, or AMOLED. Like Material You colors, it controls both the settings app and the Default theme. AMOLED always renders dark, and unlike System it doesn't wait on the phone's own light/dark setting. It forces the Default theme's board to pure black, and blacks out the settings app the same way: page, rows, bars, dialogs and sheets, not just the page behind them. Keys and other surfaces stay near-black blended tones rather than literal black, so key edges and the edges of settings rows are still visible against the black behind them. Built-in and custom themes ignore Mode entirely. If you want an AMOLED look on a fixed palette, the built-in **Pitch black** theme gets you there with its own true-black board. **All black** is the same board with Enter drawn in the near-black of `?123`, Shift and delete instead of blue, for a keyboard with no colour on it at rest.
+
+The phone's own forced dark mode for apps (on MIUI, for example) is turned away from both the keyboard and the settings app, since they already draw their own light and dark colours. Left to it, it turned some dark text white over light rows and keys. The clock, the notification icons and the navigation buttons over the settings app follow its mode too: dark on a light page, white on a dark one.
+
+<PhoneFrame caption="Mode set to AMOLED: a true-black board under the Default theme.">
+  <Shot id="themes/amoled-default-theme" alt="Mode set to AMOLED: a true-black board under the Default theme." />
+</PhoneFrame>
+
+## Switching automatically
+
+<PhoneFrame side caption="Auto theme on, with Sunrise and sunset chosen as the trigger.">
+  <Shot id="themes/auto-theme-sun" alt="Auto theme on, with Sunrise & sunset chosen as the trigger." />
+</PhoneFrame>
+
+**Auto (light and dark)** picks two themes (one for day, one for night) and swaps between them on its own, using one of three triggers:
+
+- **System light or dark** follows the phone's own light/dark setting.
+- **Time of day** switches at two clock times you set. It wraps across midnight correctly, so a schedule that starts light in the evening still works.
+- **Sunrise and sunset** is computed on the device from the location saved in the weather tool, with no network round trip. Without a saved location, or on a polar day when the sun never rises or sets, this falls back to following the system setting.
+
+While Auto is on, pressing a card in the keyboard's own Appearance tool updates whichever half of the pair is currently due, light or dark. That only holds while the half isn't set to Random; a random half stays read-only there instead. Pressing a card in the settings gallery instead stores a manual pick for later, since Auto ignores it outright while it's on. A caption on each surface says which theme is live. Turn Auto off to pick themes manually again.
+
+### One theme, or a set
+
+Each half of the pair holds either one theme or a whole set to select from. Open the **Light theme** or **Dark theme** row and the picker opens on a two-way control: **One theme**, which is the original behaviour and still the default, or **Random**, which turns the list into checkboxes so you can tick as many as you like. Press a family's name to tick every look in it at once. The two halves are independent, so a fixed light theme and five rotating dark ones is a perfectly ordinary setup.
+
+Switching to Random ticks the theme that half already showed, and the last ticked theme cannot be unticked, so a random half always has something to show. Switching back to One theme keeps the set, ready for when you turn it on again.
+
+A **Change the theme** row appears once either half is random, and it decides how often a new theme comes up: every time the keyboard opens, every hour, every 6 hours, every day, every week, or only when you press Change. The theme never changes while you are typing. A new one is selected as the keyboard comes up for a new field, and the same theme stays for the whole session, so nothing moves under your hands mid-sentence. The next theme is never the one already showing, which is what makes the change worth having on a set of two or three.
+
+<PhoneFrame caption="The light theme picker in Random mode, with four themes ticked.">
+  <Shot id="themes/random-picker-light" alt="The light theme picker in Random mode, with four themes ticked." />
+</PhoneFrame>
+
+## Options
+
+<SettingsPath path="Appearance / Keyboard themes" />
+
+- **Match the app colors** (default off). Recolors the keyboard to the app you are typing in. Once on: **Themes that change** (default Default and wallpaper themes), **Find colors in** (default Auto) and **Palette style** (default Tonal spot). See [Matching the app you type in](#matching-the-app-you-type-in).
+- **Material You colors** (default off). Wallpaper-based dynamic color for the Default theme and the settings app, in place of the app's own indigo palette. It does nothing below Android 12, and nothing to built-in or custom themes. Those have their own **Follow wallpaper colors** switch in the theme editor.
+- **Mode** (default System). System, Light, Dark, or AMOLED, applied to the settings app and the Default theme.
+- **Auto theme** (default off). Once on, pick a light theme, a dark theme, and a trigger (System light or dark, Time of day, or Sunrise and sunset). The time-of-day picker starts at 7:00 AM for the light theme and 7:00 PM for the dark theme.
+- **Light theme** and **Dark theme** (default One theme, Default (system) in both). Each row opens a picker that holds one theme or a set to select from at random, with a small preview of each theme beside its name. While Auto theme is on, picking a theme in the gallery below sets whichever half is showing now: the dark theme at night, the light one in the day. A half set to random keeps its set, and the pick goes to the ordinary theme setting instead.
+- **Change the theme** (default Every time the keyboard opens). Only shows while a half is random. Every time the keyboard opens, every hour, every 6 hours, every day, every week, or only when you press Change.
+- **Change the theme now**. Selects a new theme for every random half straight away. This is the only way a new theme comes up under the Change-only setting.
+
+Switching themes crossfades over about a third of a second, by hand or under Auto. Turning on **Reduce motion** (under accessibility) skips the crossfade and snaps instead.
+
+## Details & edge cases
+
+- **Contrast is worked out, not guessed.** A theme only has to specify seven colors: board, key background, key text, modifier key background, enter key background, enter key icon, and accent. Everything else (popup colors, panel chip colors, tool-circle tints, the pressed face, the gesture trail) is derived from those, using WCAG-style contrast math. That's why a custom theme built from one seed colour still has readable popups and legible active-tool highlights. The Default theme's dark mode goes further and steers clear of Material's own dark surface roles, which tend to flatten to near-identical grays. It blends the theme's text color over the darkened board at a few different strengths instead, which keeps panels and keys distinct.
+- **That's separate from the accessibility contrast tools.** High contrast keys, key outlines, and color vision filters are a user-facing layer that overrides theme colors outright rather than filling in gaps. They live under Settings → Accessibility, not here. See [Accessibility](/accessibility/overview/) for those.
+- **Key shape** is a per-theme setting with forty-three options, picked from a grid that draws each shape over its name: None (no shape at all, so only the labels show), Rounded (the default, and the one that follows the corner-radius value), Square, Pill, Cut (clamped to a 2–14dp radius regardless of the slider), Squircle, Arch, Leaf, Slanted, Hexagon, Scalloped, Ticket, and Circle (a typewriter-style round cap centred in the key), then thirty Material 3 Expressive shapes such as Cookie, Sun, Flower, Clover, Burst, Gem, Ghost, Pixel circle and Heart. Apart from None, everything except Rounded and Cut sizes itself off the key instead of the radius slider. Full table on [the theme editor page](/themes/editor/#key-shapes).
+- **Corner radius has a global slider and an optional per-theme override.** The global **Key corner radius** slider (Appearance → Keys, default 8dp, range 0–28dp) applies unless a theme defines its own. The theme editor's "Corner radii for this theme" toggle exposes separate sliders for key, popup, and tool-circle radius when you want a theme to ignore the global value.
+- **Borders are opt-in and off by default.** A theme has no key border unless it sets one explicitly. The built-in Solarized Dark and Solarized Light themes show when a border earns its keep: their two background tones sit close enough in contrast that a thin outline keeps key edges readable. The toolbar tools have their own outline pair in the theme editor, off in the same way. The accessibility "Key outlines" toggle adds a border of its own to the keys and the tools, but only where the active theme hasn't already defined one. A theme's own border always wins.
+- **No build differences.** Nothing on this page is gated: every built-in theme, gradient, animation, background image, and Material You itself works the same way in every build.

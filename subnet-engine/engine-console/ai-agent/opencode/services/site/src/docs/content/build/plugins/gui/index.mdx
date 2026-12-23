@@ -1,0 +1,296 @@
+---
+title: "GUI"
+description: "Build the GUI part of an OpenCode plugin for OpenCode Desktop with a plugin.toml manifest."
+---
+
+A GUI plugin adds panels, commands, settings pages, and native integrations to OpenCode Desktop. It is the
+`./gui-experimental` part of a [plugin package](/build/plugins), alone or beside a
+[server part](/build/plugins/server) and a [TUI part](/build/plugins/cli).
+
+<Callout type="note">
+  The GUI plugin API is experimental and may change between releases. The `-experimental` export name says so in your
+  package.
+</Callout>
+
+A GUI plugin is a folder with a `plugin.toml` manifest and CommonJS JavaScript source. There is nothing to compile:
+the app loads the source directly.
+
+<Callout type="warning">
+  OpenCode Desktop no longer loads GUI plugins built with the earlier `@opencode/plugin/gui` SDK, where
+  `./gui-experimental` pointed to a prebuilt `.cjs` bundle. The server ignores that bundle and logs a warning. Rewrite
+  the GUI part as described on this page.
+</Callout>
+
+## Package
+
+Point the `./gui-experimental` export at the folder's `plugin.toml`, and publish the folder through `files`.
+
+```json title="package.json"
+{
+  "name": "opencode-acme-plugin",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tui": "./src/tui.tsx",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": ["src", "gui"],
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}
+```
+
+Users install it like any other plugin; there is no separate GUI install step.
+
+```jsonc title="opencode.jsonc"
+{
+  "plugins": ["opencode-acme-plugin"],
+}
+```
+
+- The export must resolve to a file named `plugin.toml`. Any other target is ignored.
+- A local plugin directory without `exports` loads the `plugin.toml` at its root.
+- OpenCode Desktop loads GUI parts from the server it runs, so configure the plugin in your global
+  `opencode.json(c)` to use it in every window. See [Configure plugins](/plugins#desktop).
+
+## Lay out the folder
+
+```text
+gui/
+├── plugin.toml
+├── init.js       Window half
+├── app.js        App half (optional)
+├── format.js     A local module
+├── locales/en.json
+└── icons/logo.svg
+```
+
+```toml title="gui/plugin.toml"
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "acme"
+name = "Acme"
+version = "1.0.0"
+contract = "1.20"
+description = "Search Acme from a session"
+capabilities = ["network"]
+
+[[stores]]
+name = "show-spend"
+```
+
+- `id` is lowercase letters, digits, and hyphens. It prefixes the plugin's commands, as `<id>.<command>`.
+- `contract` is the API contract version the plugin targets, as `MAJOR.MINOR`. A host runs any plugin with the same
+  major version, and a 1.x contract only adds.
+- `entry` is the window half's module. It defaults to `init.js`. Add `app = "app.js"` for an app half.
+- `capabilities` lists the privileged capabilities the plugin needs. See [Capabilities](#capabilities).
+- `os` limits the plugin to some platforms. Omit it to run on all of them.
+- `[[stores]]` names the stores the plugin keeps. See [Keep state](#keep-state).
+- The `#:schema` line gives TOML editors completion and validation.
+
+The app reads only `plugin.toml`, `*.js`, `locales/*.json`, and `icons/*.svg` from the folder, and never loads native
+code from it.
+
+## Define a half
+
+A plugin has a window half, an app half, or both.
+
+| Half   | Defined with                     | Runs             | Use it for                                              |
+| ------ | -------------------------------- | ---------------- | ------------------------------------------------------- |
+| Window | `plugin.defineWindow` in `init.js` | Once per window  | UI: panels, pills, dialogs, commands                    |
+| App    | `plugin.defineApp` in `app.js`     | Once per process | Processes, server sources, menu bar items, shared state |
+
+```js title="gui/init.js"
+const plugin = require("@opencode/plugin")
+const ui = require("@opencode/ui")
+
+module.exports = plugin.defineWindow((ctx) => {
+  const Layout = ctx.GetService("Layout")
+
+  ctx.AddCommand({
+    id: "open",
+    title: "Acme: Toggle panel",
+    bind: "mod+shift+a",
+    slash: { name: "acme" },
+    run: () => {
+      Layout.TogglePanel("main")
+    },
+  })
+
+  ctx.AddPanel({
+    id: "main",
+    title: "Acme",
+    render: (view, props) => {
+      return ui.text(`Session ${props.sessionId}`, { color: "text-weak" })
+    },
+  })
+})
+```
+
+- Use CommonJS only: `require("./format")` and `module.exports = ...`. ES module `import` and `export` do not load.
+- `ctx.GetService("Name")` returns a host service, such as `Layout`, `Server`, `Workspace`, or `Terminal`.
+- Each `ctx.Add*` call adds a contribution. The host withdraws it when the half goes away.
+- `ctx.options` is a read-only object with the `options` from the plugin's `opencode.json(c)` entry, or `{}`.
+- The halves share values through the `Contracts` service: `Contracts.Provide("acme", api)` in one, and
+  `Contracts.Use("acme")` in the other.
+
+### Contributions
+
+| Method                                  | Half        | Adds                                        |
+| --------------------------------------- | ----------- | ------------------------------------------- |
+| `AddCommand`                            | Window      | A command, with an optional keybind and slash command |
+| `AddPanel`                              | Window      | Tabs in a session's side region             |
+| `AddSetting`, `AddSettingsPage`         | Window      | A setting, or a page in Settings            |
+| `AddMenuItem`                           | Window      | An item in an in-app menu                   |
+| `AddMenubarItem`                        | App         | An item in the native menu bar              |
+| `AddTitlebarItem`                       | Window      | A title bar button                          |
+| `AddComposerPill`                       | Window      | A pill in the composer                      |
+| `AddSlot`                               | Window      | Content in a named place in the window      |
+| `AddDialog`, `AddPopover`, `AddWindow`  | Window      | A dialog, a popover, or an auxiliary window |
+| `AddCodeBlock`, `AddCodeBlockAction`    | Window      | A code block renderer, or an action on one  |
+| `AddFileViewer`                         | Window      | A viewer for a kind of file                 |
+| `AddLinkHandler`                        | Window      | A handler for links                         |
+| `AddTheme`                              | Window      | A theme                                     |
+| `AddServerSource`                       | Window, app | A source of OpenCode servers                |
+| `AddMcpTool`                            | Window, app | An MCP tool                                 |
+
+## Build UI
+
+Build UI from `ui.*` nodes. Nodes are declarative: build the tree you want, return it, and never mutate it.
+
+```js
+render: (view, props) => {
+  return view.Memo("panel", `${props.sessionId}:${changed.Version()}`, () =>
+    ui.col({ w: "full", pad: 16, gap: 12, fill: "bg-base" }, [
+      ui.text("Context tokens", { size: 12, color: "text-weak" }),
+      ui.button({
+        text: "Compact",
+        size: "small",
+        onPress: view.Handler(() => {
+          Commands.Run("session.compact")
+        }),
+      }),
+    ]),
+  )
+}
+```
+
+- Wrap each render in `view.Memo` with a version that changes only when the output should. An unchanged frame then
+  runs no JavaScript.
+- Colors are semantic tokens, such as `"surface-1"` or `"status-danger"`, and follow the theme. Use
+  `ui.hex("#RRGGBB")` only for a literal color.
+- Put long lists in `ui.virtualList`, which builds only the rows on screen.
+- Heavy views are native nodes: `ui.terminalSurface`, `ui.browserSurface`, `ui.codeView`, `ui.diffView`,
+  `ui.fileTree`, and `ui.markdown`. Get their handles from a service, such as `Terminal.Create`.
+
+## React to events and do async work
+
+The host cannot see writes to your local variables. After changing a value that a render reads, fire a signal created
+with `ctx.CreateSignal()`, and include its `.Version()` in any `view.Memo` that reads the value.
+
+```js
+const Server = ctx.GetService("Server")
+const changed = ctx.CreateSignal()
+
+Server.OnEvent("session.updated").Connect((event) => {
+  changed.Fire()
+})
+
+function refresh(sessionId) {
+  task.spawn(async () => {
+    const res = await Server.RequestAsync("GET", `/api/session/${sessionId}`)
+    if (res.ok) changed.Fire()
+  })
+}
+```
+
+- Every event source is a signal with `.Connect`, `.Once`, and `.Wait`. Connections end with the half.
+- Methods named `…Async` return a `Promise`. Call them with `await` from an `async` handler, a signal callback, or a
+  `task` function.
+- Render callbacks (`render`, `label`, `show`, `match`) must be synchronous. Read cached data there.
+
+### Call your server part
+
+`Server.RpcAsync(rpcId, method, input)` calls a method of your server part's [RPC](/build/plugins/rpc). It needs the
+`server-write` capability.
+
+```js
+const res = await Server.RpcAsync("acme", "search", { query: "todo" })
+if (res.ok) console.log(res.json)
+```
+
+## Keep state
+
+| State                                      | Use                                                                              |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| Saved with the app, shared by every window | `Store.Value` and `Store.SessionValue`; declare the names under `[[stores]]`     |
+| Text the user types                        | `ctx.CreateEditor` with `ui.field`; text, caret, and undo survive a reload       |
+| Plain JavaScript objects                   | Locals in the setup function; `ctx.BindHotState` carries them across a hot reload |
+
+## Translate
+
+Put one catalog per language in `locales/<lang>.json`: a flat object of message keys, with `{{name}}` placeholders and
+plural forms as `key.one` and `key.other`.
+
+```json title="gui/locales/en.json"
+{ "title": "Acme", "calls.one": "{{count}} tool call", "calls.other": "{{count}} tool calls" }
+```
+
+```js
+const I18n = ctx.GetService("I18n")
+
+ui.text(I18n.T("title"))
+ui.text(I18n.T("calls", { count: calls.length }))
+```
+
+`I18n.T` reads the catalog of the app's language and falls back to `locales/en.json`.
+
+## Capabilities
+
+A plugin gets only the privileged capabilities its `plugin.toml` declares. A call that needs an undeclared capability
+fails.
+
+| Capability        | Allows                                                             |
+| ----------------- | ------------------------------------------------------------------ |
+| `process`         | Spawning local processes                                           |
+| `network`         | Outbound HTTP and WebSocket connections                            |
+| `workspace-write` | Writing, renaming, and deleting workspace files                    |
+| `terminal`        | Creating and controlling workspace terminals                       |
+| `server-write`    | Mutating requests to OpenCode servers, including `Server.RpcAsync` |
+| `servers`         | Registering server sources and switching servers                   |
+| `secrets`         | Reading and writing credentials in the OS keychain                 |
+| `embeds`          | Embedded web views and browser tabs                                |
+| `windows`         | Auxiliary plugin windows                                           |
+| `microphone`      | Capturing audio from the microphone                                |
+| `clipboard-read`  | Reading the clipboard                                              |
+| `power`           | Keeping the display or system awake                                |
+
+Before a plugin first runs, the app asks the user to enable it and lists where it comes from and the capabilities it
+requests. The answer holds for the plugin's files as they are: a changed file asks again.
+
+## Editor types
+
+`@opencode/plugin` ships type declarations for the plugin API, so plain `.js` files get completion and type checking.
+Add a `tsconfig.json` to the GUI folder:
+
+```json title="gui/tsconfig.json"
+{
+  "extends": "@opencode/plugin/gui-experimental/tsconfig.json"
+}
+```
+
+Add a JSDoc type, such as `/** @param {PanelProps} props */`, where you want stricter checking.
+
+## Run and reload
+
+- Saving a file reloads the plugin in place when the app runs with `--plugin-hot`.
+- `opencode-desktop --plugin-dir <folder>` runs a plugin folder, or a folder of them, for one launch without asking.
+- [**Settings > Extensions > Plugins**](/plugins#desktop) lists the plugin with **Reload** and a switch that turns its
+  GUI off.
+- `opencode-desktop --plugin-index` prints every plugin, where it runs from, its state, and what it contributed.
+
+## Reference
+
+The full API is in the
+[plugin API reference](https://github.com/anomalyco/opencode/blob/dev/packages/desktop/crates/opencode-plugin-spec/docs/api.md):
+every context method, contribution, service, UI node, semantic token, and `plugin.toml` key.

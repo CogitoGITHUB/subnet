@@ -1,0 +1,105 @@
+---
+title: "Contact-aware typing"
+description: "Your contacts' names and emails, suggested where they help, never uploaded."
+sidebar:
+  order: 6
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard can complete names and email addresses straight out of your contacts, and app names straight out of your launcher, so `"was"` completes to Wasi and `"john"` completes to `john.doe@gmail.com`. All three sources are off by default, and everything they read stays in memory on the device. Nothing is written to disk and nothing is sent anywhere.
+
+<PhoneFrame caption="A contact name completing in the suggestion strip, mid-word.">
+  <Shot id="smart/contact-name-suggestion" alt="A contact name completing in the suggestion strip, mid-word." />
+</PhoneFrame>
+
+## What gets suggested
+
+Three independent sources feed the suggestion strip, each with its own toggle in Typing settings:
+
+- **Contact names.** Every contact's display name is split into words (first name, last name, and any middle parts) and offered as a completion, the same way a dictionary word would be. After you finish typing one name, the next part of that same contact's name is offered as the next word: type "Wasi" and "Mollik" appears next, the way a learned bigram would.
+- **Contact emails.** Type the start of an address, the way you'd begin typing the name before the `@`. The full address is offered to complete. Ordinary text and email input fields each have their own toggle, so you can have either one, or both.
+- **Call or text.** Separate from completion: with **Call or text a contact** on under Smart chips, a finished contact name offers to open the dialer or your messages app for that person. See [Calling or texting a contact](/smart/chips/#calling-or-texting-a-contact).
+- **App names.** The labels of apps that appear in your launcher complete the same way ("sign" → Signal), so you don't have to type an app's full name out to search or reference it. This needs no permission. It comes from the same package list Android uses to build your home screen and app drawer.
+
+A word that matches a known contact name or a known app name is never "corrected away" by autocorrect. Contact-email addresses aren't typed out character by character the way autocorrect operates, since you complete one by tapping it from the strip, so this exemption doesn't separately cover them and doesn't need to.
+
+## Using it
+
+### Contact names in the strip
+
+Turn on **Suggest contact names** and start typing a contact's first or last name. It completes like any other word, ranked above ordinary dictionary and learned words. It works in almost every language mode, not only English, since all it does is match against words extracted from your address book.
+
+The Bangla phonetic (Avro) layout is the exception. While you're composing a romanized buffer there, the strip is the Bengali candidate list and nothing else, so contact names, contact emails and app names aren't offered as completions. The name chaining still works: finish a name and the next part of it is still offered as the next word, because that path runs before the Bengali one takes over.
+
+### A name typed in small letters
+
+Since 0.6.8, with **Suggest contact names** on, a contact's name that you type in small letters gets its capitals when you finish the word: `zayd mckay` becomes "Zayd McKay". A name that is also a word in one of your word lists stays as you typed it, so a contact called Will or Mark doesn't change "will" or "mark". The spellings in Android's dictionary, the ones a spelling dictionary accepts, and a word you added in small letters also stay small, and your own capitals win when they differ from the contact's.
+
+A name saved all in capitals or all in small letters doesn't count, because it doesn't show where the capitals go. When a name is saved in several ways, the most common spelling is used, and it doesn't change from day to day. Backspace right after puts the small letters back, and the keyboard then leaves that name alone for as long as it remembers the undo.
+
+It follows the **Capitals from the word list** switch (see [Autocorrect](/smart/autocorrect/#options)) and works whether autocorrect is on or off; in 0.6.8rc2 and earlier it needed autocorrect. It's off in password fields, in incognito mode, and in address, email, number and other fields that aren't plain text.
+
+### Contact email completion
+
+Turn on **Suggest contact emails** and type the start of an address anywhere in ordinary text. It takes three characters, so a letter or two never dumps the address book onto the strip. The strip offers matching full addresses from your contacts after the two best words. A name or a word you're typing always comes first, so the space bar and autocorrect never write an address in its place, and the address is still a tap away. Before 0.6.9 it took two characters and the address ranked first, so typing a contact's name put their email ahead of the name itself.
+
+**Contact emails in email fields** is a separate toggle for fields the keyboard recognizes as email inputs specifically, and it works whether **Suggest contact emails** is on or off. Turn on only this one to have contact addresses in email fields and nowhere else. Those fields keep no composing buffer the way an ordinary text field does, because letters you type there commit straight to the field one at a time. That leaves the everyday word-completion engine with nothing to work with, independently of <SettingsPath path="Typing / Suggestions / Suggestions in every field" />. This setting makes an exception for contact-email completions only. It reads the address-in-progress straight from the field instead of from a composing buffer, and offers matches once you've typed two characters. It needs the master **Suggestions** switch on, and it stands down in a password field like everything else. Before 0.6.9 it was called **Contact emails in email fields too** and only worked while **Suggest contact emails** was on; if you had that on, this one starts on too.
+
+Tapping a suggested email in an email field commits the whole address with no trailing space, since an address is usually the entire field. It also stays out of your personal dictionary, because an address isn't treated as a word to learn.
+
+### Addresses you type yourself
+
+**Remember email addresses you type** (off by default, no permission needed) covers the addresses that aren't in your contacts: your own, and the ones you sign in with. Each time you leave a field that asks for an email address, the keyboard keeps what it holds, as long as that's a whole address (an `@` with a name before it and a domain with a dot after it). A recipients field with several addresses, separated by commas or semicolons, gives each of them. That includes leaving it with the form's **Next** for the password box, as Google's sign-in does, where the keyboard stays open, and moving on to the next field of a web page or of an app that keeps the keyboard up between fields. The next time an email field opens, up to five addresses show on the suggestion strip before you type anything, the ones you've used most first and the latest first among those used as often, and typing the start of one narrows the list. Leaving the same field again within ten minutes, say after hiding and showing the keyboard, counts as one use. With **Contact emails in email fields** on too, your own addresses come first and your contacts' follow once you've typed two characters.
+
+Before 0.6.9, moving between the fields of a web page or of some apps didn't save the address, and every hide and show of the keyboard counted as another use. The first address you ever typed could then stay alone at the front of the strip, however many others you typed after it.
+
+It learns only from fields that call themselves email fields, never from ordinary text, and it keeps your 50 most recently used addresses. Unlike everything else on this page, these are written to the phone's storage, in the learning data, so they survive a restart. Delete them from the Storage screen in the settings, which lists them as **Email addresses you typed**.
+
+### App names in the strip
+
+Turn on **Suggest app names** and installed-app labels complete the same way contact names do, but ranked lower. Ordinary words that happen to also be app names (Files, Photos, Clock) shouldn't outrank the dictionary, and you type a contact's name far more often than you reference an app by name. App names complete in the suggestion strip only. They don't extend into the system-wide spell checker below.
+
+### Words from the clipboard and your notes
+
+Since 0.6.8, two more sources work the same way for text you keep near at hand. **Suggest words from the clipboard** reads your 40 most recent text clips, pinned ones included, and **Suggest words from your notes** reads your notes. Both are off by default and need no permission.
+
+A word from one of them completes after its first two letters, so a name, a book title or an order number you copied a minute ago is one tap away: copy "Read Laxmikant chapter 5", type `la`, and Laxmikant is on the strip. Once you type two words of a copied passage or a note, the word that came next in it shows as the next word, so `Read Laxmikant` offers `chapter`. A word no word list knows chains on after one word, the way a contact's surname follows the first name. A common word like *the* never chains on by itself, or whatever followed it in a note would follow every *the* you type. These words rank above app names and below contact names, and autocorrect never changes one.
+
+Clips marked as sensitive, locked notes and notes in the trash are never read. Nothing is read in incognito mode, and the clipboard is not read while the phone is locked. The words are held in memory only and rebuilt when the clips or notes change; at most 200,000 characters are read in all, newest first.
+
+## Options
+
+<SettingsPath path="Typing / Suggestions / Suggest contact names" />
+
+| Setting | Default | Needs |
+| --- | --- | --- |
+| Suggest contact names | Off | Contacts permission |
+| Suggest contact emails | Off | Contacts permission |
+| Contact emails in email fields | Off (on if you had Suggest contact emails on before 0.6.9) | Contacts permission |
+| Remember email addresses you type | Off | Nothing |
+| Suggest app names | Off | Nothing |
+| Suggest words from the clipboard | Off | Nothing |
+| Suggest words from your notes | Off | Nothing |
+
+Turning on any of the three contact toggles requests the Contacts permission the first time, if it isn't already granted. Turning a toggle back off never prompts for anything. All three use the same Android permission, so granting it for one covers the others automatically. App-name suggestions need no permission at all. They're covered by the app's existing ability to list installed launcher activities.
+
+Turning any of these three off clears its in-memory index immediately. There's no lingering suggestion from data the keyboard is no longer supposed to be reading.
+
+## Contact names in the system spell checker
+
+WM Keyboard can also act as Android's system-wide spell checker, the service other apps' text fields use for the red squiggly underline. It's a separate component that you select yourself, under Android's own **Settings → System → Languages & input → Spell checker**, where it's listed as "WM Keyboard spell checker". Installing the app doesn't switch it on automatically.
+
+When selected, it reads the same **Suggest contact names** setting described above (there's no separate toggle for it) to decide whether to load your contacts. If that's on, the spell checker treats known contact names and emails as correctly spelled, so no red squiggle appears under a name it recognizes. It also puts a matching contact name first in the correction menu when you've mistyped one, ahead of the word-list fixes. Because it runs in its own process, it works this way in any app, even while WM Keyboard isn't the active keyboard. See the [system spell checker](/smart/spell-checker/) page for the rest of what it catches.
+
+## Details & edge cases
+
+- **What's read.** A one-shot query against `ContactsContract` for contact display names, and a separate one for contact email addresses, each covering the whole address book in a single pass rather than filtering or searching incrementally. App names come from querying installed launcher activities, the same list your home screen's app drawer is built from.
+- **What's stored.** Nothing on disk for contacts or app names. Contact names, contact emails, and app names are held as plain in-memory lookup tables, rebuilt from scratch whenever the keyboard process starts with the relevant setting on, and dropped the instant you turn that setting off. If a query fails for any reason, such as a permission revoked mid-session or an unavailable provider, the source silently falls back to empty rather than crashing or retrying in a loop.
+- **What never leaves the device.** There's no network code anywhere in this path. Contacts, contact emails, and app names are read, indexed, and matched entirely locally.
+- **Typing a name is still "learning."** The memory-only guarantee covers the index this feature builds. If you type a contact's name as ordinary text, that word goes through the keyboard's general on-device learning path like any other typed word. That's a separate, on-by-default setting, unrelated to the toggles on this page. There's also a distinct, off-by-default setting that would also copy a learned word into Android's own shared personal dictionary, which other apps can read. Leave it off and this doesn't apply. See [Personal dictionary](/smart/personal-dictionary/) for both.
+- **Before you unlock the phone.** Right after a reboot, before you've entered your device credential the first time, all three toggles behave as off regardless of their saved state. Android's contacts and app-label providers are themselves locked at that point and can't be read no matter what the setting says. Nothing about your saved preference changes. The moment you unlock, contact and app suggestions resume on their own.
+- **Name splitting is punctuation-aware.** A contact's display name is broken on spaces, commas, and similar separators, with stray punctuation trimmed from each piece. A name with a middle initial, or a bracketed label like "(work)", still indexes its meaningful parts rather than the punctuation around them. Very short fragments (a single letter) aren't indexed, which keeps initials from cluttering the strip. Matching is case-insensitive, and the name is still shown with its original capitalization when suggested.
+- **Only real-looking addresses are indexed.** A contact's stored email is only used if it has an `@` with something on both sides and no embedded spaces. Malformed entries in your address book are silently skipped rather than offered as junk completions.

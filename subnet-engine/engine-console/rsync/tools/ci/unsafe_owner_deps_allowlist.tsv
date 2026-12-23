@@ -1,0 +1,18 @@
+# Allowlist for the two-owner FFI dependency gate (tools/ci/unsafe_owner_deps.py).
+#
+# Each row is a crate OUTSIDE platform/fast_io that declares a direct FFI
+# dependency (libc, windows-sys, windows, nix, or rustix) today.  Four
+# tab-separated fields:
+#
+#   crate<TAB>dep<TAB>expiry (YYYY-MM-DD)<TAB>reason
+#
+# The gate fails when a row EXPIRES, when it goes STALE (the crate no longer
+# declares that dep - remove the row in the change that dropped it), when it
+# is malformed, or when its reason is empty.  A NEW direct FFI dep in any
+# non-owner crate fails the gate until it is routed through platform/fast_io's
+# safe APIs or given a row here.
+#
+# Rows were first set to expire on 2026-12-10, measured 2026-09-23.  The
+# last ones (metadata's libc and nix) went on 2026-12-03, when metadata moved
+# its remaining calls behind fast_io and platform APIs, so no non-owner crate
+# declares a direct FFI dependency today.

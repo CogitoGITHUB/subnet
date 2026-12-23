@@ -1,0 +1,192 @@
+---
+title: "Dictionaries & words"
+description: "Personal dictionary, custom word lists, the blacklist and emoji keywords."
+sidebar:
+  order: 4
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard keeps your words in four separate screens, reached from two different corners of Settings: what it has learned from your typing, dictionaries you import yourself, words it must never suggest, and emoji search keywords for languages beyond English and Bangla. This page is the field reference for all four. For the reasoning and full mechanics behind each, see the guide pages linked in every section.
+
+## Personal dictionary
+
+<SettingsPath path="Typing / Suggestions / Personal dictionary" />
+
+<PhoneFrame side caption="The Personal dictionary screen: learned and manually-added words, most-used first.">
+  <Shot id="reference/settings/dictionary-personal" alt="The Personal dictionary screen: learned and manually-added words, most-used first." />
+</PhoneFrame>
+
+Every word the keyboard has learned from your typing, plus any you add by hand, sorted with the highest weight first. **Sort by** above the list changes that to **Alphabetical** (words that start with a capital letter first) or **Date added**, and the button under it reverses the direction. The screen remembers the order. Each row reads "Seen N times". A word you added by hand reads "You added this word · Seen N times", so it shows its count like any other. Press a row to open an edit dialog where you can respell the word or change that weight, anywhere from 1 to 1,000,000. New words the keyboard is still counting are not on this screen: they only appear once they have been typed enough times to be saved. See [Personal dictionary](/smart/personal-dictionary/#words-wait-their-turn).
+
+Past 12 words the list grows a search box above it, with a clear button in the field. Type into it and only the matching words stay on screen; a term that matches nothing says so rather than showing an empty list. Below 12 words there's no box, since the list is short enough to read.
+
+**Add word** opens a single-field dialog, adds one to the word's weight and marks the word as added by hand. A word the keyboard has never seen lands at a weight of 1 and reads "You added this word · Seen 1 time" straight away. A word you'd already typed 50 times goes to 51. Adding a word says it is a word, not that it is a frequent one, so it earns weight the way every other word does, by being typed. The mark is what keeps it safe from autocorrect and from the clean-ups below. The trash icon on a row removes that word, and drops it from any word pairs it was part of. Every add and every remove signals a running keyboard session to reload the list, so your edit isn't silently overwritten.
+
+**Remove one-off words** sits beside it whenever anything in the list has only been seen once, and clears all of those together after a confirmation naming the count. It is there for installs upgraded from versions that saved every new word on first sight, where those rows are mostly stray swipes and typos. Words you added by hand are never included, whatever their weight.
+
+**Import from Android's dictionary** and **Export to Android's dictionary** sit above the list. Each opens a checklist of the words missing on the other side, all checked: import adds the checked words as words you added by hand, and export copies them into Android's own personal dictionary. Both need WM Keyboard to be your current keyboard, because Android shares its dictionary with no other app. See [Android's dictionary](/smart/personal-dictionary/#androids-dictionary). To add the new words from a note or draft instead, use the [Learn from text](/tools/learn-from-text/) tool.
+
+**Export to a text file** saves your words, all of them or one language's, as a `.txt` in Gboard's dictionary format, which **Import a Gboard dictionary** and Gboard itself read back. See [Android's dictionary](/smart/personal-dictionary/#androids-dictionary).
+
+The dialog takes anything you type, but the store won't: a word over 32 characters (measured after lowercasing) is dropped silently, so the dialog closes and the list is exactly as it was. The same limit applies to words learned from typing.
+
+A row whose capitals are kept as written reads "capitals kept" after its count; the edit dialog's **Keep these capitals** switch turns that on or off. When you have moved words up or down from the keyboard's word card, a **Rank adjustments** group at the bottom lists them, each with a button to reset it. See [Personal dictionary](/smart/personal-dictionary/#from-the-suggestion-strip) for the card.
+
+Before you've typed or added anything, the screen says there's nothing here yet, that words appear as you type when "Learn from typing" is on in Privacy, and that you can add one above. The screen itself carries no toggles. Everything that governs *whether* a word gets learned in the first place (Learn from typing, Incognito, Follow private browsing) lives on the Privacy screen instead. See [Personal dictionary](/smart/personal-dictionary/) for the full learning-weight mechanics, what disqualifies a field, and how to clear everything at once.
+
+### The list is capped at 10,000 words
+
+Nothing on the screen says so, but the store is bounded. That's the answer when words you know you typed are no longer in the list. The check runs when the keyboard is dismissed after learning something new, and only then. Once the list has gone over 10,000 words, it's trimmed back to 9,000 in one go. Cutting a thousand rather than one keeps it from re-trimming on every dismissal from then on.
+
+What gets cut is decided by a decaying score, not by raw weight. The file keeps a counter that ticks once per save that had something new in it, and a word's score is its weight halved for every 64 ticks since you last typed it. A word you still use holds its place, while a typo learned last year quietly sinks to the bottom whatever its count was. Words you added by hand count as deliberate, and so does any word at weight 100 or more, which is how an older version marked the words you added. Deliberate words go only after every organic word has already gone. Losing a word loses the word pairs built on it too.
+
+Smaller caps sit alongside it, on the next-word data rather than on the words: 5,000 first words for word pairs, 2,000 two-word contexts, and at most 32 followers remembered for each, all trimmed least-used-first. None of them ask before trimming, and there's no undo. A word you want kept for good is worth adding by hand rather than leaving to be relearned.
+
+## Custom dictionaries
+
+<SettingsPath path="Typing / Suggestions / Custom dictionaries" />
+
+A **Download more** row leads, opening the add-on repositories' dictionaries. Under it, one group per enabled language, each listing the word lists you've imported for it. A row's headline is the filename without its extension, its subtitle is the word count (plus its word pairs and shortcuts, for a list imported from an AOSP dictionary), and it carries two controls: a switch and a trash icon. The switch turns a list off without deleting it (the file is renamed, not removed), and a switched-off row reads "Switched off, still on the device" in place of its word count. That's the cheap way to find out whether a bad import is what's polluting your suggestions. **Import word list** (or **Import another**, once one exists) opens a file picker, where you can select more than one file. **From URL** opens a dialog to pull one down instead. A language with no lists yet still gets its own group and both buttons, ready for a first import. A shortcut from an imported list is offered on the strip as you type its word. A glided word types the shortcut straight away, except when the shortcut is only emoji: some dictionaries pair "mango" with 🥭, and gliding "mango" keeps the word.
+
+A language you've since switched off keeps its group, headed "*language* (language switched off)", so its lists stay reachable rather than sitting on disk with nothing pointing at them. That group has no import buttons, since a list imported there wouldn't be read, but the switches and trash icons still work.
+
+<PhoneFrame side caption="Custom dictionaries, grouped by language, with Import and From URL actions.">
+  <Shot id="reference/settings/dictionary-custom" alt="Custom dictionaries, grouped by language, with Import and From URL actions." />
+</PhoneFrame>
+
+The format, per the screen's own description: one word per line, optionally followed by a space and a frequency number. Lines starting with `#` are ignored. Imported words are never autocorrected away.
+
+These are lists of words to type with. They feed suggestions, autocorrect, glide and the spelling checks, and the [Dictionary tool](/tools/search/#looking-up-definitions) never reads a definition from them. A dictionary of meanings goes in there instead, under [Offline dictionaries](/tools/search/#offline-dictionaries). In the [build with no internet permission](/development/building/#a-build-with-no-internet-permission), **Download more** and **From URL** have nothing to reach, and **Import word list** from a file works as it does anywhere else.
+
+These formats import as they are, with nothing to reformat first:
+
+- **`.combined` word lists**, the source format every AOSP-derived keyboard's dictionary is built from. The header line is recognised and the indented `word=the,f=222` records are read as words and frequencies, `bigram=` and `ngram=` records as word pairs, and `shortcut=` records as shortcuts.
+- **Compiled `.dict` dictionaries**, which is what HeliBoard, LeanType and FUTO download and what comes out of a GApps package. The app unpacks one into an ordinary text list at import, so the word count, the switch, the trash icon and removing a single word all work on it afterwards exactly as they do on a list you wrote yourself. Files built with a `codePointTable` read correctly.
+- **Version 4 dictionaries**, the format AOSP keyboards write on the device (a user history, for one). Each is two files, `NAME.header` and `NAME.body`: select the two together.
+- **Hunspell spelling dictionaries**, the format LibreOffice, Firefox, Chrome and macOS spell-check with, and so the one dictionary nearly every language has. Each is two files, `NAME.aff` (the rules) and `NAME.dic` (the stems): select the two together. The app unfolds them into every word they spell, each stem with all the prefixes and suffixes its rules allow, so a 200,000-stem Bosnian `.dic` imports as about 377,000 words. A LibreOffice `.oxt` or Firefox `.xpi` dictionary is a zip of the same two files and imports as it is. Compound words are not generated. Hunspell has no frequencies, so a stem ranks just above the forms made from it and both rank below every counted word. Past 600,000 words the rarest forms are left out. The app also keeps the `.aff` and `.dic` themselves beside the list, for [Hunspell spell checking](#hunspell-spell-checking).
+- **A `.zip`**, such as a HeliBoard or LeanType backup. The app takes every dictionary out of it and leaves the rest (layouts, blacklists, images) alone.
+
+When the file holds more than words, **Choose what to import** opens first. It lists each dictionary it found, with the language code the file names, and one checkbox for each part the file has: **Words**, **Word pairs** (for next-word predictions) and **Shortcuts** (the long form shows as the first suggestion when you type the short form, the way "omw" offers "on my way"). All start checked. The word pairs and shortcuts stay with the list: its switch turns them off too, and its trash icon deletes them. They do not depend on the **Word pairs** download of the language, or on the setting for Android's dictionary shortcuts.
+
+Frequencies in both are 0 to 255, and are scaled onto the 0 to 10000 range this app's own lists use, so an imported word keeps its rank against the bundled dictionary rather than sinking below all of it.
+
+Only the older 402 revision of version 4 is turned down, with a message that names the version. A `.header` selected without its `.body`, or a `.body` without its `.header`, gets a message that asks for the other file, and so does a `.dic` without its `.aff` or an `.aff` without its `.dic`.
+
+Version 0.5.9 and earlier didn't unpack anything. They copied whatever you picked into the list as it was, so a compiled `.dict` imported back then sat on the device as raw binary and was read as tens of thousands of junk "words". Those junk words could show up as suggestions, and they also [switched glide typing off](/typing/glide-typing/#turning-it-on) for the language. After an update the keyboard repairs such a list by itself the next time it loads your word lists. A `.dict` it can read is unpacked in place, exactly as a fresh import would be: same name, same switch position, with its word pairs and shortcuts beside it. A file it can't read (one half of a version 4 dictionary, or anything else that isn't text) is switched off and reads as zero words, so it can't pollute anything. Delete that row and import the file again, both halves together for version 4.
+
+A local-file import over 32 MiB is turned down before it's even read, with "That file is too large to import." A URL import enforces the same 32 MiB cap mid-download, but every failure there, oversized file or dead link or network error alike, surfaces as "The app cannot download that list. Check the URL and try again." Only `http://` and `https://` URLs are accepted, and anything else is caught before the download starts with its own message, "The app accepts only http:// and https:// links." A successful import reports "The app added N words to `<language>`.", or lists the word pairs and shortcuts as well when there were some. An empty file reports "The app found no words in that file. Make sure that it is a word list." Every successful import or removal signals a running keyboard session to reload.
+
+### Hunspell spell checking
+
+A word list holds words, while a Hunspell dictionary also holds the rules that make new ones. German, Dutch, Hungarian and Finnish join words into compounds on the spot (`Donaudampfschifffahrt`), and no list can hold them all. So when a language has an imported Hunspell dictionary, the keyboard can also ask Hunspell itself, through a small native library:
+
+- A word Hunspell accepts is never autocorrected, and the strip offers no corrections for it, the same as a word in a list.
+- For a word Hunspell rejects, and that no list word starts with, Hunspell's own spellings join the suggestions. One a list knows ranks with the other corrections; one only Hunspell knows (a compound, mostly) ranks below the counted words.
+
+The language's **Dictionaries** section shows a **Hunspell spell checking** row once it has such a dictionary. The library comes in one download of about 4 MB with the [GiellaLT speller](#giellalt-spellers) engine and is not part of every install: where it is missing, the row carries a **Download** banner, and the keyboard spells with the word list alone until it arrives. On an F-Droid install the banner asks you to turn on library downloads under <SettingsPath path="Privacy / Downloads" /> first. Switching the list off under **Custom dictionaries** turns its Hunspell checking off too, and deleting the list deletes the two files.
+
+The [system spell checker](/smart/spell-checker/) asks the same dictionary, so the words Hunspell accepts are not underlined in other apps either, whichever keyboard you type with. GiellaLT spellers and Voikko are used there too.
+
+Only dictionaries imported with this version or later have their `.aff` and `.dic` kept. Import an older one again to use it with Hunspell.
+
+### GiellaLT spellers
+
+For many minority languages there is no Hunspell dictionary worth the name, because a word can take hundreds of forms. [GiellaLT](https://giellalt.github.io/), the language technology group at UiT The Arctic University of Norway, builds finite-state spellers for about 150 of them, North Sámi, Greenlandic and Faroese among them. A speller is one archive that knows every inflected and compound form the language allows. The keyboard checks words with it through [divvunspell](https://github.com/divvun/divvunspell), the engine Divvun's own keyboards use, and it works the same way as Hunspell checking:
+
+- A word the speller accepts is never autocorrected, and the strip offers no corrections for it.
+- For a word it rejects, and that no list word starts with, the speller's spellings join the suggestions, ranked the way Hunspell's are.
+
+A language GiellaLT builds a speller for has a **GiellaLT speller** row in its **Dictionaries** section. Where GiellaLT has made a versioned release, the row has a **Download** button that fetches that exact release from GiellaLT's GitHub and checks it against a fixed SHA-256 before unpacking it. The row gives the download size, the space the speller takes once unpacked and its licence. These are the ones it downloads:
+
+| Language | Release | Download | On the phone | Licence |
+| --- | --- | --- | --- | --- |
+| North Sámi | 4.5.2 | 10.6 MB | 79 MB | GPL-3.0 |
+| South Sámi | 4.7.0 | 2.8 MB | 25 MB | GPL-3.0 |
+| Lule Sámi | 4.5.1 | 7.9 MB | 87 MB | GPL-3.0 |
+| Inari Sámi | 1.2.1 | 6.6 MB | 62 MB | GPL-3.0 |
+| Skolt Sámi | 1.0.2 | 14.6 MB | 107 MB | LGPL-3.0 |
+| Greenlandic | 1.0.3 | 11.8 MB | 94 MB | GPL-3.0 |
+| Faroese | 1.3.1 | 4.4 MB | 34 MB | GPL-3.0 |
+| Livvi Karelian | 0.1.4 (pre-release) | 1.1 MB | 9 MB | LGPL-3.0 |
+| Kven | 0.2.1 (pre-release) | 2.6 MB | 28 MB | LGPL-3.0 |
+| Veps | 0.1.2 (pre-release) | 0.2 MB | 3 MB | LGPL-3.0 |
+
+Every other language GiellaLT builds for has only nightly builds, which are replaced on every change and so cannot be pinned. Its row has **Import** instead, and so do the rows above. Import takes a `.bhfst` speller, an older `.zhfst` one, or the whole `.pkt.tar.zst` package from a GiellaLT release page (`github.com/giellalt/lang-<code>/releases`, the `noarch-mobile` file). The app recognises the file by its contents, not its name, unpacks it if needed, and installs it only if it opens; a speller that was already there stays until the new one has. "That file is not a speller" means it is none of the three; "That speller would not open" means it is damaged or made for a newer divvunspell.
+
+The library is part of the same download as Hunspell's, about 4 MB, and the row carries the same **Download** banner until it is on the phone; on an F-Droid install, turn on library downloads under <SettingsPath path="Privacy / Downloads" /> first. A language that has both an imported Hunspell dictionary and a speller uses both: a word either accepts stands, and their spellings take turns on the strip. To stop using a speller, delete it from the row or swipe the row. The keyboard picks up a new or deleted speller straight away.
+
+The spellers are GiellaLT's work and stay under their own licences, mostly GPL-3.0 or LGPL-3.0; the app only downloads them. Irish has a versioned GiellaLT release too, but its repository states no licence yet, so it is offered for import only.
+
+### Voikko (Finnish)
+
+Finnish joins words into compounds and inflects each one in fifteen cases, with possessive endings and particles like *-kin* on top, so `kahvinkeittimessäkin` ("in the coffee maker, too") is an ordinary word that no list will ever hold. [Voikko](https://voikko.puimula.org/), the Finnish spell checker LibreOffice and Firefox use, describes the language's morphology rather than listing its words, and the keyboard checks Finnish with it:
+
+- A word Voikko accepts is never autocorrected, and the strip offers no corrections for it. That covers compounds and inflected forms (`taloissammekin`, `ylioppilastutkintolautakunta`), and capitalisation: `Helsingissä` stands, `helsingissä` does not.
+- For a word it rejects, and that no list word starts with, Voikko's spellings join the suggestions, ranked the way Hunspell's are: `kirajstossakin` gets `kirjastossakin`, `paiva` gets `päivä`.
+
+Finnish has a **Voikko spell checking** row in its **Dictionaries** section. **Download** fetches the Finnish dictionary (voikko-fi 2.6, the standard vocabulary), a 1.6 MB download that takes 4 MB on the phone, and checks it against a fixed SHA-256 before installing it. **Import** takes a Voikko dictionary you built yourself, as a zip with a `5/mor-standard` folder (or another `mor-` variant) inside; it is installed only if it loads, and the dictionary that was there stays until then. "That file is not a Voikko dictionary" means the zip has no such folder; "That dictionary would not load" means it is damaged or made for a newer Voikko.
+
+While Finnish has a Voikko dictionary, Voikko checks it in place of an imported Finnish Hunspell dictionary; the Hunspell row says so, and Hunspell takes over again once the Voikko dictionary is deleted. A GiellaLT Finnish speller, if you imported one, still works beside Voikko. The library is part of the same spelling download as Hunspell's, about 4.5 MB in all, with the same **Download** banner; on an F-Droid install, turn on library downloads under <SettingsPath path="Privacy / Downloads" /> first. The offline build has no Voikko library at all, so the row says so and Finnish uses the word lists and Hunspell there. To stop using Voikko, delete the dictionary from the row or swipe the row; the keyboard picks up the change straight away.
+
+The library is libvoikko (MPL 1.1, GPL 2 or LGPL 2.1, at your choice) and the dictionary is voikko-fi (GPL 2 or later). The app never carries either in its APK: the library is downloaded on demand, and the dictionary comes from the WM Keyboard data repository, next to the voikko-fi source release it is built from.
+
+Lists are additive, so several can sit under one language, and for English and Bangla they stack on top of the bundled dictionary rather than replacing it. That's a different mechanism from the downloadable wordlists reached from a language's own Dictionary section, which *do* replace the built-in English or Bangla list. See [Downloadable dictionaries](/languages/dictionaries/) for that pipeline, its size tiers, and the full list of every available wordlist.
+
+## Suggestion blacklist
+
+<SettingsPath path="Typing / Suggestions / Suggestion blacklist" />
+
+Words the keyboard must never suggest or autocorrect to, listed alphabetically with a trash icon per row. **Add word** opens the same single-field dialog shape as the personal dictionary; whatever you type is stored trimmed and lowercased, so capitalization and stray spaces don't create duplicate entries. The list is empty by default, and nothing is blacklisted until you add something yourself. Once it has entries, a **Clear the blacklist** row appears above them and empties the lot behind a confirmation. Clearing only unblocks the words; nothing you've taught the keyboard is touched. Words also arrive here from the keyboard: **Never suggest** on a held suggestion, and **Delete** on a word that is still in a read-only word list.
+
+The dialog's **Pattern (regular expression)** switch adds a pattern instead of a word, also written as `/lo+l/` between slashes. A pattern hides every word it matches from start to end, ignoring case, and its row reads **Pattern**. A pattern the keyboard would refuse (bad syntax, over 200 characters, a backreference, a group repeated inside a repeat, too slow or too big to check, or matching every word) turns **Add** off with the reason under the field.
+
+**Import from a file** and **Export to a file** move the list as a plain-text file, one entry per line, `#` for comments, and ` @en` at the end of a line for an entry blocked in one language. Import adds and never removes, drops repeats, and leaves out refused patterns; a message counts all three. Export appears once the list has entries. See [Suggestion blacklist](/smart/blacklist/#patterns) for the pattern rules and the file format.
+
+<PhoneFrame caption="The Suggestion blacklist editor, empty until you add a word.">
+  <Shot id="reference/settings/dictionary-blacklist" alt="The Suggestion blacklist editor, empty until you add a word." />
+</PhoneFrame>
+
+Before you add anything, the screen reads "No words in this list yet. Add a word above." Back on the Typing screen, the nav row's subtitle changes with the list: "Words to never suggest or autocorrect to" while empty, or "N words never suggested" once it has entries. See [Suggestion blacklist](/smart/blacklist/) for exactly which suggestion paths it filters and how it interacts with the personal dictionary.
+
+## Emoji keywords
+
+<SettingsPath path="Emoji / Emoji panel / Emoji keywords" />
+
+<PhoneFrame side caption="Emoji keywords: the Downloads toggle, a bundled-catalog row, and an imported pack for one language.">
+  <Shot id="reference/settings/dictionary-emoji-keywords" alt="Emoji keywords: the Downloads toggle, a bundled-catalog row, and an imported pack for one language." />
+</PhoneFrame>
+
+The densest of the four screens. A **Downloads** group sits up top, holding the **Download automatically** toggle and a **Download more** row into the add-on repositories' keyword packs. Under it, one group per language, each holding up to two kinds of row.
+
+**Download automatically** (<SettingsPath path="Emoji / Emoji panel / Emoji keywords / Downloads" />) defaults to **on**, so turning a language on fetches its keywords in the background, around 100 KB, once. Off leaves the per-language Download buttons below as the only way to get them.
+
+Each language group can carry a bundled-catalog row (only shown for the 126 languages the [wmkeyboard-data](https://github.com/wasi-master/wmkeyboard-data) repo covers) and any number of user-imported packs below it:
+
+- **Bundled catalog row**: reads "N emoji, size to download" before you download it (for example "3,943 emoji, 74 KB to download"), "Waiting…" while it's queued, then a progress bar and a Cancel button while it transfers, then "N emoji, size" plus a delete icon once it's there. A failure leaves an error message and a Retry button.
+- **Imported packs**: one row per file, headline the filename minus extension, subtitle "N emoji", trash to remove. **Import pack**/**Import another** and **From URL** buttons work exactly as they do on Custom dictionaries.
+
+A language's group appears here if it's currently enabled, has a downloaded catalog, or has an imported pack. So you can still delete a pack for a language you've since turned off.
+
+The import format is a tab-separated file: one emoji per line, then its comma-separated keywords, then optionally another tab and a display name. Lines starting with `"# "` are ignored. A bare `#` isn't a comment here, since it starts the keycap row. The repo's own JSON dictionaries import as-is too. The size cap is 8 MiB, smaller than Custom dictionaries' 32 MiB, and it's enforced the same way for local files and URL downloads. Once the download starts, every failure collapses onto one code path, so a dead link or a network error reports the same "That file is too large to import." as an oversized file. A URL with the wrong scheme is the exception, since it never gets that far. A successful import reports "The app added keywords for N emoji to `<language>`." An empty file reports "The app found no emoji in that file. Make sure that it is a keyword pack."
+
+See [Emoji search in your language](/emoji/customization/#emoji-search-in-your-language) for why 126 languages, what auto-download does in practice, and how a pack changes what you see while typing.
+
+## Details & edge cases
+
+- **Custom dictionaries truncates malformed lines silently rather than skipping them.** The parser splits each line on its *last* space. If that trailing token isn't a number the frequency defaults to 1, but the line is still cut at that last space. A real multi-word phrase, or any word with a trailing non-numeric token, loses everything after the final space instead of importing as written. Check a hand-written list for stray trailing words before you import it.
+- **Emoji-pack URL imports report the wrong error more often than not.** Custom dictionaries tells a too-large file apart from a failed download. The emoji-pack importer doesn't. A dead link, a network error and an oversized file all show "That file is too large to import." The one failure it names correctly is a URL that isn't `http://` or `https://`, which is caught before the download and says so.
+- **The two import screens share a shape but not their limits.** Custom dictionaries caps at 32 MiB, Emoji keywords at 8 MiB. Both accept only `http://`/`https://` URLs, and both stack multiple lists per language rather than replacing what's there.
+- **None of these four screens are gated by build.** Every build shows identical dictionary, blacklist and emoji-keyword screens.
+- **Three separate stores, easy to conflate.** The personal dictionary is what you've typed. Custom dictionaries are lists you import. The blacklist is what to withhold. A word can sit in more than one at once, and the blacklist always wins as a candidate, whatever is learned or imported.
+
+## Related pages
+
+- [Personal dictionary](/smart/personal-dictionary/): learning weights, incognito interaction, and clearing everything at once.
+- [Suggestion blacklist](/smart/blacklist/): every suggestion path it filters and how it interacts with autocorrect.
+- [Suggestions & prediction](/smart/suggestions/): how completions, corrections and next-word prediction fit together.
+- [Downloadable dictionaries](/languages/dictionaries/): the other word-list mechanism, reached via Languages, with size tiers and the full wordlist table.
+- [Emoji customization](/emoji/customization/): the conceptual explanation behind emoji keyword packs.
+- [Backup & restore](/privacy/backup/): the Dictionary section of a manual export, off by default, and Android-backup opt-in.

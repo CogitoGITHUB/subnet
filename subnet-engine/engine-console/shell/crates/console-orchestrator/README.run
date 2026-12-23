@@ -1,0 +1,156 @@
+title start
+kind: default
+The console orchestrator
+title end
+
+paragraph start
+name: paragraph-orchestrator
+One package that runs and coordinates the console's agents: their sessions,
+their tasks, the messages between them and the policy that decides what each
+one may do. plan.run at the package root is the design - which features come
+from which upstream system and in what order they are built - and this page
+says what the code already does.
+paragraph end
+
+chapter start
+name: chapter-orchestrator-what-is-here
+title start
+name: title-orchestrator-what-is-here
+What is here
+title end
+
+table start
+name: table-orchestrator-files
+caption: The skeleton, one file per job
+column: file text
+column: what it does text
+header start
+cell: file
+cell: what it does
+header end
+row start
+cell: plan.run
+cell: The design: the harvest from each upstream system, milestones and the store.
+row end
+row start
+cell: src/contract.rs
+cell: The four elements, agent, task, session and state, each written as JSON with a fixed key order.
+row end
+row start
+cell: src/bus.rs
+cell: The bus: agents register under a handle, send each other messages and read their inbox.
+row end
+row start
+cell: src/ledger.rs
+cell: The append-only history: sent, delivered, read and replied are separate facts, and the waiting-for-you queue is what has not been read.
+row end
+row start
+cell: src/loop.rs
+cell: A loop: a round of work repeated until it says it is done or its round cap stops it, with the reason kept.
+row end
+row start
+cell: src/approval.rs
+cell: The approval queue: a dangerous action waits until a person allows or denies it, once, and the answer survives a restart.
+row end
+row start
+cell: src/audit.rs
+cell: The audit log: one entry per action, each naming the entry before it, so a removed entry breaks the chain.
+row end
+row start
+cell: src/backend.rs
+cell: How one harness starts: its command and whether a prompt is an argument or arrives on standard input, kept as data.
+row end
+row start
+cell: src/kill.rs
+cell: The kill switch: one file that stops every agent at once, readable even when the store is not.
+row end
+row start
+cell: src/store.rs
+cell: The one Store trait, with SurrealDB embedded (SurrealKV) as the real store and a JSON file store kept for tests and CONSOLE_ORCHESTRATOR_STORE=file. Nothing outside this file may speak SurrealQL.
+row end
+row start
+cell: src/supervisor.rs
+cell: The one place an agent process starts and stops: spawn records its pid and logs, stop kills it, status says what is alive, and the kill switch stops both.
+row end
+row start
+cell: src/harness.rs
+cell: One real turn of a harness backend: start it, feed it the prompt, read its output and keep the turn.
+row end
+row start
+cell: src/spend.rs
+cell: Budgets with a cap, and routing: which backend a role goes to.
+row end
+row start
+cell: src/policy.rs
+cell: What an agent may do: listed tools are allowed or asked, anything unknown is denied.
+row end
+row start
+cell: src/state_root.rs
+cell: The one folder all state lives in, under the data home.
+row end
+row start
+cell: src/mcp.rs
+cell: The MCP tool names this package answers, mirrored from runfile's orchestration tools.
+row end
+row start
+cell: src/cli.rs
+cell: The words: agent, task, session, policy, mcp, store.
+row end
+row start
+cell: src/main.rs
+cell: The binary, wiring the words to cli::run.
+row end
+table end
+chapter end
+
+chapter start
+name: chapter-orchestrator-use
+title start
+name: title-orchestrator-use
+Using it
+title end
+
+code start
+name: code-orchestrator-commands
+language: text
+console-orchestrator store path    the one folder state lives in
+console-orchestrator agent register w1 --kind worker --session main
+console-orchestrator agent list    the agents on the bus
+console-orchestrator backend define opencode "opencode run" arg   how a harness starts
+console-orchestrator route set default opencode   which backend a role goes to
+console-orchestrator agent spawn w1 --session main --route default --prompt "fix the test"   start it in the background
+console-orchestrator agent status   what is alive, and reaping the ones that exited
+console-orchestrator agent logs w1   where its output went
+console-orchestrator agent stop w1   stop it
+console-orchestrator harness run opencode "explain store.rs"   one real turn, kept
+console-orchestrator harness turns   the turns kept
+console-orchestrator budget open day 100000   a cap for the day
+console-orchestrator budget charge day 2500   spend some of it, printing what is left
+console-orchestrator budget left day   what is left
+console-orchestrator send w1 w2 hello   one message from w1 to w2
+console-orchestrator inbox w2     the messages waiting for w2
+console-orchestrator ledger waiting w2   what w2 still has not read
+console-orchestrator ledger read w1:1    record that a message was read
+console-orchestrator ledger reply w1:1 got it   answer it, as its own fact
+console-orchestrator ledger list  every fact, oldest first
+console-orchestrator loop start build 10   a loop of at most ten rounds
+console-orchestrator loop next build    prints run or stop for the next round
+console-orchestrator approval request w1 "rm -rf build" --reason stale   ask before acting
+console-orchestrator approval list   what still waits for a person
+console-orchestrator approval allow 1 --by person   answer it, once
+console-orchestrator approval deny 2    or refuse it
+console-orchestrator audit add decision person "allowed 1"   write one entry
+console-orchestrator audit check    whether the chain has a gap
+console-orchestrator kill set "stop everything"   stop every agent at once
+console-orchestrator kill clear    let them run again
+console-orchestrator policy rm     what a tool request decides: allow, ask or deny
+console-orchestrator mcp tools     the MCP tool names it answers
+code end
+
+paragraph start
+name: paragraph-orchestrator-not-done
+What is not done yet is the library half of plan.run's N9: AutoAgents and
+the selected adk-rust crates are not dependencies. runfile is already
+linked as the library that owns the JSON shape.
+paragraph end
+chapter end

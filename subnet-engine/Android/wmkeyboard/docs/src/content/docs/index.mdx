@@ -1,0 +1,155 @@
+---
+title: "WM Keyboard"
+description: "A modern, privacy-first Android keyboard: offline intelligence, 1,556 languages, themes, tools and an addon ecosystem."
+template: splash
+editUrl: false
+lastUpdated: false
+hero:
+  title: 'Type anything. <span class="wm-gradient-text">Share nothing.</span>'
+  tagline: A privacy-first Android keyboard for 1,556 languages, with offline prediction, a full tool belt, themes, addons and Python plugins.
+  actions:
+    - text: Install
+      link: /start/installation/
+      icon: download
+      attrs:
+        data-wm-install: true
+        aria-haspopup: dialog
+    - text: Take the tour
+      link: /start/tour/
+      icon: rocket
+      variant: minimal
+    - text: GitHub
+      link: https://github.com/wasi-master/wmkeyboard
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { LinkButton } from 'starlight-theme-black/components';
+import FeatureRow from '@components/FeatureRow.astro';
+import GestureDemo from '@components/GestureDemo.astro';
+import LayoutExplorer from '@components/LayoutExplorer.astro';
+import PhoneFrame from '@components/PhoneFrame.astro';
+import bengali from '@assets/layouts/bn_jatiya.wmlayout.json';
+import Shot from '@components/Shot.astro';
+
+<p class="wm-kicker">The short version</p>
+
+## Why WM Keyboard
+
+<CardGrid>
+	<Card title="Offline first" icon="padlock">
+		Dictionaries, prediction, autocorrect, transliteration and emoji search all run on
+		device. No telemetry, no cloud round-trips. The network is opt-in, one tool at a time.
+	</Card>
+	<Card title="1,556 languages" icon="translate">
+		You start in the languages your phone is already set to. Avro-style Bangla phonetic
+		typing, CJK input and downloadable dictionaries for 330+ languages are all here, plus
+		musical notation, braille chording and Morse.
+	</Card>
+	<Card title="A real tool belt" icon="setting">
+		Clipboard manager, translator, OCR & QR scanner, voice typing (online and offline
+		Whisper), handwriting, GIFs & stickers, calculator, media controls, even an
+		on-device LLM.
+	</Card>
+	<Card title="Yours to shape" icon="puzzle">
+		Material You themes with a full editor, icon packs, addon repositories you can
+		self-host, and sandboxed Python plugins that add new tools to the keyboard.
+	</Card>
+</CardGrid>
+
+<FeatureRow kicker="Glide typing" title="Slide to type" href="/typing/gestures/" linkText="All the gestures">
+	<Fragment slot="media"><GestureDemo type="glide" /></Fragment>
+	Trace a path over the letters and lift your finger. The glide engine runs on the
+	same dictionaries as prediction, so it works in every language, Bangla included.
+	Cursor swipes, long-press popups and spacebar gestures ride along.
+</FeatureRow>
+
+<FeatureRow kicker="Voice typing" title="Speech that stays on the phone" href="/tools/whisper/" linkText="Set up Whisper" flip>
+	<Fragment slot="media">
+		<PhoneFrame caption="The Whisper model catalog">
+			<Shot id="tools/whisper-catalog" alt="The Whisper model catalog inside WM Keyboard settings" />
+		</PhoneFrame>
+	</Fragment>
+	Dictate with Whisper running entirely on device. Pick from 29 models, tiny ones
+	for older phones up to big multilingual ones, and nothing you say leaves the
+	device. There is a lighter online engine too, if you want it.
+</FeatureRow>
+
+<FeatureRow kicker="Languages" title="1,556 languages, one keyboard" href="/languages/overview/" linkText="Browse the languages">
+	<Fragment slot="media"><LayoutExplorer layout={bengali} /></Fragment>
+	This is the Bangla National (Jatiya) layout, rendered live from the same key
+	data the app ships. Hover any key to peek at its long-press alternates, or tap
+	shift for the second layer. Avro phonetic typing, custom layouts and per-field
+	language detection are all part of the same system.
+</FeatureRow>
+
+<FeatureRow kicker="Privacy" title="Private by construction" href="/privacy/overview/" linkText="Read the privacy tour" flip>
+	<Fragment slot="media">
+		<PhoneFrame caption="On-device learning, under your control">
+			<Shot id="privacy/on-device-learning-toggles" alt="The on-device learning toggles in settings" />
+		</PhoneFrame>
+	</Fragment>
+	Prediction, autocorrect and learning all happen offline. Every tool that touches
+	the network says so up front and stays off until you switch it on. Learned words
+	can be inspected, exported or cleared at any time.
+</FeatureRow>
+
+<p class="wm-kicker">Pick a door</p>
+
+## Jump in
+
+<CardGrid>
+	<LinkCard
+		title="Install & set up"
+		description="Get the APK, enable the keyboard, and pick your languages."
+		href="/start/installation/"
+	/>
+	<LinkCard
+		title="A two-minute tour"
+		description="The strip, the toolbar and the panels, in the order you'll meet them."
+		href="/start/tour/"
+	/>
+	<LinkCard
+		title="Languages & layouts"
+		description="Add languages, switch between them, and edit or build your own layout."
+		href="/languages/overview/"
+	/>
+	<LinkCard
+		title="The tool belt"
+		description="Clipboard, translate, voice, OCR, handwriting and the rest of the panels."
+		href="/tools/overview/"
+	/>
+	<LinkCard
+		title="Suggestions & autocorrect"
+		description="Tune prediction, autocorrect confidence, smart chips and your personal dictionary."
+		href="/smart/suggestions/"
+	/>
+	<LinkCard
+		title="Themes & appearance"
+		description="Material You themes, the theme editor, fonts, icon packs and backgrounds."
+		href="/themes/overview/"
+	/>
+	<LinkCard
+		title="Privacy at a glance"
+		description="What stays on device, what the network is used for, and how to turn it off."
+		href="/privacy/overview/"
+	/>
+	<LinkCard
+		title="Every setting, explained"
+		description="The reference section documents every screen, toggle and slider."
+		href="/reference/settings/"
+	/>
+</CardGrid>
+
+<div class="wm-cta not-content">
+	<p class="wm-cta-kicker">Free and open source</p>
+	<h2>Get WM Keyboard</h2>
+	<p>No ads, no tracking, MIT licensed. Get it from Google Play, F-Droid or GitHub and make it yours.</p>
+	<div class="wm-cta-actions">
+		<LinkButton href="/start/installation/" icon="right-arrow">Install guide</LinkButton>
+		<LinkButton href="https://play.google.com/store/apps/details?id=com.wasimaster.wmkeyboard" variant="secondary" icon="external">Google Play</LinkButton>
+		<LinkButton href="https://github.com/wasi-master/wmkeyboard/releases" variant="secondary" icon="external">Latest release</LinkButton>
+	</div>
+	<p class="wm-cta-note">Writing about WM Keyboard? Logos, screenshots and copy are in the <a href="/media-kit/">media kit</a>.</p>
+</div>

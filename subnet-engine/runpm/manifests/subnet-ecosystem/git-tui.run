@@ -1,0 +1,45 @@
+title start
+kind: package
+git-tui
+title end
+
+summary start
+Build and install git-tui independently from /subnet-engine/.
+summary end
+
+description start
+Independent SubNet Ecosystem package: git-tui.
+description end
+
+identity start
+  version 0.1.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console
+origin end
+
+forge start
+  stage start
+  git tui
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path git/git-tui/Cargo.toml
+  stage end
+forge end
+
+deliver start
+  target/release/git-tui
+    -> bin/git-tui
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package.
+notes end

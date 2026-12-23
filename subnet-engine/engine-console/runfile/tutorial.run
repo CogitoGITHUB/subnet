@@ -1,0 +1,169 @@
+title start
+kind: plan
+tags: tutorial runfile editor learning
+The tutorial system
+title end
+
+chapter start
+title start
+Goal
+title end
+paragraph start
+One tutorial for the whole ecosystem, written as .run pages, read in the
+terminal by the editor and in the web by the website. Nothing lives outside
+the files: every lesson, every answer and every stage is a block in a page,
+and the index database is only a derived view of them.
+paragraph end
+chapter end
+
+chapter start
+title start
+What runfile already does
+title end
+paragraph start
+Pages of nested blocks, with page types (default, note, journal, todo,
+decision, plan, module, research, book, package, track).
+paragraph end
+paragraph start
+Contracts per file type: questions for a person or an AI, and rules the
+checker proves on its own. An answer block sits inside the block it judges,
+names the contract and repeats the question, so a changed question is
+noticed. The tooling already exists: fill, contracts (--all) and
+view --contracts.
+paragraph end
+paragraph start
+Track pages: a title, a goal and ordered references. Staged learning on top:
+walk (the current step, with done, skip, back, pause, resume and level),
+progress, overview --level, due, alerts --notify, history, week and chain.
+paragraph end
+paragraph start
+The index database (.runfile/index.db) holds blocks, names and marks, and
+answers queries for links, backlinks, broken links, names, resolve, embed,
+rules, facts, cards, practice and coverage.
+paragraph end
+chapter end
+
+chapter start
+title start
+What the editor already does
+title end
+paragraph start
+The editor is the terminal interface for .run pages: it opens a page as
+blocks or a plain file as text, journals every edit, keeps checkpoints and
+an undo tree, and offers tabs, splits, floats, pins, the finder, the
+explorer and the gutter. The same commands work without the screen over the
+CLI, an edit session can read commands from stdin, and an MCP server lets
+agents drive it with an audit of what changed and who changed it.
+paragraph end
+paragraph start
+So the tutorial needs no new terminal interface: the editor is it.
+paragraph end
+chapter end
+
+chapter start
+title start
+What is missing
+title end
+paragraph start
+Gating: nothing hides future stages. The map, the website and the file
+manager show everything at once; only the current stage should be visible
+until it is finished.
+paragraph end
+paragraph start
+Generation: nothing builds a tutorial from the pages we already have. The
+order has to be written by hand today.
+paragraph end
+paragraph start
+A stage view: walk reports the current step, but nothing opens the page of
+that step for you.
+paragraph end
+paragraph start
+A check: no command answers "is this stage finished?" from its contracts
+and its rules together.
+paragraph end
+chapter end
+
+chapter start
+title start
+The shape of a lesson
+title end
+code start
+language: text
+lesson page
+  title: what it teaches
+  contract block: one exercise question, answered when done
+  rule contract: a fact about the machine (file exists, package
+               installed, style active)
+  answer block: the learner's answer, or the result of a command
+  links: the pages it needs, the next stage
+code end
+chapter end
+
+chapter start
+title start
+Stages and unlocking
+title end
+paragraph start
+A stage declares requires: (what must be granted) and grants: (what it
+unlocks). Access is the transitive closure from the principal page: a stage
+is visible only when a finished stage grants it. Marks are already indexed,
+so the unlock graph is one query on the database.
+paragraph end
+paragraph start
+The chain can branch: one introduction may grant three chapters, and a
+capstone may require all of them.
+paragraph end
+chapter end
+
+chapter start
+title start
+Commands to add
+title end
+code start
+language: text
+runfile tutorial FOLDER     generate the master track and layout from the pages
+runfile walk FILE --show    open the current stage page in the editor
+runfile walk FILE --check   run its rules and list its open contract questions
+runfile walk FILE --grant   mark it done and reveal what it grants
+code end
+chapter end
+
+chapter start
+title start
+The three views
+title end
+paragraph start
+Terminal: the editor opens the stage page. Website: the same page is a card
+in the map, and the terminal panel runs the same command. File manager: only
+granted pages are listed. All three read the same files and the same walk
+state.
+paragraph end
+chapter end
+
+chapter start
+title start
+Where things live
+title end
+code start
+language: text
+console/runfile/tutorial.run    this page
+tutorial/                      the tutorial world at the subnet root, one
+                               folder per chapter
+tutorial/index.run             the principal page, the only one visible at
+                               the start
+tutorial/progress/             the answers and the stage marks
+.runfile/index.db              derived: never edited by hand
+code end
+chapter end
+
+chapter start
+title start
+Open questions
+title end
+paragraph start
+Is a stage done when walk says done, or automatically when its contracts
+are answered and its rules hold? One master track with chapters, or one
+track per chapter chained with chain? Does the tutorial start generated
+from the existing files, or hand-written first?
+paragraph end
+chapter end

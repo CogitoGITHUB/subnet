@@ -1,0 +1,49 @@
+title start
+kind: package
+runpm
+title end
+
+summary start
+Build and install runpm from the console workspace.
+summary end
+
+description start
+The package manager's TUI and command line, built from the console tree now
+that it lives there. It is kept as its own package because runpm installs
+packages: something has to exist before any package can be applied.
+description end
+
+identity start
+  version 0.1.3
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console
+origin end
+
+forge start
+  stage start
+  package manager TUI
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path console/Cargo.toml
+      --bin runpm
+  stage end
+forge end
+
+deliver start
+  target/release/runpm
+    -> bin/runpm
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One app per SubNet Ecosystem package. The source is in the console workspace
+(engine-console/shell/crates/runpm); this package only delivers the bootstrap tool.
+notes end

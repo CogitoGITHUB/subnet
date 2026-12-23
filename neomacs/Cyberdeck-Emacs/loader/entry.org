@@ -1,0 +1,400 @@
+* Loader — entry
+Module of the Cyberdeck-Emacs loader. No :EMACS_MECHANISM: tags here: this directory is outside the discovery root and never loads as units. Tangled together with the other modules, in listed order, into a single cyberdeck-emacs.el.
+
+** Entry — reload, current-buffer, preview
+#+begin_src emacs-lisp
+(defun cyberdeck-emacs-reload (&optional force)
+  "Reload every Org file.
+Unchanged units load from their compiled .elc; changed units
+recompile.  With FORCE (prefix argument) recompile everything."
+  (interactive "P")
+  (cyberdeck-emacs-compile-directory nil force))
+
+(defun cyberdeck-emacs-reload-current-buffer ()
+  "Compile (downloading first if needed) the current Org file."
+  (interactive)
+  (let ((remote-file-plist
+         (cyberdeck-emacs-file-remote
+          (buffer-file-name (current-buffer)))))
+    (when remote-file-plist
+      (cyberdeck-emacs-pull-remote-file remote-file-plist)
+      (let ((cyberdeck-emacs-compiling-remote t))
+        (cyberdeck-emacs-compile-file
+         (cyberdeck-emacs-remote-plist-to-org-file remote-file-plist)))))
+  (cyberdeck-emacs-compile-file (buffer-file-name (current-buffer))))
+
+(defun cyberdeck-emacs-preview ()
+  "Show what the current buffer would expand to, without evaluating it."
+  (interactive)
+  (let* ((buffer (get-buffer-create "*cyberdeck-emacs preview*"))
+         (_ (display-buffer buffer))
+         (cyberdeck-emacs-wrap-statements-in-condition nil)
+         (file (buffer-file-name (current-buffer)))
+         (cyberdeck-emacs-packages nil)
+         (loose-forms (cyberdeck-emacs-concatenate-source-blocks file))
+         (output (concat (mapconcat #'identity loose-forms "\n") "\n"
+                         (cyberdeck-emacs-build-packages file))))
+    (with-current-buffer buffer
+      (emacs-lisp-mode) (read-only-mode 1)
+      (let ((inhibit-read-only t))
+        (erase-buffer) (insert output)
+        (goto-char (point-min))))))
+
+(define-minor-mode cyberdeck-emacs-preview-mode
+  "Keep the *cyberdeck-emacs preview* buffer in sync on save."
+  :lighter " cyberdeck-emacs-preview"
+  (if cyberdeck-emacs-preview-mode
+      (add-hook 'after-save-hook #'cyberdeck-emacs-preview nil t)
+    (remove-hook 'after-save-hook #'cyberdeck-emacs-preview t)))
+
+#+end_src
+
+** Boot — mode prompt
+#+begin_src emacs-lisp
+(defcustom cyberdeck-emacs-boot-mode 'staged
+  "Boot mode: `staged' or `full'.  Default staged: S0 and S1 load at
+boot (everything needed), S2 units load on first use via autoloads.
+`full' additionally runs S2 as a third pipeline at boot.  No prompt:
+S2 stays deferred until first use unless customized."
+  :type '(choice (const full) (const staged)) :group 'cyberdeck-emacs)
+
+(defvar cyberdeck-emacs--boot-ignore-stages nil
+  "Obsolete: always nil.  Stages run on every boot; mode only decides S2.")
+
+(defvar cyberdeck-emacs--boot-mode-current nil
+  "Boot mode for this boot: `staged' or `full'.  Set once by
+`cyberdeck-emacs--prompt-boot-mode'.  Never persisted.")
+
+(defun cyberdeck-emacs--prompt-boot-mode ()
+  "Record this boot's mode without asking: staged unless customized.
+Returns the mode and records it in
+`cyberdeck-emacs--boot-mode-current'.  Stages run on every boot; mode
+only decides S2 (pipelined vs deferred).  Rescan via M-x
+`cyberdeck-emacs-stage-rescan', which then runs staged."
+  (message "AIU Cyberdeck: staged boot…")
+  (redisplay t)
+  (when (getenv "CYBERDECK_RESTART")
+    (setenv "CYBERDECK_RESTART" nil))
+  (let ((mode (if (eq cyberdeck-emacs-boot-mode 'full) 'full 'staged)))
+    (setq cyberdeck-emacs--boot-mode-current mode)
+    mode))
+
+(with-eval-after-load 'restart-emacs
+  (advice-add 'restart-emacs :before
+              (lambda (&rest _)
+                (setenv "CYBERDECK_RESTART" "1"))))
+#+end_src
+
+
+** Entry — boot
+Progress goes to *Messages* and the dashboard header; the dashboard
+opens at the end, with or without file arguments.
+#+begin_src emacs-lisp
+ (defvar fatal nil "Non-nil when boot throws an error.")
+
+ (defvar cyberdeck-emacs--boot-t0 nil "Boot start time for dashboard.")
+
+ (defcustom cyberdeck-emacs-allow-stale-loader nil
+  "Non-nil lets `cyberdeck-emacs-boot' run on a stale loader artifact.
+Default nil refuses loudly: a failed or skipped re-tangle must never
+boot stale code silently.  Set temporarily only to recover from a
+broken module."
+  :type 'boolean :group 'cyberdeck-emacs)
+
+(defun cyberdeck-emacs--refuse-stale-loader ()
+  "Signal unless the running artifact is newer than every module.
+Catches failed or skipped re-tangles: booting stale loader code
+silently is worse than not booting.  Honors
+`cyberdeck-emacs-allow-stale-loader'.  Never throws otherwise."
+  (let ((mods (if (and (boundp 'my/loader-modules)
+                       (fboundp 'my/loader-module-dir))
+                  (mapcar (lambda (m)
+                            (expand-file-name (concat m ".org")
+                                              (my/loader-module-dir)))
+                          my/loader-modules)
+                (let ((d (and (fboundp 'my/loader-module-dir)
+                              (my/loader-module-dir))))
+                  (and d (file-directory-p d)
+                       (directory-files-recursively d "\\.org\\'")))))
+        (el (locate-user-emacs-file "cyberdeck-emacs.el")))
+    (when (and mods (file-exists-p el))
+      (let ((mt (float-time (nth 5 (file-attributes el)))))
+        (dolist (m mods)
+          (when (and (file-exists-p m)
+                     (> (float-time (nth 5 (file-attributes m))) mt))
+            (if cyberdeck-emacs-allow-stale-loader
+                (message "cyberdeck-emacs: STALE loader artifact allowed by opt-out (%s newer)"
+                         (file-name-nondirectory m))
+              (signal 'error (list (format "cyberdeck-emacs: refusing boot on stale loader: %s is newer than the artifact (re-tangle failed or skipped); fix it or set cyberdeck-emacs-allow-stale-loader" (file-name-nondirectory m)))))))))))
+
+(defun cyberdeck-emacs-boot ()
+   "Compile every Org file, with progress in *Messages* and the
+ dashboard header line, structured error tracking, an idle sweep to
+ surface deferred-load errors early, and (optionally) an automatic
+ version freeze if the boot was clean. The dashboard opens at the end,
+ whether or not files were passed on the command line."
+   (interactive)
+   (let ((cyberdeck-emacs--booting t)
+         (boot-t0 (float-time)))
+     (setq cyberdeck-emacs--boot-t0 boot-t0)
+     (setq fatal nil)
+    (setq cyberdeck-emacs--progress-state nil)
+    (setq cyberdeck-emacs--dashboard-progress-opened nil)
+    (cyberdeck-emacs-errors-clear-boot-state)
+    (when cyberdeck-emacs-mode-line-indicator
+      (cyberdeck-emacs-doctor-indicator-mode 1))
+    (cyberdeck-emacs--prompt-boot-mode)
+    (cyberdeck-emacs--refuse-stale-loader)
+    (message "AIU Cyberdeck: reading modules/ …")
+    (condition-case err
+        ;; Warning capture during boot comes from the foundation
+        ;; `display-warning' advice alone: wrapping here too recorded
+        ;; every warning twice.
+        (let ((cyberdeck-emacs--boot-phase :compiling))
+           (cyberdeck-emacs-compile-directory
+            #'cyberdeck-emacs--progress-tick))
+      (error (setq fatal err)
+             ;; Strict mode must abort with a backtrace, not melt into
+             ;; `fatal': re-signal after recording state.
+             (when my/loader-strict-p
+               (signal (car err) (cdr err)))))
+    (cyberdeck-emacs-errors-save-log)
+    (unless fatal
+      (cyberdeck-emacs-maybe-freeze-on-clean-boot))
+    ;; Void-defun sweep: verify critical functions actually exist.
+    ;; Diagnostic only: when one is void the message names the check
+    ;; (sweep), the defining unit's file, its tier this boot, its cache id
+    ;; and whether its source has emacs-lisp blocks.  The file search below
+    ;; runs only on failure, never on a clean boot.  No behaviour change:
+    ;; still a warning, same type, same conditions.
+    (dolist (check
+             '(("my/cyberdeck-org-prompt--ask" . "org-prompts.org")
+               ("my/cyberdeck-collect-prompts" . "prompt-engine.org")
+               ("my/cyberdeck-aiu-runs-run" . "AIU Runs.org")
+                               ("biomechanical-input-interface-define-keys" . "engine/state-machine.org")))
+      (unless (fboundp (intern (car check)))
+        (let* ((name (car check))
+               (found nil)
+               (tier "?"))
+          (catch 'hit
+            (dolist (u (append cyberdeck-emacs--s1-units
+                              cyberdeck-emacs--s2-units))
+              (let ((f (plist-get u :file)))
+                (when (and f (stringp f))
+                  (let ((parts (condition-case nil
+                                   (car (cyberdeck-emacs--compile-unit-parts
+                                         f u))
+                                 (error nil))))
+                    (when (and parts
+                               (catch 'has
+                                 (dolist (p parts)
+                                   (let ((b (plist-get p :body)))
+                                     (when (and b (string-match-p (concat "(defun " (regexp-quote name)) b))
+                                       (throw 'has t))))
+                                 nil))
+                      (setq found u)
+                      (throw 'hit t)))))))
+          (when found
+            (let ((f (plist-get found :file)))
+              (dolist (t3 cyberdeck-emacs--unit-times)
+                (when (equal (nth 1 t3) f)
+                  (setq tier (nth 2 t3))))))
+          (display-warning
+           'cyberdeck-emacs
+           (format "[sweep] CRITICAL: %s is VOID — file:%s tier:%s id:%s src-blocks:%s — check %s for paren/nesting issues"
+                   name
+                   (or (and found (plist-get found :file)) "?")
+                   tier
+                   (if found
+                       (condition-case nil
+                           (cyberdeck-emacs--unit-elc-id
+                            (plist-get found :file) found)
+                         (error "?"))
+                     "?")
+                   (if found "yes" "unknown")
+                   (cdr check))
+           :warning)))))
+    ;; Paren-issue detector.
+    (dolist (e (cyberdeck-emacs-errors-list))
+      (when (and (cyberdeck-emacs-error-entry-p e)
+                 (cyberdeck-emacs-error-entry-message e)
+                 (string-match-p
+                  "UNBALANCED PARENS\\|End of file during parsing"
+                  (cyberdeck-emacs-error-entry-message e)))
+        (display-warning
+         'cyberdeck-emacs
+         "UNBALANCED PARENS — *Warnings* shows the exact function and position. Fix the extra/missing closer and reload."
+         :warning)))
+    ;; Always land on the dashboard: normal opens and file opens alike.
+    ;; Errors and warnings live in the errors buffer and the status widget.
+    (let ((secs (- (float-time) (or cyberdeck-emacs--boot-t0 (float-time)))))
+      (unless fatal
+        (cyberdeck-emacs-splash--record-duration secs)
+        (setq cyberdeck-emacs--last-boot-seconds secs))
+      (when fatal
+        (message "cyberdeck-emacs: BOOT THREW: %s"
+                 (error-message-string fatal)))
+      (condition-case dash-err
+          (if (and (fboundp 'dashboard-open)
+                   (fboundp 'dashboard-refresh-buffer))
+              (progn
+                (dashboard-open)
+                ;; Refresh synchronously at boot end: when the boot says
+                ;; finished, the dashboard is already fresh — no idle
+                ;; timer, no delay.  Errors here must never break boot end.
+                (condition-case nil
+                    (when (get-buffer "*dashboard*")
+                      (dashboard-refresh-buffer))
+                  (error nil))
+                ;; Land fullscreen on the dashboard and stay there.
+                ;; Nothing auto-displays at boot end, ever: errors and
+                ;; warnings live in *Warnings* plus the Errors button
+                ;; and the cyberdeck-status widget, on demand.
+                (condition-case nil
+                    (progn
+                      (when-let* ((win (get-buffer-window "*dashboard*" t)))
+                        (select-window win)
+                        (delete-other-windows win)))
+                  (error nil)))
+            (message "cyberdeck-emacs: dashboard unavailable — see *Messages*"))
+        (error
+         (message "cyberdeck-emacs: dashboard error %s — see *Messages*"
+                  (error-message-string dash-err))))
+      ;; Done: say so in the echo area.  This comes BEFORE the cosmetic
+      ;; modeline switch below, deliberately: mini-modeline-mode 1 has been
+      ;; observed ending the load outright, and a boot that has already
+      ;; loaded every unit must say so before anything optional runs.  That
+      ;; ordering bug is why "AIU Contexts complete" had not printed, and
+      ;; boot-times.log had not been written, since 2026-10-01.
+      (message "AIU Cyberdeck: AIU Contexts complete — %d units, %d error(s), %d warning(s)%s%s"
+               (length cyberdeck-emacs--unit-times)
+               (length (cyberdeck-emacs-errors-list))
+               (length (cyberdeck-emacs-warnings-list))
+               (if fatal " (BOOT THREW — see *Warnings*)" "")
+               (if (and (boundp 'cyberdeck-emacs--stage-times) cyberdeck-emacs--stage-times)
+                   (concat " [" (mapconcat (lambda (s) (format "%s %.1fs/%du" (nth 0 s) (nth 1 s) (nth 2 s))) (reverse cyberdeck-emacs--stage-times) ", ") "]")
+                 ""))
+      ;; Status moves to the minibuffer now that boot logging is done:
+      ;; enabling here (never in a unit) keeps *Messages* complete
+      ;; through the whole boot, and the done message above shows
+      ;; inline in the new stacked bar.  Cosmetic only, and the last
+      ;; thing boot does.
+      ;; Handler is `t', NOT `error'.  A cosmetic modeline must never be
+      ;; able to end the boot, and `error' does not cover every way that
+      ;; can happen: a `quit', a non-error value thrown as a signal, or an
+      ;; error raised from a C-level caller all escape it.  Observed
+      ;; effect of that escape: the load stopped here, `after-init-hook'
+      ;; never fired, and so my/boot-report never wrote boot-times.log
+      ;; (frozen since 2026-10-01).  Catching everything here costs
+      ;; nothing — the only thing after this point is redisplay.
+      (condition-case nil
+          (when (fboundp 'mini-modeline-mode)
+            (mini-modeline-mode 1))
+        (t nil))
+      ;; Restore-last safety net for the hidden vanilla line: install
+      ;; also runs on after-init-hook, so check there, after it.  If the
+      ;; custom bar never installed (format still hidden), bring back
+      ;; the saved stock line instead of a missing one.
+      (defvar cyberdeck-emacs--custom-line-active nil
+        "Non-nil once this boot verified the custom mode line installed.")
+      (setq cyberdeck-emacs--custom-line-active nil)
+      (add-hook 'after-init-hook
+                (lambda ()
+                  (if (default-value 'mode-line-format)
+                      (setq cyberdeck-emacs--custom-line-active t)
+                    (when (boundp 'my/saved-mode-line-format)
+                      (setq-default mode-line-format my/saved-mode-line-format)))))
+      ;; Errors and warnings close the boot: summary, details, display.
+      ;; Moved to the end so the log tail and the screen both finish on
+      ;; what needs fixing.  Every item is guarded: a broken entry must
+      ;; never break boot end.
+      (let ((errn (length (cyberdeck-emacs-errors-list)))
+            (warnn (length (cyberdeck-emacs-warnings-list))))
+        (message "cyberdeck-emacs: %s%d error(s), %d warning(s)%s%s"
+                 (if fatal "BOOT THREW - " "")
+                 errn warnn
+                 (if (and (not (zerop (+ errn warnn))) (not fatal))
+                     " — details in *Warnings*" "")
+                 (if (zerop cyberdeck-emacs--third-party-warning-count)
+                     ""
+                   (format " (%d third-party package warning(s) filtered)"
+                           cyberdeck-emacs--third-party-warning-count)))
+        (let ((n 0))
+          (dolist (e (cyberdeck-emacs-errors-list))
+            (when (< n 30)
+              (setq n (1+ n))
+              (message "  ERROR: %s"
+                       (or (ignore-errors
+                             (format "%s%s%s%s: %s"
+                                     (or (and (cyberdeck-emacs-error-entry-file e)
+                                              (file-name-nondirectory (cyberdeck-emacs-error-entry-file e))) "?")
+                                     (let ((el (ignore-errors (cyberdeck-emacs-error-entry-line e))))
+                                       (if el (format ":%s" el) ""))
+                                     (let ((pk (ignore-errors (cyberdeck-emacs-error-entry-package e))))
+                                       (if pk (format " [%s]" pk) ""))
+                                     (let ((lv (ignore-errors (cyberdeck-emacs-error-entry-level e))))
+                                       (if lv (format " %s" lv) ""))
+                                     (or (ignore-errors (cyberdeck-emacs-error-entry-message e)) "?")))
+                           (ignore-errors (prin1-to-string e))))))
+          (dolist (w (cyberdeck-emacs-warnings-list))
+            (when (< n 30)
+              (setq n (1+ n))
+              (message "  WARNING: %s"
+                       (or (ignore-errors
+                             (format "%s%s: %s"
+                                     (or (plist-get w :file) "?")
+                                     (let ((ty (plist-get w :type)))
+                                       (if ty (format " %s" ty) ""))
+                                     (or (plist-get w :message) "?")))
+                           (ignore-errors (prin1-to-string w)))))))
+        (when (and (not (zerop (+ errn warnn)))
+                   (not noninteractive)
+                   (get-buffer "*Warnings*"))
+          (pop-to-buffer "*Warnings*")))))
+#+end_src
+
+** Entry — provide
+#+begin_src emacs-lisp
+(provide 'cyberdeck-emacs)
+#+end_src
+
+** Self-check — the loader scans itself
+A broken tangle once shipped a balanced-but-incomplete loader (the
+whole Errors-recording block silently dropped): every boot then died
+void on its first record call, with zero recorded errors. This runs
+at load, after every definition, and shouts when the artifact is
+incomplete. Costs nothing (fboundp checks only, builtins only, never
+throws), so it stays on every boot. Paren balance needs no check
+here: an unbalanced artifact already fails `load' loudly with the
+file name attached.
+#+begin_src emacs-lisp
+(defun cyberdeck-emacs--self-check ()
+  "Verify the loaded artifact defines its own load-bearing functions.
+Catches silent tangle drops. Uses only builtins so it works even
+when half the loader is missing. Never throws."
+  (condition-case nil
+      (let ((missing (cl-remove-if #'fboundp
+                                   '(cyberdeck-emacs-record-error
+                                     cyberdeck-emacs-record-warning
+                                     cyberdeck-emacs-record-status
+                                     cyberdeck-emacs--collect-units
+                                     cyberdeck-emacs--ordered-units
+                                     cyberdeck-emacs--compile-unit-parts
+                                     cyberdeck-emacs--check-unit-parens
+                                     cyberdeck-emacs--org-nesting-problems
+                                     cyberdeck-emacs--unit-load
+                                     cyberdeck-emacs-compile-directory
+                                     cyberdeck-emacs--progress-tick
+                                     cyberdeck-emacs-boot
+                                     cyberdeck-emacs-verify-cache))))
+        (when missing
+          (let ((msg (format "cyberdeck-emacs: LOADER INCOMPLETE — missing: %s (re-tangle cyberdeck-emacs in org-mode)"
+                             (mapconcat #'symbol-name missing " "))))
+            (message "%s" msg)
+            (display-warning 'cyberdeck-emacs msg :error))))
+    (error nil)))
+
+(message "AIU Cyberdeck: loader self-check…")
+(redisplay t)
+(cyberdeck-emacs--self-check)
+#+end_src

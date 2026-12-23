@@ -1,0 +1,121 @@
+---
+title: "Keyboard fonts"
+description: "Change the key-label typeface: Google Fonts, your own files, or addon fonts."
+sidebar:
+  order: 6
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+The keyboard doesn't have to draw its key labels in the system font. Pick from a curated set of Google Fonts (20 for Latin, a handful for each other script), import your own `.ttf`/`.otf` file, or install one from an addon repository, and do it separately for Latin keys, Bengali keys, and each other script your enabled languages use.
+
+<PhoneFrame caption="The Keyboard font screen: curated Google Fonts, each row previewed in its own face.">
+  <Shot id="themes/font-picker-english" alt="The Keyboard font screen: curated Google Fonts, each row previewed in its own face." />
+</PhoneFrame>
+
+## Choosing a Google Font
+
+Every picker is a scrollable list of `SettingsGroup` rows, and every row renders its own label live in the face it names: nothing to imagine from a font name alone. Fonts are fetched once through the Google Play Services downloadable-fonts provider and cached on-device after that, so the second time you pick one there's no download at all.
+
+On a device with no Play Services (a de-Googled ROM, most commonly), the Google Font rows don't appear at all. Picking one there would resolve to the system face and change nothing on screen. Rather than a list of rows that all look identical, you get one paragraph at the top of the screen: Play Services supplies those fonts, and the lists below hold the system font, your imports, and anything you installed from the store. The theme editor's own font picker drops its Google list on the same devices, for the same reason.
+
+- **English** gets 20 curated faces: Roboto, Inter, Open Sans, Lato, Montserrat, Poppins, Nunito, Rubik, Ubuntu, Source Sans 3, Merriweather, Lora, Playfair Display, Roboto Slab, Roboto Mono, JetBrains Mono, Comfortaa, Pacifico, Caveat, and Orbitron. This same picker also draws Cyrillic and Greek keys, since neither script has one of its own.
+- **Bengali** gets an **Automatic (Noto)** row (which draws Noto Sans Bengali) plus 8 alternatives: Hind Siliguri, Noto Serif Bengali, Anek Bangla, Baloo Da 2, Tiro Bangla, Atma, Mina, and Galada, shown only while a Bengali-script language is enabled.
+- **21 other scripts** (Arabic, Hebrew, Armenian, Georgian, Devanagari, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Khmer, Myanmar, Ethiopic, Korean, Japanese, and Chinese) each get their own short curated list (from a single alternative for Armenian or Georgian, up to nine for Thai, Chinese, Korean, or Japanese), plus an **Automatic (Noto)** default row. A script's section only appears while a language using that script is enabled, so the settings screen never shows pickers for scripts you don't type in. Myanmar's automatic face is fetched from the font provider like the others, unless Burmese's [Unicode key font](/languages/burmese/#unicode-key-font) is on: then it's the keyboard's own downloaded copy of Noto Sans Myanmar, for phones whose font is Zawgyi.
+- Dozens of other scripts draw with an automatic Noto face too, with no picker at all, since none has a second well-supported face to offer. That covers real shipped-language scripts such as Thaana, Syriac, Tifinagh, Cherokee, N'Ko, Canadian Aboriginal Syllabics, Tibetan, Ol Chiki, Meetei Mayek, and Tai Le, plus notations like music and Braille.
+
+Selecting a font applies it immediately. The English face governs English mode, the Bengali face governs Avro, প্রভাত, and জাতীয় modes. Each script face governs typing in that script, across key labels, the suggestion strip, and the keyboard's own panels.
+
+A font you pick here beats one that comes with a theme or a layout. A theme's key font and a layout's label font only fill in while that script's row is left on its default, so leave English on **System default** if you want a theme or layout to bring its own type. Whichever you pick last wins: picking a font in the [theme editor](/themes/editor/#font-and-sound) sets this screen's matching row back to System default, and picking one here afterwards takes over again.
+
+## Importing your own font file
+
+Every script section has an **Import a font file (.ttf or .otf)** row at its top, above the fonts, and its own installed-fonts list once there's a font that fits it. The button adds the file to one shared library rather than overwriting a single slot, so importing a second font doesn't evict the first. Importing a file that's byte for byte one you already have adds no copy: the font you have is picked instead, and a message names it. That holds for the theme editor's font picker, the emoji font import and a font opened from a file manager too. Each list is filtered to the fonts that declare that script, plus any that declare no coverage at all. Import a Devanagari or Thai font from any section, or install one from an addon repository, and it turns up in that script's own picker. English and Bengali also keep a legacy single-file slot from older builds.
+
+A picked file goes through two checks before it's accepted:
+
+1. A byte-signature sniff that gives a specific rejection message for common near-misses: WOFF/WOFF2 web fonts ("use the .ttf or .otf version"), zip archives, or HTML/XML files saved with the wrong extension.
+2. An actual font-load attempt, so a file with a plausible header but a broken internal table is still caught before it's registered.
+
+You can pick several files at once in the file picker, and each one joins the library. Two limits apply: 50 fonts in the library at once, and 64 MB per file. Hitting either shows a plain-language dialog instead of a silent failure. Imported fonts live in the app's private storage under a generated id, never the file's original name, and if two fonts share a display name the newer one becomes "Name (2)".
+
+:::note
+Older builds stored one custom English file and one custom Bengali file directly, before the multi-font library existed. Those two legacy files still work, and they still show up as selectable rows for anyone who set one before upgrading. New imports always go into the library instead.
+:::
+
+## Installing fonts from an addon repository
+
+Fonts are one of the addon types repositories can ship: a text font (`font`) and an emoji font (`emoji_font`) are distinct types, each capped at 64 MB, matching the manual-import limit. Neither type is previewable in the catalogue: a font can only really be judged by looking at the keyboard wearing it, so there's no static preview image, just an install-and-try workflow.
+
+Installing a text font addon adds it straight to the library with no follow-up question. The catalogue's **Use** button takes you to the Keyboard font screen and scrolls to the font's own row, in whichever section lists it, so a Devanagari face lands in the Devanagari section rather than at the top. The **Installed fonts** heading under English is only the fallback, for when no row on the screen carries that font. An emoji font addon works differently, and asks whether to start drawing emoji with it right away (see below). Uninstalling a text font removes it from the library outright, and clears it from every slot that named it: the English face, the Bengali face, and any per-script override all go back to their automatic default in the same step.
+
+See [Installing addons](/addons/installing/) for the general install flow, and [Addon repository format](/development/addon-repos/repo-format/) if you're building a repository of your own.
+
+## Why a font only shows up where it fits
+
+A font can declare which languages it covers. That claim is what keeps a Latin-only display face out of the Bengali picker's installed list, where selecting it would draw every key as an empty box. A section lists a font when one of its declared languages matches that section's script, or when the font declares no coverage at all. A font you import by hand makes no claim, so every section offers it. An addon font's claim comes from the repository's own manifest, which is how a Devanagari face lands in the Devanagari section and stays out of the others.
+
+The filter only curates which fonts a picker *offers*. It isn't what keeps keys from going blank. Rendering falls back per glyph to the system font automatically, whatever a font claims, so an exotic display face never leaves a key empty.
+
+<PhoneFrame caption="A script-specific picker (Devanagari): the automatic Noto face, a short curated list, and any installed fonts that cover the script.">
+  <Shot id="themes/font-picker-script" alt="A script-specific picker (Devanagari): the automatic Noto face, a short curated list, and any installed fonts that declare coverage for the script." />
+</PhoneFrame>
+
+## Variable fonts and their axes
+
+A variable font carries a whole range of styles in one file, along named axes: weight, width, slant, optical size, and whatever else its designer added (Roboto Flex has grade and the counter and stroke widths, Recursive has casual and monospace). When the font a section has selected is variable, a **Font axes** row appears at the top of that section, and every variable font in the lists gets a tune button beside it. Static fonts show neither, so nothing changes for a font with no axes.
+
+The axes screen has one slider per axis, each running over the range the font itself sets and showing its default alongside. A preview line at the top draws the sample in the font at exactly the values the sliders hold, and follows a slider while you drag it. The keyboard takes the new value when you let go. If the font names its own styles (Bold Condensed, Light Italic), they sit above the sliders as chips, and a tap moves every axis to that style. Axes the font marks as for experts are kept in a **More axes** fold rather than hidden outright. **Reset to the font defaults** clears every value.
+
+Four tabs split the board into places that can differ:
+
+- **Keys**: the labels on the keys.
+- **Hints**: the small corner characters and flick arms.
+- **Suggestions**: the words on the suggestion strip.
+- **Popups**: the key preview bubble and the long-press alternates.
+
+Hints, suggestions and popups use the key values until you tap **Set different values** on their tab, so a font tuned once looks the same everywhere. Light corner hints under heavy key labels, or a condensed strip that fits longer words, are one tab away. **Use the key values** puts a tab back on following the keys.
+
+Values are kept per font, not per section: tune Roboto Flex for English and it keeps those numbers wherever it's picked, and switching to another font and back finds them waiting. Your values also beat a theme's. A theme can bring its own axis values for the font it names (see [the theme editor](/themes/editor/#font-axes-and-motion)), and they apply only to a font you haven't tuned yourself.
+
+A variable font with a weight axis also draws real bold. Bold labels, the bold key-label switch and bold suggestions take the font's own heavier weight, 300 above whatever weight you set (200 for semi-bold), instead of a regular face thickened by the system.
+
+Which fonts count:
+
+- **Imported and installed fonts** are read when they arrive. A font imported before this existed is read the first time the Fonts screen opens.
+- **Google Fonts** are asked about once, when one is the selected font: the keyboard fetches that face's variable file from the font provider and remembers what it found. Inter, Roboto, Montserrat, Open Sans, Nunito, Rubik, Lora, Playfair Display, JetBrains Mono and several others on the curated lists are variable. A face already asked about shows its tune button in the lists from then on.
+- **System default** is variable on most phones from Android 12, where Roboto ships as one variable file. Older phones, and ROMs that replace the system font with a static one, don't offer it.
+
+Font axes need Android 8 or later. On Android 7 the screen says so and fonts draw as before. Before the phone is first unlocked after a restart, only the system font's values apply, since every other font file is still locked.
+
+## Emoji fonts are separate
+
+The font you pick here never touches emoji: key labels and emoji are two independent settings, with their own pickers, their own addon type, and their own defaults. See [Emoji customization](/emoji/customization/) for choosing between your phone's system emoji set, Google's Noto Color Emoji, an installed addon font, or a custom file.
+
+## Options
+
+<SettingsPath path="Appearance / Keyboard font" />
+
+- **English font** takes the system default, one of 20 Google Fonts, or an imported or installed file. It also governs Cyrillic and Greek. Default: system default.
+- **One section per enabled script**: the script's Automatic (Noto) face, one of its curated Google Fonts, or anything in the library that covers it. Default: Automatic (Noto). English and Bengali also keep a legacy single-file slot.
+- **Font axes**, for a variable font: one slider per axis, its named styles, and separate values for keys, hints, suggestions and popups. Shown only while the selected font is variable. Default: the font's own defaults.
+- **Installed fonts** is the shared library. A section lists the fonts that declare its script or declare no coverage at all, and the heading stays hidden when none of them fit. Delete a font from any section that lists it.
+
+A related but separate control: <SettingsPath path="Accessibility / Readable font" /> is a one-tap shortcut that sets the English font to Atkinson Hyperlegible, the Braille Institute's low-vision face where lookalike characters (capital I, lowercase l, digit 1) are drawn distinctly. It's the same setting as the English font picker above, just reached from Accessibility instead.
+
+:::note
+Font face and font size are different settings. The size of the labels on the keys (a 0.7×–2.0× scale, independent of typeface) lives on the main Appearance screen, not here.
+:::
+
+## Details & edge cases
+
+- Fonts apply to key labels, the suggestion strip, and the keyboard's own panels, but not to the text you type, which always commits as plain Unicode and renders with whatever font the receiving app and device use.
+- The language switcher (the spacebar's preview, the picker list and the carousel) draws each language's name in the face of the script it's written in, not the active layout's: বাংলা in your Bengali face, English and names like Avro phonetic in your English one. So switching language never changes how the names look or how wide they are.
+- On a board in another script, Latin text keeps your English font: an English suggestion, a copied word in the clipboard chip, the digits on the number row. Every letter your English font has comes from it, and the rest come from the script's face. This needs Android 10 or later; older versions draw the whole board in the script's face, Latin included. On **System default** the Latin comes from your phone's own font, including one your ROM or a font app put in place of Roboto, so a phonetic board like Avro shows its letter keys the way the rest of the phone does. That part needs Android 12; on 10 and 11 the script's face draws a System default board's Latin.
+- No Play Services means no Google Font rows: they're removed from every picker rather than left there resolving to the system face, and a short paragraph at the top of the screen says why. The system font, your imported files and the font library are all the app's own, so those stay.
+- With the provider present but the device offline the first time a Google Font is needed, that row quietly renders in the system font instead of erroring; it downloads normally as soon as the provider is reachable.
+- The 50-font and 64 MB limits are shared across the whole library: text and emoji fonts, manually imported and addon-installed, all count against the same caps.
+- Deleting a font from its row on the Keyboard font screen resets that setting to the automatic default first if it was currently selected, so the keyboard is never left pointing at a file that's about to disappear. Uninstalling the same font from the Addons screen does the same thing, and clears all three kinds of slot (English, Bengali, per-script) rather than only the one you were looking at.
+- A script's picker section only appears while a language using that script is enabled; disabling the last language of a script hides the section, though the underlying setting isn't deleted.

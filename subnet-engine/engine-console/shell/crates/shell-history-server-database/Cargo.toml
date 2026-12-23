@@ -1,0 +1,22 @@
+[package]
+name = "shell-history-server-database"
+edition = "2024"
+description = "server database library for shell-history"
+
+version = { workspace = true }
+authors = { workspace = true }
+license = { workspace = true }
+homepage = { workspace = true }
+repository = { workspace = true }
+
+[dependencies]
+shell-history-common = { workspace = true }
+derive_more = { workspace = true, features = ["as_ref", "deref", "display", "error", "from", "into"] }
+
+async-trait = { workspace = true }
+eyre = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+url = "2.5.2"

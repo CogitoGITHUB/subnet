@@ -1,0 +1,135 @@
+---
+title: "FAQ"
+description: "Quick answers to the questions everyone asks first."
+sidebar:
+  order: 6
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+Quick answers to the questions people ask before they've read anything else. Each one links to a fuller page if you want the details.
+
+## Is anything sent to the cloud?
+
+No, not by default, and not for typing itself. WM Keyboard's prediction, autocorrect, gesture typing, and dictionaries all run entirely on your device, and there's no analytics SDK anywhere in the app. Google's ML Kit, which handwriting, OCR and QR/document scanning are built on, would report its own diagnostics to Google. From 0.6.8 the app switches that off. ML Kit still downloads its models from Google, and never sees anything you typed. To keep ML Kit and Google's other libraries from running at all, set <SettingsPath path="Privacy / Google libraries" /> to **Off**: the free software of the F-Droid build does their work instead. See [Privacy at a glance](/privacy/overview/).
+
+What does need the internet is a handful of optional toolbar tools that are online services by nature: weather (Open‑Meteo), the dictionary look‑up, translate (every build can also translate on the device, with no connection, once you download the languages), currency conversion, Wikipedia (which can also [read offline files](/tools/search/#reading-wikipedia-offline)), GIF/sticker search (KLIPY, GIPHY), and web/image search (Brave, Tavily), plus any AI tool you set up with your own API key. Almost all of them make a request only when you open and use the tool. Link previews are the one opt‑in exception. Turn that on and copying a URL anywhere on the device, or scanning a QR code, fetches the page title in the background without any WM Keyboard tool being open. It's off by default, and Power saving can drop it along with the other background network fetches. See [Network policy](/privacy/network/) for the full tool‑by‑tool breakdown of what gets sent where.
+
+There is no release without the internet permission, but you can build one: [Building](/development/building/#a-build-with-no-internet-permission) takes one extra property, and everything that runs on the device keeps working in it.
+
+<PhoneFrame caption="The Privacy screen's on-device summary, with the data-clearing controls below it.">
+  <Shot id="start/faq-privacy-summary" alt="The Privacy screen's on-device summary, with the data-clearing controls below it." />
+</PhoneFrame>
+
+<SettingsPath path="Privacy" />
+
+This screen also controls learning, incognito, and Android's own backup. See [Where are my learned words stored?](#where-are-my-learned-words-stored-and-how-do-i-wipe-them) below, and [Your data on device](/privacy/data/) for the complete inventory of what's stored and where.
+
+## Why does Android warn me when I enable the keyboard?
+
+Because that warning is standard Android behavior for *any* third‑party keyboard. WM Keyboard doesn't add it and can't turn it off. Every input method has to see everything you type to work at all, Gboard and SwiftKey included, so the system shows a generic "this input method may be able to collect the text you type" notice the first time you turn on a keyboard that didn't come with the phone. None of that dialog's wording is WM Keyboard's. It belongs to Android's own Settings app.
+
+Tapping "Enable keyboard" during setup opens Android's input method settings directly, which is where that warning lives. See [Enable the keyboard](/start/setup/) for the full setup flow. What happens to your typing once the keyboard *is* enabled is the previous question's answer. Your typing never leaves the device, and the rest is limited to the optional online tools and the opt-in link-preview fetch already covered above.
+
+## Why does my banking app say WM Keyboard is a security risk?
+
+Because that app only trusts keyboards on a list of its own, and WM Keyboard isn't on it. It isn't reacting to anything the keyboard does. Some banks build in a security kit (HSBC's app, for one, uses Promon SHIELD) that checks which keyboard is active when the app opens. If that keyboard isn't one the bank has approved, typically the one your phone came with plus a few big names like Gboard and SwiftKey, the app refuses to open and names the keyboard as a "potential risk". Other independent keyboards, FUTO's among them, get the same screen. The list belongs to the bank and is stored encrypted inside its app, so nothing in WM Keyboard's settings can get it onto that list.
+
+Taking permissions away from WM Keyboard won't help, because the app checks the keyboard that's selected, not what it's allowed to do. Uninstalling, which the warning also offers, isn't needed either. Switch keyboards instead: pick your phone's default keyboard in Android's keyboard picker (on most phones a small keyboard icon at the bottom of the screen while a keyboard is open), open the banking app, and switch back to WM Keyboard once you're done. The bank's check runs when its app starts, before you tap into any field, so WM Keyboard can't switch for you. The one lasting fix is the bank adding WM Keyboard to its list, and only the bank can do that. If yours does this, its support team is the place to ask.
+
+## Why doesn't glide typing work in my language?
+
+Because the language has no word list installed. A swipe is decoded against the active language's dictionary, and English and Bangla are the only ones with a list built in. French, German, Spanish and every other language get theirs from a download under <SettingsPath path="Languages & layouts" />, on the language's own page. Until then a swipe has nothing to match and lands as the keys it crossed. With glide typing on, the keyboard tells you: the first time you type in such a language, a chip on the suggestion strip reads "Glide typing needs a French word list", and tapping it opens the download. It asks once per language and then never again, and it only asks where a download would help: English and Bangla never raise it, because their list is in the app. If a swipe does nothing on one of those two, the list is switched off rather than absent: check **Word list** on the language's page. See [Glide typing](/typing/glide-typing/#turning-it-on) for the other things a swipe needs, and [Dictionaries](/languages/dictionaries/) for the lists.
+
+## Why is Ask AI or Look up in Chrome's selection menu but not in other apps'?
+
+Because the app you are in decides who is in that menu, not WM Keyboard. Since Android 11 an app sees only the other apps it has asked to see in its own manifest, and the selection menu is built inside that app. Chrome is allowed to see every app, so **WM Keyboard**, **Ask AI** and **Look up** always show up there. Other apps see the keyboard only if their own list happens to cover it, which differs from app to app, and an app that can't see it leaves its entries out, often along with Google Translate's and ChatGPT's. No setting or reinstall on the keyboard's side changes that. Before deciding they are missing, open the menu's three dots and scroll to the end of that list, where the entries often sit last.
+
+Where the entries are missing, use the keyboard's own [selection bar](/smart/selection-actions/#turning-it-on): it reads the selection in any box you are typing into and offers Translate, AI and the rest, in every app. See [When the entry is missing](/smart/selection-actions/#when-the-entry-is-missing) for text you can't type into.
+
+## Does it use much battery or memory?
+
+Ordinarily very little, and there's a dedicated mode if you want it to use even less.
+
+Nothing runs in the background out of the box. The keyboard is a normal Android input method process, alive while you're typing and free for the system to pause or reclaim like any other app. Three service components ship in the app (two in the Play Store build, which has no accessibility service), and every one of them is inert until you switch it on: a notification listener (feeds the media-control tool and the one-time-code chip, and needs the notification-access grant), an accessibility service that keeps the keyboard's own gestures working while a screen reader runs (it reads nothing, and needs its own grant), and a scheduled job for the automatic backup, which is off by default. Turn none of them on and the keyboard exists only while a text field has focus. One thing keeps it alive after you switch to another keyboard: WM Keyboard is also a spell checker, and while Android's **Spell checker** setting (under System › Languages & input) names it, the system keeps the app running to check other apps' text, so a force stop in the app settings has it straight back. Pick another spell checker there, or turn it off, and the process goes once you switch keyboards. The two heaviest things it can hold in memory are an offline Whisper voice model and a local LLM. Both are released the moment Android signals memory pressure, and both reload the next time you use them. Word lists use compact, mostly on-disk structures rather than big in-memory maps, so even large downloaded dictionaries barely touch the Java heap.
+
+If you're on a storage- or RAM-constrained device, two things help further:
+
+- **Leave heavy features alone.** Their libraries are not in the APK until a feature asks for one, so a tool you never open costs no storage. See [Which build you have](/start/editions/).
+- **Power saving** is a dedicated mode that trims the costliest per-keystroke work: vibration, key sounds, animations, the glide trail, Words on the keys, background network look-ups, screenshot watching, and the on-device voice/handwriting models, either by hand or automatically.
+
+<SettingsPath path="Tools / Power saving" />
+
+By default, power saving never switches on by itself: only the toolbar tile or the settings switch turns it on, so the keyboard never changes how it feels without you asking. If you want it automatic, **Turn on by itself** can follow Android's own battery saver, a low battery ("The battery is low", 20% out of the box), or either, and those automatic triggers are ignored while the charger is plugged in. Gesture typing and the key‑press popup stay on even under power saving, for opposite reasons. The popup is cheap to draw. Gesture typing is the most CPU-expensive thing the keyboard does, and it stays on anyway, because dropping it would be the most noticeable loss for the people who installed the keyboard for it. Every item here is its own switch, so keep what matters to you and drop the rest.
+
+## Where are my learned words stored, and how do I wipe them?
+
+In a plain JSON file in the app's private storage, and nowhere else. It's `user_lexicon.json`, alongside a dozen more files that quietly track things like emoji usage, undone corrections, CJK picks and language‑mix confidence, listed in full below. Before the phone's first unlock there's no file to write to at all. Anything typed in that window stays in memory for the session and is thrown away once the device unlocks, never queued up to save later.
+
+Two different screens manage it, depending on whether you want to edit individual words or wipe everything:
+
+<PhoneFrame side caption="Personal dictionary: every learned word, with per-word delete and an Add word button.">
+  <Shot id="start/faq-personal-dictionary" alt="Personal dictionary: every learned word, with per-word delete and an Add word button." />
+</PhoneFrame>
+
+<SettingsPath path="Typing / Suggestions / Personal dictionary" />
+
+Lists every word the keyboard has learned, with a per‑word delete and a button to add your own. Words you add here read "You added this word." Words picked up from typing read "Seen 4 times" instead. Changes take effect immediately, even if the keyboard is already open.
+
+<SettingsPath path="Privacy / Your data / Learned words" />
+
+The bulk wipe. **Delete the learned words** takes out all 13 learning files in a single pass:
+
+- the learned words, and the new words still waiting to be counted
+- your hand and tap-position models
+- your per-app and overall language‑mix confidence
+- the two glide-typing learning stores
+- your emoji usage
+- the corrections you undid, and the separate autocorrect-fix memory
+- your CJK picks, and the dictionary's word ranking
+
+Nothing personal is left behind for the keyboard to keep guessing from. Words you added by hand go with them, because the Personal dictionary screen above writes into that same learned-words file rather than a list of its own. Snippets and imported word lists are separate files and stay put.
+
+A running keyboard follows along rather than needing to be restarted. The settings app bumps a version number the keyboard service watches, and the service drops its in‑memory copies the moment it sees the change, so the words it was holding can't be written straight back over the emptied files.
+
+Learning itself can be switched off entirely, or paused for a while, from the same Privacy screen:
+
+- **Learn from typing.** On by default. The master switch. Turning it off erases nothing already learned, it only stops anything new being added.
+- **Incognito mode.** Off by default. Pauses learning and clipboard capture until you turn it back off. Existing learned words are left alone either way.
+- **Follow private browsing.** On by default. Turns incognito on by itself in apps and fields that mark themselves private, like Chrome's incognito tabs and most password managers, for as long as that field has focus.
+
+See [Your data on device](/privacy/data/) and [Incognito mode](/privacy/incognito/) for the complete inventory and behavior of each.
+
+## Where can I find or share themes?
+
+Most people find them on the [add-on store](/addons/), which lists every theme, layout, font and sound in the repositories the app knows, with a live preview, and installs one with **Open in app**. To share your own, export the theme from the theme editor and send the file: anyone who opens it with WM Keyboard gets asked whether to import it. For something that stays listed, publish it in a repository of your own; the store's [builders](/addons/new/) make the files and the repository for you, and anyone can add it by its address. The [Telegram group](https://t.me/wmkeyboard) has a topic just for themes and layouts, too.
+
+## Can I read these docs offline, or see what changed?
+
+Yes to both. [`/wm-keyboard-docs.zip`](/wm-keyboard-docs.zip) is every page of this site as a Markdown file, in folders by section, built with the site so it is never older than what you are reading; any notes or Markdown app opens it. Each page also ends with the date it last changed and a **See what changed** link, which opens its history on GitHub: one entry per change, each showing the lines that changed.
+
+## How do I report a bug or request a feature?
+
+Export a diagnostic report from the app first. Then use one of the two **Feedback** rows on the About screen. **Report a bug** opens the project's GitHub issue tracker. **Email the developer** opens a pre-filled draft to `contact@wmkeyboard.app`, for anything you'd rather not post publicly. An issue is the better first stop, because it's searchable and can be tracked to a fix.
+
+<SettingsPath path="About / Diagnostics" />
+
+This screen shows what the keyboard has recorded since it last started, plus any crash it didn't survive. That includes the size of the navigation bar the keyboard was handed and any time its window was shorter than the keys, so a report of the keyboard sitting on the navigation bar or cut off at the bottom is worth sending with it. The page states plainly that nothing you type is ever recorded here. **Share diagnostics** hands the report to Android's share sheet as a file, so no app that only accepts short text can truncate it. **Copy to clipboard** gives you the same report as plain text. An **Include the system log** toggle, off by default, adds the process's full Android log for a hard-to-reproduce bug. Read that log before you send it anywhere: every library in the app writes to it, not only code the keyboard controls.
+
+Holding the crash text on that screen copies it on its own, with the `version:` and `android:` lines placed in front of it. Those two lines are worth keeping whatever else you trim, since they say which build and which Android version the crash came from.
+
+Paste that report into the issue whole, including the header lines at the top. A crash in a release build reads `at q3.a(SourceFile:15)`, because the code is compiled with its names shortened, so the trace names nothing. The header says which build the crash came from, and a bot on the repository uses it to fetch that build's name table and post a readable version of the trace back on your issue, usually within a couple of minutes. Trimming the report to "just the crash part" is what stops that working.
+
+**About → Source code** opens the project's GitHub repository, where you can open an issue or start a discussion the same way you would for any open-source project.
+
+If what went wrong is something the [AI tool](/tools/ai/#reporting-a-result) generated rather than the keyboard misbehaving, use the **Report** button on the AI panel instead. It builds a draft that quotes the generation itself, which a bug report wouldn't.
+
+## Details & edge cases
+
+- The Android "collect the text you type" warning and the request for `BIND_INPUT_METHOD` have nothing to do with any specific permission WM Keyboard asks for. Both come from registering as an input method, which every keyboard app must do.
+- "No telemetry" means no analytics or crash-reporting SDK is built into the app. It doesn't mean no network code exists. The optional tools above are real HTTP clients, and the opt-in link-preview fetch is a real background request, gated by its own switch rather than by opening a tool.
+- Power saving's automatic trigger ignores Android's per-percentage battery broadcast, which fires on every single point drop. It watches coarser signals instead: battery‑low, battery‑okay, charger in and out, and the system saver being toggled. So it reacts no more often than it needs to.
+- Clearing learned words does not touch your typing *settings*: autocorrect, suggestions, and every other toggle stay exactly as you left them. It only removes the words and history the keyboard has picked up from use.
+- Words the keyboard learns from your typing can optionally mirror into Android's own system‑wide personal dictionary, shared with other apps and keyboards. That's a separate, off‑by‑default toggle on the Privacy screen (**Add words to the system dictionary**), because it writes outside the app. Words you add by hand from Personal dictionary's Add word button stay local to WM Keyboard. Only words picked up from typing get mirrored.

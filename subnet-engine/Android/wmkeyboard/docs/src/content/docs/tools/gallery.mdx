@@ -1,0 +1,234 @@
+---
+title: "Gallery"
+description: "Your photos and videos inside the keyboard: albums, multi-select, a full-screen viewer, a photo editor, and a send that hands the app only a copy."
+sidebar:
+  order: 7.5
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+
+The Gallery tool puts your photo library in a sheet over the keys, the way a chat app's attach button does. Pick a few photos or videos, caption them, edit one if you like, and send. The app you are typing in never sees your library: it gets a copy of what you picked and nothing else, with the location taken out by default. <Flavor edition="all" />.
+
+<PhoneFrame caption="The gallery at the keyboard's height: the album chip and filters on top, the grid, and the send bar after two picks.">
+  {/* shot: tools/gallery-grid */}
+</PhoneFrame>
+
+## Opening it
+
+Open **Gallery** from the toolbar or the [toolbox](/tools/overview/). Typing *gallery*, *photos* or *pics* also offers it as a [suggestion chip](/smart/chips/).
+
+The first time, the panel asks for access to your photos and videos. The keyboard shows its own explanation before Android's dialog, and you can refuse. Without access, **Pick instead** opens Android's photo picker, which needs no permission. On Android 14 and later you can also allow only some photos; the panel then says so, and **Choose more** asks again.
+
+Photos and videos are two permissions from Android 13 on. If photos were already allowed for something else, such as screenshots in the [clipboard](/tools/clipboard/), the grid shows photos only and a banner says videos are not allowed yet. **Allow videos** asks for them. Turning off **Show videos** hides the banner too. Either banner has **Don't ask again** under its button, which hides it until **Settings › Tools › Show permission bars again**.
+
+The sheet opens at the keyboard's own height. Drag the bar on top of it, or press the expand button in its header, to make it nearly as tall as the screen. **Open at full height** under <SettingsPath path="Tools / Gallery" /> makes that the starting size. The viewer and the editor always use the full height.
+
+### In the Google Play build
+
+The Play Store build cannot hold the photo library permission, so there the tool has no grid of its own. A tap on **Gallery** opens Android's photo picker straight away. Whatever you pick is prepared with the same size and privacy settings and sent the moment the keyboard is back in the text box. The rest of this page describes the grid in the GitHub and F-Droid builds.
+
+With an [Immich server](#your-immich-server) set up, the Play build opens the panel instead, on the server's photos, with the file name search, the album search and the album sort for them; **Browse all photos** in its ⋮ menu still opens Android's picker for the phone's. **Sort albums by** isn't in this build's settings, so use the sort button.
+
+## Albums and filters
+
+The chip at the start of the header names the album you are in. Tap it for the list of albums, each with its newest photo and a count:
+
+- **Recents**: everything, newest first: by the date a photo was taken, or, for a picture with no camera date (one saved from a browser, a sticker, an edited copy), the date it was saved.
+- **Sent from the keyboard**: what you sent through this tool before, the most recent send first.
+- **Favorites**: what your gallery app has starred, on Android 11 and later.
+- **Camera**, **Screenshots**, **Videos** and **GIFs**, when they have anything in them.
+- Then every folder on the phone, the biggest first unless you [sort them another way](#finding-and-sorting-albums).
+
+Next to it, **All**, **Photos**, **Videos** and **GIFs** narrow whatever album is open. **Open the last album** brings you back to the album you left; with it off, the panel always opens on Recents.
+
+### Finding and sorting albums
+
+While the album list is open, the search and sort buttons in the header work on the albums.
+
+Tap the search button and type part of an album's name. The list narrows as you type. Names match the way [file names](#by-file-name) do. Tap an album to open it, or the cross beside the words to see every album again.
+
+The sort button appears when there are at least two folders, or two Immich albums, to put in order. It has three orders, and the gallery remembers your choice. **Sort albums by** under <SettingsPath path="Tools / Gallery" />, one of its advanced rows, changes the same thing.
+
+- **Default order**: the folder with the most photos and videos first. Immich albums go by name.
+- **Name**: A to Z by the rules of the app's language, ignoring upper and lower case.
+- **Date modified**: the latest first. A folder's date is the newest modified date of any photo or video the gallery lists in it, so editing a photo can move its folder up. Adding a file that keeps an older date, or deleting one, doesn't count as a change. An Immich album's date is when the server last changed one of its photos or videos, or the album itself if the server gives no such date. Albums with the same date go by name.
+
+Recents, Favorites and the other collections stay at the top in every order. Immich albums are sorted apart from the phone's folders and stay after the **Immich** timeline.
+
+## Searching your photos
+
+The search button in the header looks for photos and videos by file name. With [search by meaning](#by-what-they-show) set up, it can look for photos by what they show instead. The keys come up under a short strip of the grid, and the results fill it a moment after you stop typing. Enter or **Done** gives the keys back and keeps the results. The query then stays in the header in place of the album chip; tap it to change the words, or its cross to go back to the album. Back gives the keys back first, then ends the search, then closes the panel.
+
+Picking, the viewer and sending work on the results as on any album, and what you had already picked stays picked. What you type in a search is never put in the app's text box, and the keyboard doesn't learn words from it. To choose another album, end the search first.
+
+### By file name
+
+This search looks through the whole of the album you are in, not only the part you have scrolled to. **Recents** covers the whole library. It finds videos as well as photos, in the album's own order, and leaves out what the album would: files in folders you turned off under **Folders**, and videos while **Show videos** is off. Once the keys are down, **All**, **Photos**, **Videos** and **GIFs** are in the header next to the query, and choosing one searches again with the same words. When an album has no match, **Search all albums** looks in Recents instead.
+
+A name matches when it has every word you typed, in any order and anywhere in the name: `0412 img` finds *IMG_20260412.jpg*. Upper and lower case count as the same, in any alphabet that has them. Accents do count, so `cafe` doesn't find *Café*. Characters such as `%` and `_` only match themselves. The file's ending is part of its name, so `.png` finds PNG files.
+
+In an Immich album the [server does the search](#searching-immich), and its matching is a little different.
+
+### By what they show
+
+With [Search by meaning](/smart/search-by-meaning/) on **Text and pictures** and its model downloaded, two chips appear above the grid during a search: **What it shows** and **File name**. **What it shows** is used until you choose the other, and the gallery remembers your choice. Type what a photo shows, in any language: "beach at sunset", "receipt", "my dog in the snow". The photos that fit best come first.
+
+These results are photos on the phone only, from every album, even when the search starts in an Immich album. The filters are hidden while they show. This search needs access to the phone's photos.
+
+The search finds a photo once the keyboard has read it. That happens on the phone, in the background, while the gallery panel is open: a few dozen photos at a time, newest first, up to your 3,000 newest. Nothing is uploaded. The first time, a large library takes many openings to work through, and a photo not read yet is simply not found. Without the model, or with search by meaning on Text only, the search is by file name alone. The Play Store build has no access to the library, so it can't search the phone's photos either way.
+
+## The grid
+
+The first square is a camera tile, which opens the [Camera tool](/tools/camera/). Every other square is a photo or a video. Videos show their length, GIFs say GIF, starred photos carry a star, and a photo you have sent before carries a small send mark.
+
+- **Pinch** the grid to change the number of columns, from two to six. The setting remembers it.
+- **Drag the handle** that appears on the right edge while the grid scrolls to move through years of photos fast. A bubble shows the month under your finger. When the handle is hidden, the right edge is free, so taps on the last column pick photos as usual.
+- New photos appear by themselves: a screenshot taken while the panel is open joins the top of the grid.
+
+## Picking
+
+- **Tap the round check** in a photo's corner to pick it. Picked photos shrink a little, get an accent ring, and show their place in the send order.
+- **Tap the photo itself** to open it full size. Set **Tap on a photo** to **Pick it** if you would rather a tap picked, as Signal does; the corner check and the viewer still work.
+- **Hold a photo** to peek at it big. Lift, and it goes away.
+- **Hold, then slide** across the grid to pick every photo you pass, the way Google Photos does. Slide back and they drop out again. Near the top or bottom edge the grid scrolls under your finger. A slide that starts on a picked photo unpicks instead.
+
+You can pick up to 20 at once; **Pick up to** changes that, from 1 to 100.
+
+## The send bar
+
+As soon as something is picked, a bar rises from the bottom:
+
+- **The picks in order.** Hold one and drag it sideways to move it. Tap a photo to edit it, a video to watch it. The cross takes one out.
+- **The caption.** Tap it and type. What you type goes into the message box after the pictures, or before them, as **Caption** says. Turn the box off there if you never use it.
+- **The size chip.** **Original**, **HD** (2560 px on the long side), **SD** (1280 px) or **Small** (800 px), with an estimate of the total under it. Tap to step through them. The starting size is **Picture size** in settings. Videos always go at their own size.
+- **Send.** Hold it for the other ways out: **Send at full size**, **Send without the caption**, **Share to this app**, **Share to another app**, **Copy to the clipboard**, **Save a copy to the gallery** and **Clear the selection**.
+
+Each item goes into the text box in turn, a moment apart, so the chat app has time to take each one. Some apps, WhatsApp and Signal among them, answer the first picture by opening a send screen of their own, which takes the text box away. The keyboard waits a moment after the first picture to see whether that happens, and if it does, all of them go to the same app together through its share screen, where you pick the chat again.
+
+### When the app does not take pictures
+
+Some text boxes accept pictures from a keyboard and some do not, and fewer accept videos. What happens to the ones a box refuses is up to **When the app does not take pictures**:
+
+- **Share them to that app** (the default): Android's share screen opens for the app you were typing in, with the pictures and the caption. Most chat apps then ask which chat they go to.
+- **Copy them to the clipboard**, to paste yourself.
+- **Ask each time**, with Share and Copy on a card.
+
+A picture tapped in the [clipboard](/tools/clipboard/) that the box refuses follows the same setting.
+
+## The viewer
+
+<PhoneFrame caption="The viewer: the counter and the check on top, the picks and Send along the bottom.">
+  {/* shot: tools/gallery-viewer */}
+</PhoneFrame>
+
+The viewer pages through the album you opened it from, or through your picks when you open it from the send bar.
+
+- **Swipe** sideways for the next or the previous one, **pinch** or **double-tap** to zoom, and drag a zoomed photo to look around it. When your fingers stop, the part on screen is drawn again in full detail. A picture from your Immich server gets only as sharp as the preview the server sent.
+- **Drag down** to put the viewer away.
+- A photo you've edited shows with its edits, cropped, drawn on and filtered the way it will be sent, and so does its thumbnail in the strip of picks.
+- **Tap** the picture to hide the bars for a clear look, and again to bring them back.
+- Videos play while they are on screen and loop. Tap pause, or drag the line under them to seek. This is a preview: what is sent is the video file itself.
+- The **check** at the top right picks or unpicks what you are looking at. **Send** with nothing picked sends just this one.
+- **Details** shows when it was taken, its size in pixels and in bytes, its length, its folder and its full path, such as `/storage/emulated/0/DCIM/Camera/IMG_1.jpg`. A button copies the path, and pressing and holding it selects part of it. The path shows only when the keyboard knows it for certain, so a picture you picked through Android's picker, or one from your Immich server, has none. The lock screen shows none either. The path isn't added to the copy that's sent.
+
+## The editor
+
+<PhoneFrame caption="The editor's Draw tool: the brushes, the colours and the size slider over the tool rail.">
+  {/* shot: tools/gallery-editor */}
+</PhoneFrame>
+
+Tap a picked photo in the send bar, or **Edit** in the viewer, to edit it. Editing leaves the photo in your library alone unless you save over it (see below). Every step can be undone and redone, **Remove every edit** starts over, and holding the compare button, or holding the picture in Filters and Adjust, shows the original. Every photo in the bar carries a pencil mark to show it opens the editor; on an edited photo the mark turns the accent colour, and the photo goes out with its edits at the chosen size.
+
+- **Crop.** Drag the corners or the sides, or drag inside the frame to move it. Shapes: **Free**, **Original**, **Square**, **4:3**, **3:4**, **16:9**, **9:16**, **3:2** and **2:3**. **Turn a quarter** rotates it, **Mirror** flips it, and the **Straighten** slider tilts it up to 45 degrees either way while it zooms just enough to keep the corners filled.
+- **Draw.** **Pen**, **Marker**, **Neon** and **Arrow** draw in any of twelve colours at the size you set. While you move the size slider, a dot of that size and colour sits in the middle of the photo, so you see how thick the line will be before you draw. **Eraser** takes back drawing, never the photo. **Blur** and **Pixelate** paint over a face, a number plate or an address so it cannot be read.
+- **Text.** Tap the photo where the text should go, or **Add text**, and type with the keyboard. **Plain**, **Outline**, **Box** and **Glass** styles, three alignments, and the colour row. Drag a text to move it, pinch to resize it and turn two fingers to rotate it. Tap it again to change the words. Drag it onto the bin that appears at the bottom to delete it.
+- **Stickers.** Thirty-two popular emoji, then your own [sticker packs](/emoji/stickers/). They move, resize, rotate and delete the way text does.
+- **Filters.** Fourteen looks, each previewed on your photo: Original, Vivid, Warm, Cool, Mono, Noir, Fade, Sepia, Chrome, Dramatic, Matte, Retro, Lush and Dusk. Tap one, then set how strongly it applies.
+- **Adjust.** Brightness, contrast, saturation, warmth, tint, exposure, highlights, shadows, fade, vignette, grain and sharpen, each on its own slider. A dot marks the ones you changed. Double-tap a slider to put it back.
+- **Upscale.** Redraws a small photo two or four times larger, on the phone, sharper than stretching it would be. Pick **Photo**, or **Drawing or text** for a screenshot, a drawing or a meme (a PNG starts on that one), then **×2** or **×4**, each shown with the size it makes. The result goes up to 4096 pixels on its long side, so ×2 is offered up to 2048 pixels and ×4 up to 1024; a larger photo has nothing to offer. A bar shows the progress and **Cancel** stops it. Once it's done the upscale is a step like any other: Undo takes it back, and **Original size** removes it. Your crop, drawings and text stay where they were. The first time, the upscaler downloads: a 2.2 MB network from the project's data repository, and on the GitHub and Play builds the engine the [sticker generator](/emoji/sticker-generator/) runs on, if that isn't on the phone yet. The photo still goes out at the size the send bar's chip allows, so choose **Original** to send all of an upscale; a save to the gallery keeps all of it.
+
+  On a Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite or 8 Elite Gen 5, the same network can run on the phone's NPU instead of its CPU, from a build of it made for that chip. That happens only when Qualcomm's NPU runtime is already on the phone because another feature brought it (on-device AI with Compute set to NPU, for example): the upscaler never downloads the runtime or asks you to accept Qualcomm's licence itself. The NPU build is a second small file from the same place as the network, fetched with it, and it draws the same picture the CPU does. If it fails to load or stops partway, the CPU redoes the photo at once, and the CPU keeps doing the upscaling on this phone until the next app or system update. NPU builds are published one chip at a time; while your chip has none, the CPU does the work.
+
+**Pinch** with two fingers in any tool to zoom in on the photo, and drag with two fingers to move around it, for drawing or blurring something small. Zooming only changes the view; the photo keeps its edits as they are. A chip at the top shows how far in you are, and a tap on it fits the whole photo again. A pinch that starts on a text or a sticker resizes that instead.
+
+### Saving to the gallery
+
+The save button in the editor's top bar, next to Done, keeps the edited photo on the phone. It works once the photo has an edit.
+
+- **Save as a copy** adds a new photo next to the original, in the same folder, named after it with *_edited* on the end. A photo from a folder Android does not let apps add pictures to goes under Pictures/WM Keyboard instead. The original stays as it was.
+- **Replace the original** writes the edited photo over the one in your library. Android asks first whether the keyboard may change a photo another app made. This cannot be undone, and the editor closes afterwards, since the edits are now part of the photo.
+
+Either way the photo is saved at up to 4096 pixels on its long side, in its own format (JPEG, PNG or WebP; other formats are saved as JPEG), and keeps its date and camera details. It does not keep its location: Android hides that from the keyboard. **Replace the original** is only offered for JPEG, PNG and WebP photos from the library, not for HEIC photos or ones picked through Android's picker. The quality chip in the send bar does not apply to these saves.
+
+**Keep edited photos** in settings also saves each edited photo you send, under Pictures/WM Keyboard.
+
+## Your Immich server
+
+If your photos live on your own [Immich](https://immich.app) server, the gallery can browse them too, external libraries included. Under <SettingsPath path="Tools / Gallery / Immich" /> enter:
+
+- **Server address**: the address you open Immich at, such as `https://photos.example.com`. Adding `/api` is fine too.
+- **API key**: make one in Immich under **Account settings › API keys**. To browse and send it needs `asset.read`, `asset.view`, `asset.download`, `album.read`, `timeline.read` and `user.read`; add `asset.upload` to upload from the phone. A key with every permission works as well.
+
+**Check the connection** asks the server who the key belongs to and says so, or says what went wrong.
+
+The album list then has **Immich**, your whole timeline newest first, and after it every Immich album you own or that is shared with you. They behave like the phone's albums: the grid pages in a month at a time as you scroll, the viewer shows the server's preview, and picking, captions, the size chip and the editor all work. When you send or edit an Immich picture, the keyboard first downloads its original into its own storage, then sends a copy with the same privacy settings as a phone photo. Videos are listed too, with their length on the cell. Opening one in the viewer downloads it first, with the server's picture and a spinner showing until it is ready, and then it plays; sending one sends the downloaded file. The **Photos** and **Videos** filters work as on the phone's albums. Immich doesn't mark GIFs apart, so **GIFs** shows nothing in an Immich album.
+
+Without the phone's photo permission, the panel opens straight on the Immich timeline.
+
+### Searching Immich
+
+A [file name search](#by-file-name) in the **Immich** timeline or one of its albums is done by your server, newest first, a page at a time as you scroll. It uses the `asset.read` permission the key already has. If the server can't be reached, the grid says so, and changing the words tries again. **Search all albums** here means the whole Immich timeline.
+
+- The server takes everything you type as one phrase, so the words have to be in that order. It ignores upper and lower case and accents, and reads `%` and `_` as wildcards.
+- Servers older than 1.135 may ignore the album and search the whole timeline.
+- In an album shared with you, some server versions, 2.0 and 2.5 among them, look only at your own files and your partners'. Photos other people added may not be found.
+- Files in the server's trash are left out, and **GIFs** finds nothing, as in any Immich album.
+
+The [album search and sort](#finding-and-sorting-albums) use the album list the keyboard already has, so they send the server nothing.
+
+### Uploading phone pictures
+
+Pick photos from the phone's own albums, hold **Send**, and choose **Upload to Immich**. Each one goes to the server as it is, at full size with its date and camera details, since it is going to your own library and not to someone else. The server checks each file's fingerprint first, so a photo it already has is not stored twice: the notice says how many were new and how many it had already. Pictures that came from the server are skipped. The selection stays, so you can still send it afterwards. If the keyboard or the gallery closes before an upload finishes and some pictures don't make it, a notification says how many, or that the server turned the API key down.
+
+### Saving data off Wi-Fi
+
+New in 0.6.8, **Save data off Wi-Fi** under <SettingsPath path="Tools / Gallery / Immich" /> keeps the gallery from spending mobile data on your server. It applies on any metered network (mobile data, a hotspot, most VPNs), and always while [data saving](/privacy/data-saver/) is on, even if the switch is off:
+
+- The grid shows only the thumbnails already on the phone and fetches no new ones; a picture you haven't seen before is a blank cell until you're back on Wi-Fi. The keyboard keeps the Immich thumbnails and previews it has shown, up to 64 MB, the least recently seen going first, so they show again without the network. They count under **Media** in <SettingsPath path="About / Storage" />.
+- Opening a picture in the viewer downloads only the server's preview, about 1440 pixels across.
+- Sending or editing an Immich picture uses that preview instead of the original. Pick **Original** in the quality chip first, or send it as a file, to download the full original on purpose.
+- Videos wait for Wi-Fi, since the only way to play or send one is its full file; the viewer says so instead of downloading.
+- **Upload to Immich** waits for Wi-Fi too: the panel says so and nothing is sent.
+
+The album and timeline lists are small and still load, so you can browse what's already on the phone. So are the answers to a file name search, which still runs.
+
+### Deleting from the server
+
+New in 0.6.8, and off until you turn it on: **Delete from Immich in the viewer** (under the Immich group's advanced rows) adds a delete button to the viewer's top bar for server pictures. Turning it on shows a warning first, and every delete asks again before anything happens. A deleted picture is removed from the server itself, for every device and app that uses it, not just from this phone. It goes to Immich's trash, where the server's own apps can restore it until the trash empties (after 30 days unless the server is set otherwise); if the server's trash is turned off, it is deleted for good at once. The phone's own pictures are never touched by this button. The API key needs Immich's `asset.delete` permission; without it the server refuses and the panel says so.
+
+### What is sent
+
+Everything goes only to the server you entered, never through anyone else. A file name search in an Immich album or the timeline sends the server what you typed, each time you pause, along with the album and the kind of file to look for. A search of the phone's albums sends nothing. The API key travels in a header, never in an address. Each request is listed under **Immich** in [Network activity](/privacy/network-activity/), with the asset and album ids left out of the address shown. The key stays on the phone and is left out of every [backup](/privacy/backup/) and export. Data saver otherwise leaves Immich alone, as it does other servers you run yourself; see [Saving data off Wi-Fi](#saving-data-off-wi-fi) for what it does change.
+
+## Privacy
+
+What the app you type in receives is a copy in the keyboard's own storage, offered through Android's content system. It cannot see your library, other photos in the album, or the file the copy came from.
+
+- **Remove the location** (on) takes the GPS position out of every photo and video sent. On Android 10 and later the keyboard never reads the location in the first place, because Android hides it from apps without a separate permission that this one does not ask for.
+- **Remove the camera details** (on) also takes out the camera's make and model, the serial numbers, the owner's name and the time the photo was taken. A photo sent at a smaller size is re-encoded, which leaves all metadata behind anyway. A photo sent at its own size loses every metadata block, byte for byte and with no new compression: EXIF, XMP, IPTC and comments, and whatever is stored after the picture, such as a motion photo's video. Only its orientation is written back. A GIF loses its comments and XMP and keeps its frames and loop. A video is copied into a new container, which keeps its picture, sound and rotation and nothing else. Android can only write MP4 and WebM, so a video in another container (MKV, AVI) is sent as it is.
+- **Random file names** (on) sends copies under a random name such as IMG_3f9a01c2d4.jpg, not the photo's own.
+- **Remember what you sent** (on) keeps a list of the library ids you sent, for the Sent album and the send mark. It holds no pictures and no names, it stays on the phone, an incognito text box adds nothing to it, and **Clear the sent list** empties it.
+- The copies are deleted from the keyboard's storage a day after they were made.
+
+The library is read only while the panel is open. No photo is uploaded unless you choose **Upload to Immich**, and the words of a search leave the phone only for a file name search [in an Immich album or the timeline](#what-is-sent). Without an Immich server the tool works the same with no internet at all. With [search by what photos show](#by-what-they-show) on, the numbers the keyboard makes from your photos stay on the phone, out of backups, and are deleted when you turn search by meaning off or take the photos permission away.
+
+## Settings
+
+Everything above is under <SettingsPath path="Tools / Gallery" />: access, **Tap on a photo**, **Columns**, **Camera tile**, **Show videos**, **Fast scroll by month**, **Open at full height**, **Open the last album**, **Sort albums by**, **Vibrate on each pick**, **Folders**, **Picture size**, **Pick up to**, **Caption**, **When the app does not take pictures**, **Close after sending**, **Keep edited photos**, the privacy switches, and the [Immich](#your-immich-server) server and key, **Save data off Wi-Fi** and **Delete from Immich in the viewer**. The Play Store build shows only the ones that apply to the picker.
+
+**Folders** lists the folders on the phone that hold photos or videos as a tree under DCIM, Pictures and the rest, with a search and a tick for each, so a whole branch can go at once. Untick one and its photos leave the gallery altogether: its own album goes from the list, and nothing from it shows in **Recents**, **Favorites** or any other collection, or in a search. A folder of saved receipts or a messaging app's downloads can stay out of the way. Tick it again to bring it back.
+
+The gallery and the camera are the **Camera and gallery** bundle on [Extensions](/reference/settings/extensions/). Off there, both tools leave the toolbar, the toolbox and the Tools list until the bundle is switched back on.
+

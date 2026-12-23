@@ -1,0 +1,77 @@
+name: CI Setup (Linux)
+description: Checkout, optional disk cleanup, Rust toolchain, rust-cache, and optional nextest/apt/openssh setup.
+inputs:
+  toolchain:
+    description: Rust toolchain name
+    required: false
+    default: stable
+  components:
+    description: Comma-separated rustup components
+    required: false
+    default: ''
+  targets:
+    description: Comma-separated rustup targets
+    required: false
+    default: ''
+  cache_prefix:
+    description: Swatinem/rust-cache prefix-key
+    required: false
+    default: linux
+  cache_version:
+    description: Cache version suffix
+    required: false
+    default: v1
+  free_disk:
+    description: Run free-disk-space before checkout/build
+    required: false
+    default: 'false'
+  install_nextest:
+    description: Install cargo-nextest via taiki-e/install-action
+    required: false
+    default: 'false'
+  apt_packages:
+    description: >-
+      Space-separated extra apt packages. When set, they are installed with the
+      build dependencies from tools/ci/apt_build_deps.sh via
+      tools/ci/ensure_apt_packages.sh.
+    required: false
+    default: ''
+  build_openssh:
+    description: Build pinned OpenSSH (ssh_config oracle)
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Free runner disk space if short
+      if: ${{ inputs.free_disk == 'true' }}
+      uses: ./.github/actions/free-disk-space
+
+    - name: Install Rust
+      uses: ./.github/actions/rust-toolchain
+      with:
+        channel: ${{ inputs.toolchain }}
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+
+    - name: Rust cache
+      uses: ./.github/actions/rust-cache
+      with:
+        prefix-key: ${{ inputs.cache_prefix }}-${{ inputs.toolchain }}-${{ inputs.cache_version }}
+
+    - name: Install apt packages
+      if: ${{ inputs.apt_packages != '' }}
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.apt_packages }}
+      run: bash tools/ci/ensure_apt_packages.sh $(bash tools/ci/apt_build_deps.sh $PACKAGES)
+
+    - name: Install cargo-nextest
+      if: ${{ inputs.install_nextest == 'true' }}
+      uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2
+      with:
+        tool: cargo-nextest
+
+    - name: Build pinned OpenSSH (ssh_config oracle)
+      if: ${{ inputs.build_openssh == 'true' }}
+      uses: ./.github/actions/build-openssh

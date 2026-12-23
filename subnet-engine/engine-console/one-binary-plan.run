@@ -1,0 +1,120 @@
+title start
+kind: plan
+tags: shell binary packages
+Plan: one console binary
+title end
+
+section start
+title start
+Section 1: the goal
+title end
+
+paragraph start
+The owner's directive: every package in the console is part of the same binary - no more separate binaries for each tool. This plan is what has to happen to get there, in an order that can be checked with a build at each step.
+paragraph end
+section end
+
+section start
+title start
+Section 2: what exists today
+title end
+
+paragraph start
+engine-console holds 19 separate cargo workspaces: shell, local-server, settings-tui/crate, runfile, line-editor, music-player, rss-reader, code-review, file-tree, ssh-manager/ssh-manager, multiplexer/zellij, system-dashboard, web-ui, prompt, rsync, Identity/hats, Identity/whisper, git/ghgrab, git/git-secrets, git/git-tui, git/gitoxide. Each resolves its own dependencies and locks its own Cargo.lock, so each installs as its own binary set.
+paragraph end
+
+paragraph start
+The console workspace alone already builds eleven delivered binaries: console, console-entry, console-screen, console-server, console-settings, fzf-tui (fuzzy-finder), directory-jump, shell-history, console-orchestrator, run-style, settings-pane.sh.
+paragraph end
+section end
+
+section start
+title start
+Section 3: the dispatch model to follow
+title end
+
+paragraph start
+shell/src/main.rs looks at argv[1] once and dispatches: pane runs console-screen in process, prompt runs starship, jump runs shell-jump, orchestrator runs console-orchestrator, pm runs the package manager TUI, screen execs GNU screen, and anything else falls through to the shell. Each tool becomes a subcommand of console instead of a binary of its own.
+paragraph end
+
+paragraph start
+The rule for the fold: the coordinator owns every shared file (shell/Cargo.toml, shell/src/main.rs, the PM specs) and one agent owns one crate's own tree. An agent never edits a shared file; it exposes a cli entry and removes its own bin target.
+paragraph end
+section end
+
+section start
+title start
+Section 4: what folds, what cannot
+title end
+
+paragraph start
+Already reachable as a subcommand today: runpm (console pm), console-orchestrator (console orchestrator), console-screen (console pane runs it in process).
+paragraph end
+
+paragraph start
+Foldable with no name-based spawner: fuzzy-finder (console pick), shell-history-server (console history-server), utils (a Windows terminal helper, a no-op on Unix).
+paragraph end
+
+paragraph start
+Cannot fold: plugin binaries are loaded over the plugin socket and must stay executables, and testbins are test fixtures only.
+paragraph end
+
+paragraph start
+Stays a name for now: runpm, subnet-pm, console-orchestrator and console-ctl, because the bootstrap, the PM specs, installed paths, MCP registration and the PM's own re-exec call them by name. They become aliases once nothing outside calls them.
+paragraph end
+section end
+
+section start
+title start
+Section 5: order of work
+title end
+
+paragraph start
+1. Fold the three no-spawner bins (fuzzy-finder, shell-history-server, utils) into console subcommands and drop their bin targets.
+paragraph start
+2. Fold the remaining shell-workspace binaries that are only delivered for the shell (console-entry, console-settings, directory-jump, shell-history, run-style) into console or the settings TUI.
+paragraph end
+paragraph start
+3. Fold one standalone package at a time: read its Cargo.toml, move it into the shell workspace as a member, point the spec and the delivery at console, delete its spec, and build.
+paragraph end
+paragraph start
+4. When a step builds and the old binary is unused, delete its spec and its delivery line.
+paragraph end
+paragraph end
+section end
+
+section start
+title start
+Section 6: risks
+title end
+
+paragraph start
+Version conflicts are mostly survivable: cargo allows several versions of one crate in one graph (ratatui 0.29 and 0.30 already coexist). Duplicate package names are not - two packages may not share a name in one workspace, so some crates need a rename first.
+paragraph end
+
+paragraph start
+Every fold changes install paths, so it must be done with the PM specs in the same commit and verified by a build. Nothing here is safe blind: each step ends with a build.
+paragraph end
+section end
+
+section start
+title start
+Section 7: progress
+title end
+
+paragraph start
+Done in the shell workspace: console-screen's bin is gone (its library is already reached through console pane), console-utils lost its Windows-only helper bin, shell-history-server is `console history-server`, fuzzy-finder is `console pick` and console-ctl is `console ctl` - each crate exposes `cli_main(args) -> ExitCode` and console/src/main.rs dispatches to it.
+paragraph end
+
+paragraph start
+Left on purpose for now: the runpm and console-orchestrator wrapper bins (the bootstrap, the specs, installed paths and the PM's own re-exec by current_exe still use those names), the plugin bins (they speak the plugin socket protocol) and testbins (test fixtures).
+paragraph end
+
+paragraph start
+Next: the standalone workspaces (music-player, rss-reader, code-review, file-tree, multiplexer/zellij, system-dashboard, web-ui, local-server, settings-tui, runfile, run-editor, ssh-manager, prompt, rsync, Identity, git tools) fold one at a time into the shell workspace, and each one ends with a build - so they wait for the build hold to lift.
+paragraph end
+section end
+
+paragraph start
+Name-collision check (read-only, no build): across engine-console's Cargo.tomls the only duplicate package names that span shell/ and another tree are `simple` and `all` in shell/vendor/starship-battery (vendored, not a workspace member) - so no standalone package blocks the fold by name today. The other duplicates live inside vendored trees (kanidm, gitoxide, opencode) that fold as one unit, if at all.
+paragraph end

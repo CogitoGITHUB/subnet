@@ -1,0 +1,20 @@
+#+identifier: 2eda0585-3a49-4fcf-bde7-4db4f6d73a74
+
+* benchmark-init :EMACS_MECHANISM:
+:PROPERTIES:
+:ID:       2eda0585-3a49-4fcf-bde7-4db4f6d73a74
+:MM_PARENT: none
+:MM_ORDER:  39.0
+:PACKAGE:  benchmark-init
+:CATEGORY: profiling
+:STRAIGHT: (benchmark-init :type git :host github :repo "dholm/benchmark-init-el")
+:END:
+
+** Config :config:
+#+begin_src emacs-lisp
+;; Boot-speed plan Phase A1: measure per-require/load costs during
+;; startup, then get out of the way (deactivate after init).
+(require 'benchmark-init)
+(benchmark-init/activate)
+(add-hook 'after-init-hook #'benchmark-init/deactivate)
+#+end_src

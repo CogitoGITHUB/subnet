@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+        Force dark off (#1762). The screens draw their own light and dark
+        colours in Compose, so the system has nothing to darken. Left on, a
+        phone that forces dark on apps (MIUI on Android 10) turned some dark
+        text white over the light cards, different text on each draw, until a
+        tap redrew it.
+    -->
+    <style name="Theme.WMKeyboard" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
+
+    <!-- The Ask AI sheet (#697): see-through, so the app it was opened over
+         stays visible around the sheet the activity draws itself. -->
+    <style name="Theme.WMKeyboard.Sheet" parent="Theme.WMKeyboard">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <!--
+        Opening a keyboard file shows one dialog, not a screen. The window
+        itself is invisible so whatever the user was looking at stays behind
+        it; the Compose dialog draws its own scrim, so the window must not dim
+        as well or the two stack up.
+    -->
+    <style name="Theme.WMKeyboard.Import" parent="Theme.WMKeyboard">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

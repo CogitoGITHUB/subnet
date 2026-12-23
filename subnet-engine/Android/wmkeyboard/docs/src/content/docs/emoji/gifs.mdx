@@ -1,0 +1,284 @@
+---
+title: "GIFs"
+description: "Search GIFs from KLIPY and GIPHY and send them, with a copy-to-clipboard fallback when an app won't take them directly."
+sidebar:
+  order: 3
+---
+
+import KeyCap from '@components/KeyCap.astro';
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+The GIF tool searches KLIPY and GIPHY from a panel inside the keyboard, then sends the result straight into the field you're typing in. No switching apps, no copy-paste. On the F-Droid build it also searches Wikimedia Commons without any key at all, an educational corpus rather than reaction GIFs. Every other build needs a KLIPY or GIPHY key before the tool can search anything online, unless you turn on [GifCities](#gifcities), which needs no key. [Offline GIF packs](#offline-gif-packs) need neither a key nor a connection.
+
+<PhoneFrame caption="The GIF panel, showing trending results on open.">
+  <Shot id="emoji/gif-panel-trending" alt="The GIF panel, showing trending results on open." />
+</PhoneFrame>
+
+## Searching for a GIF
+
+Open the GIF tool and it fetches trending GIFs immediately, before you type anything. Close the panel or move to another text box and it keeps your search: it opens on that search next time, unless you turn off **Remember the last search**, which makes every opening start on trending. **Open on** changes trending to your recent GIFs or to nothing: see [What the panel opens on](#what-the-panel-opens-on). Start typing in the search box and results update live, 450ms after you stop. There's no Enter to press. While there's a query, an ✕ at the end of the search box empties it in one tap and brings trending back, with the keys still on the box for a new search. If that search came from a category chip, the chip goes out too. **Memes** stays lit, since the box searches the memes. That's different from the [web and image search tools](/tools/search/), which wait for you to submit the query; GIF and sticker lookups are cheap enough on KLIPY and GIPHY to search as you type.
+
+Results are laid out as justified rows of animated previews rather than a fixed grid: every preview keeps its own aspect ratio and nothing is cropped, so squarish results sit three across and a pair of wide ones fills a row on its own. Every row reaches both sides of the panel, except a last row with too few results, which starts where the others do and is as tall as the row above it. If one tall result has a row to itself, it's centred and never taller than the grid is wide. **GIFs per row** sets how many share a row, from one to six, and **Gap between cells** the space around each one. The search box names where results come from. On KLIPY it reads "Search KLIPY" and on GIPHY "Search GIPHY", each with that service's small "Powered by" mark at its end, as both services ask of apps that use them. GIPHY's mark keeps its colours, so on a light theme it sits on its own small black plate. The same goes for the sticker panel.
+
+Before you've typed anything, a scrollable row of category chips sits above the grid: Trending first, then Reactions, Love, Happy, Sad and so on. Tap one to run it as a search, which is a way to browse without thinking of a word. Tap the active chip, or Trending, to go back. The chips come from the provider itself when it publishes categories, and from a built-in list when it doesn't, so the row is there offline too. It belongs to the default view only. Type anything and it steps aside for the results. With the full-screen picker turned off it also needs a certain amount of key height to be worth drawing, so a short three-row layout with the number row off loses it rather than losing the last row of the grid.
+
+Along the bottom sits the same row the [emoji panel](/emoji/picker/#switching-to-gifs-and-stickers) ends in: <KeyCap>ABC</KeyCap>, a switch to emoji, GIFs and stickers, space and backspace. The switch jumps straight to the emoji or sticker panel, and so does a sideways swipe across the results: right for emoji, left for stickers. <KeyCap>ABC</KeyCap> goes back to the keys. <SettingsPath path="Emoji / Emoji panel / Switch to GIFs and stickers" /> moves the switch next to the search box instead, or turns it off, and the row keeps its <KeyCap>ABC</KeyCap>, space and backspace either way. If you rearranged the emoji panel's bottom row, the GIF panel takes your row. The row steps aside while you type a search, since the keys come back under the panel then.
+
+The GIF panel is a [panel layout](/languages/custom-layouts/#panel-layouts) too, so you can lay it out yourself: <SettingsPath path="Tools / GIFs / Layout / Panel layout" />. The search box, the chips and the results are one component, **GIF search and results**, and every other cell is a key, so the panel can carry a different bottom row, a second row of keys, or the switch in a place of its own. Once you change it, it stops following the emoji panel. The panel is as tall as <SettingsPath path="Emoji / Emoji panel / Panel height" /> makes the emoji panel, so the three panels never change the keyboard's height between them.
+
+### What the panel opens on
+
+<SettingsPath path="Tools / GIFs / Layout / Open on" />
+
+**Open on** decides what the GIF and sticker panels show before you search, and after you empty the search box. Both tools share it.
+
+- **Trending** (the default) loads what is popular on your provider each time the panel opens.
+- **Recent GIFs** opens the GIF panel on the [GIFs you sent last](#favourites-and-recent-gifs). It needs **Recent GIFs** turned on. If that setting is off, or the list is still empty, the panel says so and what to do, and doesn't load anything else. There is no list of recent stickers, so the sticker panel opens as it does with **Nothing**.
+- **Nothing** opens an empty panel that says to search.
+
+**Remember the last search** still comes first with **Trending** and **Nothing**: if there is a search to go back to, the panel opens on it, and the search runs again. With **Recent GIFs** it isn't used, for GIFs or stickers, and its row is greyed out. What you chose for it is kept. A chip that opens the panel on a search, such as the one for "happy birthday", still opens it on that search, with no category chip lit, even if you left the panel on **Recent**, **Favourites** or **Memes**.
+
+With **Recent GIFs** or **Nothing**, the **Trending** chip is gone and the keyboard never asks a provider for trending, not even ahead of time:
+
+- KLIPY, GIPHY, Wikimedia Commons, GifCities and providers from plugins aren't asked for anything until you search or tap a category.
+- The category chips are the built-in ones. The chips a provider publishes are fetched as the panel opens, and GIPHY's sticker chips are its trending searches.
+- The **Memes** chip stays, and waits for you to type.
+- Anything on the phone still shows: your own stickers, dynamic stickers and offline GIF packs. In the **Offline** grid, an **All** chip takes the place of Trending.
+
+Opening on **Recent GIFs** sends no search, but the pictures still load from the service they came from, as they do when you tap the Recent chip, unless a copy is on the phone or still in the picture cache. KLIPY and GIPHY previews are never kept in that cache. If any of them has no saved copy and [data saving](/privacy/data-saver/) is holding back GIFs, the panel asks or says so first. Tapping the Recent chip shows them without asking. In a password field, the panel opens on nothing instead.
+
+### Recent searches
+
+<SettingsPath path="Tools / GIFs / Layout / Recent searches" />
+
+Turn on **Recent searches**, and tapping the search box shows your last 3 searches as chips under it, newest first. Tap one to put the keys away and run it again. It is off by default, because it keeps a record of what you searched for. The GIF and sticker tools share the switch, and each panel keeps its own 3.
+
+The chips show while the box is empty, or still holds the search it was opened on, and go as soon as you type. They scroll sideways when they don't all fit. Over the keys there is often only room for them or the results, so the results come back with the first letter you type.
+
+Results update while you type, so most of what the panel searches for is half a word. A search is kept only when you:
+
+- press <KeyCap>Enter</KeyCap> in the search box, and the search starts,
+- tap a GIF or sticker it found to send it, while the results still match what is in the box, or
+- run it again from the list, which moves it to the front.
+
+Only what you type into the box is kept, so the category chips and a search that a suggestion chip opens the panel with are left out, even if you add to them. Words for dynamic stickers are left out too. The same search in capitals counts as the same search, and one longer than 60 characters isn't kept. If you were in incognito or a password field when you typed something, or in a field whose app asks keyboards not to learn, it isn't kept later either.
+
+Tap the cross on a chip to remove that search. **Clear**, at the end of the row, removes the searches of both panels. Turning the setting off deletes them all.
+
+In [incognito](/privacy/incognito/) and in password fields, nothing is kept and the chips don't show. Nothing is kept in a field whose app asks keyboards not to learn, even if you turned off **Follow private browsing**, or before you first unlock the phone after a restart. On the lock screen after that, the list works like **Recent GIFs**: it is there wherever the panel is. The searches are stored on this phone only. They and the switch are left out of the app's backups, sync and Android's own backup.
+
+### Favourites and recent GIFs
+
+Long-press a GIF and choose **Add to favourites**. A **Favourites** chip then leads the category chips, ahead of Trending, and tapping it shows every GIF you added, the newest first. Each provider's GIFs are shown together, in rows of their own, so a row never mixes GIFs from two providers. The provider of your newest favourite comes first. To take one out, long-press it (in Favourites or anywhere else it shows up) and choose **Remove from favourites**. The chip only appears once you have a favourite. You can keep up to 500.
+
+The category chips are left out when the keyboard is too short for them, or in a field that can't take images. Then a **star** button sits at the end of the search bar instead: tap it to show your favourites, and again to go back.
+
+Turn on **Recent GIFs** and a **Recent** chip sits next to it, with the last 48 GIFs you sent from the panel, the newest first, grouped by provider in the same way. It is off by default, because it keeps a record of what you sent. While [incognito](/privacy/incognito/) is on, sending a GIF does not add it to the list. Turning the setting off deletes the list.
+
+Your favourites and recent GIFs are kept on this phone, along with any copies **Keep favourites on the phone** saves. The app's own [backups and sync](/privacy/backup/) leave them out. [Android's own backup](/privacy/backup/#androids-own-backup) doesn't: if you turn on **Back up with Android**, which is off by default, Android's backup and phone-to-phone transfer take them along with your settings.
+
+Favourites and recent GIFs are the provider's GIFs, so they normally load from the provider like any other result and need a connection. For a GIPHY GIF, the keyboard keeps only its id, because GIPHY doesn't let apps keep the addresses of its GIFs. Each time you open Favourites or Recent, the keyboard asks GIPHY for those GIFs again, using the key of your GIPHY provider. If GIPHY isn't on your provider list, or it can't be reached, its GIFs are left out of the grid until it can be. They stay in your list. A KLIPY GIF keeps its address, which KLIPY allows, and loads from KLIPY.
+
+Turn on **Keep favourites on the phone** and the keyboard saves a copy of each favourite, so Favourites shows and sends with no connection, and a GIF stays even if the provider drops it. The copies download when you add a favourite or open Favourites, and only on a connection that [data saving](/privacy/data-saver/) allows. Turning the setting off deletes the copies. The favourites stay, and load from the provider again. GIFs from KLIPY and GIPHY never get a copy, because neither service lets apps keep copies of its GIFs (see [Why only Wikimedia Commons?](#saving-gifs-from-the-panel)). Copies of KLIPY and GIPHY favourites that an earlier version saved are deleted the first time the keyboard starts after the update. Those favourites stay too, and load from the provider. Favourites and recent GIFs are for the GIF panel only. The sticker panel has [your own sticker packs](/emoji/stickers/) instead.
+
+**Keep favourites on the phone** only changes the Favourites chip. **Add favourites to offline GIFs** is a separate setting, for GIFs from Wikimedia Commons: it adds each new favourite to your [offline GIFs](#saving-gifs-from-the-panel), so it's also in the Offline grid and its search. Favourites and Recent use that copy too, so nothing is downloaded or stored twice.
+
+Both chips sit in the category row, so they follow its rules: they go away while you type a search, and a short panel that has no room for the row has no room for them either.
+
+### Memes
+
+<SettingsPath path="Tools / GIFs / KLIPY / Memes chip" />
+
+With KLIPY on the provider list, the category row has a **Memes** chip right after Trending. It shows KLIPY's trending memes: still pictures with a caption, rather than animations. While the chip is on, the search box searches the memes, so typing `monday` finds Monday memes, not Monday GIFs; the row steps aside while you type, as it always does, and comes back with Memes still lit when you clear the box. Tap a meme to send it. It goes out as a PNG picture, which every app that takes images can show. Press Trending, or Memes again, to go back to the GIFs.
+
+The memes are KLIPY's alone, so they are never mixed into the GIF results, and GIPHY and the other providers have no chip of their own for them. They follow the same **Content filter** as the GIFs and the same [data saving](/privacy/data-saver/) rules. Turn the chip off on KLIPY's page under the GIF provider list if you don't want it.
+
+### Making the panel taller
+
+A short bar sits across the top of the panel. Drag it up to make the panel taller, so more rows of results show at one time, and drag it down to make it shorter. When you let go, the panel keeps that height from then on. The bar sets the same **Panel height** as the emoji settings, so the emoji and sticker panels change with it, and the three still open at one height. The panel never covers more than most of the screen, and the bar is not there where the screen has no room for a taller panel. While you type a search, the bar on top sets the height of [panels over the keys](/tools/overview/#making-a-panel-over-the-keys-taller) instead, whether **Full-screen picker** is on or off.
+
+### Hiding the search while you scroll
+
+With **Hide the search when you scroll** on, scrolling down the results folds the search box and the rows of chips away, and the results get their room. Scroll back up, or pull down at the top of the results, and they come back. The panel itself stays the same height. While you type a search, the search box always shows. Off by default, and shared with the sticker tool.
+
+If neither provider has a key configured and no offline pack is installed, the panel shows a "needs an API key" notice with a shortcut into settings instead of a grid. The F-Droid build never hits that notice, since Commons is already searching.
+
+## Sending a GIF
+
+<PhoneFrame side caption="A field that can't accept images. The panel dims and shows the standing notice.">
+  <Shot id="emoji/gif-no-rich-media" alt="A field that can't accept images. The panel dims and shows the standing notice." />
+</PhoneFrame>
+
+Tap a result and it downloads and lands in the field in one step. There's no separate "insert" confirmation.
+
+You don't have to wait for one to arrive before tapping the next. Tap several in a row and they queue up: the first downloads while the rest wait, each with a small number in its corner for its place in the line, and they go out one after another in the order you tapped them. Tap a numbered GIF again to take it back out of the queue. If you leave the field before the queue is done, the GIFs still waiting are dropped rather than sent somewhere else.
+
+What happens to each one depends on what the field will accept:
+
+1. **The field doesn't take images at all.** Plain text boxes can't receive a GIF through Android's `commitContent` mechanism. The panel shows a standing notice, "This field does not accept GIFs. Try a chat app or a notes app.", and tapping a result does nothing beyond a short vibration. Nothing downloads. This is a pre-send check, not a failed attempt.
+2. **The field takes images.** The full-size file downloads and commits using a MIME type the field advertises it can accept. With <SettingsPath path="Tools / GIFs / Send GIFs as" /> set to Sticker, a WebP result first offers WhatsApp's private sticker MIME (`image/webp.wasticker`) before falling back to plain `image/webp`, and a moving WebP or GIF is made into an animated sticker for WhatsApp first. Android has no official "this is a sticker" flag, so this is a best-effort convention rather than a documented API. The PNG fallback only ever applies to a WebP-format download. If the field won't take `image/webp` but does accept PNG, a still WebP is re-encoded to a still PNG rather than failing outright. An animated WebP is skipped, since a PNG can't hold the animation. A plain `image/gif` download (what most GIF-panel results actually are) has no such fallback. If the field doesn't accept `image/gif`, it goes straight to the clipboard fallback below.
+3. **Nothing matches.** If the field won't take any form the tool can produce, the file goes to the system clipboard instead, with a toast: "This app does not accept images here. The keyboard copied the image. Paste it instead." Paste it in manually from there. If the keyboard can't hand the file over even to the clipboard, it says so with "The keyboard cannot copy that file" rather than doing nothing.
+
+Set to Sticker, a GIF sent into WhatsApp goes out as an animated sticker since 0.6.9: 512×512, at most ten seconds, and under WhatsApp's 500 KB, with fewer frames or a lower quality where that's what it takes. The first send takes a few seconds, and a toast says so; after that the sticker is kept in the cache. If it can't be made small enough, the GIF goes as a GIF. In every other app a GIF stays a GIF whatever this is set to, and so it did in WhatsApp up to 0.6.8.
+
+## Offline GIF packs
+
+The panel can also show GIFs kept on the phone, which need no key and no connection: [CleverKeys' offline GIF packs](https://github.com/tribixbite/CleverKeys/releases/tag/CleverKeys-GIF), or [your own GIF files](#your-own-gifs). Download a pack in your browser, then under <SettingsPath path="Tools / GIFs / Providers" /> press **Offline GIF packs** to open its screen, press **Import** and pick the zip. **Get the files** on the same row opens the release page.
+
+Once a pack is installed the panel gains an **Offline** chip. It is a grid of its own in every provider mode, never mixed in with online results, and like the user's own sticker packs it never asks about [mobile data](/privacy/data-saver/). Search matches the words each GIF is tagged with; the category chips are the packs' own (Funny, Love, Sad and the rest), and one searches for everything filed under it. When none of your packs has categories, as with a zip of your own with no folders in it, there are no category chips, and deleting a pack takes its chips away with it. A search lists up to 240 GIFs. Tapping one sends it as any other result is sent, without a download.
+
+Only the **Discord community** packs (about 100 MB each, around 900 animated GIFs) carry GIFs to send. The **thumbnail** packs hold 80-pixel still previews and nothing else, so the import refuses them and says so. Each pack installed is listed with its size and a Delete. Importing a pack again replaces it.
+
+### Your own GIFs
+
+A pack can also be your own pictures. On the Offline GIF packs screen press **Import** and pick any of these:
+
+- **A zip of `.gif` or animated `.webp` files.** It becomes a pack named after the zip (`Funny reactions.zip` is the pack Funny reactions). Each folder in the zip becomes a category chip, and each file's name gives the words a search finds it by: `cat_dance.gif` comes up for "cat" and for "dance". Other files in the zip are passed over. Importing a zip with the same name again replaces its pack.
+- **GIF or WebP files on their own.** Pick as many as you like at once. They join a pack called **My GIFs**, and every later pick adds to it.
+- **Videos**, such as MP4s. Each one becomes a GIF in **My GIFs**. See [GIFs from your videos](#gifs-from-your-videos).
+
+A GIF is sent as a GIF (`image/gif`) and a WebP as a WebP, each the file you imported. In an app that plays only GIFs, a WebP is turned into a GIF first. Up to 0.6.9rc1 the first GIF of one pack could go out in place of the first GIF of another, until the app's cache was cleared; that's fixed in the version after it. A file that does not open as a picture is left out, and the report says how many were added. A zip of nothing but `.gif` files opened from a file manager or a chat app is offered as a GIF pack too. A zip of WebP pictures opened that way is not, since sticker packs come as those; import it from the Offline GIF packs screen instead.
+
+### GIFs from your videos
+
+You can turn a video into a GIF in two ways:
+
+- **Share it.** In another app, share one video and choose **Add to My GIFs**. Any other WM Keyboard choices you had for sharing a video, such as Send with WM Keyboard, are still there and work as before. If you never make GIFs this way, turn off <SettingsPath path="Tools / GIFs / Add to My GIFs in other apps" /> and the choice is no longer listed when you share a video. It's on by default. Importing videos still works with it off.
+- **Import it.** On the Offline GIF packs screen press **Import** and pick one or more videos. They're converted one at a time, after any other files you picked. Videos inside a zip aren't converted.
+
+Before anything is made, you choose what goes into the GIF:
+
+- **The part to use.** A GIF can be up to 10 seconds long. If the video is longer, choose where the GIF starts and how long it is. You'll see the frame it starts on if the phone can show it. Below the sliders, it says which part will be used and that the rest won't be in the GIF. A shorter video is used whole unless you choose a shorter part. Some videos don't say how long they are. For those, only the start can be used, and you're told so first.
+- **The name.** Search finds the GIF by these words. It starts as the video's file name.
+- **GIF or animated WebP.** A GIF plays in every app. An animated WebP is usually several times smaller, since it stores only what changes from frame to frame and keeps the video's colours, but some apps send it as a still picture. Both go into My GIFs and are sent as what they are (`image/gif` or `image/webp`).
+
+The GIF has no sound and 10 frames a second. Its longest side is up to 480 pixels, and a small video is never enlarged. A GIF stores every frame whole, so its file is much bigger than the same clip as a video. To keep it small enough to send, longer clips get smaller frames. Five seconds of a widescreen video comes out at 480 × 270, and 10 seconds at 377 × 212. Before you start, you'll see the size of the picture and a limit the file will stay under, which is never more than about 12 MB. WM Keyboard doesn't limit the size of the GIFs you send, but some chat apps do. Colours in a GIF are simpler than in a video, and HDR videos are converted to ordinary colours. An animated WebP is the same size of picture and frame rate, and its file is mostly far under the limit shown.
+
+While the GIF is being made, its window and the Offline GIF packs screen both show how it's going and have a **Cancel** button. You can switch to another app. If you imported the video, you can also hide the window, unless there are more videos to come. If you shared it, the window stays open until the GIF is done, because WM Keyboard may only use a shared video while that window is open. If Android closes the window first, the GIF stops. There's a notification too, if you let WM Keyboard send them. Only one GIF is made at a time. If Android closes WM Keyboard, the GIF stops. The GIF is added to My GIFs only once it's finished. If you cancel it, it fails or the app closes first, nothing is added and the temporary file is deleted.
+
+Your video isn't changed, copied or uploaded. It's converted on the phone, with no download and no new permission, in every version of WM Keyboard, including the F-Droid and offline ones. WM Keyboard opens the video briefly to read its details and show the starting frame. It opens it again when you tap **Make GIF**, and closes it when the GIF is done or stops.
+
+If a video can't be used, WM Keyboard tells you why and nothing is added:
+
+- **It can't be opened or read.** It may be damaged or protected, or the app you shared it from may not let other apps read it. Try saving it to the phone first, then importing it. WM Keyboard doesn't accept its own files from a share, so import those too.
+- **It has no video in it**, only sound.
+- **It's copy-protected.**
+- **The phone can't play that kind of video.** Most phones play MP4, MOV, 3GP, WebM and MKV files, but it depends on how the video was made.
+- **Its picture is too large.** Videos up to 4K work, or up to 1080p on a phone that's short of memory.
+- **There isn't enough free space.** WM Keyboard checks that there's room for the GIF's largest possible size twice over, because a temporary copy is kept until it's added, plus 32 MB to spare. That's up to about 58 MB.
+
+### Saving GIFs from the panel
+
+<SettingsPath path="Tools / GIFs / Add favourites to offline GIFs" />
+
+You can add a GIF to your offline GIFs while you're searching. Long-press a GIF from Wikimedia Commons and choose **Add to offline GIFs**. It downloads with a spinner on the GIF, and a message says whether it was added. It goes into a pack called **Saved GIFs**, which is made the first time you add one. The GIF then shows under **Offline**, newest first, and you can preview and send it with no connection. Search finds it by the words in its title. If Offline GIF packs is turned off or missing from your provider list, the GIF is still saved, and the message tells you to turn it on.
+
+A GIF is only saved once. If it's already there, the row reads **Remove from offline GIFs** instead, both on the Commons result and in the Offline grid. Removing the last GIF also removes the pack. You can also delete the whole pack on the Offline GIF packs screen. If you made a saved GIF a favourite from the Offline grid, it stays a favourite after you remove it, but loads from Commons again.
+
+Turn on **Add favourites to offline GIFs** to do this whenever you favourite a Commons GIF. It's off by default.
+
+- **Only new favourites are added.** GIFs you favourited before turning it on aren't added. To add one, long-press it and choose **Add to offline GIFs**.
+- **Nothing is removed for you.** The saved GIF stays when you remove the favourite or turn the setting off, whether you added it yourself or the setting did. To remove it, long-press it and choose **Remove from offline GIFs**.
+- **Data saving applies.** With the GIF panel open, the GIF downloads straight away if [data saving](/privacy/data-saver/) allows GIFs and stickers, or you've already said yes when the panel asked. Otherwise it waits, and the keyboard tries again when you add another favourite or open Favourites. If you remove the favourite or turn the setting off first, it isn't added.
+
+Choosing **Add to offline GIFs** yourself always downloads the GIF, like Copy does. Incognito doesn't stop either one, just as it doesn't stop you adding a favourite. A failed or interrupted save doesn't change the GIFs already in the pack. The keyboard checks the file itself and adds it only if it's really a GIF or a WebP picture.
+
+**Why only Wikimedia Commons?** Every file on Commons has to be [free for anyone to use](https://commons.wikimedia.org/wiki/Commons:Licensing), including to copy and share, but many licences ask you to name the author. So the long-press menu shows each Commons GIF's author and licence, when Commons lists them, and a link to its page. The saved copy keeps all three. Follow the licence when you share the GIF, because an app you send it to may not show them.
+
+Other providers don't have the row:
+
+- **GIPHY** tells apps [not to store copies of its GIFs](https://developers.giphy.com/docs/api/best-practices/).
+- **KLIPY** tells apps [not to keep copies without its written approval](https://docs.klipy.com/integration-requirements).
+- **GifCities**, other MediaWiki sites and plugins don't clearly say that apps may keep copies of their GIFs.
+
+If you have a GIF file you're allowed to keep, you can [import it](#your-own-gifs).
+
+Everything about getting files onto a phone that cannot download is on [Using it without internet](/privacy/offline/).
+
+## Long-pressing a result
+
+Long-press a GIF instead of tapping it and a small menu opens over the grid. At its top are the GIF's name and, for a GIPHY result whose uploader GIPHY names, who made it ("by @name"). A Wikimedia Commons GIF shows its author and licence, when Commons lists them, and its page.
+
+- **Add to favourites** puts the GIF in the [Favourites chip](#favourites-and-recent-gifs). On a GIF that is already a favourite the row reads **Remove from favourites** and takes it out.
+- **Add to offline GIFs** saves a Wikimedia Commons GIF on the phone. If it's already saved, the row reads **Remove from offline GIFs**. Other providers' GIFs don't have this row. See [Saving GIFs from the panel](#saving-gifs-from-the-panel).
+- **Copy** downloads the GIF and puts it on the system clipboard, so you can paste it wherever you like rather than into the field you happen to be in. It's the same thing the fallback in step 3 above does, except you asked for it instead of finding out afterwards that the field wouldn't take the file.
+- **Report** opens a mail draft to the maintainer naming the provider, your search term, and the result's id and URL, with room at the top to say what's wrong with it. Nothing is sent from the keyboard. The draft lands in your mail app, and you can read, edit, or abandon it. KLIPY and GIPHY answer a search out of their own catalogues, so a result nobody vetted can come back. This is where that goes.
+
+Back (or tapping outside the menu) closes it without doing anything.
+
+Saving to a sticker pack is sticker-only, since a GIF can't become one. That row shows on the [sticker panel's](/emoji/stickers/) version of this menu, not here.
+
+<PhoneFrame caption="Long-press menu over a GIF result: Copy and Report.">
+  <Shot id="emoji/gif-long-press" alt="Long-press menu over a GIF result: Copy and Report." />
+</PhoneFrame>
+
+## Options
+
+<SettingsPath path="Tools / GIFs" />
+
+GIFs are part of the **Stickers, GIFs and emoji mixes** bundle on [Extensions](/reference/settings/extensions/). One switch there takes the GIF panel off the toolbar and the toolbox along with the stickers and the mixes, and brings it back with the providers you had chosen.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Providers | Depends on the build | Who the panel asks, in order: KLIPY, GIPHY, Wikimedia Commons or another MediaWiki, GifCities and offline GIF packs. Add, reorder, switch off or set up each one, and choose **Tabs**, **Mixed** or **One at a time**. See [Choosing providers](#choosing-providers). |
+| Full-screen picker | On | The toolbar, emoji row and symbol row step aside so the GIF grid gets the full keyboard height, with search moved up next to a back button. Shared with the sticker tool. |
+| GIFs per row | 3 | A slider from 1 to 6: the most GIFs side by side in a row. Fewer makes each one bigger. A row of wide GIFs can hold fewer than this. The sticker tool has its own. |
+| Gap between cells | 4 dp | A slider from 0 to 12 dp: the space around each result. Shared with the sticker tool. |
+| Panel height | Same as keyboard | How much taller than the keyboard the emoji, GIF and sticker panels open, up to 400 dp more. The same setting as <SettingsPath path="Emoji / Emoji panel / Panel height" /> and the [bar on top of the panel](#making-the-panel-taller). |
+| Open on | Trending | What the panel shows before you search: **Trending**, **Recent GIFs** or **Nothing**. See [What the panel opens on](#what-the-panel-opens-on). Shared with the sticker tool. |
+| Remember the last search | On | Reopening the panel lands on the search and category chip it was left on. Off, it always opens on what **Open on** says. Not used while that is **Recent GIFs**. Shared with the sticker tool. |
+| Recent searches | Off | Tapping the search box shows your last 3 searches, to run again with a tap. Turning it off deletes them. See [Recent searches](#recent-searches). Shared with the sticker tool, which keeps its own 3. |
+| Hide the search when you scroll | Off | Scrolling down folds the search box and the chips away, scrolling up brings them back. See [Hiding the search while you scroll](#hiding-the-search-while-you-scroll). Shared with the sticker tool. |
+| Recent GIFs | Off | A **Recent** chip with the last 48 GIFs you sent. Turning it off deletes the list. See [Favourites and recent GIFs](#favourites-and-recent-gifs). |
+| Keep favourites on the phone | Off | Saves a copy of each favourite, so it shows and sends with no connection. Not for GIFs from KLIPY or GIPHY, which don't allow it. Turning it off deletes the copies and keeps the favourites. |
+| Add favourites to offline GIFs | Off | When you add a Wikimedia Commons GIF to favourites, also adds it to your offline GIFs. Nothing is removed when you remove the favourite or turn this off. Not shown on the [offline build](/privacy/offline/). See [Saving GIFs from the panel](#saving-gifs-from-the-panel). |
+| Add to My GIFs in other apps | On | Lists **Add to My GIFs** when you share a video from another app. Off, the choice is gone from the list, and you can still import videos on the Offline GIF packs screen. See [GIFs from your videos](#gifs-from-your-videos). |
+| Panel layout | Standard | The keys around the results. **Standard** ends the way the emoji panel ends. See [Panel layouts](/languages/custom-layouts/#panel-layouts). |
+| Send GIFs as | Image | Whether a tap tries to land the result as a sticker-style MIME first or always as a plain image. See the sticker-limitation note above. |
+| Content filter | High | Four levels (Off, Low, Medium, High) mapped to each provider's own content rating (High maps to G-rated results, Off to R). Shared with the sticker tool. |
+| Results for each search | 24 | A slider from 6 to 48. How many GIFs one search or the trending view loads. Shared with the sticker tool. |
+
+You only need one working provider for the tool to work: a KLIPY or GIPHY key, Commons (already in the list on the F-Droid build), GifCities, or an offline pack. **Send GIFs as** is only shown here, and the sticker tool's **Send stickers as** only on its own page. Each governs the panel it sits under, so neither page offers the other's setting. See [Stickers](/emoji/stickers/) for that one.
+
+## Choosing providers
+
+<SettingsPath path="Tools / GIFs / Providers" /> is the list of services the panel asks. It works like every other [provider list](/tools/providers/): drag to reorder, switch a row off to skip it, and use **Add a provider** for another one.
+
+- **KLIPY** and **GIPHY** need an API key, unless the build carries one. Paste a free key from `partner.klipy.com` or `developers.giphy.com` in the provider's setup. KLIPY replaced Tenor after Google retired Tenor's third-party API in mid-2026. The keys are shared with the sticker tool.
+  When a build carries a GIPHY key, everyone who hasn't added their own shares that one developer key, and GIPHY caps how many requests it answers an hour. Once the cap is reached, the panel says so and offers **Add your own key**, which opens GIPHY's page in the provider list. A free key of your own from `developers.giphy.com` has its own limit, so GIPHY works again straight away. **Retry** sits beside it for when the cap resets.
+- **Wikimedia Commons** needs no key. Its GIFs are mostly educational rather than reactions. Add it again with an address to search another MediaWiki as well.
+- **GifCities** needs no key. See [GifCities](#gifcities).
+- **Offline GIF packs** is the packs you imported, the GIFs you [made from videos](#gifs-from-your-videos) and the ones you [saved from the panel](#saving-gifs-from-the-panel). Its screen lists them, each with a Delete, and the row that imports more.
+
+**How to use them** decides the chip row:
+
+- **Tabs** (the default): one chip per provider, to switch between them.
+- **Mixed**: one grid with every provider's results, with an **Online** chip for it and an **Offline** chip for your offline GIF packs. Each provider's results come together, in rows of their own and in the order of your list, so a row never mixes two providers. KLIPY asks for its results to be kept in a section of their own. GIPHY keeps a chip and a grid of its own, because its terms forbid mixing its results with another service's.
+- **One at a time**: one grid from the first provider that answers. If it fails or finds nothing, the next one is asked. Offline packs keep their own chip.
+
+Without an offline pack or GIPHY next to another provider, Mixed and One at a time show no chip row at all.
+
+## GifCities
+
+GifCities is the Internet Archive's search over the GIFs it saved from GeoCities home pages before GeoCities closed in 2009. Add **GifCities** under <SettingsPath path="Tools / GIFs / Providers" /> and it joins the panel as one more provider, with a chip of its own in Tabs mode or mixed into the Online grid. It needs no key and no account, so it works on every build.
+
+Expect the 1990s web rather than reaction GIFs: under construction signs, spinning globes, dancing figures, animated email icons. Results smaller than 32 pixels on a side (bullets, spacers) are left out. GifCities has no trending feed, so with the search box empty it shows a search for a different classic term each day.
+
+- **What it sends.** Your search goes to `gifcities.archive.org`. Previews and the file you send load from the Wayback Machine at `web.archive.org`.
+- **No content filter.** These GIFs carry no rating, so **Content filter** has nothing to apply to them.
+- **GIFs only.** The sticker panel never offers it, and it has no category list of its own, so the panel's built-in categories stay up.
+
+## Details & edge cases
+
+- **Not pinned to the toolbar by default on a phone.** The onboarding wizard turns the GIF tool on for every persona, but a phone's out-of-the-box pinned toolbar only holds Emoji, Clipboard and Settings, so GIF sits in the [toolbox](/tools/overview/) until you drag it onto the bar or open it from there. A tablet is the exception: its wider default bar pins GIF from the start.
+- **Trending, not random.** By default an empty search box shows each provider's trending feed, not a blank grid, useful as a starting point before you type a query. [**Open on**](#what-the-panel-opens-on) turns it off.
+- **24 results per fetch, and you can change it.** That's the number each provider is asked for on a search or a trending call, and the **Results for each search** slider moves it anywhere from 6 to 48. In Mixed mode every provider is asked for that many and the merged grid is then cut back down to it, so the number is what the grid holds in total, not what each source contributes. The providers share it evenly, as far as each has results.
+- **Two of these rows never grow a restore button.** Settings you've moved off their shipped value normally pick up [a small restore button](/reference/settings/#putting-one-setting-back) next to the control. **Content filter** is the exception on this screen. It's drawn as a bare segmented row under a heading rather than as a full setting row, so there's nowhere for the button to sit. Put it back by picking High yourself. The provider list has **Reset to default** instead.
+- **No size cap on downloads.** Stickers cap the source file size. A GIF download has no maximum, so a very large or very long GIF still downloads in full before sending.
+- **Recently sent files are cached, not stored permanently.** Downloaded files are kept in a local cache, so re-picking the same GIF skips re-downloading it. The cache keeps only the 30 most recently touched files and deletes the rest, so it isn't a place to go looking for something you sent a while ago.
+- **KLIPY and GIPHY GIFs are never cached.** Neither service lets apps keep copies of its GIFs. Each time you send or copy one, it downloads again into a file of its own, which isn't used again. Once it's an hour old, it's deleted the next time the keyboard starts or downloads another picture. The hour gives the app you sent it to time to read it, and you time to paste one you copied. Their previews skip the picture cache on the phone too. After the update, the keyboard empties both caches once, since it can't tell which of the files in them came from KLIPY or GIPHY.
+- **Network use is opt-in and tool-scoped.** KLIPY and GIPHY are only contacted while the GIF panel is open: trending on open unless [**Open on**](#what-the-panel-opens-on) is set to something else, live search as you type, and the download on tap. Nothing happens in the background. See [Network policy](/privacy/network/) for the full breakdown of what each online tool sends.
+
+For custom sticker packs, long-press-to-save, and the Local tab, see [Stickers](/emoji/stickers/). For the toolbar and toolbox in general, see [The toolbar](/tools/overview/).

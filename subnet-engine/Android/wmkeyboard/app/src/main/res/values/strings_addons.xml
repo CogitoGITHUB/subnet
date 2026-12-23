@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strings for the add-on catalogue screens in :app.
+
+  Three screens share this file: the list of add-on repositories the user has
+  added, one repository's catalogue, and one add-on's detail page. The names of
+  the add-on kinds themselves (Theme, Layout, Sticker pack, …) are not here.
+  They live in :core:addons and the UI resolves them from AddonType.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ================================================================== -->
+    <!-- The list of add-on repositories.                                   -->
+    <!-- ================================================================== -->
+
+    <!-- Heading of a repository page when the repository states no name. -->
+    <string name="addon_repo_title_fallback">Browse add-ons</string>
+    <string name="addon_repos_section_title">Repositories</string>
+    <string name="addon_refresh_section_title">Checking for new addons</string>
+    <string name="addon_auto_refresh_title">Check when you open this screen</string>
+    <string name="addon_auto_refresh_subtitle">Fetch the list of each repository every visit</string>
+    <string name="addon_auto_refresh_info">A repository publishes a list of what it offers. The keyboard fetches that list each time that you open this screen, so a theme or a layout added since your last visit shows up without you doing anything. Each list is small, but the keyboard fetches one for every repository that you added. Turn this off to fetch nothing until you press Refresh. Refresh always fetches, whatever these two settings say, because pressing it is the request. The Themes page, the Emoji page and the list of key sounds show add-ons too. They follow this setting, and fetch a list only when the saved one is more than six hours old. This setting is on by default.</string>
+    <string name="addon_refresh_unmetered_title">Only on Wi-Fi</string>
+    <string name="addon_refresh_unmetered_subtitle">Skip the check when your connection costs data</string>
+    <string name="addon_refresh_unmetered_info">The automatic check for add-on updates runs only on Wi-Fi or another connection that does not count data. On mobile data the check is skipped until such a connection is back. A check you start yourself always runs.</string>
+    <!-- Section heading over the add-ons the user has installed. -->
+    <string name="addon_installed_section_title">Installed</string>
+    <string name="addon_repos_intro_body">Add-on repositories are ordinary web pages. They list themes, layouts, dictionaries, snippets, sticker packs, icon packs, fonts, emoji fonts and key sounds. An add-on holds plain data. The app does not run code when you install one.</string>
+    <!-- Shown instead of the line above when the user arrived from a settings
+         screen asking for one kind of add-on. %1$s is that kind, for example
+         "Themes" or "Icon packs". -->
+    <string name="addon_repos_type_intro_body">Looking for: %1$s. Open a repository to see what it offers. The filter is set for you and you can widen it there.</string>
+
+    <!-- The row a settings screen carries to open the add-on store. %1$s is the
+         kind of add-on that screen is about, for example "Themes". -->
+    <string name="addon_get_more_title">Download more</string>
+    <string name="addon_get_more_subtitle">%1$s from the add-on repositories</string>
+    <!-- Under a list of add-ons shown on a settings page. %1$d is how many more there are. -->
+    <plurals name="addon_shelf_show_more_action">
+        <item quantity="one">Show %1$d more</item>
+        <item quantity="other">Show %1$d more</item>
+    </plurals>
+    <string name="addon_shelf_loading_progress">Reading the add-on repositories…</string>
+    <string name="addon_shelf_not_loaded">The lists of the add-on repositories are not on your device yet.</string>
+    <string name="addon_shelf_load_action">Download the lists</string>
+    <string name="addon_shelf_empty">You have all of these installed.</string>
+    <string name="addon_repos_empty">No repositories yet. Add one with its address to see what it offers.</string>
+    <!-- Button that opens the add-repository dialog, and the title of that dialog. -->
+    <string name="addon_repo_add_action">Add repository</string>
+    <string name="addon_repo_refresh_action">Refresh</string>
+    <string name="addon_repo_options_desc">Repository options</string>
+    <string name="addon_repo_homepage_action">Open the homepage</string>
+    <!-- Row subtitle: the app has not read this repository one time yet. -->
+    <string name="addon_repo_not_loaded">Not loaded yet</string>
+    <!-- Row subtitle: the app got no answer, or an answer it cannot parse. -->
+    <string name="addon_repo_unreadable">The app cannot read it</string>
+    <!-- Row subtitle: how many add-ons this repository offers. -->
+    <plurals name="addon_repo_addon_count">
+        <item quantity="one">%1$d add-on</item>
+        <item quantity="other">%1$d add-ons</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- The add-repository dialog.                                         -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the file name of a repository manifest, for example wmkeyboard-repo.json. -->
+    <string name="addon_repo_add_body">Paste the address of the repository. Use a GitHub link, or a direct link to its <xliff:g id="manifest_file" example="wmkeyboard-repo.json">%1$s</xliff:g> file.</string>
+    <string name="addon_repo_url_label">Repository URL</string>
+    <!-- Shown under the address field. %1$s is the address the app resolved. -->
+    <string name="addon_repo_resolved_label">The app reads <xliff:g id="url" example="https://example.com/wmkeyboard-repo.json">%1$s</xliff:g></string>
+    <string name="addon_repo_url_invalid_error">The app cannot read that address. It must be an https address.</string>
+    <!-- Dialog message. %1$s is the file name of a repository manifest. -->
+    <string name="addon_repo_add_invalid_url_error">That is not a repository address. It must be an https link to a GitHub repository, or a direct link to a <xliff:g id="manifest_file" example="wmkeyboard-repo.json">%1$s</xliff:g> file.</string>
+    <string name="addon_repo_add_unreadable_error">The app cannot read an add-on repository at that address.</string>
+
+    <!-- ================================================================== -->
+    <!-- The prompt after an install: use this add-on now, or later.        -->
+    <!-- ================================================================== -->
+
+    <!-- Dialog title. %1$s is the name of the add-on, or the name of its kind
+         (Theme, Layout, …) when the add-on states no name. -->
+    <string name="addon_apply_installed_title">%1$s is installed</string>
+    <string name="addon_apply_not_now_action">Not now</string>
+
+    <!-- ================================================================== -->
+    <!-- One repository: the catalogue of what it offers.                   -->
+    <!-- ================================================================== -->
+
+    <string name="addon_repo_read_error">The app cannot read this repository. Refresh it from the Add-ons screen.</string>
+    <!-- Filter chip that keeps every kind of add-on in the list. -->
+    <string name="addon_filter_all_label">All</string>
+    <string name="addon_catalogue_empty">Nothing here matches your search.</string>
+    <!-- Status of one add-on: on a card, in the Status row, and on the button. -->
+    <string name="addon_status_installed">Installed</string>
+    <!-- Content description of the badge on a card whose install did not work. -->
+    <string name="addon_status_failed_desc">The install failed</string>
+
+    <!-- ================================================================== -->
+    <!-- One add-on: its page.                                              -->
+    <!-- ================================================================== -->
+
+    <string name="addon_details_section_title">Details</string>
+    <string name="addon_detail_repository_label">Repository</string>
+    <string name="addon_detail_size_label">Size</string>
+    <string name="addon_detail_status_label">Status</string>
+    <!-- Row label over the list of languages an add-on holds. -->
+    <plurals name="addon_detail_language_label">
+        <item quantity="one">Language</item>
+        <item quantity="other">Languages</item>
+    </plurals>
+    <!-- Section on the page of an add-on that has one word list per language.
+         Each row is one language, with its own Install or Uninstall button. -->
+    <string name="addon_languages_section_title">Languages</string>
+    <string name="addon_languages_section_info">This add-on has a different list for each language. Install the languages that you type in. Each one goes into the custom dictionaries of its language, and updates and uninstalls on its own.</string>
+    <!-- Content description of the button that installs one language of an add-on.
+         %1$s is the language, for example "Spanish (Latin America)". -->
+    <string name="addon_language_install_desc">Install %1$s</string>
+    <!-- Content description of the button that uninstalls one language of an add-on.
+         %1$s is the language. -->
+    <string name="addon_language_uninstall_desc">Uninstall %1$s</string>
+    <!-- Status line of one language of an add-on that is installed. %1$s is its version. -->
+    <string name="addon_language_installed_status">Installed, version %1$s</string>
+    <!-- Status line of one language of an add-on that has a newer version.
+         %1$s is the installed version, %2$s the newer one. -->
+    <string name="addon_language_update_status">Version %1$s installed. Version %2$s is available.</string>
+    <!-- Section on the page of an add-on that comes in several builds, such as an
+         emoji font in 3D, flat and high-contrast styles. Each row is one build,
+         with its own Install or Uninstall button. -->
+    <string name="addon_variants_section_title">Variants</string>
+    <string name="addon_variants_section_info">This add-on comes in more than one version. Install the one that you want, or several of them. Each one installs, updates and uninstalls on its own, and you can change between the ones that you installed.</string>
+    <!-- Name of the main build of an add-on that has variants, when the repository
+         does not name it. -->
+    <string name="addon_variant_standard_label">Standard</string>
+    <!-- Button that installs every variant of an add-on that is not installed yet.
+         %1$s is their total size, such as "52 MB". -->
+    <string name="addon_variants_install_all_action">Install all (<xliff:g id="size" example="52 MB">%1$s</xliff:g>)</string>
+    <!-- Shown for a repository the user reached from a link but did not add. -->
+    <string name="addon_detail_repo_not_added">This repository is not in your list. Installing adds it.</string>
+    <!-- Name shown for a repository that states no name of its own. -->
+    <string name="addon_repo_unnamed">Unnamed repository</string>
+    <string name="addon_detail_not_found">The app cannot find that add-on. The repository possibly changed.</string>
+    <string name="addon_uninstalled_body">The app uninstalled this add-on.</string>
+    <string name="addon_detail_offline_body">This screen shows the data that the app saved at install time. The app cannot read the repository now, so it cannot check for updates.</string>
+    <string name="addon_detail_needs_newer_app">This add-on needs a newer version of WM Keyboard.</string>
+    <!-- Shown before the Install button when the plugin system is off. The
+         quoted words are the name of a setting on another screen. -->
+    <string name="addon_detail_plugins_off_body">Plugins are off. Turn on “Allow plugins” under Tools › Plugins. Then install this add-on.\nThe Plugins tool on the toolbar is a different setting. It only controls where the panel opens.</string>
+    <!-- Button that opens the screen where the user selects this add-on.
+         %1$s is the name of that screen, for example Themes or Fonts. -->
+    <string name="addon_use_open_action">Use it: open %1$s</string>
+    <!-- Transfer progress. %1$s is the size read so far, %2$s the total size.
+         Both are already formatted, for example "1.2 MB". -->
+    <string name="addon_download_progress">%1$s of %2$s</string>
+    <string name="addon_checking_progress">Checking the download…</string>
+    <string name="addon_screenshot_desc">Screenshot</string>
+    <!-- Content description. %1$d is the position of the screenshot in the row. -->
+    <string name="addon_screenshot_numbered_desc">Screenshot %1$d</string>
+
+    <!-- ================================================================== -->
+    <!-- The licence of one add-on.                                         -->
+    <!-- ================================================================== -->
+
+    <string name="addon_licence_title">Licence</string>
+    <string name="addon_licence_read_hint">Press to read the licence</string>
+    <!-- Row value for an add-on that names no licence. -->
+    <string name="addon_licence_not_stated">Not stated</string>
+    <string name="addon_licence_download_error">The app cannot download the licence text.</string>
+
+    <!-- ================================================================== -->
+    <!-- The preview of what is inside an add-on, before you install it.    -->
+    <!-- ================================================================== -->
+
+    <string name="addon_preview_action">Preview</string>
+    <string name="addon_preview_section_title">Preview</string>
+    <string name="addon_preview_loading_progress">Loading the preview…</string>
+    <string name="addon_preview_error">The app cannot download the preview.</string>
+    <!-- Shown under each snippet in a pack that has a trigger, to say how the
+         trigger behaves. The first waits to be tapped; the second does not. -->
+    <string name="addon_preview_snippet_asks">Offers itself on the suggestion bar</string>
+    <string name="addon_preview_snippet_auto">Expands by itself as you type</string>
+    <!-- Heading above a list of what a pack loses when the app converts it from
+         another format. Shown before the pack's snippets, so it is read before
+         the install button. -->
+    <string name="addon_preview_snippet_changes">What changes on the way in:</string>
+    <!-- Last line of a short list. %1$d is how many more items the pack holds. -->
+    <plurals name="addon_preview_more_count">
+        <item quantity="one">…and %1$d more</item>
+        <item quantity="other">…and %1$d more</item>
+    </plurals>
+    <!-- How many emoji this pack gives a name to. %1$d is the count. -->
+    <plurals name="addon_preview_vocab_count">
+        <item quantity="one">%d word in this pack</item>
+        <item quantity="other">%d words in this pack</item>
+    </plurals>
+    <plurals name="addon_preview_emoji_count">
+        <item quantity="one">%1$d emoji has a name</item>
+        <item quantity="other">%1$d emoji have names</item>
+    </plurals>
+    <!-- Same count, when the app stopped reading the file before the end. -->
+    <plurals name="addon_preview_emoji_count_over">
+        <item quantity="one">More than %1$d emoji has a name</item>
+        <item quantity="other">More than %1$d emoji have names</item>
+    </plurals>
+    <plurals name="addon_preview_sticker_count">
+        <item quantity="one">%1$d sticker</item>
+        <item quantity="other">%1$d stickers</item>
+    </plurals>
+    <!-- How many templates a dynamic sticker pack holds. A template turns the
+         words you type into a sticker. %1$d is the count. -->
+    <plurals name="addon_preview_dyn_template_count">
+        <item quantity="one">%1$d template</item>
+        <item quantity="other">%1$d templates</item>
+    </plurals>
+    <!-- After the template count: how many fonts the pack brings for its
+         templates. %1$d is the count. -->
+    <plurals name="addon_preview_dyn_font_count">
+        <item quantity="one">%1$d font included</item>
+        <item quantity="other">%1$d fonts included</item>
+    </plurals>
+    <!-- Under a template that is offered for any short message, not only
+         for the phrases it names. -->
+    <string name="addon_preview_dyn_any_text">Takes any short text</string>
+    <!-- Marks a template that makes a meme rather than a sticker. -->
+    <string name="addon_preview_dyn_meme">Meme</string>
+    <!-- Under a template: the messages it is offered for. %1$s is a list of
+         phrases from the pack, such as “thank you”, “thanks”. -->
+    <string name="addon_preview_dyn_phrases">For %1$s</string>
+    <string name="addon_preview_play_sound_title">Play the sound</string>
+    <!-- How many different recordings a sound pack holds. %1$d is the count. -->
+    <plurals name="addon_preview_pack_variant_count">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings, one picked for each key press</item>
+    </plurals>
+    <!-- %1$d is the number of the recording in the pack, starting at 1. -->
+    <string name="addon_preview_play_variant_title">Play recording %1$d</string>
+    <!-- How many key-up recordings a sound pack holds. %1$d is the count. -->
+    <plurals name="addon_preview_pack_release_count">
+        <item quantity="one">%1$d key-up recording, played when you lift your finger</item>
+        <item quantity="other">%1$d key-up recordings, played when you lift your finger</item>
+    </plurals>
+    <!-- %1$d is the number of the key-up recording in the pack, starting at 1. -->
+    <string name="addon_preview_play_release_title">Play key-up recording %1$d</string>
+    <!-- %1$s lists the key roles, for example "space, enter". -->
+    <string name="addon_preview_pack_roles_caption">Separate sounds for: %1$s</string>
+    <!-- How many words a word list holds. %1$d is the count. -->
+    <plurals name="addon_preview_word_count">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <!-- Same count, when the app stopped reading the file before the end. -->
+    <plurals name="addon_preview_word_count_over">
+        <item quantity="one">More than %1$d word</item>
+        <item quantity="other">More than %1$d words</item>
+    </plurals>
+    <!-- Button that opens the full word list. %1$d is how many words it shows. -->
+    <plurals name="addon_preview_show_words_action">
+        <item quantity="one">Show %1$d word</item>
+        <item quantity="other">Show %1$d words</item>
+    </plurals>
+    <string name="addon_preview_show_all_words_action">Show all the words</string>
+    <!-- Note over a part of a word list. %1$d is how many words the app shows,
+         %2$d how many the word list holds. -->
+    <plurals name="addon_preview_partial_words">
+        <item quantity="one">This list shows the first %1$d word of %2$d. The app installs all of them.</item>
+        <item quantity="other">This list shows the first %1$d words of %2$d. The app installs all of them.</item>
+    </plurals>
+    <!-- Same note, when the app stopped reading the file before the end. -->
+    <plurals name="addon_preview_partial_words_over">
+        <item quantity="one">This list shows the first %1$d word of more than %2$d. The app installs all of them.</item>
+        <item quantity="other">This list shows the first %1$d words of more than %2$d. The app installs all of them.</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- What a plugin is permitted to do, shown before you install it.     -->
+    <!-- ================================================================== -->
+
+    <string name="addon_plugin_permissions_title">What this plugin can do</string>
+    <!-- Shown for a plugin that asks for no permission at all. -->
+    <string name="addon_plugin_no_permissions_title">Nothing outside its own panel</string>
+    <string name="addon_plugin_sandbox_body_v5">Plugins run in a sandbox. A plugin never sees what you type. The abilities marked with a warning stay off until you turn them on for this plugin, after you install it.</string>
+    <!-- Header over the permissions that stay off until the user turns them on. -->
+    <string name="addon_plugin_risky_title">Off until you turn them on</string>
+
+    <!-- ================================================================== -->
+    <!-- The Use button, which names the screen it opens. These are screen   -->
+    <!-- names only. The Snippets, Emoji and Plugins destinations are tools, -->
+    <!-- and they read their name from the keyboard module so that there is  -->
+    <!-- one copy of each tool name in the app.                              -->
+    <!-- ================================================================== -->
+
+    <string name="addon_use_target_theme_label">Themes</string>
+    <string name="addon_use_target_layout_label">Languages</string>
+    <string name="addon_use_target_dictionary_label">Custom dictionaries</string>
+    <string name="addon_use_target_emoji_keywords_label">Emoji keywords</string>
+    <string name="addon_use_target_stickers_label">Sticker packs</string>
+    <string name="addon_use_target_dynamic_stickers_label">Dynamic stickers</string>
+    <string name="addon_use_target_icons_label">Icons</string>
+    <string name="addon_use_target_font_label">Fonts</string>
+    <string name="addon_use_target_sound_label">Key press</string>
+    <!-- Where a sound pack is chosen: the same Key press screen. -->
+    <string name="addon_use_target_sound_pack_label">Key press</string>
+    <!-- Button that opens another screen. %1$s is the name of that screen,
+         for example Plugins. -->
+    <string name="addon_open_screen_action">Open %1$s</string>
+
+    <!-- Dialog shown when an addon lists other addons it was designed with.
+         %1$s is the addon's name. -->
+    <string name="addon_requires_title">%1$s uses other add-ons</string>
+    <string name="addon_requires_body">This add-on was made together with the add-ons below. You can install them all, or install only this one. It also works alone.</string>
+    <string name="addon_requires_all_action">Download all</string>
+    <string name="addon_requires_skip_action">Only this one</string>
+
+</resources>

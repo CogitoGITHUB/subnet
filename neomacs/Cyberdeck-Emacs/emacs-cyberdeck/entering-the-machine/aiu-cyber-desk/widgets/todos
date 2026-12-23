@@ -1,0 +1,25 @@
+* Cyberdeck TODOs Widget :EMACS_MECHANISM:S0:
+:PROPERTIES:
+:ID:       a3778d44-33b7-49d8-bf7f-2ac3277046ef
+:MM_PARENT: none
+:MM_ORDER:  78.7
+:CATEGORY: ui
+:END:
+
+AIU nodes todo's list from every .org in Cyberdeck-Emacs/modules/.
+
+** Widget
+#+begin_src emacs-lisp
+(aiu-cyber-desk-define-widget todos
+  :doc "AIU nodes todo's list section."
+  :generate
+  ((let ((todos (cyberdeck-emacs-splash--module-todos)))
+     (dashboard-insert-heading "aiu nodes todo's list:" nil nil)
+     (insert "\n")
+     (if (null todos)
+         (insert "    --- No items ---\n")
+       (dolist (td todos)
+         (insert (format "    %s: %s\n"
+                         (propertize (car td) 'face 'bold)
+                         (cdr td))))))))
+#+end_src

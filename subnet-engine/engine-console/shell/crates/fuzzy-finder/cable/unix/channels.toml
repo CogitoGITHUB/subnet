@@ -1,0 +1,19 @@
+[metadata]
+name = "channels"
+description = "Select a fzf-tui channel"
+requirements = ["fzf-tui", "bat"]
+
+[source]
+command = ["fzf-tui list-channels"]
+
+[preview]
+command = "bat -pn --color=never ${FZF_TUI_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/fzf-tui}/cable/{}.toml"
+shell = "bash"
+
+[keybindings]
+enter = "actions:channel-enter"
+
+[actions.channel-enter]
+description = "Enter a fzf-tui channel"
+command = "fzf-tui {}"
+mode = "execute"

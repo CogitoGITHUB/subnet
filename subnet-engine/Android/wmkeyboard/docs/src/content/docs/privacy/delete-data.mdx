@@ -1,0 +1,100 @@
+---
+title: "Deleting your data"
+description: "Every piece of data WM Keyboard holds, where the button that erases it is, and how long anything is kept."
+sidebar:
+  label: "Deleting your data"
+  order: 10
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+
+**WM Keyboard**, by **Wasi Master**, has no account and no server. There is no
+request to send and nobody to send it to, because nothing about you is ever
+transmitted to this project in the first place. Everything the keyboard
+remembers is a file in its own private storage on your phone, and you can
+erase any of it, or all of it, from inside the app.
+
+This page is the deletion route for the app published on Google Play as
+**WM Keyboard** (`com.wasimaster.wmkeyboard`), and for the F-Droid and
+GitHub builds of the same app.
+
+## Delete everything at once
+
+Uninstalling WM Keyboard removes every file it ever wrote: learned words,
+clipboard history, statistics, settings, themes, downloaded dictionaries and
+models, and the app's own cache. Android deletes the app's private storage
+with the app, and there is no copy anywhere else.
+
+If you turned on **Back up with Android** under
+<SettingsPath path="Data / Backup & restore / Android backup" />, a copy may exist in your own Google account's
+Android backup. That backup belongs to you, not to this project. Delete it
+from [Google One → Storage → Backups](https://one.google.com/storage), or turn
+the switch off before uninstalling and no backup is made.
+
+If you set up **Backup & restore** yourself, delete the files wherever you
+pointed it: your own storage, your own Dropbox, OneDrive, Google Drive or
+WebDAV server. This project has no access to any of them.
+
+## Delete one thing at a time
+
+You do not have to uninstall to erase something. Each of these is a button in
+the app, and each takes effect immediately and permanently.
+
+| What | Where | Erases |
+|---|---|---|
+| Learned words and word pairs | <SettingsPath path="Privacy" />, **Delete the learned words** | every word, bigram, trigram and skip-gram the keyboard picked up from your typing, plus your emoji history, the corrections you undid, your Chinese, Japanese and Cantonese picks, your finger's key-position models, the fixes you've taught autocorrect, your language-mix tracking overall and per app, your swipe-typing outcomes and shapes, and your personal-dictionary rankings. Your personal dictionary goes with them, because a word you add by hand lives in the same file, and the dialog says so. Your snippets and imported word lists are left alone |
+| Clipboard history | <SettingsPath path="About / Storage" />, the **Clipboard** row | saved clips, pinned clips, and copied images |
+| Typing statistics | <SettingsPath path="About / Statistics" />, **Delete all statistics**, or the **Typing statistics** row under <SettingsPath path="About / Storage" /> | daily counts, all-time speed records, achievement counts and tap heatmaps |
+| Emoji history and favourites | <SettingsPath path="Emoji" />, the clear-history row | recent emoji, usage counts, favourites and remembered skin tones |
+| AI results history | <SettingsPath path="Tools / AI writing tools / History" />, **Delete all history** | every prompt and answer the AI tools kept |
+| AI chat conversations | <SettingsPath path="Tools / AI writing tools / History" />, **Delete all chats** | every saved conversation |
+| AI memory | <SettingsPath path="AI / Memory" />, **Delete all memories**, or one row at a time | every fact the AI saved about you or you added, and its search-by-meaning index |
+| Browser history | <SettingsPath path="Tools / Browser" />, **Clear browser history** | the list of pages opened in the Browser tool |
+| Cookies and site data | <SettingsPath path="Tools / Browser" />, **Clear browsing data**, or the **Browser** row under <SettingsPath path="About / Storage" /> | the same history, plus cookies, what sites stored, cached files and open tabs. Bookmarks stay; remove those in the tool's Bookmarks list |
+| Personal dictionary entries | <SettingsPath path="Personal dictionary" /> | words you added by hand, one at a time or all |
+| Saved API keys | each tool's own settings screen | the keys you pasted for translate, search, GIF and AI providers |
+| Downloaded data | <SettingsPath path="About / Storage" /> | dictionaries, emoji keyword packs, speech and AI models. Re-downloadable at any time |
+| Every setting, back to factory | <SettingsPath path="About / Storage" />, the reset action | the whole configuration, after a second confirmation |
+
+## What is kept, and for how long
+
+Nothing is kept anywhere but your device, and nothing has a retention period
+set by this project. Data stays until you delete it or uninstall.
+
+Two things expire on their own, and both are held only in memory:
+
+- A **one-time code** captured from a notification is offered for three
+  minutes by default and then dropped. It is never written to storage.
+- **Tool results** that are cached (exchange rates, weather, search results)
+  are cached for minutes to hours and are not personal data.
+
+Some things are never recorded at all: anything typed in a password field or a
+field an app marks as sensitive is excluded from learning, suggestions and
+clipboard capture automatically, and **incognito mode** applies the same
+exclusions to everything for as long as it is on.
+
+## Data held by anyone else
+
+When you use one of the optional network tools, the text you put into that
+tool goes to the service you chose: Brave Search, Tavily, GIPHY, KLIPY, Open-Meteo,
+Wikipedia, Unsplash, Pexels, or whichever AI provider you supplied a key for.
+That data is held by them under their own privacy policies and their own
+deletion routes, not this one. WM Keyboard keeps no record of it and cannot
+delete it on your behalf.
+
+The Google Play and GitHub builds use Google's ML Kit for handwriting and
+scanning. From 0.6.8 the app switches off ML Kit's usage reports, so there is
+no ML Kit diagnostics record of yours at Google to delete, and its translator
+never registers an installation identifier with Firebase. What ML Kit still
+fetches (its models) and what Google Play services records while it runs its
+parts are Google's, held under Google's own policy. To avoid them, set
+**Privacy › Google libraries** to **Off**, which keeps ML Kit and Play
+services' parts from running, or use the F-Droid build, which does not
+contain ML Kit. See the
+[Google Play edition privacy policy](/privacy/policy/) and the
+[F-Droid edition privacy policy](/privacy/policy-fdroid/).
+
+## Questions
+
+Email `arianmollik323@gmail.com`, or open an issue at
+[github.com/wasi-master/wmkeyboard/issues](https://github.com/wasi-master/wmkeyboard/issues).

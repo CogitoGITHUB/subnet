@@ -1,0 +1,125 @@
+use crate::client::FilterRuleSpec;
+use crate::message::Message;
+
+use super::super::directive::FilterDirective;
+use super::helpers::{split_short_modifiers, unexpected_end_of_filter_rule};
+use super::modifiers::{parse_rule_modifiers, rule_directive};
+use super::rule_line::RuleLine;
+
+/// Parses a single-character rule prefix (`short`) followed by a separator and
+/// a pattern, building the rule via `builder`. Returns `None` when `short` does
+/// not match case-sensitively or no separator follows; an error when the
+/// pattern is missing.
+pub(super) fn parse_filter_shorthand(
+    line: RuleLine<'_>,
+    short: char,
+    builder: fn(String) -> FilterRuleSpec,
+) -> Option<Result<FilterDirective, Message>> {
+    let trimmed = line.text();
+    let mut chars = trimmed.chars();
+    let first = chars.next()?;
+    // upstream: exclude.c:1288-1330 - the single-char rule prefixes H/S/P/R are
+    // matched case-sensitively (they reach the `switch (*s)` default arm). A
+    // lowercase `h`/`s`/`p`/`r` is instead the first byte of a long keyword and,
+    // when it is not one, raises "Unknown filter rule". Match the prefix exactly
+    // so `s foo`/`h foo` are rejected rather than treated as show/hide.
+    if first != short {
+        return None;
+    }
+
+    let remainder = chars.as_str();
+    if remainder.is_empty() {
+        return Some(Err(unexpected_end_of_filter_rule(line)));
+    }
+
+    // upstream: exclude.c:1365-1443 - the modifier loop runs for EVERY rule
+    // prefix, `H`/`S`/`P`/`R` included, so these accept a modifier run before
+    // the separator exactly as `+`/`-` do. Character validity is left to
+    // `parse_rule_modifiers`, so an unknown letter reports "invalid modifier" rather than falling
+    // through to the unrelated "unsupported filter rule" diagnostic.
+    let (modifier_text, pattern) = split_short_modifiers(remainder);
+
+    // `prefix_specifies_side = true`: H/S/P/R already bind a side, so upstream
+    // rejects a redundant `s`/`r` modifier on them (exclude.c:1423-1432) while
+    // leaving `p` and `x` unguarded (exclude.c:1421, :1438).
+    let modifiers = match parse_rule_modifiers(modifier_text, line, true) {
+        Ok(state) => state,
+        Err(error) => return Some(Err(error)),
+    };
+
+    // A side-binding prefix refuses `C`, so `include` never reaches the CVS arm.
+    Some(rule_directive(line, builder, false, pattern, modifiers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use filters::RuleSource;
+
+    fn arg(text: &str) -> RuleLine<'_> {
+        RuleLine::new(text, RuleSource::Argument)
+    }
+
+    fn mock_builder(pattern: String) -> FilterRuleSpec {
+        FilterRuleSpec::exclude(pattern)
+    }
+
+    #[test]
+    fn returns_none_for_non_matching_first_char() {
+        let result = parse_filter_shorthand(arg("x pattern"), 'e', mock_builder);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn no_separator_reports_an_invalid_modifier() {
+        // MEASURED against rsync 3.5.0: `Ppattern` -> "invalid modifier 'a' at
+        // position 2". With no separator the whole remainder is scanned as
+        // modifiers (upstream exclude.c:1365-1443),
+        // so the first non-modifier byte is reported - it is NOT an unknown
+        // rule, and it must not fall through to the keyword parser.
+        let result = parse_filter_shorthand(arg("epattern"), 'e', mock_builder);
+        assert!(
+            result
+                .expect("prefix matched, so the parser must not decline")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn parses_with_space_separator() {
+        let result = parse_filter_shorthand(arg("e pattern"), 'e', mock_builder);
+        assert!(result.is_some());
+        assert!(result.unwrap().is_ok());
+    }
+
+    #[test]
+    fn parses_with_underscore_separator() {
+        let result = parse_filter_shorthand(arg("e_pattern"), 'e', mock_builder);
+        assert!(result.is_some());
+        assert!(result.unwrap().is_ok());
+    }
+
+    #[test]
+    fn returns_error_for_missing_pattern() {
+        let result = parse_filter_shorthand(arg("e "), 'e', mock_builder);
+        assert!(result.is_some());
+        assert!(result.unwrap().is_err());
+    }
+
+    #[test]
+    fn returns_error_for_empty_remainder() {
+        let result = parse_filter_shorthand(arg("e"), 'e', mock_builder);
+        assert!(result.is_some());
+        assert!(result.unwrap().is_err());
+    }
+
+    #[test]
+    fn case_sensitive_no_match_on_wrong_case() {
+        // upstream: exclude.c:1288-1330 - single-char rule prefixes are
+        // case-sensitive, so an uppercase char never matches a lowercase prefix
+        // (and vice versa). This parser must return None so the caller can reject
+        // the line as an unknown rule.
+        let result = parse_filter_shorthand(arg("E pattern"), 'e', mock_builder);
+        assert!(result.is_none());
+    }
+}

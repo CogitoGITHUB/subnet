@@ -1,0 +1,147 @@
+# ZMB-1 - Release-tag CI cell for zsync matching-engine regression detection.
+#
+# Runs a smoke version of the criterion matching benchmark suite (short
+# measurement budget, bencher output) to catch performance regressions in
+# the zsync-inspired optimizations: bithash negative prefilter, compact
+# rsum-key lookup cache, and parallel sender-scan delta generator.
+#
+# Template: mirrors bench-checksum-throughput.yml (CBP-6) and
+# bench-drain-throughput.yml (DPC-8) - criterion + bencher output +
+# artifact + step summary, advisory continue-on-error posture.
+#
+# Status: non-required. Advisory only; do not gate PRs on this workflow.
+name: Bench zsync matching
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-zsync-matching-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  bench-zsync-matching:
+    name: Zsync matching regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Non-required: advisory bench cell. Do not add to branch protection.
+    continue-on-error: true
+
+    env:
+      # Per-benchmark measurement budget. Criterion allocates samples within
+      # this window. The suite runs eight bench targets; a short window keeps
+      # the whole run under the job-level timeout, which is the hard ceiling.
+      BENCH_MEASUREMENT_TIME: "5"
+      # Soft cap for each individual bench target below.
+      BENCH_TIMEOUT_SECONDS: "900"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: ./.github/actions/rust-toolchain
+        with:
+          channel: stable
+
+      - name: Cache cargo builds
+        uses: ./.github/actions/rust-cache
+        with:
+          shared-key: bench-zsync-matching
+
+      - name: Build matching crate benches (release)
+        run: cargo build --locked --release -p matching --benches --features bench-internal
+
+      - name: Prepare results directory
+        id: prep
+        run: |
+          set -euo pipefail
+          WORK="${{ github.workspace }}/bench-zsync-matching"
+          mkdir -p "$WORK/results"
+          echo "WORK=$WORK" >> "$GITHUB_OUTPUT"
+
+      - name: Run matching criterion benches
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+        run: |
+          set -euo pipefail
+
+          # The zsync optimizations each have a dedicated criterion harness.
+          # Run every target with the same bencher-format flags so the output
+          # is machine-parseable downstream, one result file per target.
+          #
+          # Only the micro/moderate-corpus harnesses run on the shared CI
+          # runners. The full-corpus throughput harnesses (parallel_delta_scan
+          # at 256 MiB, zsync_medium_dataset at 100 MiB, delta_matching_benchmark
+          # at up to 100 MiB x many cases) cannot finish inside a shared-runner
+          # budget and produce noisy numbers on contended two-core hosts; their
+          # authoritative measurements come from the dedicated bench host (the
+          # #304B re-bench), not from this publish job. Adding them here would
+          # only time the runner out.
+          BENCHES=(
+            bithash_rejection
+            compact_keys_cache
+            zsync_optimizations
+            seq_match_redundant
+          )
+
+          for bench in "${BENCHES[@]}"; do
+            OUT="$WORK/results/${bench}.bencher.txt"
+            : > "$OUT"
+            echo "::group::bench ${bench}"
+            timeout "${BENCH_TIMEOUT_SECONDS}" \
+              cargo bench \
+                -p matching \
+                --features bench-internal \
+                --bench "${bench}" \
+                -- \
+                --output-format bencher \
+                --warm-up-time 1 \
+                --measurement-time "$BENCH_MEASUREMENT_TIME" \
+                --sample-size 10 \
+              | tee "$OUT"
+            echo "::endgroup::"
+          done
+
+      - name: Publish bench summary
+        env:
+          WORK: ${{ steps.prep.outputs.WORK }}
+        run: |
+          set -euo pipefail
+
+          {
+            echo "### Zsync matching bench (ZMB-1)"
+            echo ""
+            echo "_Full-corpus throughput harnesses (parallel_delta_scan 256 MiB," \
+                 "zsync_medium_dataset 100 MiB, delta_matching_benchmark) are" \
+                 "measured on the dedicated bench host (#304B), not here._"
+            echo ""
+            for OUT in "$WORK"/results/*.bencher.txt; do
+              [ -f "$OUT" ] || continue
+              name="$(basename "$OUT" .bencher.txt)"
+              echo "#### ${name}"
+              echo '```'
+              head -n 100 "$OUT" || true
+              echo '```'
+              echo ""
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload bench results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-zsync-matching
+          retention-days: 90
+          path: |
+            ${{ steps.prep.outputs.WORK }}/results/*.bencher.txt

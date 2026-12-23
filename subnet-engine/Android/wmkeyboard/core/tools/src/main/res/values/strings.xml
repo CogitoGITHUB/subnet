@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Text the tool clients, the shortcut engine and the tool panels show.
+
+  Referenced from other modules as
+  com.wasimaster.wmkeyboard.tools.R.string.core_tools_ai_phase_preparing — the R
+  classes are non-transitive, so the import has to name this module.
+
+  Data stays in the Kotlin sources and never comes here: currency codes and
+  currency names, language codes and language names, weather API field names,
+  HTTP headers, endpoint URLs, unit symbols and the English typing-practice
+  words and sentences.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ================================================================== -->
+    <!-- Weather tool: the short line beside the temperature.               -->
+    <!-- One string per group of WMO weather codes.                         -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_weather_condition_clear_sky">Clear sky</string>
+    <string name="core_tools_weather_condition_mainly_clear">Mainly clear</string>
+    <string name="core_tools_weather_condition_partly_cloudy">Partly cloudy</string>
+    <string name="core_tools_weather_condition_overcast">Overcast</string>
+    <string name="core_tools_weather_condition_fog">Fog</string>
+    <string name="core_tools_weather_condition_drizzle">Drizzle</string>
+    <string name="core_tools_weather_condition_freezing_drizzle">Freezing drizzle</string>
+    <string name="core_tools_weather_condition_rain">Rain</string>
+    <string name="core_tools_weather_condition_freezing_rain">Freezing rain</string>
+    <string name="core_tools_weather_condition_snow">Snow</string>
+    <string name="core_tools_weather_condition_snow_grains">Snow grains</string>
+    <string name="core_tools_weather_condition_rain_showers">Rain showers</string>
+    <string name="core_tools_weather_condition_snow_showers">Snow showers</string>
+    <string name="core_tools_weather_condition_thunderstorm">Thunderstorm</string>
+    <string name="core_tools_weather_condition_thunderstorm_hail">Thunderstorm with hail</string>
+    <!-- A weather code this build does not know about. -->
+    <string name="core_tools_weather_condition_unknown">Unknown</string>
+
+    <!-- ================================================================== -->
+    <!-- AI tool: the step the request is on, in the progress readout.      -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_ai_phase_preparing">Preparing</string>
+    <string name="core_tools_ai_phase_connecting">Connecting</string>
+    <string name="core_tools_ai_phase_waiting">Waiting for the model</string>
+    <!-- The model writes its reasoning first. The answer has not started. -->
+    <string name="core_tools_ai_phase_thinking">Reasoning</string>
+    <!-- The model asked to search the web or read a page, and that is running. -->
+    <string name="core_tools_ai_phase_using_tool">Using a tool</string>
+
+    <!-- ================================================================== -->
+    <!-- AI tool: the writing actions that ship with the keyboard. Each one  -->
+    <!-- is a command given to the model about the text in the field. The    -->
+    <!-- user can rename these, so a name they changed is their own text and -->
+    <!-- is no longer translated.                                            -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_ai_action_rewrite_label">Rewrite</string>
+    <string name="core_tools_ai_action_summarize_label">Summarize</string>
+    <string name="core_tools_ai_action_translate_label">Translate</string>
+    <string name="core_tools_ai_action_improve_label">Improve</string>
+    <string name="core_tools_ai_action_formal_label">Formal</string>
+    <string name="core_tools_ai_action_shorter_label">Shorter</string>
+    <string name="core_tools_ai_action_friendly_label">Friendly</string>
+    <string name="core_tools_ai_action_fix_grammar_label">Fix grammar</string>
+    <string name="core_tools_ai_action_explain_label">Explain</string>
+    <!-- Write more text that carries on from what is already in the field. -->
+    <string name="core_tools_ai_action_continue_label">Continue</string>
+    <string name="core_tools_ai_action_emoji_label">Emoji</string>
+
+    <!-- ================================================================== -->
+    <!-- AI reply tool: the tone a drafted reply is written in. Renaming one -->
+    <!-- makes it the user's own text, exactly as with the actions above.    -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_reply_tone_friendly">Casual</string>
+    <!-- A reply of a handful of words. -->
+    <string name="core_tools_reply_tone_short">Quick</string>
+    <!-- Shows that you understood how the other person feels. -->
+    <string name="core_tools_reply_tone_warm">Supportive</string>
+    <!-- Answers, then asks something back so the conversation continues. -->
+    <string name="core_tools_reply_tone_keep_going">Keep it going</string>
+    <string name="core_tools_reply_tone_polite">Polite</string>
+    <string name="core_tools_reply_tone_agree">Sounds good</string>
+    <!-- Declines without being cold about it. -->
+    <string name="core_tools_reply_tone_decline">Say no</string>
+    <string name="core_tools_reply_tone_funny">Funny</string>
+    <string name="core_tools_reply_tone_flirty">Flirty</string>
+    <string name="core_tools_reply_tone_excited">Excited</string>
+    <string name="core_tools_reply_tone_sorry">Apologise</string>
+    <string name="core_tools_reply_tone_custom">Custom…</string>
+
+    <!-- ================================================================== -->
+    <!-- GIF and sticker panel: the chips that select a source.             -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_gif_source_klipy" translatable="false">KLIPY</string>
+    <string name="core_tools_gif_source_giphy" translatable="false">GIPHY</string>
+    <!-- The sticker packs the user keeps on the device. -->
+    <string name="core_tools_gif_source_local">My stickers</string>
+    <string name="core_tools_gif_source_offline">Offline</string>
+    <!-- One chip that stands for every online provider together. -->
+    <string name="core_tools_gif_source_online">Online</string>
+
+    <!-- ================================================================== -->
+    <!-- GIF and sticker panel: the categories to browse when the search    -->
+    <!-- box is empty. Each label names a subject. The search term that     -->
+    <!-- goes to the provider is a separate value in the code and is never  -->
+    <!-- translated. A provider that sends its own categories replaces      -->
+    <!-- these.                                                             -->
+    <!-- ================================================================== -->
+
+    <!-- Short clips that answer somebody, such as a nod or applause. -->
+    <string name="core_tools_media_category_reactions">Reactions</string>
+    <!-- The GIF panel's chip for KLIPY's memes: still pictures with a caption. -->
+    <string name="core_tools_media_category_memes">Memes</string>
+    <string name="core_tools_media_category_love">Love</string>
+    <string name="core_tools_media_category_happy">Happy</string>
+    <string name="core_tools_media_category_sad">Sad</string>
+    <string name="core_tools_media_category_angry">Angry</string>
+    <string name="core_tools_media_category_laugh">Laugh</string>
+    <string name="core_tools_media_category_dance">Dance</string>
+    <string name="core_tools_media_category_thanks">Thanks</string>
+    <string name="core_tools_media_category_hello">Hello</string>
+    <string name="core_tools_media_category_yes">Yes</string>
+    <string name="core_tools_media_category_no">No</string>
+    <!-- Surprise. -->
+    <string name="core_tools_media_category_wow">Wow</string>
+    <string name="core_tools_media_category_sports">Sports</string>
+    <string name="core_tools_media_category_animals">Animals</string>
+    <string name="core_tools_media_category_food">Food</string>
+    <string name="core_tools_media_category_sleep">Sleep</string>
+    <string name="core_tools_media_category_cute">Cute</string>
+    <string name="core_tools_media_category_funny">Funny</string>
+    <string name="core_tools_media_category_party">Party</string>
+    <string name="core_tools_media_category_work">Work</string>
+
+    <!-- ================================================================== -->
+    <!-- Background photos: the providers and the subjects to browse.       -->
+    <!-- The topic labels name a subject to browse. The slug that goes to   -->
+    <!-- the provider is a separate value in the code and never translated. -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_photo_source_unsplash" translatable="false">Unsplash</string>
+    <string name="core_tools_photo_source_pexels" translatable="false">Pexels</string>
+    <string name="core_tools_photo_topic_wallpapers">Wallpapers</string>
+    <string name="core_tools_photo_topic_nature">Nature</string>
+    <!-- Close-up surfaces, such as stone, cloth or paper. -->
+    <string name="core_tools_photo_topic_textures">Textures</string>
+    <!-- Plain photos with few objects in them. -->
+    <string name="core_tools_photo_topic_minimal">Minimal</string>
+    <string name="core_tools_photo_topic_architecture">Architecture</string>
+    <string name="core_tools_photo_topic_space">Space</string>
+    <string name="core_tools_photo_topic_animals">Animals</string>
+    <string name="core_tools_photo_topic_travel">Travel</string>
+    <string name="core_tools_photo_topic_food">Food</string>
+    <string name="core_tools_photo_topic_street">Street</string>
+    <!-- Photos selected for one strong colour. -->
+    <string name="core_tools_photo_topic_color">Color</string>
+    <!-- Photos that are mostly dark, which suit a dark theme. -->
+    <string name="core_tools_photo_topic_dark">Dark</string>
+
+    <!-- ================================================================== -->
+    <!-- Physical keyboard: the tool picker and its cheat sheet.            -->
+    <!-- ================================================================== -->
+
+    <!--
+      What arms the tool picker. %1$s is the name printed on the modifier key,
+      such as Ctrl, Alt or Shift. Key names are not translated.
+    -->
+    <string name="core_tools_shortcut_leader_double_tap">Press <xliff:g id="modifier_key" example="Ctrl">%1$s</xliff:g> two times</string>
+    <!-- Opens the toolbox, which lists every tool. -->
+    <string name="core_tools_shortcut_cheat_all_tools">All tools</string>
+    <string name="core_tools_shortcut_cheat_select_suggestion">Select a suggestion</string>
+    <!-- Cheat sheet row for the key that turns pick mode on and off. In pick mode the number keys select suggestions. -->
+    <string name="core_tools_shortcut_cheat_pick_mode">Pick mode on or off</string>
+    <string name="core_tools_shortcut_cheat_language_switch">Change the language</string>
+    <!-- Brings the on-screen keys up over the toolbar-only view, or puts them away. -->
+    <string name="core_tools_shortcut_cheat_toggle_keys">Show or hide the keys</string>
+    <!--
+      Hold Shift with a key to reach the second tier: the symbol and emoji rows,
+      or the tools in the toolbox that have no letter of their own.
+    -->
+    <string name="core_tools_shortcut_cheat_second_tier">Hold Shift for the row and toolbox keys</string>
+    <!-- Shows the cheat sheet the user is looking at. -->
+    <string name="core_tools_shortcut_cheat_this_list">This list</string>
+
+    <!-- ================================================================== -->
+    <!-- Typing test: the settings one run used, on the results screen.     -->
+    <!-- ================================================================== -->
+
+    <!-- %1$d is the length of the run in seconds. -->
+    <string name="core_tools_typing_config_seconds"><xliff:g id="seconds" example="30">%1$d</xliff:g>s</string>
+    <!-- The run types one quotation, however long it is. -->
+    <string name="core_tools_typing_config_quote">Quote</string>
+    <!-- %1$d is how many words the run asks for. -->
+    <plurals name="core_tools_typing_config_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- Calculator: what the display says in place of an answer.           -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the part of the expression the calculator cannot read. -->
+    <string name="core_tools_calc_error_unexpected">Unexpected “<xliff:g id="text">%1$s</xliff:g>”</string>
+    <string name="core_tools_calc_error_undefined_result">Undefined result</string>
+    <string name="core_tools_calc_error_too_large">The result is too large</string>
+    <string name="core_tools_calc_error_division_by_zero">Division by zero</string>
+    <string name="core_tools_calc_error_incomplete">The expression is incomplete</string>
+    <!-- A bracket was opened and never closed. -->
+    <string name="core_tools_calc_error_missing_bracket">Missing “)”</string>
+    <!-- %1$s is the text the calculator tried to read as a number. -->
+    <string name="core_tools_calc_error_bad_number">Bad number “<xliff:g id="text">%1$s</xliff:g>”</string>
+    <!-- %1$s is the name the user typed, such as "sni". -->
+    <string name="core_tools_calc_error_unknown_function">Unknown function “<xliff:g id="name" example="sin">%1$s</xliff:g>”</string>
+    <!-- %1$s is a function name. The function has no value for that input. -->
+    <string name="core_tools_calc_error_function_undefined"><xliff:g id="name" example="sqrt">%1$s</xliff:g> is undefined there</string>
+    <!-- Brackets nested too deep, or functions that use each other without end. -->
+    <string name="core_tools_calc_error_too_complex">Too complex to work out</string>
+    <!-- The next three are about a function the user wrote. %1$s is its name. -->
+    <string name="core_tools_calc_error_call_brackets">Put brackets after <xliff:g id="name" example="f">%1$s</xliff:g>, with its values inside</string>
+    <string name="core_tools_calc_error_too_few_values"><xliff:g id="name" example="f">%1$s</xliff:g> needs more values, with commas between them</string>
+    <string name="core_tools_calc_error_too_many_values"><xliff:g id="name" example="f">%1$s</xliff:g> has too many values</string>
+    <!-- nPr and nCr count picks out of a set, as in "5p3". -->
+    <string name="core_tools_calc_error_bad_counts">nPr and nCr need whole numbers, and r cannot be more than n</string>
+    <!-- Sums with units (Numbat). %1$s is a word the calculator does not know
+         as a unit, constant or function, such as "flurbs". -->
+    <string name="core_tools_calc_error_unknown_name">Unknown unit or name “<xliff:g id="name" example="flurbs">%1$s</xliff:g>”</string>
+    <!-- Units that cannot be added or converted into each other, such as metres and seconds. -->
+    <string name="core_tools_calc_error_units_mismatch">Those units do not go together</string>
+    <!-- Temperatures in a sum: the unit converter tool converts them instead. -->
+    <string name="core_tools_calc_error_temperature">For temperatures, use the unit converter</string>
+    <!-- The library that works out sums with units is downloading. -->
+    <string name="core_tools_calc_error_units_fetching">Getting the calculator units library…</string>
+    <!-- The library that works out sums with units is not on the phone and cannot come yet. -->
+    <string name="core_tools_calc_error_units_missing">Sums with units need the calculator units library, under Feature libraries</string>
+
+    <!-- ================================================================== -->
+    <!-- Network tools: what a failed request tells the user.               -->
+    <!-- The plain connection failures reuse the :core:common messages.     -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_error_server_unreachable">The app cannot reach the server. Check your network and try again.</string>
+    <!-- %1$d is the HTTP status code, kept so a report can name it. -->
+    <string name="core_tools_error_http_bad_request">Bad request (HTTP <xliff:g id="status" example="400">%1$d</xliff:g>). Check the setup of the API key.</string>
+    <!-- %1$d is the HTTP status code. -->
+    <string name="core_tools_error_http_key_rejected">The API key was rejected (HTTP <xliff:g id="status" example="403">%1$d</xliff:g>)</string>
+    <!-- %1$d is the HTTP status code. The user must wait before trying again. -->
+    <string name="core_tools_error_http_rate_limit">The rate limit or the daily quota is used up (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>)</string>
+    <!-- The built-in image search, when the free picture libraries it asks turned the phone away for too many requests. They count by network address, which a mobile network or a VPN shares between many people. %1$d is the HTTP status code. "Settings › Tools › Web search" is a path in the app. -->
+    <string name="core_tools_error_images_rate_limit">Wikimedia Commons and Openverse are not taking more requests from your network right now (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>). A mobile network or a VPN shares its address with many people. Try again in a few minutes, or add another provider in Settings › Tools › Web search.</string>
+    <!-- The Wikipedia tool, when Wikipedia turned the phone away for too many requests. It counts by network address, which a mobile network or a VPN shares between many people. %1$d is the HTTP status code. -->
+    <string name="core_tools_error_wikipedia_rate_limit">Wikipedia is not taking more requests from your network right now (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>). A mobile network or a VPN shares its address with many people. Try again in a few minutes, or switch the VPN off.</string>
+    <!-- %1$d is the HTTP status code. -->
+    <string name="core_tools_error_http_failed">The request failed (HTTP <xliff:g id="status" example="500">%1$d</xliff:g>)</string>
+    <string name="core_tools_error_file_too_large">The file is larger than the maximum size</string>
+    <string name="core_tools_error_deepl_quota">Your DeepL character allowance for this month is used up</string>
+    <string name="core_tools_error_deepl_write_key">DeepL did not accept the key for DeepL Write. Write needs a DeepL API Pro key.</string>
+    <string name="core_tools_error_deepl_write_language">DeepL Write cannot improve text in this language</string>
+    <string name="core_tools_error_deepl_empty">DeepL sent back no text</string>
+    <!-- Search by photo (#349). The site answered, but not with a results page the keyboard knows how to read. -->
+    <string name="core_tools_error_photo_search_no_page">The search site did not send a results page. It may have changed how it takes photos. Try a different site.</string>
+    <!-- %1$d is the HTTP status code. -->
+    <string name="core_tools_error_photo_search_refused">The search site did not accept the photo (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>)</string>
+    <string name="core_tools_error_photo_search_no_server">Enter the address of your search server in the camera tool settings</string>
+
+    <!-- ================================================================== -->
+    <!-- Calendar tool: events read from the device calendar.               -->
+    <!-- ================================================================== -->
+
+    <!-- Stands in for an event the calendar stores with no title. -->
+    <string name="core_tools_calendar_event_no_title">(No title)</string>
+
+    <!-- Vocabulary packs: download failures and the list "Add to my list" fills. -->
+    <string name="core_tools_vocab_error_http">The server answered <xliff:g id="status" example="404">%1$s</xliff:g></string>
+    <string name="core_tools_vocab_error_empty">The pack has no words</string>
+    <string name="core_tools_vocab_error_not_a_pack">Not a vocabulary pack</string>
+    <string name="core_tools_vocab_error_too_large">The pack is too large</string>
+    <string name="core_tools_vocab_error_save">Could not save the pack</string>
+    <string name="core_tools_vocab_my_words">My words</string>
+
+
+    <!-- The F-Droid build's only remote GIF and photo source. Named on the
+         chip so a thin result set reads as "Commons has little of this"
+         rather than as the search being broken. -->
+    <string name="core_tools_gif_source_commons">Commons</string>
+    <string name="core_tools_photo_source_commons">Wikimedia Commons</string>
+    <!-- The Internet Archive's GeoCities GIF search. A proper name. -->
+    <string name="core_tools_gif_source_gifcities" translatable="false">GifCities</string>
+    <!-- The stickers panel's chip for dynamic stickers: the words typed, drawn into sticker and meme templates. -->
+    <string name="core_tools_gif_source_dynamic">Text</string>
+
+    <!-- ================================================================== -->
+    <!-- Synonyms (#321): the places a held word's synonyms come from, as   -->
+    <!-- the settings list and the synonyms sheet name them.                -->
+    <!-- ================================================================== -->
+
+    <string name="core_tools_synonym_source_vocab_packs">Vocabulary packs</string>
+    <string name="core_tools_synonym_source_vocab_packs_desc">On this phone. Only the words in the packs you downloaded.</string>
+    <string name="core_tools_synonym_source_datamuse">Datamuse thesaurus</string>
+    <string name="core_tools_synonym_source_datamuse_desc">Online. Many words, ranked by how well they fit.</string>
+    <string name="core_tools_synonym_source_wiktionary">Wiktionary</string>
+    <string name="core_tools_synonym_source_wiktionary_desc">Online, through kaikki.org. Grouped by meaning.</string>
+    <string name="core_tools_synonym_source_dictionary_api">Free Dictionary API</string>
+    <string name="core_tools_synonym_source_dictionary_api_desc">Online. The source the Dictionary tool uses.</string>
+    <string name="core_tools_synonym_source_similar_words">Similar words</string>
+    <string name="core_tools_synonym_source_similar_words_desc">Online, from Datamuse. Words with a related meaning, for a word with no synonyms.</string>
+    <string name="core_tools_dictionary_source_vocab_packs">Vocabulary packs</string>
+    <string name="core_tools_dictionary_source_vocab_packs_desc">On this device. Only the words in the packs you downloaded.</string>
+    <string name="core_tools_dictionary_source_wiktionary">Wiktionary</string>
+    <string name="core_tools_dictionary_source_wiktionary_desc">Online, through kaikki.org. Definitions, examples and pronunciation.</string>
+    <string name="core_tools_dictionary_source_wiktionary_rest">Wiktionary definitions</string>
+    <string name="core_tools_dictionary_source_wiktionary_rest_desc">Online, from wiktionary.org. Definitions and examples only.</string>
+    <string name="core_tools_dictionary_source_dictionary_api">Free Dictionary API</string>
+    <string name="core_tools_dictionary_source_dictionary_api_desc">Online, from dictionaryapi.dev. This service is often down.</string>
+    <string name="core_tools_dictionary_source_offline_wiktionary">Wiktionary, offline</string>
+    <string name="core_tools_dictionary_source_offline_wiktionary_desc">On this device, once downloaded. Common English words from Wiktionary, with pronunciation.</string>
+    <string name="core_tools_dictionary_source_offline_wordnet">Open English WordNet</string>
+    <string name="core_tools_dictionary_source_offline_wordnet_desc">On this device, once downloaded. Every English word in WordNet, with short definitions.</string>
+    <string name="core_tools_dictionary_source_offline_bengali">Bengali–English Wiktionary</string>
+    <string name="core_tools_dictionary_source_offline_bengali_desc">On this device, once downloaded. Bengali words with their English meanings and how they are said.</string>
+    <string name="core_tools_dictionary_source_offline_languages">Other languages, offline</string>
+    <string name="core_tools_dictionary_source_offline_languages_desc">On this device, once downloaded. One download per language: its words with their English meanings.</string>
+    <string name="core_tools_dictionary_source_urban_dictionary">Urban Dictionary</string>
+    <string name="core_tools_dictionary_source_urban_dictionary_desc">Online, from urbandictionary.com. Slang, written by anyone, and often crude.</string>
+    <string name="core_tools_dictionary_source_imported">Imported dictionaries</string>
+    <string name="core_tools_dictionary_source_imported_desc">On this device. The Yomichan and Yomitan dictionaries you import, in any language, with readings and pitch accent.</string>
+
+    <!-- The Location tool (#350): precision and format names, shared by the panel and the settings page. -->
+    <string name="core_tools_location_precision_exact">Exact</string>
+    <string name="core_tools_location_precision_street">Street, about 100 m</string>
+    <string name="core_tools_location_precision_area">Area, about 1 km</string>
+    <string name="core_tools_location_precision_city">City, about 10 km</string>
+    <string name="core_tools_location_precision_exact_short">Exact</string>
+    <string name="core_tools_location_precision_street_short">About 100 m</string>
+    <string name="core_tools_location_precision_area_short">About 1 km</string>
+    <string name="core_tools_location_precision_city_short">City</string>
+    <string name="core_tools_location_format_message">Message</string>
+    <string name="core_tools_location_format_link">Link</string>
+    <string name="core_tools_location_format_coordinates">Coordinates</string>
+    <string name="core_tools_location_format_dms">Degrees</string>
+    <string name="core_tools_location_format_address">Address</string>
+    <string name="core_tools_location_format_plus_code">Plus code</string>
+    <string name="core_tools_location_format_custom">Custom</string>
+    <string name="core_tools_speak_no_voice">This phone has no %1$s voice to read it with. Add one in Android\'s text-to-speech settings, or download an offline voice under Tools › Read back.</string>
+</resources>

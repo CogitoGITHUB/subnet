@@ -1,0 +1,332 @@
+---
+title: "Smart chips"
+description: "Inline answers above the keys: calculations, conversions, and useful bits pulled from your clipboard."
+sidebar:
+  order: 5
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import Shot from '@components/Shot.astro';
+
+Smart chips watch the last 48 characters before your cursor. The moment that text looks like something a tool can answer, the answer lands on the suggestion strip in place of word candidates. Tap the chip to type the answer, or its gear button to open the full tool with the same numbers already loaded. A few chips have nothing to type and only ever open a tool. Those carry no gear, and the whole chip is the door. The gear also stays hidden while its tool is switched off under Tools, since there would be nothing for it to open.
+
+The gear takes the text it answered out of your message on its way into the tool, because the tool types its own result in that spot. If you change your mind, close the tool without inserting anything and press backspace once: the first backspace puts `150 usd`, or `calculator`, back where it was. Typing anything first, or moving the cursor, gives up that undo. To keep the text every time, turn on **Keep the text when a chip opens its tool**; the tool's result then lands after your text.
+
+<PhoneFrame caption="Typing 12*8 puts a calc chip on the suggestion strip.">
+  {/* shot: smart/calc-chip */}
+</PhoneFrame>
+
+## Doing the math
+
+Type an expression like `12*8` and the strip offers `96` as a tappable chip. It recognizes `+ - * / × ÷ − ^ % ( )`, `√`, `π`, and `e`, along with implicit multiplication (`2π`, `3(4+1)`). A plain division counts on its own, so `1/2` offers `0.5`. Tap the chip and the result replaces what you typed. Type `=` yourself and the answer is appended instead, leaving your sum in place, so `12*4=` becomes `12*4=48`. The chip's second part types it the other way: after `12*8` it reads `=96` and gives `12*8=96`, and after a typed `=` it leaves only the answer.
+
+To get each answer on a chip of its own, turn on [Two chips for a sum](#two-chips-for-a-sum).
+
+Permutations and combinations use the shorthand a calculator keypad uses: `5p3` offers `60` and `4c2` offers `6`. Both letters have to sit tight between two digits, so `page 5 c 2` stays a sentence.
+
+A few things deliberately don't trigger a chip. A bare number on its own isn't a sum, and `100%` on its own reads as "percent" rather than a sum to evaluate. Numbers inside a link or a path aren't sums either: the end of `nature.com/articles/d41586-026-03638-3` looks like a subtraction, but a word that starts with a web address, a domain, or letters before a `/` is left alone. A sum typed as its own word after a link still gets its chip. A `%` with arithmetic around it does count, and reads as it does in the [Calculator](/tools/utilities/#doing-the-math): `100+20%` offers `120`. Named functions and word-operators like `sin`, `sqrt`, `log`, or `mod` never show up as an inline chip either. Apart from `p` and `c`, the symbol scanner only looks for digits, operators, and the two symbols `π`/`e`. Letters that name units are the exception, covered in [Sums with units](#sums-with-units) below; anything else with letters works only by opening the Calculator tool itself.
+
+A plain sum with a comma in a number doesn't get a chip either, because the comma could separate thousands or mark a decimal. `1,000+5`, `1,5+2` and `1,000*2+3` show no sum chip, even with an `=` after them. Other marks count when they clearly split a number: the Arabic decimal and thousands marks (`٫` and `٬`), and an apostrophe, an underscore, a narrow space, or an Arabic or full-width comma before a group of three digits, as in `1'000+5`. An ordinary space only counts when the number has a group that starts with a zero, as in `1 000+5`. Otherwise, the digits after it could start a new sum, so `60 500+5` still offers `505` for `500+5`. Lists with a space after the comma (`3, 5+2`) and values in an open function (`max(3,5+2`) still get a chip. A sum of its own after one of these numbers does too: after `1,000+5 3+4`, the chip answers `3+4`. For a sum like this, type the numbers without separators. Numbat can still read commas between thousands in [sums with units](#sums-with-units), such as `1,500 m + 2 km`.
+
+Some arithmetic gets written as a sentence, though, and a second scanner catches three shapes of it: a share of an amount (`15% of 200`, `15% on 200`, `15% tip on 4500`), a discount (`20% off 1500`, `20% off of 1500`), and a bill split (`split 4500 between 3`, `split 4500 3 ways`, `4500 split 3 ways`; `among` and `by` work as well as `between`, and `people`, `persons` or `friends` as well as `ways`). Each one produces an ordinary calc chip, and the gear opens the Calculator on the equivalent sum.
+
+### Two chips for a sum
+
+<SettingsPath path="Typing / Smart chips / Two chips for a sum" />
+
+The usual chip shows the sum, `2+4 → 6`, with a smaller `=6` part beside it. Turn on **Two chips for a sum** (Advanced, off by default) and you get two chips that leave the sum out, followed by the button that opens the Calculator:
+
+- `=6` adds the answer after the sum, so `2+4` becomes `2+4=6`. It only adds text. A sum with spaces gets them around the `=` too: `2 + 4` becomes `2 + 4 = 6`, and a space you typed after the sum stays, so `2+4` and a space becomes `2+4 = 6`. If you already typed the `=`, the chip reads `6` and adds only that.
+- `→6` replaces the sum with the answer, along with any spaces after it and an `=` you typed.
+
+Where the strip reads from the right, as it does for Arabic, Hebrew and Urdu unless you turn that off, `=6` is on the right and the arrow becomes `←`. A screen reader says "Add =6" and "Replace with 6". A narrow strip leaves out the Calculator button. A long answer is shortened to two decimals with a `~` in front, then drawn smaller, then cut off, but a tap always types all of it.
+
+Both chips check the text before they type. If the sum in front of the cursor has changed, the cursor has moved to other text, something is selected, or the app won't let the keyboard read the box, nothing is typed and the chips go away. `=6` also types nothing when an `=` comes next, or when the text after the cursor would carry on the sum, as `5` would after `2+4`. Backspace and the app's undo work the same way as they do after the usual chip.
+
+Percentages inside a sum (`100+20%`) and [sums with units](#sums-with-units) get two chips too. These keep the usual one:
+
+- Sums in a number field, because the operators aren't in the field and there's nothing to add the answer to.
+- Sums written as a sentence, such as `15% of 200`, along with currencies, plain unit conversions and dates. None of these have the `=` part on the usual chip either.
+- A sum that's only the end of a longer one, such as the `5*2` in `x + 5*2`. The two chips leave the sum out, so you couldn't tell that only part of it was worked out. The same goes for a value inside a function's brackets, such as the `5+2` in `max(3,5+2`.
+
+### Sums with units
+
+Arithmetic on quantities gets a chip too: `3 km/h * 20 min` offers `1 km`, `1 h + 30 min` offers `90 min`, and `5 ft + 30 cm -> m` offers `1.824 m`. Name the unit to answer in after `->`, `to`, `in`, `into` or `as`. The [Calculator's](/tools/utilities/#sums-with-units) Numbat library works these out. It downloads the first time you type one of these sums (not while data saving holds downloads back), and until it's there the strip answers only the last quantity, the way it always has: `5 ft + 30 cm` offers `30 cm` in inches. Tap the chip to type the answer, or the gear to open the Calculator on the sum.
+
+Only text that does arithmetic on a quantity or converts one gets this chip, so `I ran 5 km` and `2 h 30 min` stay sentences. So does anything with a word Numbat would read as a unit when you meant it as a word, like `9 am - 5 pm` (attometres and picometres to Numbat) or `5 days in a row`. Temperatures stay with the unit chip below.
+
+### Sums in number fields
+
+An amount, quantity or price box works too. Those fields only take digits, so a `×` typed into one would be dropped before the chip could read it. Instead the keyboard holds the sum itself. Type the first number, then an operator from the hold on the `-` key (or the minus itself): the number stays in the field, and the rest of the sum appears on the chip as you type it, `120 × 3 → 360`. Tap the chip, or press Enter or `=`, and the answer replaces the number in the field. Backspace edits the sum, and taking out its operator leaves the field as it was. Moving the cursor or leaving the field drops the sum unchanged. A field that only takes whole numbers gets the answer rounded, shown as `~3`, rather than losing its decimal point. PIN fields and phone fields are left alone.
+
+The chip's gear icon opens **Calculator** with your expression prefilled. Result precision (decimal places) is shared with the unit converter, and there's a separate degrees/radians switch for trig, set below in [Options](#options).
+
+## Converting currencies and units
+
+<PhoneFrame side caption="A currency chip: amount and source on the left, the converted amount on the right, gear button to open the full converter.">
+  <Shot id="smart/currency-chip" alt="A currency chip: amount and source on the left, the converted amount on the right, gear button to open the full converter." />
+</PhoneFrame>
+
+Type an amount next to a currency (`150 usd`, `150$`, `$150`, or `150 dollars`) and the strip converts it into your other currency. Symbols, spelled-out words and 3-letter codes all work. Big amounts can be written the short way or the long way: `1.5k usd`, `2m dollars`, `3 crore taka`, `2 million dollars`, even `1 thousand 500 dollars`. `k`, `m` and `b` are thousand, million and billion, and `lakh` and `crore` work as well. If what you typed is already in your target currency, the chip flips and converts the other way, so either side of your currency pair gets an answer. The result shows a currency's name rather than its code (`Taka`, not `BDT`), unless you pick the symbol (`৳18,000.00`) or the code under **Write the result as** in the [Currency converter](/tools/utilities/) options. If exchange rates haven't loaded yet, the chip shows a brief spinner while they fetch. In the F-Droid edition it reads **Get the rate** instead and fetches only when you tap it, unless **Fetch rates as you type** is on in the [Currency converter](/tools/utilities/) options.
+
+To convert into another currency, name it after `to`, `in`, `into` or `as` (new in 0.6.9): `1 USD to CAD` offers `1.37 CAD`, and `$20 in euros` works too. The pair you last picked in the converter stays as it was. The answer has the code when the name alone could be several currencies, as Dollar and Pound can.
+
+Coins work the same way, and they're on out of the box. `1 btc`, `0.5 ETH`, `2 bitcoin`, `100 doge` and `100000 sats` all convert into your currency. Point your pair at a coin and the conversion runs the other way, so `1000000 bdt` becomes a fraction of a bitcoin, with enough digits to read. Tickers that double as ordinary English words, such as `DOT`, `LINK` and `NEAR`, only count in capitals, so "meet me in 1 near future" stays a sentence. Coin prices load the first time you type a coin amount, not before.
+
+Units follow the same shape. Type `1 ft` (or `1ft`) and the chip offers the same length in meters, across 14 categories: length, mass, temperature, area, volume, speed, time, data, energy, power, pressure, angle, frequency, and fuel economy. Spelled-out magnitudes work here too, so `1 thousand miles` converts as 1000 miles and `2 lakh km` as 200,000 km. Only the words, though: `5m` is five meters and `1.5k` stays out of unit territory, since the single letters already mean something metric. Short, easy-to-confuse abbreviations (`c`, `f`, `in`, `s`, and a couple dozen others) only count glued directly to the number, so `30c` triggers and `30 c` doesn't, and ordinary sentences don't turn into unwanted chips. The unit it converts into is whichever one you paired it with last time you used the converter. The first time, it falls back to a sensible default: feet to meters, kilograms to pounds, and so on.
+
+To pick the unit it answers in, name it after `in`, `to`, `into` or `as`: `1 mile in cm` gives `160934.4 cm`, and `30c to f` gives `86 °F`. The unit you name can be any spelling the converter knows, short ones included. One that measures something else, like `1 mile in kg`, gets no chip.
+
+A sum in brackets in front of the unit converts the same way: `(5 * 5)m` offers 25 meters in feet, and `(2+3) kg to lb` offers 5 kg in pounds. The brackets are worked out with the calculator's rules first, so anything the calculator can read goes inside them, as long as it is a sum: `(1)st` stays a list item.
+
+A temperature can be below zero: `-12C` offers `10.4 °F`. The minus has to start the amount, so `10-12C` still converts 12 °C.
+
+Anything landing in feet is read as feet plus inches, since that's how people say it. `1m` becomes `3 ft 3.37 in`, not `3.2808399 ft`. The chip answers in the same style you asked in, so `1m` gets symbols back while `1 meter` gets `3 feet 3.37 inches`. **Feet and inches** under Tools / Unit converter / Options turns this off if you'd rather have the decimal.
+
+### The chip fits itself to the strip
+
+A conversion chip prefers to echo what you wrote: type `100 dollar` and the left side reads `100 Dollar`, not `100 USD`. When the full answer doesn't fit the strip, the chip gives things up one at a time instead of cutting the number off mid-digit. First to go is a `.00` tail on the result, then exact decimals (a rounded preview wears a `~`, as in `~৳122,001`), then names shrink to codes and codes to symbols, then the font steps down a size. Only as a last resort does a spelled-out amount flatten to digits, so `1 thousand` becomes `1000`.
+
+Unit chips walk the same ladder. `1609.344 km` rounds to `1609.34 km` and then `~1609 km`, and a spelled-out unit shrinks to its symbol (`miles` to `mi`) before the amount gives up its words. A feet-and-inches answer walks its own version: it drops the spelled-out names first (`3 feet 3.37 inches` to `3 ft 3.37 in`), then the fraction of an inch (`~3 ft 3 in`), and finally the units themselves, for the prime marks everyone reads as feet and inches anyway (`~3'3"`). None of this changes what a tap types. The inserted amount is always the exact, full-precision result.
+
+Both chip types share the same wide look (`[icon] query → result [gear]`) and take the full width of the strip, since a recognized calculation or conversion is a better use of that space than word candidates. The date and weather chips further down this page are drawn the same way.
+
+To get at the words behind a chip, hold it. Since 0.6.9 a hold puts the chip away and the word candidates come back, and it stays away for that text: the same sum or conversion doesn't bring it back, while typing on to a different one does, and so does the next text box. A date or colour chip with more than one format steps to the next format on a hold instead, a vocabulary chip's hold is still its second action, and a sum in a number field keeps its chip, since the field can't show the sum.
+
+## Grouping long numbers
+
+Type a long run of digits on its own, like `1234567`, and the strip offers it back with separators in place. Tap the chip and the grouped number replaces what you typed.
+
+Which grouping you get follows the language you're typing in. English and most other languages get thousands, so `1234567` reads as `1,234,567`. Bangla, Hindi, Urdu, Nepali, Tamil and the other South Asian languages get the lakh and crore grouping, where only the last group holds three digits: `1,00,000`, `10,00,000`, `1,00,00,000`. **Grouping style** in [Options](#options) fixes one of the two if you'd rather not have it follow the language.
+
+A number typed in Bangla digits comes back in Bangla digits, and a decimal point you've already typed carries its fraction through untouched, so `1234567.89` offers `1,234,567.89`. The chip is drawn like the calculation and conversion chips, and its gear opens the Calculator with the number loaded.
+
+This chip is deliberately hard to trigger, since most long digit runs are not amounts. See [Why a chip stays quiet](#why-a-chip-stays-quiet) for the rules.
+
+## Colour codes
+
+With [WM Chroma](/tools/wm-chroma/) installed, a colour code typed at the end of your text gets a chip of its own: a hex code with its `#` (`#3b82f6`, `#fff`, `#3b82f6cc`) or a CSS colour such as `rgb(59 130 246)`, `hsl(…)` or `oklch(…)`. The chip shows the colour as a swatch, its name, and the same colour written another way. Tap it and that version replaces the code you typed. Press and hold it to step through the other formats.
+
+The keyboard only spots the code. WM Chroma reads it, names it and writes the other formats, using the formats and the name list chosen in its own settings, so the chip offers what WM Chroma's colour sheet shows. The gear opens the [WM Chroma tool](/tools/wm-chroma/).
+
+Hex made only of letters reads as a hashtag, not a colour: `#bad`, `#cafe` and `#facade` get no chip. Letters that repeat the way colours do, such as `#fff` or `#aabbcc`, still count. Without WM Chroma, or with its **Work with WM Keyboard** switch off, the chip never shows.
+
+## Keyword chips open a tool
+
+Type a tool's keyword on its own (`wiki`, `calc`, and so on) and a narrower chip offers to open that tool, dropping the word you typed. The text-editing tool is the one exception: `edit` stays in the field, since that tool works on the text that's already there. This chip stays narrow instead of filling the strip, because the word you're typing might be meant as that word, and word candidates keep the rest of the row.
+
+<PhoneFrame caption="Typing wiki offers a narrow chip to open Wikipedia, leaving room for word candidates.">
+  <Shot id="smart/keyword-chip" alt="Typing wiki offers a narrow chip to open Wikipedia, leaving room for word candidates." />
+</PhoneFrame>
+
+Each tool's own settings list the words that open it, and let you change or clear them. Matching ignores capitals by default, and a per-tool **Match capitals** switch makes that tool compare literally instead, which is how `AI` can open the AI tool without every auto-capitalised "Ai" doing the same.
+
+## Search shortcuts
+
+<SettingsPath path="Typing / Smart chips / Search shortcuts" />
+
+Type a shortcut and then what you're looking for, and a narrow chip offers that search. `@gif happy birthday` offers a GIF search for "happy birthday". A tap on the chip takes the shortcut and your words out of the text and opens the tool already searching. It works like calling a Telegram inline bot by name, without leaving the keyboard.
+
+| Shortcut | Searches |
+| --- | --- |
+| `@gif` | GIFs |
+| `@sticker` | Stickers |
+| `@wiki` | Wikipedia, which runs the search as it opens |
+| `@define` | The Dictionary, which looks the word up as it opens |
+| `@web` | Web search, which runs the search as it opens |
+| `@translate` | Translate, which translates your words as it opens |
+| `@contact` | Your contacts: the first saved name that starts with your words gets the [contact chip](#calling-or-texting-a-contact), to call or text them |
+
+A [plugin](/plugins/wm-package/#the-manifest) can add a shortcut of its own: `@weather dhaka` offers the Weather plugin, which opens and gets "dhaka" to look up. These follow the same rules and the same switch, but they aren't in the list below it; switching the plugin off takes its shortcut away. If two plugins claim the same word, the one installed first keeps it, and a word one of your own shortcuts already uses stays yours.
+
+The list is yours. Tap a shortcut to change it or what it searches, swipe it away to delete it, or add one with **Add a shortcut**. Two shortcuts can lead to the same place, so `!` can open GIFs as well as `@gif`, and `?` can search your contacts. **Back to the standard shortcuts** puts the list above back.
+
+- **Where a shortcut counts.** Only at the start of the text or after a space. `me@web.de` is an email address, not a web search, and `wow!cats` isn't a GIF search.
+- **The space after it.** A shortcut that ends in a letter or a digit needs a space before your words (`@gif cats`, not `@gifcats`), so a longer word that starts the same way isn't read as one. A shortcut that ends in a symbol needs none: `!cats`.
+- **How much it reads.** The words run up to the cursor, on one line, and up to 60 characters, though on a long line only the last few dozen characters before the cursor are looked at.
+- **When nothing shows.** The tool it searches has to be switched on under Tools. A contact shortcut needs **Call or text a contact** on, since that's what reads your contacts. A shortcut is asked for by name, so it comes ahead of every other chip and isn't one of the hints that stop after one offer per field.
+
+## Chips that read the sentence
+
+Five more families watch for text that isn't a sum or a keyword but still sounds like a job a tool does. They ride the same master switch and each has its own toggle in [Options](#options).
+
+- **Resolve dates.** A forward-pointing phrase (`tomorrow`, `next friday`, `aug 14`, `the 15th`, `in 3 days`) gets a wide chip showing the date it lands on. A tap keeps your phrase and appends the date in brackets, so "next friday" becomes "next friday (21 Aug)". On a phonetic layout such as Avro the chip only takes the room it needs while the word is still being spelled, and the word suggestions stay beside it, because they hold the word's spellings: tap a word for the word alone, or the chip for the word and the date. Up to 0.6.8 the chip covered the whole strip there. The gear opens the Calendar on that day. Only forward dates count, because "last friday" needs no annotating. The chip also reads the date words of your keyboard languages, from the date data Android already carries, so nothing is downloaded: `morgen`, `nächsten Freitag`, `dans 3 jours`, `14 de agosto`, `через 5 дней`, `明後日`, `আগামীকাল`, `خلال يومين` and the like in any language your phone knows. Capitals and accents don't matter (`ubermorgen`, `manana`), and digits can be in any script. A phrase in a non-Latin script is read in that script's main language even on an English keyboard, so a Bengali `আগামী শুক্রবার` works without Bengali turned on. In those languages the date in brackets is written that language's way, as in "morgen (Di., 11. Aug.)". A word that points both ways, like Hindi's कल (yesterday and tomorrow), gets no chip, and neither do the mornings in "guten Morgen" or "por la mañana". **Date chip formats** (advanced) writes the date your own way: type one or more [date patterns](https://developer.android.com/reference/java/text/SimpleDateFormat), separated by `|`, such as `EEE d MMM | yyyy-MM-dd`. The chip shows the first and a tap writes it, so "tomorrow" becomes "tomorrow (2026-11-04)" with `yyyy-MM-dd`. With more than one, hold the chip to switch to the next. Month and day names follow the phone's language. The chip has no time, so a lowercase `mm` counts as the month: `dd.mm.yyyy` and `dd.MM.yyyy` write the same date. A pattern that doesn't read leaves the chip's own wording.
+- **Answer weather questions.** `will it rain`, `how's the weather`, `how hot is it` and similar get a wide chip with the conditions on it. This one never types into your field, since the question was probably meant for the person you're writing to. Tapping it opens the Weather tool instead. It needs a weather location set, and shows a spinner while the forecast fetches. In the F-Droid edition it reads **Get the forecast** instead, and the first tap fetches the forecast rather than opening the tool, unless **Fetch the forecast as you type** is on in the Weather tool's options.
+- **Offer lookups.** `define serendipity` or `what does X mean` offers the Dictionary; `who is Tesla`, `what is X` or `tell me about X` offers Wikipedia. Narrow chip, and it leaves your question alone.
+- **Translate hints.** `how do you say`, `translate this`, or `in spanish` (sixteen language names are recognised) offers the Translate tool. Tap it after a sentence, as in `good morning in spanish`, and the hint words go from the field, the words before them on that line are selected, and Translate opens on them, already translated into the language you named, which also becomes its target. **Replace** then puts the translation where those words were. With nothing before the hint, it opens the tool and leaves your text alone. Turn on **Translate "in …" where it stands** under <SettingsPath path="Tools / Translate" /> to skip the panel: the tap puts the translation in place of the words and the hint, and the chip's Translate button still opens the tool.
+- **Ask home.** With a Home Assistant on the [Smart home tool](/tools/home-assistant/)'s list, a sentence that reads like a command for the house (`turn off the lights`, `dim the bedroom to 30%`, `lock the front door`, `open the blinds`) gets a chip that sends it to Home Assistant's Assist instead of leaving it in your message. Off with **Suggest commands as you type** on the tool's page.
+- **Location hints**, part of **Translate hints**. `I'm at`, `my location`, `where I am` or `here is my location` offers the [Location tool](/tools/location/), so the place goes in right after your words. Narrow, and it leaves your text alone.
+- **GIFs for celebrations.** `happy birthday`, `congrats`, `eid mubarak`, `শুভ জন্মদিন` and a handful more offer a GIF search already pointed at the occasion. It falls back to the sticker panel when the GIF tool is off. Your own stickers work differently: they turn up by themselves when you type their title, a keyword or an emoji, and you send one with a single tap. See [Stickers as you type](/emoji/stickers/#stickers-as-you-type).
+
+Each only fires when the tool it would open is switched on under Tools. If one of these switches is on while its tool is off, a note under the switch names the tool, with a **Turn on** button that switches it back on. The narrow ones are hints rather than answers, so each gets one shot per field: once you type past a lookup or intent chip, that tool won't hint again until you move to another field. One wiring quirk is worth knowing. **GIFs for celebrations** sits inside **Translate hints** rather than beside it, so turning the translate hints off takes the celebration GIFs with them, while turning the GIFs off leaves translate alone.
+
+## Calling or texting a contact
+
+<SettingsPath path="Typing / Smart chips / Call or text a contact" />
+
+Type the name of someone in your contacts and a narrow chip with their name and a phone icon comes up beside the word candidates. Tap the name and your phone app opens with their number already in the dialer, ready for you to press call. Tap the message button on the chip's right and your messages app opens addressed to them. **Message with**, under the same switch, sends that button to WhatsApp, Telegram or Signal instead, opened on the person's chat, or to **Ask every time**, which offers your messages app and every one of those three that is installed. A chat app that isn't installed falls back to your messages app. A number saved without its country code gets your phone's country's, so WhatsApp, Telegram and Signal open the right chat. The chip shows the number the way your phone writes numbers. The keyboard never places the call or sends anything itself, and the name you typed stays in your text, since you may have been writing it for the person you're chatting with.
+
+What counts as a name:
+
+- **The whole name, in any case.** `jane doe`, `Jane Doe` and `Mom` all work, so long as that's how the contact is saved.
+- **The first name alone, with its capital**, and only when no one else in your contacts shares it. `Jane` finds Jane Doe, but `jane` doesn't, and with two Marks saved `Mark` finds neither: a chip that has to guess who to ring would be worse than none. This is also what keeps `Will` the contact apart from `will` the word.
+- **The name right before the cursor**, or followed by one space. Type on and the chip moves on; punctuation straight after the name (`Mom,`) ends it too.
+
+A contact with several numbers is offered on the one you've marked as default in your contacts, and otherwise on the first one Android lists. Like the lookup and intent hints, each name gets one offer per field: once you type past it, that contact won't come up again until you're in another text box.
+
+The switch is **off** by default because it reads your address book. Turning it on asks for the contacts permission, after a screen explaining what's read. Names and numbers are held in memory only while the keyboard runs, are never written to a file, and never leave the phone. The chip doesn't show in password fields, or anywhere the strip is switched off.
+
+## Opening an app by name
+
+<SettingsPath path="Typing / Smart chips / Open an app by name" />
+
+Type the name of an app on your phone, such as `whatsapp` or `google maps`, and a narrow chip reading **Open WhatsApp** comes up beside the word candidates. Tap it and the app opens, the same way the [App launcher](/tools/app-launcher/) opens it. The name you typed, and the space after it, comes out of your text as it opens, the way a tool chip takes its text, so the box is as it was before you typed the name when you come back, and the first backspace there puts the name back. With **Keep the text when a chip opens its tool** on, the name stays. Until 0.6.10 the name always stayed.
+
+The name has to be the app's whole name as your launcher shows it, in any case and with or without accents, right before the cursor or followed by one space. The longest name wins, so `google maps` opens Maps rather than reading `maps` alone. Names shorter than three letters never raise a chip, and neither does a name two apps share. Each name gets one offer per field, as with contacts. Apps in a work profile aren't offered.
+
+The switch is **off** by default, because plenty of app names are everyday words (Camera, Clock, Messages) and a chip on each would get in the way.
+
+## Lines from your notes
+
+<SettingsPath path="Typing / Smart chips / Lines from your notes" />
+
+Type the first few words of a line from one of your [notes](/tools/notes/) and the strip offers the whole line, with the words you typed on the left and the line on the right. It can be any line of the note, not only the first one. From the next version after 0.6.9rc1 the words don't have to be the line's first ones either: `unexpected` brings up `== unexpected stops ==`, and `text_like` brings up `suggestible_text_like_this`. They have to start where a word does, or a part of one after a `_`, a dash or another mark, so `expected` finds neither. Both examples are one word, so they need **One word is enough** under [More line options](#more-line-options), and `text_like`, at nine characters, needs **8 characters are enough** as well. A line that starts with what you typed goes before one that has it further in. Tap it and the line takes the place of those words, written the way the note has it. The strip then offers the line after it in the note, which a tap puts on a line of its own, and so on down the note, so a poem, a speech or a set of steps goes into a chat one line at a time. Typing a whole line yourself works too, and so does pressing Enter after one: the chip then offers the next line without a line break before it. Blank lines in the note are skipped, and so are lists' marks: each item of a list is a line of its own, and goes in without its `- `.
+
+The words are matched without regard to case or spacing, and a list, task, quote or heading mark at the start of a note's line (`- `, `1. `, `- [ ] `, `> `, `# `) is left out of both the match and the line that goes in. The start you type has to be on a line of its own in the field, ten characters long and two words at least, so a short word in a chat never pulls a line out of a note. It needs both, and the space between two words counts as a character: `right_chevron` is one word and `wmk bugs` is eight characters, so neither brings up a line until you change that in [More line options](#more-line-options). On a line of its own means the chip reads everything you've typed on the current line of the field, from the last time you pressed Enter (or from the start of the field), and all of it has to be found in the note's line. Type `Sure, here it is: to be, or not` on one line and the chip stays quiet, because `Sure, here it is:` isn't in the poem; press Enter after the colon and type `to be, or not` and it offers the line. A mark of your own under **Also end a line at**, below, starts a new line for this too. When several notes have a line that starts the same way, the first note in your list wins, so a pinned note comes first. When two lines of one note do, the higher one wins. From the next version after 0.6.9, when another note or clip has a line for the same words, the chip shows a next button (an arrow to a bar). Each tap offers the next of those lines, back to the first after the last, and a line that says exactly what an earlier one says is only offered once. Typing another letter starts again from the first. To get the word suggestions back instead, hold the chip: it goes, and from the next version after 0.6.9 it stays away while you go on typing the same line, rather than coming back at the next letter. The chip shows up to 400 characters of a long line, and a tap types all of it. The gear on the chip opens Notes. For a clip's line it's a **Show in history** button, which opens the clipboard at that clip, with the ones copied around it (in 0.6.9rc1 and earlier, a gear that opens the clipboard at the top). The words you typed stay.
+
+Three settings show under the switch while it is on. The third, **More line options**, is an advanced one and has [its own section](#more-line-options) below.
+
+- **Next line goes in** says where a tap puts the line after one already in the field: **On its own line** (the default), **On the same line**, with a space between the two, or **As in the note**. As in the note puts a space only between two parts of one line of the note, cut by your own marks, and starts a new line everywhere else. On the same line also offers the next line when other text comes before the last one in the field.
+- **Also end a line at** takes marks of your own. Type them one after another: `.;!` is three marks, and `. ; !` is the same three, as spaces between them don't count. Every character is a mark by itself, so there is no way to have two characters make one. Each ends a line of the note as a line break does, but only with a space or the end of the line after it, so `wmkeyboard.pages` and `tl;dr` stay whole. The mark stays off the part it ends and goes in with the next part, so `The next line comes straight up` is followed by `; its gear opens Notes`. If you typed the mark already, it isn't typed twice. The last part of a note keeps its mark. These marks also say where the start you type begins, so it can come after a `;` and a space as well as at the start of a line. Empty by default, so only line breaks count.
+
+Unless you change it, a short line, under ten characters or one word, never raises the chip by itself. When the lines before it in the note are in the field too, it does, so a short line in a poem doesn't stop the quote.
+
+Locked notes, archived notes and the trash are never read. A note you lock, archive or delete in the app stops being offered too: when the notes change, the keyboard offers no lines until it has read them again, which it does as you type. It checks once more when you tap. If it can't be sure the note still has that line, it types nothing and looks again. Your other notes are read in incognito mode and, once you've unlocked your phone after it starts, over the lock screen. No lines are offered in password fields. The switch is **off** by default.
+
+### More line options
+
+<SettingsPath path="Typing / Smart chips / More line options" />
+
+Each of these is off until you pick it, and you can pick several:
+
+- **Read clips too** adds the text clips in your [clipboard](/tools/clipboard/). In 0.6.9rc1 and earlier it read only the ones with two lines or more, so most clips never came up. Your notes' lines come first. Then come your pinned clips and the ones in clipboards you made, and after those the newest, up to 2,000 clips (1,000 in 0.6.9 and 200 before). Clips up to 2,000 characters long share 1,000,000 characters, and longer ones 500,000 of their own, so a few big pastes can't push an old short clip out. Notes can have up to 60,000 lines and clips 30,000 more of their own; in 0.6.9 and earlier the two shared 60,000, so a lot of notes could leave every clip unread.
+- **Pick the line** puts a list button on the chip when the note or clip has more than one line. It opens the lines in the chip's place, numbered, at the one the chip offers. Tap any of them to type it where the chip's line would have gone. If you remembered a line from the middle of a poem, press the first-line button, tap line 1, and the chip goes on from there. It also goes on from a line too short to count by itself, or one that comes up more than once, while the text in the field still ends with it.
+- **One word is enough** offers a line after a single word, such as `right_chevron`. It still has to be ten characters long.
+- **8 characters are enough** offers a line after eight characters instead of ten, so `wmk bugs` works. It still has to be two words, unless you also pick One word is enough; then one word of eight characters will do.
+
+The last two also let a shorter whole line bring up the next one. With **On the same line**, they count only where a line in the field starts, so a long word in the middle of a sentence doesn't bring up a line. A line that only came up because of them waits for the chips that answer something, such as sums, conversions, dates and the weather: if you type `tomorrow`, you get the date. It comes before lookups, hints, tool keywords and names.
+
+A clip marked as sensitive is never read, even if you pinned it. A clip past its time isn't either. No clips are read in incognito mode or in a field that asks for it, such as a private tab, unless you turn on **Also in incognito**. That switch is an advanced one, off by default, and shows under More line options while Read clips too is picked. Nothing is typed until you tap the chip, but the chip does show a line from a clip on the screen, which is why it's off. In 0.6.8rc2 and earlier, clips were never read in incognito. Whatever it says, no clips are read in a password field, before you first unlock your phone after it starts, or while it's locked. Clips that aren't marked as sensitive are read, including the ones you copied with **Keep the keyboard's copies private** on. When you tap a line from a clip, the keyboard checks that the clip is still in your history, still allowed and hasn't been changed, and otherwise types nothing. The chip also goes when you delete its clip with the keyboard, when the clip expires, and when you turn on incognito, unless Also in incognito is on. The keyboard doesn't save which lines you use.
+
+## Repeated text
+
+<SettingsPath path="Typing / Smart chips / Repeated text" />
+
+Type the same thing a few times in a row, `no no no`, `ok` on three lines, `hahaha`, and a narrow chip reads **Repeat "no"** with a small **×3** beside it. Keep typing the same word and the number ticks up instead of the chip reappearing. Tap the chip and the [Text repeat](/tools/utilities/#repeating-text) tool opens on that text, with the same separator you used and a count ready that at least doubles what you typed (three becomes ten). The copies you typed stay in the field until you press **Insert** there. What Insert does with them is the tool's own setting: by default it takes them out and writes the whole count in their place, so the field ends with exactly that many; **Add after them** leaves them and writes the count after, with the separator between.
+
+What counts as a run:
+
+- **The same text, three times or more, ending at the cursor.** The number is a setting, 2 to 6. One trailing space or line break is fine, since a finished word usually has one; type anything else and the chip moves on.
+- **With a space, a comma or a new line between** any text counts, a single letter or emoji included: `a a a`, `5, 5, 5`, `😂 😂 😂`.
+- **With nothing between** the text has to be at least two characters and not itself a repetition: `hahaha` and `lollollol` fire, `!!!!!!`, `aaaaaa` and `😂😂😂` don't. A stretched letter or a doubled emoji is a message, not a request, and the tool's Stretch mode is a tap away.
+- **The shortest reading wins**, so `no no no no` is four of `no`, never two of `no no`.
+- **It has to start at the beginning of the text or after a space**: `xhahaha` is not a run.
+
+Like the other hints, each text gets one chip per field: type past it and `no` won't come up again until you're in another box. A keyword chip beats it (`wiki wiki wiki` still opens Wikipedia), and it beats a contact's name typed three times. The chip stays off in password fields and while the Text repeat tool is disabled.
+
+## Pulling fragments out of your clipboard
+
+Open the [Clipboard](/tools/clipboard/) tool and a row of dashed-outline chips sits above the grid of copied items. It surfaces one-time codes, phone numbers, and links found buried inside your clipboard history, not only in your latest copy. A phone number has to be a real one in your country's numbering plan, or in the plan of the country its `+` names. The scan covers your recent clips, sorts codes before phone numbers before links, mobiles before other numbers, and shows up to a dozen chips at once. Long-press a chip to see the fragment highlighted inside the clip it came from. Tap it to paste only that fragment, leaving the full clip in history untouched.
+
+<PhoneFrame caption="The Clipboard panel: dashed entity chips above the history, pulled out of several different clips.">
+  <Shot id="smart/clipboard-entity-strip" alt="The Clipboard panel: dashed entity chips above the history, pulled out of several different clips." />
+</PhoneFrame>
+
+One fast path doesn't need the panel at all. Copy a bare one-time code, then tap into a box that asks for a code, and the strip offers it as a dashed **Code** chip in place of the usual "paste your last copy" chip. It's deliberately that narrow. A copied code counts as a secret, so it stays off the strip in an ordinary message field, and a code quoted inside a longer message never becomes a chip there at all: pulling a fragment out of a message is what the Clipboard panel above is for. The fast path is also OTP-only, so a freshly copied phone number or link shows as the ordinary full-clip paste chip until you open the panel for the fragment version.
+
+<PhoneFrame caption="A copied verification code offered as a Code chip in a box that asks for a code.">
+  <Shot id="smart/otp-fresh-copy-chip" alt="Copying a verification text offers only the code, not the whole message, right on the suggestion strip." />
+</PhoneFrame>
+
+Both surfaces are covered by the same setting (see [Options](#options)), and neither one scans a clip you've marked sensitive, or an image or file clip.
+
+A code you never copied has its own route to the strip. If you let the keyboard watch notifications, a verification code that arrives in one raises its own chip above the keys with no copy-paste step at all. That's a separate, off-by-default feature with its own page: see [One-time codes](/smart/one-time-codes/).
+
+## AI suggestions
+
+An optional chip, off by default, that comes from your [AI provider](/tools/ai/#suggestions-in-the-strip) rather than from the text before the cursor. It offers one short continuation of what you're typing, in front of the word suggestions, and is marked with a sparkle so you can tell it from a word. A smart chip takes the strip over it. Tap it to insert the continuation, swipe along it to insert one word at a time, or hold it to hide AI suggestions in this field. Since 0.6.9 the continuation shows by default as [faded text in the field](/tools/ai/#faded-text-in-the-field) after the cursor, and the chip appears only where that can't be drawn. It sends text without a tap, which is why it lives with the AI settings and says there exactly what each request carries.
+
+## Why a chip stays quiet
+
+Each detector has guards against the shapes of text that look like a trigger but usually aren't:
+
+- **Dates** (`12/04`, `12/04/2025`, `2024-07`) never read as arithmetic. A zero-padded pair reads as a date. A lone `-` between two plain numbers is a sum (`12-4` offers `8`) unless it looks like a month (`2024-07`), a season (`2024-25`), a run of years (`2020-2024`) or a phone number. Either way, an explicit `=` forces the answer.
+- **Phone numbers** written with dashes aren't sums either. Since 0.6.9 the country your phone is in decides what counts as one: `466-4565` stays quiet in the United States, where local numbers are written that way, and offers `-4099` in Bangladesh, where they aren't. Put a space on each side of the dash, `466 - 4565`, and it's a sum everywhere.
+- **Order numbers and prices** don't turn into phone numbers. A leading `#`, `$`, `£`, or `€` rules a run of digits out.
+- **Years** don't turn into codes. A bare 4-digit value between 1900 and 2099 is rejected even next to a code-sounding word.
+- Google's `G-123456` SMS prefix is stripped before the code check, since it's branding rather than part of the code.
+- A code needs a nearby keyword (`otp`, `verification`, `code`, `pin`, `2fa`, and similar) within 40 characters. A deny-list (`zip`, `postal`, `hex`, `swift`, `ifsc`, and others) stops things like "zip code 90210" from qualifying anyway.
+- **`try`** in lowercase reads as the English verb, not Turkish lira. Type `TRY` in capitals to convert it.
+- Short unit abbreviations (`c`, `f`, `in`, `s`, `k`, and others) only count glued to the number, so "meet me in 5" or "about 30 c out" stay quiet.
+- **Long numbers** are only offered grouped when they read as a quantity. The run needs five digits at least and fifteen at most, and a leading zero rules it out, since that marks a phone number, an account or a PIN. It also has to stand on its own: anything joined to a letter, a `.`, `-`, `/`, `:`, `#` or `+` on its left is a version, a date, a ratio or an identifier, and a number that already carries separators is left as it is. Currency, unit and calculation chips all win over it, because a number that means something is worth more than a number that is merely long. And it stays out of fields that ask for a number at all, such as an amount box, a card form or a PIN, since those want the digits they asked for.
+- **Repeated text** needs three copies (or whatever the setting says) ending right at the cursor, and never reads a single stretched letter or a doubled emoji as a run. See [Repeated text](#repeated-text).
+- Unpunctuated digit runs longer than 11 digits aren't treated as phone numbers unless they start with `+`. That shape rule is what stands in for knowing where you live, so it steps aside once you've listed your own [phone formats](/reference/settings/phone-formats/) and the masks decide the length instead.
+
+## Options
+
+<SettingsPath path="Typing / Smart chips" />
+
+<PhoneFrame side caption="Smart chips settings under Typing: master switch and the per-family toggles.">
+  <Shot id="smart/options" alt="Smart chips settings under Typing: master switch and the four per-family toggles." />
+</PhoneFrame>
+
+- **Smart chips**: the master switch, default **on**. Turn it off and all thirteen chip families below go at once.
+- **Calculate as you type**: default **on**.
+- **Two chips for a sum**: default **off**. An advanced setting, only shown while Calculate as you type is on. See [Two chips for a sum](#two-chips-for-a-sum).
+- **Convert currencies**: default **on**.
+- **Convert units**: default **on**.
+- **Tool keywords**: default **on**.
+- **Resolve dates**: default **on**.
+- **Answer weather questions**: default **on**.
+- **Offer lookups**: default **on**.
+- **Translate hints**: default **on**.
+- **GIFs for celebrations**: default **on**.
+- **Group long numbers**: default **on**.
+- **Grouping style**: **Automatic**, **Thousands** or **Lakh and crore**, default **Automatic**, which follows the language you're typing in.
+- **Convert colour codes**: default **on**. Needs WM Chroma. See [Colour codes](#colour-codes).
+- **Call or text a contact**: default **off**. Needs the contacts permission. See [Calling or texting a contact](#calling-or-texting-a-contact).
+- **Open an app by name**: default **off**. See [Opening an app by name](#opening-an-app-by-name).
+- **Lines from your notes**: default **off**. See [Lines from your notes](#lines-from-your-notes).
+- **Next line goes in**: default **On its own line**. Only shown while Lines from your notes is on. On its own line, On the same line or As in the note.
+- **Also end a line at**: empty by default. Only shown while Lines from your notes is on.
+- **More line options**: none picked by default. An advanced setting, only shown while Lines from your notes is on. Read clips too, Pick the line, One word is enough and 8 characters are enough. See [More line options](#more-line-options).
+- **Also in incognito**: default **off**. An advanced setting, only shown while Read clips too is picked. Reads clips in incognito mode too. See [More line options](#more-line-options).
+- **Message with**: default **Messages (SMS)**. Only shown while Call or text a contact is on. Messages (SMS), WhatsApp, Telegram, Signal or Ask every time.
+- **Repeated text**: default **on**. See [Repeated text](#repeated-text).
+- **Chip after this many repeats**: 2 to 6, default **3**. Shown while Repeated text is on; the same row lives on the Text repeat tool's page.
+- **Keep the text when a chip opens its tool**: default **off**. Leaves the typed amount, sum or tool keyword in place when the gear opens the tool.
+- **Search shortcuts**: default **on**, with seven shortcuts to start. See [Search shortcuts](#search-shortcuts).
+
+Each tool's own page (Calculator, Unit converter, Currency converter) links back here with a **Suggestion chip** row that shows whether its chip is on. The switches themselves live only under Smart chips.
+
+A few related settings live under each tool instead:
+
+- **Degrees** (Calculator, default **on**) and **Result precision** (0–12 decimal places, default **8**). Precision also shapes the unit converter's output.
+- **Decimal places** for currency (0–6, default **2**), **Write the result as** (Name, Symbol or Code, default **Name**) and **Refresh the rates every** (1–48 hours, default **6**), under <SettingsPath path="Tools / Currency converter / Options" />.
+- **Convert coins** (default **on**), **Coin decimal places** (Auto to 12, default **Auto**), **Refresh coin prices every** (1–60 minutes, default **5**) and the **Coins** chip grid, under <SettingsPath path="Tools / Currency converter / Cryptocurrency" />. The same screen picks which source each kind of rate is fetched from.
+- **Detect codes, numbers and links** (default **on**), under <SettingsPath path="Clipboard" />, governs the Clipboard panel's entity strip. The fresh-copy code chip is a separate pair of settings on that same screen: **Suggest the last copy** (default **on**), since the code chip is a variant of that chip, and **Suggest copied codes** (default **Any field**), which is what allows a copied code onto the strip at all.
+
+## Details & edge cases
+
+- A chip won't reconsider text it just inserted. After you tap one, the strip mutes until you edit the field again, so converting 150 USD to Taka doesn't immediately offer to convert the Taka amount right back.
+- Chips that put an answer in place of what you typed stop showing for it once you press Enter. That covers sums, conversions, long numbers, colour codes and dates. Chips that only open a tool still show, and so does the next line from your notes. A keyword chip still shows too, and takes out the line break along with the word. A suggested word from Vocabulary replaces only the word and keeps what comes after it, including the line break.
+- Smart chips step aside for secure fields, fields that ask for no suggestions, any open panel, and CJK-style conversion composing, since a chip would otherwise steal the space a pinyin reading needs for its own candidates. A reading that spells a tool's keyword still offers that tool, as a chip behind all the candidates with an arrow after its name, unless **Shortcuts while converting** is off.
+- **Chips on the far side**, under Typing › Automatic corrections, moves the chips that share the strip with the words to the end of the strip, where a right thumb reaches them: a one-time code, a copied clip, a keyword, and the chip that joins two words or fixes an earlier one. The words stay in their order beside them. A sum or a date fills the strip either way. Since 0.6.10 a chip alone on an empty strip stays at the end too: an ask-first snippet's chips, the undo of a deletion, a word to learn and the row of recent copies used to start at the left whenever no words were up.
+- On a conversion layout, every chip comes back once the reading is committed, so `12*4` answers on Pinyin as it does on English. A wide chip (a sum, a date, a conversion) covers the next words until you carry on typing. Every tool's keywords include Chinese, Japanese and Korean words, but only for a language you have turned on: someone typing only English and Bangla sees and triggers the English ones alone, and turning on Japanese, say, adds that language's words to every tool. Words you typed into a tool's keyword list yourself stay as you wrote them. A Chinese or Japanese keyword counts at the end of a longer run of text, so 我的笔记 offers Notes.
+- They're independent of word prediction. Turning off suggestions elsewhere doesn't turn off any of the smart chips.
+- [Power saving mode](/typing/power-saving/) can flip the master switch off (its own **Smart chips** toggle lives under Power saving, off by default), so every chip family goes at once, but it leaves clipboard entity detection alone. Codes, numbers, and links keep getting pulled out of your clips even while chips elsewhere are dimmed.
+- Exchange rates come from open.er-api.com (about 160 currencies, updated daily), with frankfurter.dev (European Central Bank, about 30 currencies) as a fallback. Coin prices come from Coinbase with the jsDelivr currency-api behind it. The F-Droid edition starts both from currency-api, which is open data, with Frankfurter behind the currency rates. None of them needs an account or a key, and any of them can be swapped for another under the tool's settings. See [network policy](/privacy/network/) for what else touches the network.
+- A coin chip shows the ticker (`BTC`) where a currency chip shows a name (`Taka`), because coin names shorten badly. It also keeps five meaningful digits rather than two decimals, so a small fraction of a coin still reads as a number instead of `0.00`.
+- The currency and unit pair a chip converts into isn't set from a Settings screen, unless you name the unit or currency in the text (`5 kg to lb`, `1 usd to cad`). It's remembered from whichever pair you last used inside the [Currency converter](/tools/utilities/) or [Unit converter](/tools/utilities/) panel itself.
+- Chips answer what you typed. [Selection actions](/smart/selection-actions/) answer what you selected: a different bar, a different trigger, and its own switch under Advanced. The two never share the strip, because nothing is being typed while text is selected.

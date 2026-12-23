@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Physical keyboard shortcuts, and the key press sound controls (:app).
+
+  Modifier names printed on real keycaps (Ctrl, Alt, Shift, Meta), the letters
+  a shortcut is bound to, sound file names and the .mp3 extension stay literals
+  in the Kotlin: they are what the hardware says, not text to translate.
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+
+    <!-- ================================================================== -->
+    <!-- Hardware shortcuts screen: one letter per tool.                    -->
+    <!-- ================================================================== -->
+
+    <!-- %1$s is the toolbox letter, for example T. %2$s is the cheat sheet key, for example ?. -->
+    <string name="hardware_shortcuts_intro_body">Press the shortcut key, then a letter. Each key also shows under the button it operates while the shortcut key waits. <xliff:g id="toolbox_letter" example="T">%1$s</xliff:g> opens the toolbox. <xliff:g id="cheat_sheet_key" example="?">%2$s</xliff:g> shows this list on the keyboard, tools that are not on the screen included.</string>
+
+    <!-- The key that arms the tool letters. Used as a group header, as a row title and as a dialog title. -->
+    <string name="hardware_shortcuts_leader_title">Shortcut key</string>
+    <string name="hardware_shortcuts_leader_subtitle">The key that turns on the tool letters</string>
+
+    <string name="hardware_shortcuts_tools_group_title">Tools</string>
+    <string name="hardware_shortcuts_assigned_group_title">Assigned</string>
+    <!-- Shown under a tool the user turned off on the Tools screen. -->
+    <string name="hardware_shortcuts_tool_off_subtitle">This tool is off in Tools</string>
+
+    <!-- Content description of the button that takes the letter away from a tool. %1$s is the tool name. -->
+    <string name="hardware_shortcuts_unbind_desc">Delete the letter for <xliff:g id="tool_name" example="Emoji">%1$s</xliff:g></string>
+
+    <string name="hardware_shortcuts_reset_title">Reset the tool shortcuts?</string>
+    <string name="hardware_shortcuts_reset_body">Every letter goes back to its default tool.</string>
+
+    <!-- ================================================================== -->
+    <!-- Dialog that picks the shortcut key.                                -->
+    <!-- ================================================================== -->
+
+    <string name="hardware_shortcuts_double_tap_body">Press a modifier key two times. Nothing else uses it.</string>
+    <!-- Content description of the tick next to the shortcut key in use. -->
+    <string name="hardware_shortcuts_current_desc">The current shortcut key</string>
+    <string name="hardware_shortcuts_capture_body">Or press a shortcut on the attached keyboard.</string>
+    <string name="hardware_shortcuts_waiting_progress">Waiting for a key…</string>
+    <!-- %1$s is the shortcut the user pressed, for example Ctrl+C. -->
+    <string name="hardware_shortcuts_reserved_error"><xliff:g id="shortcut" example="Ctrl+C">%1$s</xliff:g> is usually the app\'s own shortcut.</string>
+    <string name="hardware_shortcuts_use_action">Use this shortcut</string>
+
+    <!-- ================================================================== -->
+    <!-- Dialog that picks the letter for one tool.                         -->
+    <!-- ================================================================== -->
+
+    <string name="hardware_shortcuts_letter_label">Letter</string>
+    <string name="hardware_shortcuts_letter_hint">Type one letter or one digit.</string>
+    <!-- %1$s is the letter the user typed. %2$s is the toolbox letter. %3$s is the cheat sheet key. -->
+    <string name="hardware_shortcuts_letter_reserved_error"><xliff:g id="letter" example="T">%1$s</xliff:g> is reserved. <xliff:g id="toolbox_letter" example="T">%2$s</xliff:g> opens the toolbox and <xliff:g id="cheat_sheet_key" example="?">%3$s</xliff:g> shows the list.</string>
+    <!-- %1$s is the letter the user typed. %2$s is the tool that letter opens today. -->
+    <string name="hardware_shortcuts_letter_clash_body"><xliff:g id="letter" example="E">%1$s</xliff:g> now opens <xliff:g id="tool_name" example="Emoji">%2$s</xliff:g>. That tool loses its letter.</string>
+    <string name="hardware_shortcuts_letter_move_action">Move the letter</string>
+
+    <!-- ================================================================== -->
+    <!-- Key press sound.                                                   -->
+    <!-- ================================================================== -->
+
+    <string name="hardware_sound_group_title">Key press sound</string>
+    <string name="hardware_sound_key_title">Key sound</string>
+    <string name="hardware_sound_key_subtitle">Play a sound on every key press</string>
+    <string name="hardware_sound_key_info">Plays a short sound each time you press a key. The sound itself, its volume and where it plays are set in the rows below.</string>
+
+    <string name="hardware_sound_style_title">Sound style</string>
+    <string name="hardware_sound_style_info">Click and Standard come from the system sound pack of your device. They match the stock keyboard. Click is the classic key tick. Standard is the softer key press of the Android Open Source Project.\n\nPop, Thock and Chime are the sounds of WMKeyboard. Pop is a soft bubble pop. Thock is a deep mechanical bottom out. Chime is a small bell. These three sound the same on every device.\n\nUnder these are the sounds and sound packs on your device, then the ones in the add-on repositories. Press one from a repository to hear it, and press the arrow to install it.</string>
+
+    <!-- The six key sound styles. Names of sounds, so keep them short. -->
+    <string name="hardware_sound_style_click_label">Click</string>
+    <string name="hardware_sound_style_standard_label">Standard</string>
+    <string name="hardware_sound_style_pop_label">Pop</string>
+    <string name="hardware_sound_style_thock_label">Thock</string>
+    <string name="hardware_sound_style_chime_label">Chime</string>
+    <!-- One short line under each of the five names above. -->
+    <string name="hardware_sound_style_click_desc">The key tick of your device</string>
+    <string name="hardware_sound_style_standard_desc">The softer key press of your device</string>
+    <string name="hardware_sound_style_pop_desc">A soft bubble pop</string>
+    <string name="hardware_sound_style_thock_desc">A deep mechanical bottom out</string>
+    <string name="hardware_sound_style_chime_desc">A small bell</string>
+    <!-- The style that plays an installed sound pack. -->
+    <string name="hardware_sound_pack_style_label">Sound pack</string>
+
+    <string name="hardware_sound_volume_title">Sound volume</string>
+    <string name="hardware_sound_volume_subtitle">Relative to the media volume of your device</string>
+    <string name="hardware_sound_volume_info">How loud key sounds are, as a part of the volume of the slider they follow. At 50% a key sound plays at half that volume, and at 100% as loud as its file. Past 100%, up to 200%, it plays louder than its file, for sounds that were recorded too quietly; the loudest parts are softened rather than cut off. The default is 50%.</string>
+    <string name="hardware_sound_pitch_title">Pitch variation</string>
+    <string name="hardware_sound_pitch_subtitle">Play each key press a little higher or lower</string>
+    <string name="hardware_sound_pitch_value">±%1$d%%</string>
+    <string name="hardware_sound_pitch_info">Plays each key press at a slightly different pitch, picked at random, so the same sound heard hundreds of times in a row does not tire your ear. The slider sets how far the pitch can move up or down. Off, the default, plays every press as it was recorded.</string>
+
+    <!-- ================================================================== -->
+    <!-- The key sounds installed on this device.                           -->
+    <!-- ================================================================== -->
+
+    <!-- Over the sounds that can be installed, in the same list as the installed ones. -->
+    <string name="hardware_sound_store_caption">From the add-on repositories. Press one to hear it.</string>
+    <!-- Content description of the tick next to the sound in use. -->
+    <string name="hardware_sound_selected_desc">Selected</string>
+    <!-- Content description of the delete button. %1$s is the sound name. -->
+    <string name="hardware_sound_delete_desc">Delete <xliff:g id="sound_name" example="Bubble">%1$s</xliff:g></string>
+    <string name="hardware_sound_import_any_action">Import a sound</string>
+    <string name="hardware_sound_import_file_label">A file</string>
+    <string name="hardware_sound_import_file_desc">A sound (.mp3, .ogg, .wav) or a sound pack (.wmsoundpack, .zip)</string>
+    <string name="hardware_sound_import_folder_label">A folder</string>
+    <string name="hardware_sound_import_folder_desc">A folder of sound files, read as one sound pack</string>
+    <!-- %1$d is the largest number of sounds the app keeps, for example 30. -->
+    <plurals name="hardware_sound_limit_error">
+        <item quantity="one">You already have %1$d sound. Delete one first.</item>
+        <item quantity="other">You already have %1$d sounds. Delete one first.</item>
+    </plurals>
+
+    <!-- ================================================================== -->
+    <!-- Sound packs: many recordings of one keyboard, one per key press.   -->
+    <!-- ================================================================== -->
+
+    <!-- %1$d is how many recordings the pack holds. -->
+    <plurals name="hardware_sound_pack_variants">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
+    </plurals>
+    <!-- %1$s is the recordings line above, for example "10 recordings". %2$s lists the key roles, for example "space, enter". -->
+    <string name="hardware_sound_pack_variants_and_roles">%1$s &#8226; separate sounds for %2$s</string>
+    <!-- %1$s is the recordings line above, for example "10 recordings". -->
+    <string name="hardware_sound_pack_with_release">%1$s &#8226; keys sound on the way up</string>
+    <string name="hardware_sound_pack_release_title">Key release sound</string>
+    <string name="hardware_sound_pack_release_info">A sound pack can hold two sounds for each key: one for the press and one for the release. With this on, the second sound plays when you lift your finger, as a mechanical keyboard clicks twice. This setting is on by default.</string>
+    <string name="hardware_sound_output_title">Where sounds play</string>
+    <string name="hardware_sound_output_subtitle">Headphones means wired, USB or Bluetooth</string>
+    <string name="hardware_sound_output_info">Where key sounds are allowed to play. Anywhere plays them wherever the phone\'s sound goes. Only through headphones keeps them out of the room: wired, USB and Bluetooth headphones all count. Only on the phone\'s speaker keeps them out of your music. The default is Anywhere.</string>
+    <string name="hardware_sound_output_anywhere">Anywhere</string>
+    <string name="hardware_sound_output_headphones">Only through headphones</string>
+    <string name="hardware_sound_output_speaker">Only on the phone\'s speaker</string>
+    <string name="hardware_sound_stream_title">Volume follows</string>
+    <string name="hardware_sound_stream_subtitle">Which of the phone\'s volume sliders sets how loud key sounds are</string>
+    <string name="hardware_sound_stream_info">Which of the phone\'s volume sliders controls the loudness of key sounds. System is the slider for touch sounds, and it is silent while the phone is on silent. Media volume plays key sounds as loud as your music. Notification volume follows the slider for notifications. The default is System.</string>
+    <string name="hardware_sound_stream_system">System (touch sounds)</string>
+    <string name="hardware_sound_stream_notification">Notification volume</string>
+    <string name="hardware_sound_stream_media">Media volume</string>
+    <string name="hardware_sound_pack_release_subtitle">Play the second sound when you lift your finger, the way a mechanical keyboard clicks twice.</string>
+    <string name="hardware_sound_pack_not_a_pack_error">This file is not a sound pack.</string>
+    <string name="hardware_sound_pack_read_error">The app cannot read this sound pack.</string>
+    <!-- %1$s is the recordings line above, for example "10 recordings". %2$d is how many individual keys the pack recorded. -->
+    <plurals name="hardware_sound_pack_with_keys">
+        <item quantity="one">%1$s &#8226; its own sound for %2$d key</item>
+        <item quantity="other">%1$s &#8226; its own sound for %2$d keys</item>
+    </plurals>
+    <string name="hardware_sound_pack_per_layout_title">A pack per layout</string>
+    <string name="hardware_sound_pack_per_layout_caption">Give a layout its own pack. Layouts you leave alone use the pack selected above.</string>
+    <string name="hardware_sound_pack_per_layout_default">Same as the pack above</string>
+    <!-- Title of the dialog that picks one layout's pack. %1$s is the layout name, for example "Bengali (Avro)". -->
+    <string name="hardware_sound_pack_per_layout_pick">Sound pack for %1$s</string>
+    <string name="hardware_sound_pack_per_layout_clear">Clear every layout\'s pack</string>
+    <!-- %1$d is the largest number of packs the app keeps, for example 20. -->
+    <plurals name="hardware_sound_pack_limit_error">
+        <item quantity="one">You already have %1$d sound pack. Delete one first.</item>
+        <item quantity="other">You already have %1$d sound packs. Delete one first.</item>
+    </plurals>
+
+</resources>

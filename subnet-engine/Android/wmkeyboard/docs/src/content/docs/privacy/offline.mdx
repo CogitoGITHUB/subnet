@@ -1,0 +1,205 @@
+---
+title: "Using it without internet"
+description: "What works with no connection, what the offline build leaves out, and how to bring in interface languages, feature libraries, language packs, voice models, OCR data and GIF packs fetched on another device."
+sidebar:
+  order: 5
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+import Flavor from '@components/Flavor.astro';
+
+Typing never needs the internet. Layouts, prediction, autocorrect, gesture typing, learning, the clipboard, snippets and every tool that works on the device run the same with the phone in airplane mode. What the internet is for is fetching things: word lists and word pairs, emoji names, voice and AI models, text recognition data, GIFs. This page is about getting those onto a phone that can't fetch them itself, whether it is offline for now or running the [build with no internet permission](/development/building/#a-build-with-no-internet-permission) that every GitHub release carries.
+
+## The offline build
+
+Every GitHub release has an **offline** build: the standard app with the internet permission taken out, so Android refuses every connection it tries. From 0.6.4 it is about the size of the standard build, because it leaves out the same two things the standard build downloads only when you want them:
+
+- **Interface languages.** The app's own screens are in English. Each of the other 49 languages is one small file on the release page, `wmkeyboard-<version>-vc<code>-lang-<code>.apk`, about 2 MB.
+- **Feature libraries.** The native code behind offline voice typing, grammar and spell checking, the scanners, handwriting, the RIME, Mozc and Chewing engines, Firefox Translations and on-device AI. Each library is one file.
+
+Typing, prediction, autocorrect, gesture typing, the clipboard and every tool that needs neither of those work straight after install. For the rest, fetch the files you want on another device and import them; nothing is pushed at you that you never use. Up to 0.6.3 the offline build carried all of it: 275 MB for `arm64-v8a`, against about 22 MB now.
+
+Anything the offline build turns down says that this is the offline build, and gives the two ways out: get the file on another device and import it, or install the standard build over this one from the same release page. The standard build installs like an update, so your settings, themes and learned words stay (see [Switching builds](/start/editions/#switching-builds)). That holds for a download, a feature library, an online service such as search or AI, the speed test and the update check alike, so none of them says to check the connection when no connection could help.
+
+The offline build doesn't offer Gemini Nano in the AI chat either, though it would answer on the phone: Android's AICore service downloads and updates the model over its own connection, and this build promises to reach nothing.
+
+A standard build whose network access the phone has switched off is not the offline build, and since 0.6.6 it no longer calls itself one. Some systems let you take the internet permission away from a single app (GrapheneOS calls it the **Network** permission), and the app then sees exactly what the offline build sees. In that case every refusal says that network access is off in the phone's settings and where to turn it back on, instead of sending you to the release page for a build you already have. **Version** under About names the build that is installed: "Standard build" or "Offline build".
+
+### Interface languages
+
+<SettingsPath path="About / App language" />
+
+Pick a language under **App language**. If its file isn't on the phone yet, a message names the exact file to get, and the app stays in English for now. Download that file from the release page of the version you have installed (a pack only fits the version it was cut from), move it to the phone, and import it under <SettingsPath path="About / Storage / Import downloaded files" />. **Get the files** on that row opens the release page. Once the pack is in, pick the language again and the screens switch.
+
+The import accepts a pack only if it is signed with the same key as the app and carries this version's number, so a pack from another release, or from anyone else, is refused.
+
+Language packs need Android 11 or later, which added the way for an app to load another APK's text. **On Android 7 to 10 the offline build shows English only.** For those phones each release also has an **offline, all languages** build, `full-intl-nointernet-universal.apk`, with all 49 languages built in. It is the same app otherwise, it takes feature libraries the same way, and it installs over the offline build and back without losing a setting. Take it on Android 11 and later too if you would rather not import a language.
+
+### Feature libraries
+
+<SettingsPath path="About / Feature libraries" />
+
+**About / Feature libraries** lists every library your phone can use on one page, with its files, its size and whether it is on the phone. It is also on the Storage screen and under Privacy / Downloads. It leaves out what your phone could never run, such as another chip's NPU files. Press a row to open the settings of its feature. On a build that can download, each missing row has **Download**, and **Download all missing** fetches them one after another and keeps going if you leave the page. It skips the NPU runtime until you accept Qualcomm's licence on that row. On the Play edition the two ML Kit and LiteRT-LM modules behind Translate and on-device AI are not listed, and still download from their own screens.
+
+A feature whose model runs on a library that is not on the phone yet fetches the library with its first model download. Its download row says so before you press it: handwriting, the sticker generator, search by meaning, the text scanner's packs and neural phonetic suggestions add **Also downloads the library that runs it**, with the library's size where the build knows it, and **Downloading the library that runs it** with that file's own bytes while it comes in. Handwriting goes further and numbers the two steps.
+
+On the offline build, **Feature libraries** says how many of the app's libraries are on the phone. **Get the files** lists every one still missing, each with its exact file name, size and address, a copy and an open-in-browser button, and **Share** to send the list to another device. **Import** takes the files once they are on the phone. A feature that needs a missing library says so where you use it, with the same **Get the files** button limited to that feature's own files, instead of offering a download that cannot work. The scanner panel in the keyboard points here.
+
+An update can bring a newer version of a library. The old file is then deleted, since the new version cannot use it, and the library shows as missing until you import the new file. On-device AI with a LiteRT model (a `.litertlm` or `.task` file) says so in the chat and the AI tools instead of asking you to wait for a download.
+
+The libraries come from two places:
+
+- **The project's own libraries** (whisper.cpp, ExecuTorch, Sherpa, Harper, Hunspell, Tesseract, RIME, Mozc, zinnia, Bergamot, llama.cpp, OpenCV, zxing-cpp and the others) are on the data repository's [`natives` release](https://github.com/wasi-master/wmkeyboard-data/releases/tag/natives), each named `<sha256>-<library>.so`. Download the one listed for your phone; the list already picks your phone's ABI.
+- **Other vendors' libraries** (Google's ML Kit, LiteRT and LiteRT-LM, Microsoft's ONNX Runtime behind Sherpa and the neural phonetic suggestions, Qualcomm's NPU runtime) can't be republished, so the list links the vendor's own package, an `.aar` file on Google's Maven repository or Maven Central. Import the `.aar` whole. The keyboard takes out the one library it needs for your phone and leaves the rest.
+
+<a id="every-feature-library"></a>Every feature library, by what it adds. On the `natives` release the project's own files carry their checksum in front of the name, so look for the name after it; the other vendors' files are the ones inside their `.aar`. A feature that needs a library names it in its banner too.
+
+| What it adds | Files |
+|---|---|
+| On-device AI with LiteRT-LM models (`.task`, `.litertlm`) | `liblitertlm_jni.so` |
+| LiteRT: the LiteRT Whisper models for offline voice typing, the sticker editor's background remover, the text scanner's PaddleOCR reader and search by meaning, with their NPU builds | `libLiteRt.so` (in the `litert` package), `liblitert_jni.so` (in the `litert-api` package) |
+| Google's handwriting recognition (ML Kit) | `libdigitalink.so` |
+| whisper.cpp Whisper models, the Whistle engine and voice noise reduction | `libwmwhispercpp.so`, `libwmwhispercpp_v82.so`, `libwmwhispercpp_i8mm.so`, `libwmwhispercpp_opencl.so`, `libwmwhistle.so`, `libwmdenoise.so` |
+| whisper.cpp on Mali, Xclipse and PowerVR GPUs | `libwmwhispercpp_vulkan.so` |
+| Smaller voice uploads to a transcription server | `libwmopus.so` |
+| The Asr4All, Parakeet and Moonshine voice engines, and the FUTO swipe engine | `libwmexecutorch.so` |
+| The same with Qualcomm's NPU delegate, for the ExecuTorch NPU builds of Parakeet and Moonshine on a Snapdragon | `libwmexecutorch_qnn.so` |
+| The same with MediaTek's NPU delegate, for the ExecuTorch NPU builds of Parakeet and Moonshine on a Dimensity 9300 or 9400 | `libwmexecutorch_neuron.so` |
+| The same with the Vulkan GPU delegate, for models exported for the GPU | `libwmexecutorch_vulkan.so` |
+| NPU builds of Parakeet and Moonshine, on sherpa-onnx's QNN recognizers | `libwmsherpa_qnn.so` |
+| The Sherpa, Omnilingual and Qwen3-ASR voice engines, Read back voices, neural phonetic typing, Add niqqud and Add tashkeel | `libonnxruntime.so`, `libwmsherpa.so`, `libwmxlit.so` |
+| The Vosk voice engine | `libvosk.so`, `libwmvosk.so` |
+| Grammar checking with Harper | `libharper_jni.so` |
+| GiellaLT's grammar checkers (Sámi languages, Faroese) | `libwmdivvungrammar.so` |
+| Plugins, and the plugin editor's checks | `libwm_python_jni.so` |
+| Telling the language of a text to translate, on builds without ML Kit | `libwmfasttext.so`, `libwmcld3.so` |
+| Spell checking with an imported Hunspell dictionary | `libwmhunspell.so`, `libwmdivvun.so`, `libwmvoikko.so` |
+| Offline text scanning with Tesseract | `libwmtess.so` |
+| The RIME engine for Chinese | `libwmrime.so` |
+| The Mozc engine for Japanese | `libwmmozc.so` |
+| The Chewing engine for Zhuyin | `libwmchewing.so` |
+| Firefox Translations (Bergamot), the on-device translation engine | `libwmbergamot.so` |
+| Chinese and Japanese handwriting without Google | `libwmzinnia.so` |
+| On-device AI with any GGUF model, and the larger next-word model (llama.cpp) | `libwmllama.so`, `libwmllama_v82.so`, `libwmllama_i8mm.so` |
+| llama.cpp on Adreno GPUs | `libwmllama_opencl.so` |
+| llama.cpp on Mali, Xclipse and PowerVR GPUs | `libwmllama_vulkan.so` |
+| The built-in document scanner | `libwmdocscan.so` |
+| QR and barcode reading without Google | `libwmzxing.so` |
+| Sums with units, constants and dates in the calculator (Numbat) | `libwmnumbat.so` |
+| The sticker generator, picture upscaling and PaddleOCR text scanning; `libwmimagegen_qnn.so` runs the generator's and the upscaler's NPU builds on a Snapdragon | `libwmimagegen.so`, `libwmimagegen_qnn.so` |
+| On-device AI, search by meaning and Whisper Tiny on a Qualcomm NPU | `libLiteRtDispatch_Qualcomm.so`, `libQnnSystem.so`, `libQnnHtp.so`, `libQnnHtpV73Stub.so`, `libQnnHtpV73Skel.so`, `libQnnHtpV75Stub.so`, `libQnnHtpV75Skel.so`, `libQnnHtpV79Stub.so`, `libQnnHtpV79Skel.so`, `libQnnHtpV81Stub.so`, `libQnnHtpV81Skel.so` |
+| On-device AI, search by meaning and Whisper Tiny on a MediaTek Dimensity NPU | `libLiteRtDispatch_MediaTek.so` |
+| On-device AI and search by meaning on a Google Tensor NPU | `libLiteRtDispatch_GoogleTensor.so` |
+| Google's text and barcode reading in the scanner (ML Kit) | `libmlkit_google_ocr_pipeline.so`, `libbarhopper_v3.so` |
+
+Each file is installed only if its SHA-256 and size match the values built into the app, the same check a download gets. A file of another ABI, another version or another app is refused, and the import report says so. Renaming a library file does no harm: it is told by its checksum.
+
+A version that changes a library pins the new file, so after updating the offline build, a feature whose library changed asks for it again. The old copy is deleted.
+
+## Importing instead of downloading
+
+Everything the keyboard downloads is a file with a public address. Fetch it anywhere, in a browser on this phone or on a computer, move it to the phone, and import it. The keyboard installs it through the same code the download would have used: the same parsing, the same checksum where the download has one, and the same place on disk. An imported word list is indistinguishable from a downloaded one.
+
+On the offline build these screens have no **Download** button, because it could only fail, and the import row is always shown whatever the settings depth. A few things have no import yet and say so on their screen: Read back's offline voices, the strong noise reduction model and the semantic search models. The sticker generator has an import of its own, for [its models](/emoji/sticker-generator/#importing-a-model) and [its picture filter](/emoji/sticker-generator/#importing-the-picture-filter).
+
+Each screen that downloads something has an import row with two buttons, one above the other:
+
+- **Get the files** lists what that screen would download, with an open-in-browser and a copy button beside each file, and **Share** to send the whole list to another device. The browser does the fetching, so this works on a build with no internet permission too. When there are two files or more, a row above them copies or shares just the addresses, one per line, to paste into a download manager (since 0.6.8). Each address is the file itself. Links to a web page, such as the list of GIF packs, are left out of it.
+- **Import** opens the file picker. Pick one file or many, loose or in a zip. Afterwards a report lists each file and what became of it.
+
+| What | Where the import row is | Files |
+|---|---|---|
+| A language's word list, word pairs and emoji names | <SettingsPath path="Languages & layouts / (a language) / Dictionaries / Language pack" /> | The language pack zip, or the loose `.txt.gz` and `.json.gz` files |
+| Chinese, Japanese and Cantonese conversion tables | The same Language pack row | Inside the language pack, or the loose `.tsv` |
+| A language's context model | The same Language pack row, whose **Get the files** lists every size of it. On the build with no internet, the Context model row above it has no download button and points here | `en_context.wmlm`, `en_context_large.wmlm` or `bn_rom_context.wmlm` |
+| Romanized dictation's model, and the neural readings on the phonetic layouts | <SettingsPath path="Languages & layouts / (a language) / Voice typing / Romanized dictation model" />, or the language's Neural suggestions model row, below the model while it is missing | The model's three files, `indicxlit-latin-encoder.int8.onnx`, `indicxlit-latin-decoder.int8.onnx` and `indicxlit-latin-vocab.txt` (without `-latin` for the neural readings), loose or with the `<sha256>-` the release names them with, checked against their size and checksum |
+| FUTO Swipe's glide models | <SettingsPath path="Typing / Gestures / Glide engine" />, under the engine once FUTO Swipe is picked and its licence agreed to | Both files, `honorable_sturgeon/model_fp32.pte` and `magic_macaw/model_fp32.pte`. Both download as `model_fp32.pte`, so they are told by size and checksum, whatever they are called |
+| Offline voice models <Flavor edition="google" /> | <SettingsPath path="Voice typing / Recognition engine" />, on the Whisper screen below the model catalog | The model's `.tflite` and its `filters_vocab_*.bin` |
+| Asr4All, Parakeet, Moonshine, Sherpa, Omnilingual, Qwen3-ASR and Vosk models | <SettingsPath path="Voice typing / Recognition engine" />, at the top of each engine's model list | Every file of the model, told by size and checksum |
+| Handwriting models <Flavor edition="google" /> | <SettingsPath path="Tools / Handwriting / Recognition models" />, below the models | The model's two or three `.zip` files from `dl.google.com` |
+| zinnia's Chinese and Japanese handwriting models | The same row | The one `.model` file, such as `handwriting-ja-0.3.model` |
+| PaddleOCR's handwriting models for other scripts | The same row | The model and its character list, such as `ppocrv5-ink-latin.mnn` and `ppocrv5-ink-latin-keys.txt` |
+| Text recognition data | <SettingsPath path="Tools / Text scan (OCR) / Language data" />, below the languages | `<language>.traineddata`, or PaddleOCR's `ocr_det_fp16.tflite`, `ocr_rec_fp16.tflite` and `keys_v5.txt` for Chinese and Japanese. The F-Droid build has no `.traineddata` languages, and its PaddleOCR files are `ppocrv5-det.mnn`, `ppocrv5-rec.mnn` and `keys_v5.txt` |
+| Firefox Translations models | <SettingsPath path="Tools / Translate / Providers / On device (Firefox Translations)" />, below each list of directions | Each direction's model, lexical table and vocabulary files. Told by size and checksum, packed as published or unpacked |
+| GIF packs | <SettingsPath path="Tools / GIFs / Providers" />, on the Offline GIF packs screen | A CleverKeys GIF pack zip, a zip of your own `.gif` and `.webp` files, the files themselves, or videos to [turn into GIFs](/emoji/gifs/#gifs-from-your-videos) |
+| Offline dictionaries for the Dictionary tool | <SettingsPath path="Tools / Dictionary / Dictionary sources" />, on each offline dictionary's screen | `wiktionary.wmdict.gz` or `oewn.wmdict.gz` |
+| Google's gesture library, which you bring yourself (not in the Google Play version) | <SettingsPath path="Typing / Gestures / Gesture library" /> | `libjni_latinime.so` or `libjni_latinimegoogle.so`, only the [pinned builds](/typing/glide-typing/#googles-gesture-library), told by name or by checksum |
+| Feature libraries (offline build) | <SettingsPath path="Privacy / Downloads / Feature libraries" />, and the banner of each feature that needs one | `<sha256>-<library>.so` from the data repository's `natives` release, or a vendor's `.aar` |
+| Interface languages (offline build, Android 11 and later) | <SettingsPath path="About / Storage / Import downloaded files" /> | `wmkeyboard-<version>-vc<code>-lang-<code>.apk` from the release page of the installed version |
+| Help pictures, the pictures and clips in a setting's **?** | The **?** dialog itself, the first time one has a picture: **Import**, with **Copy the address** for the file to fetch. Also <SettingsPath path="About / Storage / Import downloaded files" /> | `wmkb-help-light-<checksum>.zip` or `wmkb-help-dark-<checksum>.zip` from the data repository's `help/packs` folder. One pack per look; import either or both |
+| Anything above, plus AI models and the background remover | <SettingsPath path="About / Storage / Import downloaded files" /> | Any of these |
+
+The Storage row takes every kind of file, so it is the one to use for a folder of mixed downloads. It is also the only way in for an on-device AI model other than the AI model screen's own import, and for the sticker editor's background remover (`u2netp.tflite`).
+
+A handwriting model is made of two or three files, which Google publishes for ML Kit to fetch: a small recogniser spec, the recogniser itself (shared by every language in one script) and, for most languages, a word list. **Get the files** lists them per language. Leave them as `.zip` files, loose or zipped together; the import checks each against the SHA-1 checksum ML Kit ships with. Once every file a language needs is in, its model installs the way a download would, through ML Kit itself, and the import answers ML Kit's requests for those files from the phone. Files that arrive before the rest of their set are kept until it is complete. The import needs no network and no internet permission. On the offline build the recogniser also needs its feature library, `libdigitalink.so`, read out of ML Kit's `digital-ink-recognition` `.aar`. Files imported before it are kept, the report says the library is what's missing, and the model installs as soon as the library is imported.
+
+Files are recognised by name, which is the name they are published under. Renaming one (a browser adding `(1)` to a second download, for instance) makes it unrecognisable, and the report says so rather than guessing. The exception is a `.so` library, Google's gesture library or a feature library, which is also told by its checksum.
+
+### Larger next-word models
+
+A [larger next-word model](/smart/suggestions/#a-larger-next-word-model) is one `.gguf` file: `SmolLM2-135M-Q4_K_M.gguf`, `gpt2.Q4_K_M.gguf`, `gemma-3-270m-Q8_0.gguf`, `SmolLM2-360M.Q4_K_M.gguf` or `Qwen3-0.6B-Base.Q4_K_M.gguf`. Import it from <SettingsPath path="About / Storage / Import downloaded files" />. Keep its name. A file with both the same name and size as one of these models is installed only if its SHA-256 matches too, because other people publish files with the same names. With any other size, it is treated as an on-device AI model instead, and so is a GGUF file with another name. The **Next-word model** list has those too, up to 600 MB each, though [not every one can predict words](/smart/suggestions/#your-own-model). The model also needs the llama.cpp library in the table above, unless the build includes it. Turn on **Larger next-word model** and pick the same model under **Next-word model** to use it.
+
+## Language packs
+
+A language pack is one zip holding everything a language downloads: its word lists, its word-pair data, its emoji names, and for Chinese, Japanese and Cantonese their conversion tables. There is one per folder of the [data repository](https://github.com/wasi-master/wmkeyboard-data), named `wmkb-lang-<code>.zip`, on its [language packs release](https://github.com/wasi-master/wmkeyboard-data/releases/tag/language-packs). **Get the files** on a language's screen links its own pack directly. The packs are rebuilt whenever the data changes. A pack, or one of its files on its own, can also be opened straight from a file manager or a chat app: WM Keyboard asks before installing it, then shows the same report. The same works for every other file in the table above, and the question names what the file is: a model, a dictionary, a GIF pack, RIME schemas, an interface language, a feature library or Google's gesture library. A `.so` file is never offered as language files.
+
+Some folders serve two languages. The Bangla pack also carries Banglish, and importing it installs both (of Bangla's two word lists, the counted `bn_full_v2`; `bn_full` is there for older app versions), along with desktop Avro's dictionary (`bn_avro_dictionary.txt.gz`) for the Avro candidate list and the Khipro spellings that glide typing on Khipro reads (`bn_khipro_glide.txt.gz` for Classic, `bn_khipro_dark_glide.txt.gz` for Dark). The packs of Bangla, Assamese, Hindi, Urdu, Persian, Arabic and the eight Indic phonetic languages also carry the phonetic index built over the word list (`<code>_phonetic_v1r1.wmpi.gz`, `v1r2` for Bangla and Assamese), which the phonetic layout reads instead of folding the list on the phone. Where a pack holds more than one word list for a language, the import asks which one to install, since a language uses one at a time. English's pack has five: the AOSP lists for **United States**, **United Kingdom**, **Canada** and **Australia**, and the counted **Frequency** list. The dialog opens on the one a download would start on, the others are listed as not used, and **Cancel** installs none of them. To switch later, import the pack again and pick another; the new list replaces the old one. The word list is kept at the size you last chose for downloads (Large, 300,000 words, until you pick another), the same cap a download applies.
+
+## Voice models
+
+A whisper.cpp Whisper model is one `.bin` file, and it is only installed if it matches the SHA-256 the catalog has for it. On the offline build it runs on the whisper.cpp feature library (`libwmwhispercpp.so`), not on LiteRT: the banner above the models names that file once a `.bin` model is on the phone. A LiteRT Whisper model is two files: the graph and a vocabulary file that several models share. Import both together, or in either order. A vocabulary imported first waits for its model; a model imported without its vocabulary is placed and reported as still needing it, and becomes ready the moment the vocabulary arrives. Graphs are matched on their exact size as well as their name, because two different files have been published as `whisper-tiny.en.tflite` and only one of them works. A whisper.cpp `.bin` that isn't in the catalog at all, such as a fine-tune from Hugging Face, imports as a model of your own: see [Your own whisper.cpp models](/tools/whisper/#your-own-whispercpp-models).
+
+The [Whistle](/tools/whistle/) model is one file, `whistle.cact`. It is only taken as Whistle's own model when its SHA-256 matches the file the app downloads. Any other Cactus `.cact` file, such as a fine-tune of Whistle, goes in as your own model instead (see [A model of your own](/tools/whistle/#a-model-of-your-own)).
+
+The models of the other offline engines, [Asr4All](/tools/asr4all/), Parakeet, Moonshine, [Sherpa](/tools/sherpa/), [Omnilingual](/tools/omnilingual/), [Qwen3-ASR](/tools/qwen3-asr/) and [Vosk](/tools/vosk/), import from the **Import from a file** row at the top of each engine's model list. **Get the files** lists every file of every model not on the phone, straight from Hugging Face at the revision the app pins. A model is several files (a tokenizer, the model itself, for Sherpa a voice detector too), and it is ready once all of them are in. Each file is told by its size and SHA-256 rather than its name, because names like `tokens.txt` and `model.pte` repeat from model to model; a renamed file still installs. A file several models share, such as Sherpa's `silero_vad.onnx`, goes only to the models whose other files you have imported, so import it together with them. A Vosk model is one zip, imported as it is: since 0.6.7 the importer under About › Import doesn't open it and judge the files inside one by one, which used to call every one of them "Not a file the keyboard uses".
+
+The ExecuTorch NPU builds of [Parakeet](/tools/parakeet/#npu-builds-through-executorch) and [Moonshine](/tools/moonshine/#on-a-dimensity-or-snapdragon-npu-through-executorch) import the same way. Their encoders and Parakeet's shared CPU program are not on Hugging Face but on the data repository's [`models` release](https://github.com/wasi-master/wmkeyboard-data/releases/tag/models), named `<sha256>-<name>`; **Get the files** links them there. They work only with the matching feature library above, `libwmexecutorch_qnn.so` or `libwmexecutorch_neuron.so`.
+
+## Translation models
+
+The offline build translates with Firefox Translations, on a 64-bit phone with Android 9 or later. To set it up:
+
+1. Under <SettingsPath path="Tools / Translate / Providers / On device (Firefox Translations)" />, press **Get the files** on the banner, get `libwmbergamot.so` and import it.
+2. Press **Get the files** on a direction's row for that direction's files, or on the import row below the directions for every direction not on the phone, and download every file of each direction you want. French into German needs French → English and English → German.
+3. Press **Import** and pick them all. A direction is ready once it has all its files. Translate's language menus then list it.
+
+The links go to WM Keyboard's copy of Mozilla's files, the `translations` release of the [data repository](https://github.com/wasi-master/wmkeyboard-data/releases/tag/translations) on GitHub, which opens in any browser. Mozilla's own server answers Chrome and the browsers built on it with an error, so its addresses work only in Firefox, curl or wget. The copy holds the same files, packed as Mozilla publishes them and named by their SHA-256, under the MPL-2.0 with Mozilla's licence beside them. The app knows each file by its size and SHA-256 rather than its name, so a file from either place, renamed or not, packed or unpacked, imports the same. Files imported before the library wait for it.
+
+## GIF packs
+
+The GIF panel can show packs of GIFs kept on the phone, with no key and no connection. It reads [CleverKeys' offline GIF packs](https://github.com/tribixbite/CleverKeys/releases/tag/CleverKeys-GIF): download one in the browser and import it under <SettingsPath path="Tools / GIFs / Offline GIF packs" />. A zip of your own GIF files imports there too, and so do the files themselves (see [Your own GIFs](/emoji/gifs/#your-own-gifs)). A video you import or share is [turned into a GIF](/emoji/gifs/#gifs-from-your-videos) on the phone, with no connection and nothing to download. Once a pack is installed, the GIF panel gains an **Offline** chip beside any online source, with its own grid, search and category chips. See [GIFs](/emoji/gifs/#offline-gif-packs). On a build that can go online, you can also [save GIFs from Wikimedia Commons](/emoji/gifs/#saving-gifs-from-the-panel) in the GIF panel, one at a time, to use without a connection later. The offline build can't get new ones that way.
+
+Only the **Discord community** packs carry animated GIFs. The **thumbnail** packs hold 80-pixel stills, previews with nothing behind them to send, so the import refuses them and says why.
+
+## Exchange rates
+
+The Currency converter works in the offline build too, with rates your browser downloads. Open a rates page from the converter, copy all of it and tap **Paste rates**. The keyboard reads the clipboard only on that tap. The same rates convert the currency chips on the strip. See [Rates without a connection](/tools/utilities/#rates-without-a-connection).
+
+## Offline Wikipedia
+
+The Wikipedia tool works in the offline build too, from ZIM files. Download a file from the [Kiwix library](https://library.kiwix.org/) in your browser, then add it under <SettingsPath path="Tools / Wikipedia / Offline files" />. The keyboard reads it where you saved it and doesn't copy it. A search goes by the titles of the articles. See [Reading Wikipedia offline](/tools/search/#reading-wikipedia-offline).
+
+A ZIM file isn't one of the files **Import downloaded files** takes, since importing would copy it. Picked there, it's refused with a note that says where to add it.
+
+## What cannot work offline
+
+- **ML Kit and NLLB-200 translation.** Google's ML Kit downloads and keeps its language models itself, with no way to install one from a file, and NLLB-200's 630 MB model has no import. The offline build [translates with Firefox Translations](#translation-models) instead.
+
+Everything reaching an online service needs the connection by definition. Since 0.6.8 the offline build leaves those features out instead of showing switches that can never work. Without the internet permission Android refuses connections on your own Wi-Fi as well, so a server at home is as far away as the web.
+
+- **Tools left out.** Weather, Web search, Image search, [Browser](/tools/browser/), Home Assistant, KDE Connect, Send files, Music ID and Speed test. They are not in the toolbox, on the toolbar, in the tool settings or in settings search, and no smart chip or shortcut opens them. The [Remote](/tools/remote/) tool stays with its infrared half: its page offers no network remotes, and one added before says in the panel that this build can't reach it.
+- **Screens left out.** Add-ons (its repositories are on the web), Data saver, Network activity, Credit and usage, Photo services, the AI tool's MCP servers, and Send files' instances and history.
+- **Rows left out.** The update check and its switches under About, the download and update notifications, the download mirror and checksum switches under Privacy, the Internet permission row, link previews in the clipboard, the weather chip, the currency converter's fetch and refresh settings, the Wikipedia tool's **Where to search** and **Wikipedia language**, the AI tool's web search, page reading and Deep research rows, memory for cloud models, the calendar's weather, **On this day** and online invites, the map tile server, the Forvo key, the Immich and Paperless servers, the background network switch in Power saving, QR link details, the camera's reverse image search on the web, the online photo search for themes, Signal and Telegram sticker imports, the Rboard theme collection, the word list, emoji keyword and snippet imports from a link, **Get from Hugging Face** on the voice engines, the Noto emoji font download, adding an emoji mix source by its address, the Dictionary's recordings of people saying a word, and every **Get more** row that opens the add-on stores.
+- **Online providers left out.** Every provider list (Translate, Dictionary, AI, OCR, GIFs, Voice typing and the rest) shows only what runs on the phone, and **Add** offers only those. A list with nothing on the phone, such as synonyms, photo sources or exchange rates, is left out with its group. Online services you had added before stay in the stored list, so installing the standard build over the offline one brings them back.
+
+Tools with an offline half stay: Translate with Firefox Translations, the Dictionary once an [offline dictionary](/tools/search/#offline-dictionaries) is imported, the AI tools with an on-device model, GIFs with an offline pack, the Currency converter with [pasted rates](#exchange-rates), and Wikipedia with [offline files](#offline-wikipedia). What they still turn down says that it is the offline build and cannot connect, and points to the standard build, rather than waiting for a network that will never come.
+
+A standard build whose network access the phone has switched off keeps all of it, since the permission can be switched back on there.
+
+## Details & edge cases
+
+- **An import replaces what is there.** Importing a word list over a downloaded one swaps it, as a second download would. An import also undoes an earlier Delete, so the automatic downloads that were told to leave that language alone count it as present again.
+- **Nothing is half-installed.** Each file goes through a temporary copy and is renamed into place only once it is whole, so a failed or cancelled import leaves the previous state untouched.
+- **An import waits for a download of the same thing.** Both would write the same file, so while a word list, voice model or conversion table is downloading, an import of that kind is refused with a note to try again.
+- **Checksums where the download has them.** Conversion tables and the background remover are checked against the checksum the app ships with, and a file that differs is refused. Word lists, word pairs and emoji names are checked by parsing them; a file that does not parse is reported as damaged.
+- **Space.** A picked file is copied into the app before it is installed, so an import needs room for about twice its size for a moment.

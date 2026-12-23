@@ -1,0 +1,27 @@
+#+title:      Modeline Datetime
+#+filetags:   :emacs-package:ui:
+#+property:   header-args:emacs-lisp :lexical t
+
+* Modeline Datetime :EMACS_MECHANISM:S0:
+:PROPERTIES:
+:ID:       4bec5973-0edb-4915-9163-f80a3f847570
+:MM_PARENT: none
+:MM_ORDER:  80.12
+:CATEGORY: mode-line
+:END:
+
+Full weekday, full day/month/year, full HH:MM:SS — no truncation.
+Fuzzy words lead when the vendored fuzzy clock is present.
+#+begin_src emacs-lisp
+(manifolding-modeline-define-segment datetime
+  (let* ((now (decode-time))
+         (fuzzy (and (fboundp 'fuzzy-clock-format-time)
+                     (condition-case nil
+                         (fuzzy-clock-format-time
+                          'hour (nth 2 now) (nth 1 now)
+                          (nth 3 now) (nth 4 now) (nth 5 now)
+                          (nth 6 now) nil nil)
+                       (error nil)))))
+    (concat (and fuzzy (concat fuzzy " "))
+            (format-time-string "%A %d %B %Y  %H:%M:%S"))))
+#+end_src

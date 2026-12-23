@@ -1,0 +1,1304 @@
+use crate::app::*;
+use crate::model::FileStatus;
+use crate::vcs::traits::VcsType;
+
+struct DummyVcs {
+    info: VcsInfo,
+    range_diff: Vec<DiffFile>,
+}
+
+impl VcsBackend for DummyVcs {
+    fn info(&self) -> &VcsInfo {
+        &self.info
+    }
+
+    fn get_working_tree_diff(&self, _highlighter: &SyntaxHighlighter) -> Result<Vec<DiffFile>> {
+        Err(TuicrError::NoChanges)
+    }
+
+    fn get_commit_range_diff(
+        &self,
+        _revision_range: &crate::vcs::traits::ResolvedRevisionRange<'_>,
+        _highlighter: &SyntaxHighlighter,
+    ) -> Result<Vec<DiffFile>> {
+        Ok(self.range_diff.clone())
+    }
+
+    fn fetch_context_lines(
+        &self,
+        _file_path: &Path,
+        _file_status: FileStatus,
+        _ref_commit: Option<&str>,
+        _start_line: u32,
+        _end_line: u32,
+    ) -> Result<Vec<DiffLine>> {
+        Ok(Vec::new())
+    }
+
+    fn file_line_count(
+        &self,
+        _file_path: &Path,
+        _file_status: FileStatus,
+        _ref_commit: Option<&str>,
+    ) -> Result<u32> {
+        Ok(0)
+    }
+}
+
+fn build_app(commit_list: Vec<CommitInfo>) -> App {
+    build_app_with_range_diff(commit_list, Vec::new())
+}
+
+fn build_app_with_range_diff(commit_list: Vec<CommitInfo>, range_diff: Vec<DiffFile>) -> App {
+    let vcs_info = VcsInfo {
+        root_path: PathBuf::from("/tmp"),
+        head_commit: "head".to_string(),
+        branch_name: Some("main".to_string()),
+        vcs_type: VcsType::Git,
+    };
+    let session = ReviewSession::new(
+        vcs_info.root_path.clone(),
+        vcs_info.head_commit.clone(),
+        vcs_info.branch_name.clone(),
+        SessionDiffSource::WorkingTree,
+    );
+
+    App::build(
+        Box::new(DummyVcs {
+            info: vcs_info.clone(),
+            range_diff,
+        }),
+        vcs_info,
+        Theme::dark(),
+        None,
+        false,
+        Vec::new(),
+        session,
+        DiffSource::WorkingTree,
+        InputMode::CommitSelect,
+        commit_list,
+        None,
+        None,
+    )
+    .expect("failed to build test app")
+}
+
+fn normal_commit(id: &str) -> CommitInfo {
+    CommitInfo {
+        id: id.to_string(),
+        short_id: id.to_string(),
+        branch_name: None,
+        summary: "Test commit".to_string(),
+        body: None,
+        author: "Test".to_string(),
+        time: Utc::now(),
+    }
+}
+
+#[test]
+fn special_commit_count_counts_leading_special_entries() {
+    let app = build_app(vec![
+        App::staged_commit_entry(),
+        App::unstaged_commit_entry(),
+        normal_commit("abc123"),
+    ]);
+
+    assert_eq!(app.special_commit_count(), 2);
+}
+
+#[test]
+fn special_commit_count_ignores_non_leading_special_entries() {
+    let app = build_app(vec![normal_commit("abc123"), App::staged_commit_entry()]);
+
+    assert_eq!(app.special_commit_count(), 0);
+}
+
+#[test]
+fn toggle_commit_selection_from_all_selected_selects_only_cursor() {
+    for cursor in 0..3 {
+        let mut app = build_app(vec![
+            normal_commit("abc123"),
+            normal_commit("def456"),
+            normal_commit("789abc"),
+        ]);
+        app.commit_selection_range = Some((0, 2));
+        app.commit_list_cursor = cursor;
+
+        app.toggle_commit_selection();
+
+        assert_eq!(app.commit_selection_range, Some((cursor, cursor)));
+    }
+}
+
+#[test]
+fn toggle_commit_selection_keeps_partial_range_shrink_behavior() {
+    let mut app = build_app(vec![
+        normal_commit("abc123"),
+        normal_commit("def456"),
+        normal_commit("789abc"),
+    ]);
+    app.commit_selection_range = Some((0, 1));
+    app.commit_list_cursor = 0;
+
+    app.toggle_commit_selection();
+
+    assert_eq!(app.commit_selection_range, Some((1, 1)));
+}
+
+#[test]
+fn initial_commit_range_all_selects_full_span() {
+    assert_eq!(
+        App::initial_commit_range(CommitSelectionStart::All, 4),
+        Some((0, 3))
+    );
+}
+
+#[test]
+fn initial_commit_range_oldest_selects_last_index() {
+    // review_commits is stored newest-first, so the oldest commit is the last
+    // index regardless of the display order.
+    assert_eq!(
+        App::initial_commit_range(CommitSelectionStart::Oldest, 4),
+        Some((3, 3))
+    );
+}
+
+#[test]
+fn initial_commit_range_empty_is_none() {
+    assert_eq!(
+        App::initial_commit_range(CommitSelectionStart::Oldest, 0),
+        None
+    );
+    assert_eq!(
+        App::initial_commit_range(CommitSelectionStart::All, 0),
+        None
+    );
+}
+
+#[test]
+fn commit_data_index_is_identity_when_descending() {
+    let mut app = build_app(vec![
+        normal_commit("a"),
+        normal_commit("b"),
+        normal_commit("c"),
+    ]);
+    app.review_commits = app.commit_list.clone();
+    app.commit_order = CommitOrder::Descending;
+    for i in 0..3 {
+        assert_eq!(app.commit_data_index(i), i);
+    }
+}
+
+#[test]
+fn commit_data_index_mirrors_and_round_trips_when_ascending() {
+    let mut app = build_app(vec![
+        normal_commit("a"),
+        normal_commit("b"),
+        normal_commit("c"),
+    ]);
+    app.review_commits = app.commit_list.clone();
+    app.commit_order = CommitOrder::Ascending;
+    assert_eq!(app.commit_data_index(0), 2);
+    assert_eq!(app.commit_data_index(2), 0);
+    // The mapping is its own inverse (data <-> display row).
+    for i in 0..3 {
+        assert_eq!(app.commit_data_index(app.commit_data_index(i)), i);
+    }
+}
+
+fn inline_selector_app(order: CommitOrder) -> App {
+    let mut app = build_app(
+        (0..12)
+            .map(|i| normal_commit(&format!("c{i:06}")))
+            .collect(),
+    );
+    app.review_commits = app.commit_list.clone();
+    app.diff_source =
+        DiffSource::CommitRange(app.review_commits.iter().map(|c| c.id.clone()).collect());
+    app.input_mode = InputMode::Normal;
+    app.commit_order = order;
+    app.show_commit_selector = true;
+    app.commit_selection_range = Some((0, 11));
+    app
+}
+
+fn draw_inline_selector(app: &mut App, height: u16) -> ratatui::buffer::Buffer {
+    use ratatui::{Terminal, backend::TestBackend};
+    let mut terminal = Terminal::new(TestBackend::new(120, height)).unwrap();
+    terminal
+        .draw(|frame| crate::ui::render(frame, app))
+        .expect("draw review");
+    terminal.backend().buffer().clone()
+}
+
+fn assert_inline_cursor_visible(app: &App, buffer: &ratatui::buffer::Buffer) {
+    let inner = app.commit_list_inner_area.expect("inline selector visible");
+    let cursor_id = &app.review_commits[app.commit_list_cursor].short_id;
+    let visible = (inner.y..inner.bottom()).any(|y| {
+        let row: String = (inner.x..inner.right())
+            .map(|x| buffer[(x, y)].symbol())
+            .collect();
+        row.contains('▸') && row.contains(cursor_id)
+    });
+    assert!(
+        visible,
+        "cursor {cursor_id} is missing from the rendered selector (offset={}, height={})",
+        app.commit_list_scroll_offset, inner.height,
+    );
+}
+
+#[test]
+fn inline_selector_keeps_cycled_commits_visible_in_both_orders() {
+    for order in [CommitOrder::Descending, CommitOrder::Ascending] {
+        for next in [true, false] {
+            let mut app = inline_selector_app(order);
+            // Start at the opposite end so both directions cross a viewport edge.
+            app.commit_list_cursor = if next { 0 } else { 11 };
+            app.commit_selection_range = Some((app.commit_list_cursor, app.commit_list_cursor));
+            draw_inline_selector(&mut app, 24);
+            for _ in 0..14 {
+                if next {
+                    app.cycle_commit_next();
+                } else {
+                    app.cycle_commit_prev();
+                }
+                let buffer = draw_inline_selector(&mut app, 24);
+                assert_inline_cursor_visible(&app, &buffer);
+            }
+        }
+    }
+}
+
+#[test]
+fn inline_selector_reveals_commit_cycled_while_hidden() {
+    for order in [CommitOrder::Descending, CommitOrder::Ascending] {
+        let mut app = inline_selector_app(order);
+        draw_inline_selector(&mut app, 24);
+        app.toggle_commit_selector();
+        app.cycle_commit_next();
+        draw_inline_selector(&mut app, 24);
+        assert!(app.commit_list_inner_area.is_none());
+        app.toggle_commit_selector();
+        let buffer = draw_inline_selector(&mut app, 24);
+        assert_inline_cursor_visible(&app, &buffer);
+    }
+}
+
+#[test]
+fn inline_selector_keeps_cursor_visible_after_resize() {
+    for order in [CommitOrder::Descending, CommitOrder::Ascending] {
+        let mut app = inline_selector_app(order);
+        app.commit_list_cursor = 5;
+        draw_inline_selector(&mut app, 24);
+        let previous_height = app.commit_list_viewport_height;
+        let buffer = draw_inline_selector(&mut app, 7);
+        assert!(app.commit_list_viewport_height < previous_height);
+        assert_inline_cursor_visible(&app, &buffer);
+    }
+}
+
+#[test]
+fn toggle_commit_selector_flips_visibility_and_drops_focus() {
+    let mut app = build_app(vec![normal_commit("a"), normal_commit("b")]);
+    app.show_commit_selector = true;
+    app.focused_panel = FocusedPanel::CommitSelector;
+
+    app.toggle_commit_selector();
+    assert!(!app.show_commit_selector);
+    // Hiding the focused pane returns focus to the diff.
+    assert_eq!(app.focused_panel, FocusedPanel::Diff);
+
+    app.toggle_commit_selector();
+    assert!(app.show_commit_selector);
+}
+
+#[test]
+fn has_review_commits_ignores_visibility_but_requires_multiple_non_worktree() {
+    let mut app = build_app(vec![normal_commit("a"), normal_commit("b")]);
+    app.review_commits = app.commit_list.clone();
+    app.diff_source = DiffSource::CommitRange(vec!["a".to_string(), "b".to_string()]);
+
+    app.show_commit_selector = false;
+    assert!(app.has_review_commits());
+    assert!(!app.has_inline_commit_selector());
+
+    // Working-tree reviews never cycle commits.
+    app.diff_source = DiffSource::WorkingTree;
+    assert!(!app.has_review_commits());
+}
+
+#[test]
+fn commit_selection_summary_shows_position_for_single_and_count_for_range() {
+    let mut app = build_app(vec![
+        normal_commit("a"),
+        normal_commit("b"),
+        normal_commit("c"),
+    ]);
+    app.review_commits = app.commit_list.clone();
+
+    // Whole range selected -> no summary (caller shows the plain total).
+    app.commit_selection_range = Some((0, 2));
+    assert_eq!(app.commit_selection_summary(), None);
+
+    // Single commit, descending: position == data index + 1, so cycling moves it.
+    app.commit_order = CommitOrder::Descending;
+    app.commit_selection_range = Some((0, 0));
+    assert_eq!(
+        app.commit_selection_summary().as_deref(),
+        Some("commit 1/3")
+    );
+    app.commit_selection_range = Some((2, 2));
+    assert_eq!(
+        app.commit_selection_summary().as_deref(),
+        Some("commit 3/3")
+    );
+
+    // Single commit, ascending: display position is mirrored (top row == 1).
+    app.commit_order = CommitOrder::Ascending;
+    app.commit_selection_range = Some((0, 0)); // newest -> bottom row
+    assert_eq!(
+        app.commit_selection_summary().as_deref(),
+        Some("commit 3/3")
+    );
+    app.commit_selection_range = Some((2, 2)); // oldest -> top row
+    assert_eq!(
+        app.commit_selection_summary().as_deref(),
+        Some("commit 1/3")
+    );
+
+    // Multi-commit subrange -> selected count.
+    app.commit_order = CommitOrder::Descending;
+    app.commit_selection_range = Some((0, 1));
+    assert_eq!(
+        app.commit_selection_summary().as_deref(),
+        Some("2 of 3 commits")
+    );
+}
+
+/// A file that lives only inside a commit, never in the working tree.
+fn commit_only_file(path: &Path, hunks: Vec<DiffHunk>) -> DiffFile {
+    DiffFile {
+        old_path: None,
+        new_path: Some(path.to_path_buf()),
+        status: FileStatus::Modified,
+        hunks,
+        is_binary: false,
+        is_too_large: false,
+        is_commit_message: false,
+        content_hash: 7,
+    }
+}
+
+fn one_line_hunk() -> DiffHunk {
+    DiffHunk {
+        header: "@@ -1,1 +1,1 @@".to_string(),
+        lines: vec![DiffLine {
+            origin: LineOrigin::Addition,
+            content: "let x = 1;".to_string(),
+            old_lineno: None,
+            new_lineno: Some(1),
+            raw_content: None,
+            highlighted_spans: None,
+            stage: None,
+        }],
+        old_start: 1,
+        old_count: 1,
+        new_start: 1,
+        new_count: 1,
+    }
+}
+
+/// The index of `path` in the loaded diff. A single-commit selection also gets
+/// a synthetic commit-message row, so the real file is not always first.
+fn loaded_file_idx(app: &App, path: &Path) -> usize {
+    app.diff_files
+        .iter()
+        .position(|file| file.display_path() == path)
+        .expect("the commit's file should be loaded")
+}
+
+/// Marking a file reviewed with `r` must work for a file that only exists in a
+/// selected commit, not just for staged and unstaged ones.
+///
+/// `toggle_reviewed_for_file_idx` looks the file up in `session.files` and
+/// returns silently when it is absent. Only files that were registered with
+/// `session.add_diff_file` are in there. Staged and unstaged files get
+/// registered by the initial working-tree load, so they toggle. Files reached
+/// by narrowing the inline commit pane never did.
+#[test]
+fn should_mark_a_commit_only_file_reviewed_after_narrowing_the_commit_pane() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    let path = PathBuf::from("src/only_in_commit.rs");
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, Vec::new())]);
+
+    // Narrow the pane to c2 alone and load its diff.
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("reload should succeed");
+
+    // when: the user presses `r` on it
+    app.toggle_reviewed_for_file_idx(loaded_file_idx(&app, &path), true);
+
+    // then
+    assert!(
+        app.session.is_file_reviewed(&path),
+        "pressing r on a commit-only file must mark it reviewed"
+    );
+}
+
+/// The hunk-level mark (`R`) has the same dependency on session registration as
+/// the file-level one, so it failed in the same place for the same reason.
+#[test]
+fn should_mark_a_hunk_reviewed_in_a_commit_only_file_after_narrowing_the_commit_pane() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    let path = PathBuf::from("src/only_in_commit.rs");
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, vec![one_line_hunk()])]);
+
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("reload should succeed");
+    let file_idx = loaded_file_idx(&app, &path);
+
+    // when: the user puts the cursor on the hunk header and presses `R`
+    let header_line = app
+        .hunk_header_line(file_idx, 0)
+        .expect("the hunk should have a header line");
+    app.diff_state.cursor_line = header_line;
+    app.toggle_hunk_reviewed();
+
+    // then
+    assert!(
+        app.is_hunk_reviewed(file_idx, 0),
+        "pressing R on a hunk in a commit-only file must mark it reviewed"
+    );
+}
+
+/// Selecting every commit takes a different route to its files: the
+/// whole-range copy in `range_diff_files`, not the subrange cache. So it needs
+/// its own test. The two above would pass with that wider route still broken.
+#[test]
+fn should_mark_a_commit_only_file_reviewed_when_every_commit_is_selected() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    let path = PathBuf::from("src/only_in_commit.rs");
+    app.range_diff_files = Some(vec![commit_only_file(&path, Vec::new())]);
+
+    app.commit_selection_range = Some((0, 1));
+    app.reload_inline_selection()
+        .expect("reload should succeed");
+
+    // when
+    app.toggle_reviewed_for_file_idx(loaded_file_idx(&app, &path), true);
+
+    // then
+    assert!(
+        app.session.is_file_reviewed(&path),
+        "pressing r must work when the whole commit range is selected"
+    );
+}
+
+/// Leaving a comment needs the same session registration the review marks need,
+/// because `add_comment_to_session` looks the file up the same way. It fails
+/// loudly where `r` and `R` fail silently, so this asserts on the error rather
+/// than on a missing mark.
+#[test]
+fn should_comment_on_a_commit_only_file_after_narrowing_the_commit_pane() {
+    use crate::model::comment::{CommentType, LineSide};
+    use crate::review_store::{AddCommentRequest, CommentTarget, add_comment_to_session};
+
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    let path = PathBuf::from("src/only_in_commit.rs");
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, vec![one_line_hunk()])]);
+
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("reload should succeed");
+
+    // when: the user writes a line comment on the commit-only file
+    let saved = add_comment_to_session(
+        &mut app.session,
+        AddCommentRequest {
+            target: CommentTarget::Line {
+                path: path.clone(),
+                line: 1,
+                side: LineSide::New,
+            },
+            content: "this landed two commits ago".to_string(),
+            comment_type: CommentType::from_id("note"),
+            author: "user".to_string(),
+            commit_id: None,
+        },
+    );
+
+    // then
+    assert!(
+        saved.is_ok(),
+        "commenting on a commit-only file must not fail: {:?}",
+        saved.err()
+    );
+    assert_eq!(
+        app.session
+            .files
+            .get(&path)
+            .expect("the file should be in the session")
+            .line_comments
+            .get(&1)
+            .map(Vec::len),
+        Some(1),
+        "the comment must be stored against the file"
+    );
+}
+
+#[test]
+fn minimal_ui_starts_on_the_first_file_and_keeps_comment_rows() {
+    use crate::model::comment::{Comment, CommentType, LineSide};
+
+    let path = PathBuf::from("src/lib.rs");
+    let mut app = build_app(vec![]);
+    app.diff_files = vec![commit_only_file(&path, vec![one_line_hunk()])];
+    App::register_diff_files(&mut app.session, &app.diff_files, false);
+    app.session.review_comments.push(Comment::new(
+        "review note stays".to_string(),
+        CommentType::from_id("note"),
+        None,
+    ));
+    app.session
+        .files
+        .get_mut(&path)
+        .expect("file is registered")
+        .line_comments
+        .entry(1)
+        .or_default()
+        .push(Comment::new(
+            "line note stays".to_string(),
+            CommentType::from_id("note"),
+            Some(LineSide::New),
+        ));
+    app.rebuild_annotations();
+
+    // The default landing is the review-comments overview, above the file.
+    assert!(app.is_cursor_in_overview());
+    assert!(app.show_review_comments_header());
+
+    app.minimal_ui = true;
+    app.diff_state.viewport_width = 80;
+    app.sort_files_by_directory(true);
+    app.rebuild_annotations();
+    assert!(!app.pending_minimal_ui_start);
+
+    assert!(!app.is_cursor_in_overview());
+    assert_eq!(app.current_file_path(), Some(&path));
+    assert_eq!(
+        app.diff_state.cursor_line,
+        app.review_comments_render_height()
+    );
+    assert!(matches!(
+        app.line_annotations.get(app.diff_state.cursor_line),
+        Some(AnnotatedLine::FileHeader { file_idx: 0 })
+    ));
+    assert!(
+        app.line_annotations
+            .iter()
+            .any(|line| matches!(line, AnnotatedLine::ReviewComment { .. }))
+    );
+    assert!(
+        app.line_annotations
+            .iter()
+            .any(|line| matches!(line, AnnotatedLine::LineComment { .. }))
+    );
+    assert!(app.show_review_comments_header());
+
+    let before = app.diff_state.cursor_line;
+    app.next_hunk();
+    assert!(app.diff_state.cursor_line > before);
+    assert!(matches!(
+        app.line_annotations[app.diff_state.cursor_line],
+        AnnotatedLine::HunkHeader { .. }
+    ));
+
+    app.queue_editor_for_focused_item();
+    let message = app
+        .message
+        .as_ref()
+        .map(|message| message.content.as_str())
+        .unwrap_or("");
+    assert!(
+        message.contains("src/lib.rs"),
+        "editor handoff should resolve the open file, got {message:?}"
+    );
+}
+
+#[test]
+fn minimal_ui_status_bar_stays_for_operating_state() {
+    let mut app = build_app(vec![]);
+    assert!(app.shows_status_bar());
+
+    app.input_mode = InputMode::Normal;
+    app.minimal_ui = true;
+    assert!(!app.shows_status_bar());
+
+    for mode in [
+        InputMode::Command,
+        InputMode::Search,
+        InputMode::Comment,
+        InputMode::Confirm,
+        InputMode::Help,
+    ] {
+        app.input_mode = mode;
+        assert!(app.shows_status_bar(), "{mode:?}");
+    }
+
+    app.input_mode = InputMode::Normal;
+    app.set_error("reload failed");
+    assert!(app.shows_status_bar());
+    app.message = None;
+    app.dirty = true;
+    assert!(app.shows_status_bar());
+    app.dirty = false;
+    app.forge_review_threads_loading = true;
+    assert!(app.shows_status_bar());
+    app.forge_review_threads_loading = false;
+    app.pr_reload_state = Some(PrReloadRequest {
+        repository: crate::forge::traits::ForgeRepository::github("github.com", "a", "b"),
+        pr_number: 1,
+        head_sha: "abc".to_string(),
+        started_at: std::time::Instant::now(),
+        anchor: None,
+        restore_overview_cursor: None,
+    });
+    assert!(app.shows_status_bar());
+    app.pr_reload_state = None;
+    app.pending_count = Some(4);
+    assert!(app.shows_status_bar());
+    app.pending_count = None;
+    app.begin_file_tree_prompt(FileTreePrompt::Include);
+    assert!(app.shows_status_bar());
+
+    app.file_filter.draft = None;
+    assert!(!app.shows_status_bar());
+}
+
+#[test]
+fn is_diff_sole_pane_only_when_no_other_panes_visible() {
+    let mut app = build_app(vec![normal_commit("a"), normal_commit("b")]);
+    app.review_commits = app.commit_list.clone();
+    app.diff_source = DiffSource::CommitRange(vec!["a".to_string(), "b".to_string()]);
+
+    // File list visible -> not sole.
+    app.show_file_list = true;
+    app.show_commit_selector = false;
+    assert!(!app.is_diff_sole_pane());
+
+    // File list hidden but commit selector visible -> not sole.
+    app.show_file_list = false;
+    app.show_commit_selector = true;
+    assert!(app.has_inline_commit_selector());
+    assert!(!app.is_diff_sole_pane());
+
+    // Both hidden -> diff is the sole pane.
+    app.show_commit_selector = false;
+    assert!(app.is_diff_sole_pane());
+}
+
+#[test]
+fn review_comments_header_hidden_while_empty() {
+    let mut app = build_app(vec![normal_commit("a")]);
+    app.is_single_file_view = false;
+
+    // Empty section -> no header.
+    assert!(!app.has_review_section_content());
+    assert!(!app.show_review_comments_header());
+
+    // A local review comment gives the section content -> header shows.
+    app.session.review_comments.push(crate::model::Comment::new(
+        "review-level".to_string(),
+        crate::model::CommentType::from_id("note"),
+        None,
+    ));
+    assert!(app.has_review_section_content());
+    assert!(app.show_review_comments_header());
+
+    // Single-file view always hides the header.
+    app.is_single_file_view = true;
+    assert!(!app.show_review_comments_header());
+}
+
+fn commit_with_body(id: &str, body: &str) -> CommitInfo {
+    CommitInfo {
+        body: Some(body.to_string()),
+        ..normal_commit(id)
+    }
+}
+
+#[test]
+fn should_show_the_commit_message_when_one_commit_is_chosen_in_the_target_selector() {
+    let path = PathBuf::from("src/only_in_commit.rs");
+    let mut app = build_app_with_range_diff(
+        vec![commit_with_body("c1", "why this change was made")],
+        vec![commit_only_file(&path, vec![one_line_hunk()])],
+    );
+    app.commit_list_cursor = 0;
+    app.commit_selection_range = Some((0, 0));
+
+    // when: the user presses Enter on that one commit
+    app.confirm_commit_selection()
+        .expect("confirming one commit should load its diff");
+
+    // then
+    let message = app
+        .diff_files
+        .iter()
+        .find(|file| file.is_commit_message)
+        .expect("a single-commit review should carry its commit message");
+    let rendered: Vec<&str> = message.hunks[0]
+        .lines
+        .iter()
+        .map(|line| line.content.as_str())
+        .collect();
+    assert!(
+        rendered.contains(&"why this change was made"),
+        "the message body should be readable, got {rendered:?}"
+    );
+}
+
+fn commit_message_path(short_id: &str) -> PathBuf {
+    PathBuf::from(format!("Commit Message ({short_id})"))
+}
+
+fn commit_message_file(app: &App) -> Option<&DiffFile> {
+    app.diff_files.iter().find(|file| file.is_commit_message)
+}
+
+fn single_commit_review() -> App {
+    let mut app = build_app_with_range_diff(
+        vec![commit_with_body("c1", "why this change was made")],
+        vec![commit_only_file(
+            &PathBuf::from("src/only_in_commit.rs"),
+            vec![one_line_hunk()],
+        )],
+    );
+    app.commit_selection_range = Some((0, 0));
+    app.confirm_commit_selection().unwrap();
+    app
+}
+
+#[test]
+fn should_preserve_commit_message_and_comments_on_manual_reload() {
+    let mut app = single_commit_review();
+    let message = commit_message_file(&app).unwrap().clone();
+    let comment = crate::model::comment::Comment::new(
+        "Keep this explanation".into(),
+        crate::model::comment::CommentType::None,
+        Some(crate::model::comment::LineSide::New),
+    );
+    app.session
+        .files
+        .get_mut(message.display_path())
+        .unwrap()
+        .line_comments
+        .insert(3, vec![comment.clone()]);
+    app.save_current_session_merging_external().unwrap();
+
+    // Repeated :e must neither drop nor duplicate the synthetic file.
+    for _ in 0..2 {
+        app.reload_diff_files().unwrap();
+        assert_eq!(
+            app.diff_files
+                .iter()
+                .filter(|f| f.is_commit_message)
+                .count(),
+            1
+        );
+        assert_eq!(
+            commit_message_file(&app).unwrap().content_hash,
+            message.content_hash
+        );
+        assert_eq!(
+            app.session.files[message.display_path()].line_comments[&3][0].id,
+            comment.id
+        );
+    }
+}
+
+#[test]
+fn should_not_treat_commit_message_as_a_watched_diff_change() {
+    let app = single_commit_review();
+    assert!(commit_message_file(&app).is_some());
+    assert!(app.fetch_changed_diff_files().unwrap().is_none());
+}
+
+#[test]
+fn should_preserve_commit_message_when_watched_diff_changes() {
+    let mut app = single_commit_review();
+    let message_hash = commit_message_file(&app).unwrap().content_hash;
+    let changed = commit_only_file(
+        &PathBuf::from("src/newly_visible.rs"),
+        vec![one_line_hunk()],
+    );
+    let request = DiffWatchReloadRequest {
+        diff_source: app.diff_source.clone(),
+        commit_selection_range: app.commit_selection_range,
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    tx.send(DiffWatchReloadEvent::Done {
+        request: request.clone(),
+        result: Ok(Some(vec![changed.clone()])),
+        commits: None,
+        change_status: None,
+    })
+    .unwrap();
+    app.diff_watch_reload = Some(DiffWatchReload { request, rx });
+
+    assert!(app.poll_diff_watch_changes());
+    assert_eq!(
+        commit_message_file(&app).unwrap().content_hash,
+        message_hash
+    );
+    assert!(
+        app.diff_files
+            .iter()
+            .any(|f| f.display_path() == changed.display_path())
+    );
+    assert_eq!(app.diff_files.len(), 2);
+}
+
+#[test]
+fn should_add_and_drop_the_commit_message_as_the_inline_pane_narrows_and_widens() {
+    let path = PathBuf::from("src/only_in_commit.rs");
+    let mut app = build_app(vec![commit_with_body("c2", "second"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, vec![one_line_hunk()])]);
+    app.range_diff_files = Some(vec![commit_only_file(&path, vec![one_line_hunk()])]);
+
+    // when: the pane narrows to one commit
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("narrowing should load");
+
+    // then
+    assert_eq!(
+        commit_message_file(&app).map(|file| file.display_path().clone()),
+        Some(commit_message_path("c2")),
+        "narrowing to one commit should show that commit's message"
+    );
+
+    // when: the pane widens back to both commits
+    app.commit_selection_range = Some((0, 1));
+    app.reload_inline_selection().expect("widening should load");
+
+    // then
+    assert!(
+        commit_message_file(&app).is_none(),
+        "a two-commit view has no single message to show"
+    );
+}
+
+#[test]
+fn should_not_show_a_commit_message_for_the_unstaged_row() {
+    let path = PathBuf::from("src/only_in_commit.rs");
+    let mut app = build_app(vec![App::unstaged_commit_entry(), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, vec![one_line_hunk()])]);
+
+    // when: the pane narrows onto the unstaged row
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("narrowing should load");
+
+    // then
+    assert!(
+        commit_message_file(&app).is_none(),
+        "the unstaged placeholder is not a commit and has no message"
+    );
+}
+
+#[test]
+fn should_comment_on_the_commit_message_of_a_commit_chosen_from_the_target_selector() {
+    use crate::model::comment::{CommentType, LineSide};
+    use crate::review_store::{AddCommentRequest, CommentTarget, add_comment_to_session};
+
+    let path = PathBuf::from("src/only_in_commit.rs");
+    let mut app = build_app_with_range_diff(
+        vec![commit_with_body("c1", "why this change was made")],
+        vec![commit_only_file(&path, vec![one_line_hunk()])],
+    );
+    app.commit_list_cursor = 0;
+    app.commit_selection_range = Some((0, 0));
+    app.confirm_commit_selection()
+        .expect("confirming one commit should load its diff");
+
+    // when: the user writes a line comment on the commit message
+    let saved = add_comment_to_session(
+        &mut app.session,
+        AddCommentRequest {
+            target: CommentTarget::Line {
+                path: commit_message_path("c1"),
+                line: 3,
+                side: LineSide::New,
+            },
+            content: "spell out why, not what".to_string(),
+            comment_type: CommentType::None,
+            author: "user".to_string(),
+            commit_id: None,
+        },
+    );
+
+    // then
+    assert!(
+        saved.is_ok(),
+        "commenting on the commit message should succeed, got {:?}",
+        saved.err()
+    );
+}
+
+#[test]
+fn mouse_wheel_moves_commit_picker_cursor_by_configured_lines() {
+    let commits = (0..10).map(|i| normal_commit(&format!("c{i}"))).collect();
+    let mut app = build_app(commits);
+    app.commit_list_inner_area = Some(ratatui::layout::Rect::new(0, 0, 80, 20));
+    app.commit_list_cursor = 0;
+    let wheel = |app: &mut App, kind| {
+        crate::handler::handle_mouse_event(
+            app,
+            crossterm::event::MouseEvent {
+                kind,
+                column: 5,
+                row: 5,
+                modifiers: crossterm::event::KeyModifiers::NONE,
+            },
+        );
+    };
+
+    wheel(&mut app, crossterm::event::MouseEventKind::ScrollDown);
+    assert_eq!(app.commit_list_cursor, 3, "default is 3 per tick");
+
+    app.mouse_scroll_lines = 1;
+    wheel(&mut app, crossterm::event::MouseEventKind::ScrollDown);
+    assert_eq!(app.commit_list_cursor, 4);
+    wheel(&mut app, crossterm::event::MouseEventKind::ScrollUp);
+    assert_eq!(app.commit_list_cursor, 3);
+}
+
+#[test]
+fn enter_in_inline_selector_selects_only_cursor_commit() {
+    use crate::handler::handle_commit_selector_action;
+    use crate::input::Action;
+
+    for (range, cursor) in [((0, 11), 4), ((2, 6), 4), ((2, 6), 9), ((4, 4), 4)] {
+        let mut app = inline_selector_app(CommitOrder::Descending);
+        app.focused_panel = FocusedPanel::CommitSelector;
+        app.commit_selection_range = Some(range);
+        app.commit_list_cursor = cursor;
+
+        handle_commit_selector_action(&mut app, Action::Select);
+
+        assert_eq!(app.commit_selection_range, Some((cursor, cursor)));
+        assert_eq!(app.commit_list_cursor, cursor);
+    }
+}
+
+#[test]
+fn enter_in_inline_selector_selects_cursor_commit_when_none_selected() {
+    use crate::handler::handle_commit_selector_action;
+    use crate::input::Action;
+
+    let mut app = inline_selector_app(CommitOrder::Descending);
+    app.commit_selection_range = None;
+    app.commit_list_cursor = 3;
+
+    handle_commit_selector_action(&mut app, Action::Select);
+
+    assert_eq!(app.commit_selection_range, Some((3, 3)));
+}
+
+#[test]
+fn space_in_inline_selector_still_toggles_commit_selection() {
+    use crate::handler::handle_commit_selector_action;
+    use crate::input::Action;
+
+    let mut app = inline_selector_app(CommitOrder::Descending);
+    app.commit_selection_range = Some((2, 6));
+    app.commit_list_cursor = 6;
+
+    handle_commit_selector_action(&mut app, Action::ToggleExpand);
+
+    assert_eq!(app.commit_selection_range, Some((2, 5)));
+}
+
+/// A commit subset hashes differently from the cumulative diff. Narrowing the
+/// commit pane must not read that as the file changing and drop its mark.
+#[test]
+fn should_keep_a_file_reviewed_mark_when_narrowing_to_a_commit_with_a_different_hash() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    let path = PathBuf::from("src/shared.rs");
+    app.session.add_file(path.clone(), FileStatus::Modified, 7);
+    app.session.get_file_mut(&path).unwrap().reviewed = true;
+    let mut subset = commit_only_file(&path, Vec::new());
+    subset.content_hash = 99;
+    app.commit_diff_cache.insert((0, 0), vec![subset]);
+
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("reload should succeed");
+
+    let review = app.session.files.get(&path).unwrap();
+    assert!(review.reviewed, "narrowing must keep the reviewed mark");
+    assert_eq!(review.content_hash, Some(7));
+}
+
+/// Widening back to the cached cumulative PR diff must not prune hunk marks
+/// that only exist in a single commit's diff.
+#[test]
+fn should_keep_commit_only_hunk_marks_when_widening_to_the_cached_pr_diff() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    let path = PathBuf::from("src/shared.rs");
+    let mut commit_file = commit_only_file(&path, vec![one_line_hunk()]);
+    commit_file.content_hash = 99;
+    let key = commit_file.hunk_review_keys().remove(0);
+    app.session.add_file(path.clone(), FileStatus::Modified, 7);
+    app.session
+        .get_file_mut(&path)
+        .unwrap()
+        .reviewed_hunks
+        .insert(key.clone());
+    app.range_diff_files = Some(vec![commit_only_file(&path, Vec::new())]);
+
+    app.apply_cached_full_pr_diff();
+
+    assert!(
+        app.session.files[&path].reviewed_hunks.contains(&key),
+        "widening must keep hunk marks from individual commits"
+    );
+}
+
+/// `r` pressed while narrowed to one commit marks the file in the cumulative
+/// review. Widening back must keep that mark: the subset hash must not
+/// overwrite the cumulative `content_hash` (which would invalidate it).
+#[test]
+fn should_keep_a_mark_made_while_narrowed_after_widening_back() {
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    app.diff_source = DiffSource::CommitRange(vec!["c1".into(), "c2".into()]);
+    let path = PathBuf::from("src/shared.rs");
+    let full = commit_only_file(&path, vec![one_line_hunk()]);
+    app.session.add_diff_file(&full);
+    app.range_diff_files = Some(vec![full]);
+    let mut subset = commit_only_file(&path, vec![one_line_hunk()]);
+    subset.content_hash = 99;
+    app.commit_diff_cache.insert((0, 0), vec![subset]);
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection().unwrap();
+
+    app.toggle_reviewed_for_file_idx(loaded_file_idx(&app, &path), true);
+    assert!(app.session.is_file_reviewed(&path));
+    app.commit_selection_range = Some((0, 1));
+    app.reload_inline_selection().unwrap();
+
+    assert!(
+        app.session.is_file_reviewed(&path),
+        "mark made while narrowed must survive widening"
+    );
+    assert_eq!(app.session.files[&path].content_hash, Some(7));
+}
+
+#[test]
+fn should_keep_wrap_preference_when_narrowing_the_commit_pane() {
+    let path = PathBuf::from("src/only_in_commit.rs");
+    let mut app = build_app(vec![normal_commit("c2"), normal_commit("c1")]);
+    app.review_commits = app.commit_list.clone();
+    app.commit_diff_cache
+        .insert((0, 0), vec![commit_only_file(&path, Vec::new())]);
+    app.diff_state.wrap_lines = true;
+
+    app.commit_selection_range = Some((0, 0));
+    app.reload_inline_selection()
+        .expect("narrowing should load");
+
+    assert!(app.diff_state.wrap_lines, "inline narrowing reset wrap");
+}
+
+fn two_commit_selector_app() -> App {
+    build_app_with_range_diff(
+        vec![normal_commit("c2"), normal_commit("c1")],
+        vec![commit_only_file(
+            &PathBuf::from("src/only_in_commit.rs"),
+            vec![one_line_hunk()],
+        )],
+    )
+}
+
+#[test]
+fn should_show_the_commit_pane_for_a_multi_commit_selection_by_default() {
+    let mut app = two_commit_selector_app();
+    app.commit_selection_range = Some((0, 1));
+
+    app.confirm_commit_selection().unwrap();
+
+    assert!(app.show_commit_selector);
+    assert!(app.has_inline_commit_selector());
+}
+
+#[test]
+fn should_keep_the_commit_pane_hidden_for_a_selector_review_when_show_commits_is_false() {
+    // given `show_commits = false`
+    let mut app = two_commit_selector_app();
+    app.apply_show_commits_config(false);
+    app.commit_selection_range = Some((0, 1));
+
+    // when a multi-commit review opens from the selector
+    app.confirm_commit_selection().unwrap();
+
+    // then the pane stays hidden while `(` / `)` can still cycle commits
+    assert!(!app.show_commit_selector);
+    assert!(!app.has_inline_commit_selector());
+    assert!(app.has_review_commits());
+    assert_ne!(app.focused_panel, FocusedPanel::CommitSelector);
+}
+
+#[test]
+fn should_let_the_user_reveal_the_commit_pane_without_changing_the_show_commits_preference() {
+    let mut app = two_commit_selector_app();
+    app.apply_show_commits_config(false);
+    app.commit_selection_range = Some((0, 1));
+    app.confirm_commit_selection().unwrap();
+
+    // when the user toggles the pane on for this review
+    app.toggle_commit_selector();
+
+    // then it shows, and the configured preference is unchanged
+    assert!(app.has_inline_commit_selector());
+    assert!(!app.show_commits_on_open);
+}
+
+#[test]
+fn should_hide_the_current_commit_pane_and_drop_its_focus_when_show_commits_is_false() {
+    let mut app = build_app(vec![normal_commit("a"), normal_commit("b")]);
+    app.show_commit_selector = true;
+    app.focused_panel = FocusedPanel::CommitSelector;
+
+    app.apply_show_commits_config(false);
+
+    assert!(!app.show_commit_selector);
+    assert_eq!(app.focused_panel, FocusedPanel::Diff);
+}
+
+fn esc_key() -> crossterm::event::KeyEvent {
+    crossterm::event::KeyEvent::new(
+        crossterm::event::KeyCode::Esc,
+        crossterm::event::KeyModifiers::NONE,
+    )
+}
+
+/// Esc in the inline commit selector returns focus to the diff. Normal mode
+/// maps Esc to `ClearSearchHighlight` (#493), so the selector must treat that
+/// action as its exit, and it still clears a visible search highlight.
+#[test]
+fn esc_in_inline_selector_returns_focus_to_diff() {
+    let mut app = inline_selector_app(CommitOrder::Descending);
+    app.focused_panel = FocusedPanel::CommitSelector;
+    app.search_highlight_visible = true;
+
+    let action = crate::handler::map_normal_path_key(&app, esc_key());
+    crate::handler::dispatch_action(&mut app, action);
+
+    assert_eq!(app.focused_panel, FocusedPanel::Diff);
+    assert_eq!(app.commit_selection_range, Some((0, 11)));
+    assert!(!app.search_highlight_visible);
+}
+
+/// Esc in the diff pane keeps clearing the search highlight and focus.
+#[test]
+fn esc_in_diff_pane_clears_search_highlight() {
+    let mut app = inline_selector_app(CommitOrder::Descending);
+    app.focused_panel = FocusedPanel::Diff;
+    app.search_highlight_visible = true;
+
+    let action = crate::handler::map_normal_path_key(&app, esc_key());
+    crate::handler::dispatch_action(&mut app, action);
+
+    assert!(!app.search_highlight_visible);
+    assert_eq!(app.focused_panel, FocusedPanel::Diff);
+}
+
+#[test]
+fn reload_inline_selection_does_not_serve_stale_cache_for_worktree_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .env("GIT_AUTHOR_NAME", "test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.com")
+            .env("GIT_COMMITTER_NAME", "test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.com")
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    };
+    run(&["init", "-q"]);
+    std::fs::write(dir.path().join("a.txt"), "base\n").unwrap();
+    run(&["add", "a.txt"]);
+    run(&["commit", "-qm", "init"]);
+
+    let vcs = crate::vcs::git::GitBackend::discover_from(
+        dir.path(),
+        crate::vcs::git::GitBackendPreference::Libgit2,
+        Default::default(),
+    )
+    .unwrap();
+    let commits = vcs.get_recent_commits(0, 5).unwrap();
+    let vcs_info = vcs.info().clone();
+    let session = ReviewSession::new(
+        vcs_info.root_path.clone(),
+        vcs_info.head_commit.clone(),
+        vcs_info.branch_name.clone(),
+        SessionDiffSource::WorkingTree,
+    );
+    let mut app = App::build(
+        Box::new(vcs),
+        vcs_info,
+        Theme::dark(),
+        None,
+        false,
+        vec![],
+        session,
+        DiffSource::StagedUnstagedAndCommits(vec![commits[0].id.clone()]),
+        InputMode::Normal,
+        vec![],
+        None,
+        None,
+    )
+    .unwrap();
+    app.review_commits = vec![
+        App::unstaged_commit_entry(),
+        App::staged_commit_entry(),
+        commits[0].clone(),
+    ];
+    app.commit_list = app.review_commits.clone();
+
+    // Select Staged row while nothing is staged -> empty diff.
+    app.commit_selection_range = Some((1, 1));
+    app.reload_inline_selection().unwrap();
+    assert!(app.diff_files.is_empty());
+
+    // Externally stage a change, then switch away and back to the Staged row.
+    std::fs::write(dir.path().join("a.txt"), "staged change\n").unwrap();
+    run(&["add", "a.txt"]);
+
+    app.commit_selection_range = Some((1, 1));
+    app.reload_inline_selection().unwrap();
+    assert_eq!(
+        app.diff_files.len(),
+        1,
+        "Staged row must reflect newly staged changes instead of stale cache"
+    );
+}

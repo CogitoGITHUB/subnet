@@ -1,0 +1,195 @@
+name: Upstream Testsuite 3.5.2
+
+# The REQUIRED upstream-testsuite gate: rsync 3.5.2's own testsuite corpus run
+# against oc-rsync on {Linux, macOS} x {non-root, root} x {pipe, loopback tcp}.
+#
+# These jobs lived in ci.yml. They have their own workflow so the README can
+# carry an aggregate badge for them, and a badge reports a whole workflow. The
+# job ids are unchanged, and a check context is "<caller job> / <reusable job>" -
+# the workflow name is not part of it - so the required contexts are the ones
+# ci.yml used to publish, now published here and nowhere else
+# (tools/ci/check_pr_check_name_uniqueness.py).
+#
+# Unlike ci.yml's copy, these jobs do not wait for `fmt + clippy`: `needs:`
+# cannot cross workflows.
+#
+# `bootstrap: true` (dispatch only) runs every leg WITHOUT a manifest. Each leg
+# always uploads the manifest it would hold itself to (expect-result.*.txt in
+# its logs artifact), and without a manifest that covers the whole corpus,
+# which is how a new release or a new leg gets its first measured manifest.
+#
+# Pull requests run these legs inside ci.yml, which calls the same reusable
+# workflows under the same caller job ids, so the required contexts are
+# unchanged. One run per pull request is what lets the pull request queue give
+# a single pull request the whole runner pool. This workflow keeps the nightly
+# schedule, which feeds the README badge, and manual dispatch with `bootstrap`.
+#
+# No push trigger: every commit reaching master already passed this gate on its
+# pull request.
+on:
+  schedule:
+    # Staggered after ci.yml's 03:30 nightly so the two do not compete for
+    # runners.
+    - cron: '45 4 * * *'
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: 'Run without manifests and emit fresh ones as artifacts'
+        type: boolean
+        default: false
+
+# One group per commit: a scheduled or dispatched run never cancels another.
+concurrency:
+  group: upstream-testsuite-3.5.2-${{ github.ref }}-${{ github.sha }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Docs-only pull requests pass variant `none`, so the CALLED jobs - whose
+  # `<caller> / <called>` names the ruleset requires - report skipped. Skipping
+  # a caller instead would never publish those names. `!cancelled()` runs every
+  # leg in full if the classifier fails. See _changes.yml.
+  changes:
+    name: changes (upstream testsuite)
+    uses: ./.github/workflows/_changes.yml
+
+  # ===========================================================================
+  # Upstream Testsuite - Drive upstream rsync's own testsuite corpus against
+  # oc-rsync (reusable workflow)
+  # ---------------------------------------------------------------------------
+  # Required check. Pinned to 3.5.2, the release this project targets. The
+  # driver dispatches on the extracted tree's SHAPE, not its version string:
+  # 3.5.2 ships runtests.py + 360 `*_test.py` and takes upstream's own runner,
+  # where 3.4.4 shipped 57 `*.test` shell scripts. That matters because the
+  # behavioural axis is what 3.5.x changed (33 CVEs, a rewritten path resolver,
+  # new options and daemon directives) - the interop cells in ci.yml cannot see
+  # any of it. The 3.5.0 corpus is not run: its test names are a subset of
+  # 3.5.2's apart from two cells asserting 3.5.0 behaviour that 3.5.2 changed.
+  #
+  # The harness exits non-zero on UNEXPECTED failures or UNEXPECTED passes;
+  # both surface regressions worth blocking on.
+  # ===========================================================================
+  upstream-testsuite:
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/_upstream-testsuite.yml
+    with:
+      variant: ${{ needs.changes.outputs.docs_only == 'true' && 'none' || 'all' }}
+      cache_version: ${{ vars.CACHE_VERSION || 'v1' }}
+      # Its OWN variable, deliberately not the interop job's
+      # `UPSTREAM_RSYNC_VERSION`. The two now want different versions - interop
+      # sweeps a multi-version matrix from run_interop.sh, this gate pins the
+      # single release we conform to - so sharing one knob would let an
+      # operator override drag the conformance gate back to 3.4.4 as a side
+      # effect of retargeting interop.
+      upstream_rsync_version: ${{ vars.UPSTREAM_TESTSUITE_VERSION || '3.5.2' }}
+      # The accepted-divergence ledger, GENERATED from an executed run (each
+      # manifest names its run) and committed. --expect-result runs ONLY these
+      # tests and fails on any mismatch INCLUDING an unexpected PASS, so a test
+      # that starts passing reddens the gate until the baseline is regenerated
+      # - the divergence set can only shrink deliberately, never drift.
+      expect_result_nonroot: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.nonroot.txt' || '' }}
+      expect_result_root: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.root.txt' || '' }}
+
+  # ===========================================================================
+  # Upstream Testsuite over a real loopback TCP daemon
+  # ---------------------------------------------------------------------------
+  # The same 3.5.2 corpus as the job above, run with `transport: tcp`. The two
+  # transports are NOT redundant: the job above uses upstream's secure default,
+  # a stdio socketpair with no listening socket, so it never exercises accept(),
+  # the `hosts allow`/`hosts deny` decision, or the peer-address resolution that
+  # only a real bound socket can reach. Those are exactly the surfaces the 3.5.x
+  # daemon CVEs live on, so a pipe-only gate cannot see a regression in them.
+  #
+  # `tcp` also passes --daemon-tests-only, which is the pairing upstream ships
+  # the option for - the dropped tests never call start_test_daemon(), so they
+  # cannot observe --use-tcp and would only repeat the pipe leg. That is why
+  # this leg runs 161 tests, not 360, and why it carries its OWN manifests
+  # rather than reusing the pipe ones.
+  #
+  # Reported as `upstream-testsuite-tcp / upstream testsuite` and
+  # `... / upstream testsuite (root)` - the job id below supplies the prefix
+  # that distinguishes them from the pipe leg, which is why the reusable
+  # workflow's own job names are literals rather than expressions.
+  #
+  # Not yet a required status check: registering a context in branch protection
+  # is a repo-admin action. Until that happens these run and report on every PR
+  # but do not block, so a regression is visible rather than silently unmeasured
+  # - which is the state this replaces, where the TCP legs ran only on
+  # workflow_dispatch and cron and no pull request ever validated them.
+  # ===========================================================================
+  upstream-testsuite-tcp:
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/_upstream-testsuite.yml
+    with:
+      variant: ${{ needs.changes.outputs.docs_only == 'true' && 'none' || 'all' }}
+      cache_version: ${{ vars.CACHE_VERSION || 'v1' }}
+      upstream_rsync_version: ${{ vars.UPSTREAM_TESTSUITE_VERSION || '3.5.2' }}
+      transport: 'tcp'
+      # Separate from the pipe manifests by measurement, not by convention: the
+      # tcp legs select a different (smaller) test set, so a shared file would
+      # fail the driver's own coverage guard.
+      expect_result_nonroot: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.nonroot.tcp.txt' || '' }}
+      expect_result_root: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.root.tcp.txt' || '' }}
+
+  # ===========================================================================
+  # Upstream testsuite - macOS (3.5.2, pipe and tcp, nonroot and root)
+  # ---------------------------------------------------------------------------
+  # The four Linux legs ({nonroot,root} x {pipe,tcp}) cannot observe a
+  # platform-conditional divergence. macOS has no Landlock, so the confinement
+  # guard runs unaided here, and cells skip or fail for platform reasons the
+  # Linux manifests cannot show. Every macOS manifest therefore comes from an
+  # executed macOS run, never from a prediction off the Linux legs (one such
+  # prediction forecast 52 cells for the tcp leg; 32 ran).
+  #
+  # Counted from the committed manifests' own `Outcome:` headers:
+  #
+  #   nonroot/pipe  247 pass / 1 fail / 112 skip   (360 selected)
+  #   root/pipe     273 pass / 3 fail /  84 skip
+  #   nonroot/tcp   119 pass / 5 fail /  37 skip   (161 selected)
+  #   root/tcp      135 pass / 5 fail /  21 skip
+  #
+  # Every `fail` row names its cause and owning task inline, and
+  # runtests.py compares outcomes exactly, so the gate fires on DRIFT in either
+  # direction - a fixed cell must flip its row to `pass` in the same PR.
+  #
+  # Uses its own reusable workflow rather than a `runs-on` input on
+  # `_upstream-testsuite.yml`; the reasoning is in that file's header. The
+  # platform-agnostic half - `tools/ci/run_upstream_testsuite.sh` - IS shared.
+  # Each caller runs BOTH privilege legs (`variant` defaults to `all`), so no
+  # deselected job reports a permanently SKIPPED check.
+  #
+  # Not required status checks: registering a context in branch protection is
+  # a repo-admin action. The manifests make them non-vacuous regardless.
+  #
+  # Reported as `upstream-testsuite-macos / upstream testsuite (macOS)` and
+  # `upstream-testsuite-macos-tcp / ...`; the job ids supply the prefix that
+  # distinguishes the transports, which is why the reusable workflow's own job
+  # names are literals.
+  # ===========================================================================
+  upstream-testsuite-macos:
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/_upstream-testsuite-macos.yml
+    with:
+      variant: ${{ needs.changes.outputs.docs_only == 'true' && 'none' || 'all' }}
+      cache_version: ${{ vars.CACHE_VERSION || 'v1' }}
+      upstream_rsync_version: ${{ vars.UPSTREAM_TESTSUITE_VERSION || '3.5.2' }}
+      expect_result_macos: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.macos.nonroot.txt' || '' }}
+      expect_result_macos_root: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.macos.root.txt' || '' }}
+
+  upstream-testsuite-macos-tcp:
+    needs: changes
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/_upstream-testsuite-macos.yml
+    with:
+      variant: ${{ needs.changes.outputs.docs_only == 'true' && 'none' || 'all' }}
+      cache_version: ${{ vars.CACHE_VERSION || 'v1' }}
+      upstream_rsync_version: ${{ vars.UPSTREAM_TESTSUITE_VERSION || '3.5.2' }}
+      transport: 'tcp'
+      # Its OWN manifests: --daemon-tests-only selects a different (smaller) set,
+      # so the pipe manifests would fail the driver's coverage guard outright.
+      expect_result_macos: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.macos.nonroot.tcp.txt' || '' }}
+      expect_result_macos_root: ${{ !inputs.bootstrap && 'tools/ci/upstream-3.5.2-expect.macos.root.tcp.txt' || '' }}

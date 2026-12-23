@@ -1,0 +1,336 @@
+---
+title: "Languages overview"
+description: "1,556 languages, each enabled independently with its own layouts, numerals, and dictionary."
+sidebar:
+  label: "Overview"
+  order: 1
+---
+
+import PhoneFrame from '@components/PhoneFrame.astro';
+import SettingsPath from '@components/SettingsPath.astro';
+import KeyCap from '@components/KeyCap.astro';
+import LayoutExplorer from '@components/LayoutExplorer.astro';
+import cherokee from '../../../../../app/src/main/assets/layouts/chr_cherokee.wmlayout.json';
+import Shot from '@components/Shot.astro';
+
+WM Keyboard's language catalogue holds 1,556 entries. Alongside the languages you'd expect are InScript variants, minority Cyrillic alphabets, and a dozen constructed languages. Every one you enable becomes a full input mode with its own layout, dictionary, and settings, and you move between them without leaving the keyboard.
+
+<PhoneFrame caption="The Languages screen: your enabled languages and Add language to search the full catalogue.">
+  <Shot id="languages/list-overview" alt="The Languages screen: your enabled languages, plus Add language to search the full catalogue." />
+</PhoneFrame>
+
+## Suggested languages
+
+The Add language screen opens with a short **Suggested for you** group, so the language you came for is usually already on screen. Each row says why it's there: "One of the languages on your device", or "Many people type this language in Bangladesh". Tapping one adds it exactly like tapping a search result does.
+
+Two things on the device feed that list, in this order:
+
+- **Your phone's language list** (Settings → System → Languages), in your own preference order. Anything you've told Android you read is a strong signal that you type it too.
+- **Your region**, which maps to the languages widely typed there. A Bangladeshi SIM suggests Bangla and Sylheti, an Indian one Hindi, Bangla, Tamil, Telugu, Marathi and so on, and a Bosnian one Bosnian, Croatian and Serbian.
+
+Where a language has a [Romanized variant](#adding-a-language), it sits directly under its own language: Banglish under Bangla, Hinglish under Hindi. Wanting one is a good reason to be shown the other. That holds even when the language itself is already on, because somebody typing Bangla is exactly the person who'd want Banglish offered.
+
+Four things can say what your region is: the SIM's country, the network's country, your phone's time zone, and last the region attached to your locale. Only the first of them with anything to offer is used. They disagree more often than you'd think. A phone set to English (United Kingdom) sitting in Dhaka carries both BD and GB, and reading both would bury Bangla under Welsh, Irish and Scottish Gaelic. The SIM and the time zone say where the phone actually is, while a locale's region is very often just the ROM it shipped with.
+
+Nothing else is read. The keyboard doesn't look at what you've typed, your contacts, your accounts, or which apps you have installed. None of this needs a permission, and no part of it leaves the device. See [Permissions](/privacy/permissions/) for the full accounting.
+
+Suggestions stay suggestions: nothing is enabled until you tap it. A brand-new install is the one exception, since it starts out in the languages your phone is already set to. See [What ships](#what-ships).
+
+## Adding a language
+
+<PhoneFrame side caption="Add language: search matches endonym, English name, id, and locale.">
+  <Shot id="languages/add-language-search" alt="Add language: search matches endonym, English name, id, and locale." />
+</PhoneFrame>
+
+Tap **Add language** to search the whole registry. The screen that opens leads with the suggestions above the search results. The search box matches on endonym, English name, id, locale tag, and the names and ids of the layouts the language ships, so "german", "Deutsch", "de", "de-DE" and "QWERTZ" all find the same entry. Tap an unadded language and it's enabled immediately on its first layout, then that language's own screen opens so you can pick a different layout or turn on suggestions from another enabled language.
+
+If the language has data to download (a word list, emoji keywords, an n-gram pack of word pairs, or any mix of the three) you're asked once, right there, with the rough size for the lot on the dialog. **Download** starts all of them in the background. **Not now** adds the language without them. **Cancel** backs out of the whole thing, for the tap that landed on the wrong row. Nothing is enabled until you answer, so Cancel really does leave your language list as it was. You can start any of them by hand later from the language's own screen. Emoji keywords also have an automatic download of their own, covered in [Emoji search in your language](/emoji/customization/#emoji-search-in-your-language), but the prompt is the one chance to get the word list at the same time.
+
+Removing a language deletes what was downloaded for it, without asking, since any of it can be fetched again if you add the language back. Deleting the keywords also tells the automatic download to leave that language alone, so they don't quietly come back. What the keyboard learned from your own typing stays.
+
+Language names in the list are shown as `endonym · English`, for example "বাংলা · Bangla" or "Русский · Russian". The native name comes first and the English name after it, so you can find a language whether or not you can already read its script. English itself is just "English", since repeating it would say nothing.
+
+:::tip[Typing a language in Latin letters]
+Fifteen languages (including Bangla, Hindi, Arabic, and Russian) have a separate Romanized entry in the catalogue: Banglish, Hinglish, Arabizi, Translit, and so on. These type on a plain Latin QWERTY layout and draw suggestions from a transliterated word list. Romi Konkani is one of them but its list is not transliterated: Romi is the Latin spelling Konkani has been written in since the 16th century, so its words come from text people wrote that way. Each one is its own selectable language rather than a mode switch on the native-script one. Phonetic typing is different again: Bangla's Avro, Hindi phonetic and Urdu phonetic take Latin letters and commit native script, and so does Bangla's Khipro, which composes the script from lowercase keys by fixed rules instead of by sound. They're covered on [Bangla](/languages/bengali/), [Hindi](/languages/hindi/) and [Urdu](/languages/urdu/). Marathi, Nepali, Sanskrit, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu, Kannada, Malayalam, Persian and Arabic have phonetic layouts too, covered on [Phonetic typing in more languages](/languages/phonetic/). Vietnamese Telex and VNI work the same way inside one script, building the accented letters and tones out of plain keys. See [Vietnamese](/languages/vietnamese/). Burmese types Unicode and can also write Zawgyi, the old font encoding much Burmese text is still in, for the apps and friends that use it. See [Burmese](/languages/burmese/).
+:::
+
+## Each language has its own screen
+
+Tap any enabled language to reach its screen. **Layouts** and **Dictionaries** are always there. The rest of the groups appear only where they mean something, so most languages show four or five in all:
+
+<PhoneFrame side caption="A language's own screen: layout cards, numeral system, and other enabled languages to suggest from.">
+  <Shot id="languages/language-detail-screen" alt="A language's own screen: a row of layout cards, numeral system, and other enabled languages to suggest from." />
+</PhoneFrame>
+
+- **Layouts**: a row of cards, one per layout the language ships. Each card is the keyboard itself drawn small, with your theme, fonts, key height, number row and toolbar, so you see what typing on that layout looks like before you pick it. The first time a card comes into view it shows a grey outline of keys while its keyboard is drawn, one card at a time, and only once the row stops moving, so scrolling stays smooth. After that the drawing is kept, across restarts and app updates, so the row opens straight onto the finished cards. Change your theme, fonts or key size, or update the app, and each card keeps its last picture until the new one is drawn over it. The kept drawings take a few megabytes at most, and the ones not shown for longest are cleared first. A long layout name wraps onto a second line under the card rather than being cut off. A tick and a tinted card mark the layouts that are on, and those come first in the row, so a layout of your own that you want to switch off is at the front rather than at the far end. Tap a card to turn its layout on or off, and scroll the row sideways for the rest, or tap the button with two outward arrows beside the **Layouts** heading to see them all at once: the cards fly out of the row into a full-screen grid, where they work the same way, and fly back when you go back. Where a language has more layouts from the Keyman project, the row ends on a **More layouts** card that opens them, as the same kind of cards, with a search box and the download for each one's typing rules. The magnifier beside the **Layouts** heading opens the same page without scrolling to the end of the row. See [Keyman layouts](/languages/keyman/). A card shows its layout as it looks once it is on, so the spacebar already names it if another layout of the same language is on too. At least one layout has to stay enabled somewhere across your whole set, so tapping the last one says so and leaves it on.
+- **Use a layout from another language**: under the cards. It lists the layouts of every other language that uses the same letters, your own layouts first, with a search box that takes a layout name or a language name, so QWERTZ, AZERTY or Colemak can be the layout you type English on. Pick one and it's copied to a layout of your own in this language, named with the language it came from ("QWERTZ (German)"), and turned on. The copy uses this language's dictionary, autocorrect and spelling rules, sits on the Layouts shelf with the rest, and is yours to edit. Picking the same layout again turns the existing copy back on rather than making a second one. Keyman layouts and phonetic boards aren't offered, because what their keys type depends on their own language.
+
+  A layout belongs to one language, because the language picks its dictionary. Changing a layout's language in the editor moves it to the other language rather than adding it there. To type English and Portuguese on the same layout of your own, open the second language's screen and pick your layout under **Use a layout from another language**: it's copied there, and each copy can be edited on its own from then on.
+- **Autocorrect**: **Autocorrect this language**, on by default. Turn it off and every word you type in this language stays as typed, while your other languages are still corrected: English fixed, romanized Bangla left alone. The suggestion strip still offers its words to tap. The row is hidden while the main **Autocorrect** switch in Typing is off, because that switch turns it off for every language. It keeps its answer for when that switch comes back on. See [Autocorrect](/smart/autocorrect/#one-language-at-a-time).
+- **Spacing**: **Space after a suggestion**, on by default. A kar or other sign picked on its own, or a word picked in the middle of another, never gets a space whatever this is set to. Turn it off and a word you pick from the suggestion strip while typing this language goes in without a space after it, so an ending can follow straight on: pick a Bangla word and add its case marker or suffix without deleting a space first. Your other languages still get the space. The row is hidden while the main **Space after a suggestion** switch in Typing is off, because that switch turns the space off for every language. See [Suggestions & prediction](/smart/suggestions/).
+- **Punctuation**: **Smart punctuation key**, on by default while the main switch in Typing is on. Turn it off and the key beside the spacebar is an ordinary period key while typing this language, while your other languages keep the guessing key; worth doing for a language the model reads thinly or was never trained on. The row is hidden while the main **Smart punctuation key** switch is off, because that switch turns it off for every language. See [Autocorrect](/smart/autocorrect/#the-smart-punctuation-key).
+- **Glide typing**: **Start error radius**, **End error radius** and **Path error radius** for this language alone, shown at the Advanced depth while glide typing is on and swipes type words. Each starts at the value set in Glide typing's Advanced tuning and follows it until you move it. Once moved, glides in this language use the new value and your other languages keep theirs, so Japanese on Kana JIS can be strict while English stays forgiving. The row's reset makes it follow the global value again. See [Glide typing](/typing/glide-typing/#how-it-picks-a-word).
+- **Numerals**: which digits the number row and keypad show while this language is active. Two options: the language's own digits (the default) or plain `0-9`. This is set per language, so Arabic can show `٠-٩` while English next to it stays on `0-9`. Languages that already use `0-9` don't get the group at all, and no language offers another language's digits, since nobody writes Bangla with Persian numerals. Ho in Warang Citi has its own digits, 𑣠 to 𑣩, which sit outside Unicode's basic plane; since 0.6.8 the number row draws and types them like any other set, and the number chips on the strip only read `0-9` there.
+- **Also suggest from**: appears once you have more than one language enabled. Toggle other enabled languages on to blend their words into suggestions while you type this one. Words pulled in this way are never autocorrected away. Since 0.6.9, **Leave this language's words off the strip** at the end of the group keeps only theirs: with English on for Vietnamese, the strip on the Vietnamese keyboard shows English words and no Vietnamese ones.
+- **Dictionaries**: the language's word list, emoji keywords and word pairs, one row each. A row on the device has a checkbox and a delete button, a row that is not has a Download button, and a **Download all** button sits in the heading while anything is missing. [Downloadable dictionaries](/languages/dictionaries/) covers it in full.
+- For Chinese, Japanese, and Cantonese, a conversion-dictionary group with a larger conversion dictionary plus script and input-scheme options. [Chinese, Japanese & Korean](/languages/cjk/) covers it.
+
+Three more groups turn up on the languages that have them: **Clusters** on a conjunct script (see the note below), **Spellings** on Bangla, whose "Use known spellings" switch turns "tmr" into তোমার and "table" into টেবিল, and **Style** on the Fancy Text entry, which is where its 32 styles are listed.
+
+A **Remove** button sits at the bottom once you have more than one language enabled. Removing a language turns off every layout that belongs to it, and no other language suggests its words any more. Its downloads are deleted with it: its word list and phonetic index, emoji keywords, word pairs, spell checker, Chinese or Japanese dictionaries and Bangla's Avro dictionary. The neural suggestions model is shared, so it goes only when no language left on still uses it. Your learned words, typing history and personal dictionary stay. Dropping a language's last layout from the switch-order list removes it the same way.
+
+## Switching between enabled languages
+
+Once more than one layout is enabled, cycle between them with the <KeyCap>🌐</KeyCap> key, a spacebar swipe, or by holding the spacebar and dragging to the one you want. [Switching languages](/languages/switching/) has the full detail, including the hold-drag picker and how the cycle order is set. That order is its own setting, **Switch order** on the Languages screen, and it reorders every enabled *layout* rather than every language. AZERTY and QWERTY keep separate slots in the cycle even though they're both "English."
+
+## Where languages show up outside the keyboard
+
+Two settings on the Languages screen connect your language choices to the rest of Android. Both sit on the language list itself rather than on any per-language screen.
+
+**Remember language per app**, under Per-app language, is off by default. Turn it on and the keyboard remembers which layout you last explicitly switched to in each app. Reopening that app's text field restores it, while apps you haven't picked a language in follow your last-used layout globally. A field that requires Latin input (a password box) or that advertises its own language to the keyboard still overrides the memory either way.
+
+**List languages in the Android switcher**, under System language switcher, is off by default. Turn it on and every enabled layout is registered as an Android input-method subtype, so the system's "Choose input method" sheet lists each one and can switch directly to it. It starts off because that sheet draws a subtype's label in the same slot where it draws the name of a keyboard with no subtypes, so a single language name sitting there just reads as the keyboard's name. Left off, switching stays entirely inside the keyboard. It still tells Android the language you're typing in, under the keyboard's own name, so a system spell checker set to "use system language" checks that language rather than the phone's. Turn it on and a second toggle appears: **Show app name first**, off by default, which puts "WM Keyboard" ahead of the language in the switcher's label instead of after it.
+
+<PhoneFrame caption="Further down the Languages screen: per-app language memory and the Android system switcher toggle.">
+  <Shot id="languages/list-per-app-and-switcher" alt="Further down the Languages screen: per-app language memory and the Android system switcher toggle." />
+</PhoneFrame>
+
+## The language the app itself speaks
+
+Everything above is about the languages you *type*. The words the app *shows
+you*, on its settings screens, its panels and its keys, are a separate thing,
+and they now come in 49 languages besides English.
+
+The app follows your phone's language on its own. Set the phone to German and
+the settings screens are in German the next time you open them. To give the app
+a language of its own, without changing the phone, open Settings, then Apps,
+then WM Keyboard, then Language, and pick one there. That entry is an Android
+13 feature and does not appear on older releases, which follow the phone.
+
+A right-to-left phone language (Arabic, Hebrew, Persian, Urdu) translates the
+text but does not mirror the keyboard. The keys stay where the layout puts
+them, so the Arabic board has ض at the left end of its top row and backspace on
+the right whatever the phone is set to. The suggestion strip still runs
+right-to-left while you type a right-to-left script.
+
+On a right-to-left board the bracket keys look the way they do on any other
+keyboard, `(` on the left and `)` on the right, and each one types the glyph it
+shows. Right-to-left text flips paired brackets, so the key drawn `(` types the
+character that right-to-left text draws as `(`, the same as Gboard. Pick a
+bracket by how you want it to look: to open a bracket in Persian or Arabic, use
+the key drawn `)`. The same goes for `[ ]`, `{ }`, `< >`, `« »`, `≤ ≥` and
+`≪ ≫`, in the corner hints and the hold popups as well. What lands in the text
+is the standard opening or closing bracket, so it still reads right when the
+text is copied anywhere else.
+
+If you would rather type brackets the way Samsung Keyboard does, turn on
+<SettingsPath path="Layout & size / Symbols layer / Type brackets as written" />
+(Advanced). Each key then types exactly the character on it: you open a
+bracket with `(` and close it with `)`, as in English, and the right-to-left
+text shows them mirrored.
+
+The 49 are Arabic, Bengali, Bulgarian, Catalan, Chinese, Croatian, Czech,
+Danish, Dutch, Estonian, Finnish, French, German, Greek, Gujarati, Hebrew,
+Hindi, Hungarian, Icelandic, Indonesian, Italian, Japanese, Kannada, Korean,
+Latvian, Lithuanian, Malayalam, Marathi, Norwegian, Persian, Polish,
+Portuguese, Punjabi, Romanian, Russian, Slovak, Slovenian, Spanish, Swahili,
+Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese and
+Zulu. Uyghur is a start someone sent in: a few hundred strings are translated and
+the rest is in English. The Play Store copy does not have it.
+
+:::caution[These are machine translations]
+Google Play translated nearly all of them, and nobody has read them line by line. Expect a
+clumsy sentence, and expect a term that does not match the one your phone uses
+for the same idea. A string that has no translation yet falls back to English,
+so a screen can show both at once. Corrections are welcome: report the string
+and the language, and see [Contributing](/development/contributing/) for how
+to change one yourself. A correction is kept when Play's translations are
+renewed.
+:::
+
+:::note[Visarga on the colon key]
+Bengali (ঃ) and Devanagari (ः) both write a visarga that's drawn as a colon and does a different job. The symbol layers are one grid shared by every language, so there's no key to give it. It rides the long-press of the colon key instead, on every layout in those two scripts.
+:::
+
+:::note[Conjunct clusters]
+A language on a script that forms conjunct clusters (Bengali, Devanagari, Tamil, Gurmukhi, and several others) gets a **Clusters** group on its own screen. Its **Conjunct-aware backspace** toggle is off by default, and turning it on makes one backspace remove a whole cluster like ক্ষ or क्ष instead of one code point at a time. It's per language, so you can have whole clusters go in one press in Bangla and code points in Hindi.
+:::
+
+:::note[The Persian half-space]
+Persian writes می‌رود and کتاب‌ها with a zero-width non-joiner between the parts: the letters stay unjoined but no space is typed. The Persian board has a key for it next to the space bar, drawn as a dashed bar between two arrows pointing apart, as Gboard draws it. That key makes the bottom row one key longer than English's, and the space bar is the key that gives up the room: <KeyCap>?123</KeyCap>, Enter and the punctuation keys are as wide as they are on English. Its grid follows the standard Iranian arrangement, so چ sits at the end of the third row and ژ is the long-press on ز. A second Persian layout, **فارسی (Gboard)**, lays the keys out the way Gboard does: ژ gets a key of its own beside ز, there is no <KeyCap>Shift</KeyCap>, and the vowel marks, ؟ and ! are the hold on the full stop. Add it from the language's layout list. On both, and on every other Arabic-script grid that ships without digits on its holds (Arabic, Urdu, Kurdish and the rest), the top row holds 1 to 0 and the rows under it hold symbols, with the script's own `؟`, `؛` and `٪` in place of `?`, `;` and `%`.
+
+You don't have to press it for a word the Persian word list knows. Type or glide میکنم or سگها and the suggestion is می‌کنم or سگ‌ها, and autocorrect puts the half-space in when you press space, the same way it puts back a missing accent in Polish. If yours still suggests میکنم, it was downloaded before the half-spaces were added to the list: download it again from the language's Dictionary screen.
+:::
+
+:::note[Vowel marks in Arabic and Persian]
+Neither script has capitals, so <KeyCap>Shift</KeyCap> opens a second set of keys instead. On both boards its top row holds the vowel marks: fatha, damma, kasra, the three tanwin, sukun and shadda, then the superscript alef. Persian adds the hamza above and the madda at the end of that row and follows the Iranian standard layout (ISIRI 9147) for the rest of the shifted set, so ؤ ئ أ إ آ ة sit on the home row and « » are on ن and م.
+:::
+
+## What ships
+
+WM Keyboard ships 4,180 layouts in total, in six groups. On a television every one of them is drawn as an even grid for the remote (see [Android TV and Google TV](/typing/television/)).
+
+56 are built into the app: QWERTY, AZERTY, Dvorak, Colemak, Workman, Halmak, Avro, Khipro Classic, Khipro Dark, Probhat, Jatiya, BSTI, dedicated layouts for French, German, Spanish, Korean, Russian, Arabic, Greek, Hebrew, and Hindi, the phonetic grids for Hindi, Urdu, Marathi, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu, Kannada, Malayalam, Nepali, Sanskrit, Persian and Arabic, and fifteen [exact transliteration schemes](/languages/phonetic/#exact-transliteration-schemes) from jquery.ime. Two more boards put more than one letter on a key: T9 and Compact QWERTY. See [Ambiguous layouts](/languages/ambiguous/) for how those two work, and for the one-row boards, layout files that put a whole alphabet on a single row in 36 languages, Avro included. T9 also ships as a layout file for 315 more languages, and Compact QWERTY for 319.
+
+Every letter layout carries the same alternates as QWERTY: a digit on each key of the top letter row, 1 to 0, and a symbol on the keys of the two rows below, shown in the key's corner and typed by a press and hold. On Russian, Ukrainian, Greek, Hebrew, Arabic, Korean, Hindi and Bangla that puts the digit ahead of the letters already on the hold, so ё sits on е behind the 5. AZERTY's lower rows differ in a few places for French: <KeyCap>c</KeyCap> holds `ç` first, <KeyCap>d</KeyCap> holds `€` before `$`, and French's symbols page has `€` on the currency key. Layouts whose author placed digits somewhere else are left as they were, and so are the [Keyman layouts](/languages/keyman/), the Chinese and Japanese layouts and Vietnamese VNI, where a digit means something else to the keyboard. Layouts you make yourself get only the alternates you give them.
+
+4,124 more are bundled as individual layout files, one per language or variant that isn't among those 21. English has QWERTZ among them, the German grid with Y and Z swapped, for anyone whose hands learned German keyboards but who types in English. It also has three [honeycombs](/languages/custom-layouts/#honeycomb-layouts), whose keys are hexagons in interlocking rows: Hex QWERTY; Hex ABC, the alphabet in order on eight big cells a row; and Hex large, five rows of the same big cells with the letters near their QWERTY places and a space key on each side of the middle. **QWERTY corner swipes (Unexpected Keyboard)** is that keyboard's QWERTY, with the digits and symbols on swipes to each key's corners. Bosnian and Croatian open on QWERTZ too, the grid keyboards are sold with there, with the plain QWERTY version still on the shelf. Portuguese has **QWERTY sem Ç** next to its usual QWERTY: the same grid without the <KeyCap>ç</KeyCap> key, so the second row is the plain a to l. Holding <KeyCap>c</KeyCap> types ç, and the vowels hold their accents in the order Brazilian Portuguese uses them most: á, ã, â, à on <KeyCap>a</KeyCap>, ó, õ, ô on <KeyCap>o</KeyCap>. Spanish has **QWERTY sin Ñ** and **Dvorak sin Ñ**. Every letter is where English QWERTY and Dvorak have it, and there's no <KeyCap>ñ</KeyCap> key. Holding <KeyCap>n</KeyCap> offers ñ first. Each vowel's hold has its Spanish accent straight after the digit or symbol, with ü after ú on <KeyCap>u</KeyCap>. ¡ and ¿ are on holds too.
+
+English's Dvorak is laid out the way Gboard draws it. <KeyCap>'</KeyCap> <KeyCap>,</KeyCap> <KeyCap>.</KeyCap> open the top row, so the bottom row has no second comma and full stop: <KeyCap>q</KeyCap> sits between the 🌐 key and the spacebar, and <KeyCap>z</KeyCap> between the spacebar and Enter. The 🌐 key stays right after <KeyCap>?123</KeyCap>, where every other layout has it, so it doesn't move when you switch between Dvorak and another layout, with the full stop's punctuation on its hold. Holding a top-row key types its digit while the number row is off, and the symbol Gboard puts there (`%` `\` `|` `=` `[` `]` `<` `>` `{` `}`) once the number row is showing. The shift row holds the same symbols as Gboard's, from `*` on <KeyCap>j</KeyCap> to `?` on <KeyCap>v</KeyCap>. Spanish's Dvorak sin Ñ has the same shape.
+
+85 of them are [Thumb-Key and MessagEase grids](/typing/gestures/#thumb-key-and-messagease-grids), nine big keys with letters on their swipes, filed under 50 languages, some of them boards for two or three languages at once (English and German, Portuguese and English). **Português (Thumb-Key)** is under Portuguese. A board for English and another language is under the other one, whose letters it adds: **Italiano + English (Thumb-Key)** is under Italian.
+
+Those files include every layout HeliBoard, FlorisBoard and FUTO Keyboard ship that had no match here, so moving over from one of them doesn't mean learning a new grid. Some highlights:
+
+- **Hebrew SI-1452**, the 2018 Israeli standard. ץ and ן move to the top left, ת takes ן's old place, and the bottom row ends at צ. The niqqud are on long-press of the keys the standard puts them on.
+- **Hebrew Gboard+**, in two versions. Both carry tool shortcuts and extra characters on long-press, and neither has a Shift key: each letter's shifted form and its second long-press entry are the English letter on the same key of an SI-1452 desktop keyboard, so you can type an English word without switching layouts. The plain one also puts punctuation on a flick down from each bottom-row letter, and the English letter on a flick up; the swipe-safe one leaves those flicks off, so a glided word can never set one off. The English Gboard+ pair is now in the official [addon repository](/addons/).
+- **Russian Student, ЯЖЕРТЫ and ЯВЕРТЫ**, the phonetic grids, plus Bulgarian Dvorak.
+- **German, Spanish and Swedish Dvorak**, Bone, Colemak-DH (ANSI), ClearFlow and KASROZ. The last two use tall shift, delete and space keys that cover two rows, and keep a 🌐 key in the bottom row, between <KeyCap>?123</KeyCap> and the comma, so you can switch away from them.
+- **Korean phonetic and Danmoeum** (단모음, where tapping ㅂ ㅈ ㄷ ㄱ ㅅ twice quickly types ㅃ ㅉ ㄸ ㄲ ㅆ, and ㅏ ㅐ ㅓ ㅗ ㅜ ㅔ twice types ㅑ ㅒ ㅕ ㅛ ㅠ ㅖ), Lulua for Arabic, SwiftKey's Arabic (legacy) board (eleven letters a row with ة at the end of the middle one, ؛ starting the bottom row, a harakat key, and digits and symbols on hold), Arabic as Gboard draws it (every letter on a key, no shift key, harakat on long-press of the top row; Egyptian Arabic has it too, beside its own phonetic board), Akkhor and Unijoy for Bangla, and alphabet-order boards for Kannada, Marathi, Gurmukhi, Gujarati, Malayalam and Tamil.
+- **"Letters row" and "letters on keys" versions** for languages whose usual grid here keeps some letters behind a long-press: Bashkir, Kazakh, Tatar, Chuvash, Yakut, Tajik, Northern and Inari Sami, Esperanto, Ewe, Hausa, Hungarian, Lithuanian, Bosnian, Croatian, Romanian and more. The original layout is still there. The new one sits next to it.
+
+22 languages came with them, mostly minority languages of Russia and the Nordic countries that these keyboards type and WM Keyboard didn't: Kaitag, Abaza, Aghul, Rutul, Tabasaran, Tsakhur, Forest and Tundra Enets, Nganasan, Nenets, Ingrian, Karelian, Ludian, Votic, Lakota, Pite, Ume, Southern and Lule Sami, and Latin-script Kazakh, Kashmiri and Tamazight.
+
+The four layouts AnySoftKeyboard has and these didn't are here as well, each laid out from its own published spec:
+
+- **Ergo-L**, the French ergonomic layout from [ergol.org](https://ergol.org/). Its home row is `a s e n f l r t i u`. On a desktop a dead key next to Y types the accents; on the phone that key is an apostrophe, and the accents are on press and hold of their letters (`é è ê ë` on <KeyCap>e</KeyCap>, `à â æ` on <KeyCap>a</KeyCap>, `ç` on <KeyCap>c</KeyCap>). The `-`, `.` and `,` keys hold `?`, `:` and `;`, Ergo-L's shifted forms.
+- **AdNW** and **KOY**, two German layouts from the Neo family (adnw.de), with ä, ö, ü and ß on keys of their own and the comma and full stop where their designs put them.
+- **Rulemak**, a Russian layout built on Colemak's letter positions. The desktop version has thirteen keys on its top row, which a phone can't fit: ш ends the top row, щ and э end the bottom row, ъ is on press and hold of ь (its AltGr place on a desktop) and ё on е.
+- **Bribri**, a new language: Spanish QWERTY with ñ, an apostrophe key for the glottal stop, and the Bribri vowels on press and hold, ë and ö first. The tones (`á à`) and the nasal tilde (`ã ẽ ĩ õ ũ`) follow, along with the stacked forms such as `ö́` and `ã̀`, and the older line-below nasals (`a̱`) for texts that use them.
+
+Fifteen come from [Indic Keyboard](https://github.com/smc/Indic-Keyboard), the boards it ships that had no match here:
+
+- **Lalitha** for Malayalam, **Telugu Apple**, and **Tamil typewriter keys**, the home row of the Tamil typewriter (ய ள ன க ப ா த ம ட ் ங) on three rows.
+- **Phonetic keys** boards for Gujarati, Punjabi, Telugu, Marathi and Odia, and for four rarer scripts: Kaithi (Bhojpuri), Sharada (Kashmiri), Saurashtra and Syloti Nagri (Sylheti). Each letter sits on the QWERTY key that sounds like it, ત on <KeyCap>t</KeyCap> and ક on <KeyCap>k</KeyCap>, and types as itself; nothing is transliterated.
+- **Santali compact**, with the Ol Chiki digits on the top row and the rest of the letters under <KeyCap>Shift</KeyCap>, and Talachan's board for **Mon**.
+- **Telugu KaChaTaThaPa**, typed in Telugu itself: క is ka, and the virama key then a vowel turns the vowel into its sign, so క ్ ఇ is కి and క అ is కా. A nasal before a consonant becomes the anusvara (మ ్ బ ్ is ంబ్); type `&` between them to keep the మ్. See [Exact transliteration schemes](/languages/phonetic/#exact-transliteration-schemes).
+
+Its compact and mobile InScript boards, Navees for Urdu, KaGaPa for Kannada, Jhelum for Punjabi and Probhat for Bangla were already here, some under other names (KaGaPa is KP Rao).
+
+641 more come from comparing every keyboard in Gboard against this list. A board Gboard has and WM Keyboard didn't is here under its language's name with "(Gboard)" after it: Hindi Flick A, Urdu in alphabet order, Baybayin. A board that isn't the one Gboard normally uses for the language says so in its name, as **English PC (Gboard)** (the desktop-shaped one with its own number row), **French BÉPO (Gboard)** and **Hebrew QWERTY (Gboard)** do. Where the two had the same keys, the letters Gboard keeps on press and hold were added to the WM Keyboard layout after what each key already offered, so nothing moved. Each "(Gboard)" board also has Gboard's own two symbol pages, the language's currency on the third key of the second row (₱ for the Philippines, € for most of Europe) and its own digits where Gboard uses them. The `=\<` key turns to the second page, and `?123` turns back. On the second page `<` and `>` take the comma's and the full stop's places beside the spacebar, as they do in Gboard. **English (Gboard)** is Gboard's phone board for English down to the bottom rows: `?123`, comma, emoji, spacebar, full stop and enter on the letters, and a `1234` key that opens the number pad in the emoji key's place on the symbol pages. Only the digits on the top row show in the corners. Those rows are [kept as they are](/languages/custom-layouts/#the-bottom-row-and-its-settings), so **Swap the comma and 🌐 keys** and the other settings that move bottom-row keys leave them alone. They brought 305 languages, listed under English names. Boards Gboard fills in after you type a consonant, as it does for Amharic, are fixed here: the forms it would show are on press and hold.
+
+A language written in more than one script can have an entry for each, and a board from any of these sources is under the entry for its script. Samsung's Devanagari boards for Sindhi are under Sindhi (Devanagari), and Gboard's Adlam board for Fula is under Fulah (Adlam).
+
+0.6.8 moved some boards to these entries. A board you had on stays on, and its new language joins **Your languages**. The old language stays there only if it has another layout on. If there is a word list for the new language, it downloads when **Download data automatically** is on, and otherwise you can get it from that language's page. Settings you made for the old language, such as **Also suggest from**, stay with the old language. A board you had edited keeps its old language, and its on/off switch is on that language's page.
+
+77 are [phonetic layouts](/languages/phonetic/#languages-with-rules-only) for languages that had none, from Maithili and Pashto to Santali in Ol Chiki. Nine language and script pairs came with them.
+
+664 more come from the same comparison against Samsung Keyboard. Samsung's alphabetical and column boards for the Indic languages keep the vowels on one page and the vowel signs and conjuncts on the next, and the key in the corner turns the page. As on Samsung's own keyboard, the vowel signs come up by themselves once you type a consonant: after क the vowel keys read क्, का, कि, की, and a tap puts that sign on the क. Tapping a second one swaps the sign instead of adding another, so का then की leaves की, and ं or ः goes on top of whatever sign is there. The vowels come back after a space, a vowel, a virama, ं or anything else that is not a consonant. The page key follows Samsung's order too: after a consonant it reads 1/4 and goes from the vowel signs to the conjuncts, the rarer signs and then the vowels, and otherwise it reads 1/3 and leaves the vowel signs out. After each key the board goes back to the vowel signs or the vowels, so a conjunct from page two is followed by its vowel signs. For a vowel right after a consonant, as in कई, hold the sign's key or turn to 4/4. This works on all 62 of these boards, from Assamese to Telugu and Sinhala. Its QWERTY boards are here for each Latin-script language it offers, as are its versions with ɛ and ɔ on keys, with ñ on a key, and with an apostrophe key. QWERTZ and AZERTY stay only where they are the language's usual board, such as Breton, Occitan and Low German. T9 keypads with Samsung's own letter groups sit alongside the ETSI ones. The rest are its national boards where ours differs. The board Samsung Keyboard starts a language with is the language's name and "(Samsung)", and any other says what it is first, like **فارسی expanded (Samsung)** or **Türkçe F (Samsung)**. Where a Samsung board matched one of ours, the letters it holds for that language joined the end of our key's long-press, so nothing moved. Every Samsung board also brings Samsung's own two symbol pages: digits over `! @ # $ % ^ & * ( )` and the common punctuation, then a second page of `+ × ÷ =`, brackets, currencies and the rest, with the language's own digits and currency where Samsung puts them. The `1/2` key in the corner turns between the two. English has a board of its own for that reason, **English (Samsung)**: its letters are the plain QWERTY's, and its symbol pages are Samsung's. They bring 286 more languages, nearly all minority languages written in Latin script, and none of them has a word list yet. Its Korean [Moakey, Vega and Cheonjiin Plus](/languages/cjk/) and its 12-key Zhuyin and stroke pads came with typing engines of their own.
+
+The remaining 862 are key grids converted from the [Keyman keyboards repository](https://github.com/keymanapp/keyboards), which is where most of the long tail comes from. They're what takes the language count past 800. See [Keyman layouts](/languages/keyman/) for what they are and what they can and can't do yet.
+
+Which of them start enabled depends on your phone. A fresh install reads your phone's language list and turns on one layout per language it recognises, up to four, always including English. English is there because it's what fields that force plain ASCII fall back to: passwords, URLs, email addresses. A phone set to Bangla starts with Avro and QWERTY. A phone set only to English starts with QWERTY alone. Your region is *not* used here. Being somewhere is a reason to offer a language, not to switch your keyboard to it.
+
+Every other language sits in the catalogue until you add it, loaded on demand, so a language you haven't picked yet costs nothing.
+
+## The long tail
+
+Past the languages most keyboards cover, the catalogue reaches into territory most don't:
+
+- **Indic InScript** layouts for Marathi, Nepali, Sanskrit, Tamil (Tamil99), Sinhala (Wijesekara), Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Konkani, Maithili, Bodo, Dogri, and Bhojpuri. On Marathi, every key's shifted letter is also its first press-and-hold alternate, so hold क for ख without touching shift. Conjuncts ride along on the hold too: क्ष on क, ज्ञ on ज, त्र on त, श्र on स.
+- **Minority Cyrillic** alphabets: Tatar, Bashkir, Chuvash, Chechen, Ossetian, Yakut, Udmurt, Komi, Kalmyk, Tuvan, Buryat, Erzya, Mari, Adyghe, Kabardian, Abkhaz, Avar, Lezgian, and more.
+- **Ethiopic** script for Amharic, Tigrinya, and Tigre; **Syriac**, **Polytonic Greek**, and classical **Sanskrit** and **Latin** for liturgical and historical typing; **Thaana** (Dhivehi), **Tifinagh** (Tamazight, Tachelhit), and **N'Ko**. Tachelhit also has a Latin entry of its own, since most of what is written in it online uses the Latin alphabet.
+- **Syllabaries**: Cherokee has its own script, and Inuktitut types in Canadian Aboriginal Syllabics.
+- **Constructed languages** (twelve of them): the auxiliary-language family Esperanto, Interlingua, Ido, Interlingue, Novial, Lingua Franca Nova, Kotava, and Volapük, alongside Lojban, Klingon, Tolkien's Quenya, and Toki Pona. Klingon and Lojban have extras of their own, below. Toki Pona also has two **Wakalito** layouts, the shape method by jan Likipi, kala pona Tonyu and jan Tepo: each of its 17 keys is a stroke of a sitelen pona glyph, you tap the strokes a word's glyph is drawn with, and space turns them into the word. The strokes show as their desktop key letters in brackets while you type, like 〚ｒｅ, so 〚ｒｅ then space is kala. **Wakalito (Toki Pona)** types the word in Latin letters with a space after it; **Wakalito, sitelen pona (Toki Pona)** types the sitelen pona glyph itself (UCSUR), which needs a sitelen pona font in the app you type into. Strokes that make no word stay in brackets for Backspace. The stroke table is jan Lepeka's from Keyman (MIT). Turn them on in **Settings → Languages → Toki Pona → Layouts**.
+
+<PhoneFrame caption={`The Cherokee syllabary (${cherokee.layout?.name ?? cherokee.name}) rendered from its real layout file.`}>
+  <LayoutExplorer layout={cherokee} />
+</PhoneFrame>
+
+### Klingon and Lojban
+
+In Klingon a capital is a different letter: `q` and `Q` are two consonants, and `D`, `H`, `I` and `S` are only ever written as capitals. Lojban is written in lower case, and a capital there marks stress. So for both languages the keyboard never changes case on its own. Auto-capitalize leaves the start of a sentence alone, a capital is not carried over from the language you switched from, and a suggestion is never re-cased to follow what you typed.
+
+- **Layouts.** Klingon's QWERTY types `D`, `H`, `I`, `S` and `Q` without Shift, and puts `ch`, `gh`, `ng` and `tlh` on keys of their own where English has letters Klingon never uses. Hold `q` for `Q` and `t` for `tlh`. Klingon also has a **pIqaD** layout in its own alphabet, with its digits on the top row's holds. pIqaD lives in Unicode's Private Use Area, which no phone font covers, so the first time the layout is shown the keyboard downloads a font for it (Klingon pIqaD HaSta, about 100 KB, SIL Open Font License) and draws the keys in it from then on. pIqaD has its own row at <SettingsPath path="Appearance / Keyboard font / Klingon pIqaD font" />, apart from English, so you can draw it in any pIqaD font you import without changing the font of your Latin keys. The app you type into needs a pIqaD font of its own to show what you write.
+- **Word list.** Klingon's downloadable word list keeps every word's capitals, and the strip keeps words apart that differ only in case: typing `qa` offers `qaH` (sir), typing `Qa` offers `QaH` (help). A word typed with the right letters in the wrong case, such as `qapla'`, is fixed to `Qapla'` when you press space. A Klingon list downloaded before this update was all lower case, so download it again to get its capitals.
+- **Endings.** Once what you have typed is a whole Klingon word, the strip also offers its likeliest endings, so `jatlh` offers `jatlhpu'` and `jatlhbe'`. Whether a word takes noun or verb endings is read from the forms the word list already has.
+- **Numbers.** Type digits and the strip offers the number in Klingon words: `42` becomes `loSmaH cha'`.
+- **Glide.** The apostrophe is a letter in both languages, so a swipe draws it through the `'` key without the **Apostrophe in a glide** setting having to name one, and a swipe through the `ch` key writes the `c` of `ch`.
+
+The registry also carries a handful of entries that aren't spoken languages at all but behave like one in every setting on this page: IPA, musical notation, chorded Braille, Morse code, and SignWriting, plus a Unicode "fancy text" keyboard with 31 switchable styles. These get their own pages, [Music, braille, Morse & SignWriting](/languages/notation/) and [Fancy text](/languages/fancy-text/), because typing on them works differently enough to need separate walkthroughs.
+
+## Writing for legacy fonts
+
+Before Unicode, South Asian scripts were typed into fonts that store each glyph as a Latin character and leave the font to draw it. Print shops, design programs and some official forms still expect that text. Since 0.6.7 these encodings can be written straight from the keyboard:
+
+| Language | Font | Button | Example |
+|---|---|---|---|
+| Hindi, Marathi, Nepali, Sanskrit and the other Devanagari languages | Kruti Dev 010 (the same layout as DevLys 010) | **KD** | हिन्दी → `fgUnh` |
+| Hindi and the other Devanagari languages | Walkman Chanakya 905 | **WC** | हिन्दी → `fgUnh`, रहेंगे → `jgsaxs` |
+| Sanskrit, Hindi and the other Devanagari languages | Sanskrit 99, the font of Itranslator 99 | **S9** | संस्कृतम् → `s<Sk«tm!`, क्षेत्रम् → `]eÇm!` |
+| Nepali | Preeti | **PR** | नेपाल → `g]kfn` |
+| Tamil | Bamini | **BM** | கொ → `nfh` |
+| Tamil | TSCII 1.7 | **TS** | கொ → `¦¸¡` |
+| Kannada | Nudi and Baraha (the ANSI fonts, such as Nudi 01 e and BRH Kannada) | **NU** | ಮತ್ತು → `ªÀÄvÀÄÛ`, ಪ್ರತಿ → `¥Àæw` |
+| Punjabi (Gurmukhi) | AnmolLipi, the same layout as Gurbani Akhar | **AL** | ਪੰਜਾਬੀ → `pMjwbI` |
+| Malayalam | ML-TT (Revathi, Karthika and the other ML fonts, and the ML-KV display faces) | **ML** | ഇന്നത്തെ → `C¶s¯` |
+| Malayalam | FML | **FM** | the same as ML-TT except ണ്ട |
+| Sinhala | FM Abhaya and the rest of the FM family (FM Malithi, FM Bindumathi …) | **FA** | ශ්‍රී ලංකා → `› ,xld` |
+| Marathi, Hindi and the other Devanagari languages | DV-TT Surekh, Ganesh and Yogesh, and their DVW-TT web cuts | **DV**, **DW** | मराठी → ``¨É®É`Ò`` |
+| Marathi, Hindi and the other Devanagari languages | Shree-Dev-0714 (Shree Lipi) | **SD** | मराठी → `_amRr` |
+| Marathi, Hindi and the other Devanagari languages | Shusha and Shivaji | **SU**, **SV** | मराठी → `marazI` |
+| Marathi, Hindi and the other Devanagari languages | Shree Pudhari and Shree-Pud-77, Pudhari's fonts | **PU**, **P7** | मराठी → `_amRr` |
+| Hindi and the other Devanagari languages | HT Chanakya, the Hindustan Times font | **HT** | मराठी → `×ÚæÆè` |
+| Gujarati | Vakil | **VK** | ગુજરાતી → `gaujaratI` |
+| Telugu | Shree-Tel-0900 (Shree Lipi), Telugu Lipi, Eenadu, Vaartha, Vikaas | **ST**, **TL**, **EN**, **VR**, **VI** | తెలుగు → `™ðË#V#` in Shree-Tel |
+| Tamil | Shree-Tam-0802 (Shree Lipi), Elango Panchali, Amudham | **SM**, **EP**, **AM** | தமிழ் → `uªÌ` in Shree-Tam |
+| Malayalam | Manorama, Matweb, Kairali, Thoolika, Panchami, Kalakaumudi | **MN**, **MW**, **KR**, **TH**, **PC**, **KK** | മലയാളം → `ÎÜÏÞ{¢` in Manorama |
+| Punjabi (Gurmukhi) | DrChatrik | **DC** | ਪੰਜਾਬੀ → `pSjfbI` |
+| Odia | Akruti Ori Sarala | **AK** | ଧର୍ମ → `]cð` |
+
+Pick the font under **Legacy font output** on the language's own screen. Each language lists its own fonts there: Hindi and the other Devanagari languages Kruti Dev, Walkman Chanakya, Sanskrit 99 and the Devanagari fonts in the table (Sanskrit lists Sanskrit 99 first, Marathi its DTP fonts, Nepali Preeti), Gujarati Vakil, Telugu its five, Tamil Bamini, TSCII and three more, Malayalam ML-TT, FML and six more, Punjabi AnmolLipi and DrChatrik, and Odia Akruti Ori Sarala. Its layouts then get a button beside the suggestions, with the label shown in the table. With the button lit, everything the keyboard writes in that language goes into the text box in the font's encoding: typed words, strip picks, glides, dictation and pastes from the clipboard panel. Tap it again to go back to Unicode. One button state is shared by every language that has a font picked. Bengali's Bijoy encoding works the same way, on [Bangla](/languages/bengali/#writing-ansi-bijoy-text), and so does Burmese's [Zawgyi](/languages/burmese/). Sanskrit can use the same button to write in IAST, Grantha and other scripts instead of a font: see [Writing Sanskrit in another script](/languages/phonetic/#writing-sanskrit-in-another-script).
+
+- These fonts put some vowel signs in front of their letter (ि is typed before its consonant cluster in Kruti Dev, Walkman Chanakya, Sanskrit 99 and Preeti, െ and േ before theirs in the Malayalam and Sinhala fonts, ெ ே ை before theirs in Bamini and TSCII), and the Devanagari fonts draw the reph after its syllable. Sanskrit 99 has a glyph for most Sanskrit conjuncts and writes a virama it has no half letter for as a mark, as in `m!` for the म् that ends संस्कृतम्. Nudi puts a cluster's subjoined letters after the first letter's glyph, and the long mark of ೀ ೇ ೋ after them. A word therefore converts when you finish it. A layout that types letter by letter rewrites the word as you go.
+- Some of these fonts keep letters on ASCII marks, so those marks are converted too. In Kruti Dev `?` is घ्, so a question mark comes out as `\` and a comma as `]`. Preeti has the Devanagari digits on the shifted number keys, so `5` comes out as `%`, and FM puts the full stop on `'`.
+- The keyboard still types, predicts and corrects in Unicode. Text already in the field is Latin letters to it, so next-word predictions don't read across it.
+- The text only reads right in the font it was written for. Everywhere else it looks like a jumble of Latin letters, so switch the button off when you leave that app.
+- Some encodings aren't available, because the only tables for them failed the checks below. Odia's ORTT, Aprant and Shreelipi tables give one glyph to two different syllables (Shreelipi writes ମି and ତ୍ମ the same), Gujarati's Terafont table gives one glyph to two letters, Tamil's TAB has no ூ for several letters, and TAM, and the Vikatan, Kumudam and Kamban fonts built on it, leave Tamil letters unconverted. Kannada's Shree-Kan-0850 and Nandi need Nudi's own letter order, which their tables don't give, the Anandabazar fonts (AAADurga, Aabp Bengali) have no anusvara in their tables, and the rest of Padma's newspaper fonts (Bhaskar, Jagran, Amar Ujala, Millennium Varun, Manjusha, Kiran, Hemalatha, Tikkana and others) read back under 99%.
+
+The tables come from MIT- and ISC-licensed converters: npm-hindi-converter (Kruti Dev), legacy-fonts-to-unicode (Preeti, Bamini and FM Abhaya, built on unicode-to-preeti, aril and Pandukabhaya), anvaad-js (AnmolLipi) and Kalkandam (ML-TT and FML). Walkman Chanakya, TSCII and Nudi only have GPL-licensed converters, so their glyph tables are used as data and the code that applies them is the app's own: the tables of IIT Delhi Assistech's Walkman Chanakya converter, open-tamil and sanchaya's kannada-font-converter. Those converters were only run as checks. Each was checked on thousands of real words of its language: Kruti Dev, Walkman Chanakya, Tamil, Kannada and Punjabi on the app's own translations, Nepali on Nepali Wikipedia, Malayalam on Kalkandam's word list and Sinhala on a frequency list. Every word converts the same as in the tool it came from. A converter written separately, the other way, reads the output back as the same word: preeti2unicode, Pandukabhaya, open-tamil, Kalkandam's own, IIT Delhi's for all 5,293 Walkman Chanakya words, and aravindavk's knconverter for 13,309 of 13,313 Kannada words. Where a word didn't come back, it was the reading converter's gap or a typo in the word: preeti2unicode has no rule for ि, open-tamil's table writes the Grantha u sign only after ஜ and க்ஷ, so ஸு and ஷூ didn't read back, and two of the Kannada words carry a doubled virama. Nudi's letter order was taken from real Nudi and Baraha documents rather than from the converter, whose own order those documents don't follow.
+
+Sanskrit 99 has no converter with a licence at all, so its table is the one in fontconverter.in's Sanskrit 99 converter, turned round, with the ligature list from Ulrich Stiehl's manual for Itranslator 99 laid over it, since Stiehl made the font. Read back through that converter, taught the manual's ligatures, 14,815 of 14,816 words from Sanskrit Wikipedia and 5,290 of the app's 5,293 Hindi words come back unchanged. The one Sanskrit word holds ॆ, which the font has no glyph for, and the three Hindi words are nukta letters that converter misreads. All 346 ligatures in the manual's list come out as it prints them.
+
+The newspaper and DTP fonts from DV-TT down in the table are all written by one engine from glyph tables: those of Padma, a GPL-licensed Firefox converter for Indian newspaper fonts, used as data. Each font's options (where a vowel sign typed first goes, where the reph goes, whether ്ര goes in front of its letter) were picked by reading the output back through Padma, and every font in the table reads back unchanged for at least 99% of the app's own words in its language: 14,114 Hindi and Marathi words, 8,087 Gujarati, 10,507 Telugu, 13,640 Tamil, 14,013 Malayalam and 4,976 Punjabi. DV-TT, Shree-Dev, the Pudhari fonts, Vakil, Shree-Tel, Telugu Lipi, Eenadu, Vaartha, Shree-Tam, Elango and the Malayalam fonts reach 99.4% or more; HT Chanakya, Shusha, Shivaji, Vikaas, Amudham and DrChatrik fall between 99.0% and 99.3%. Most of the words left are nukta letters and two-part vowel signs Padma itself misreads, such as Tamil's வெளி, which it reads as வௌி. DrChatrik's table gives T to both ਠ and a quotation mark; the app writes ਠ there, which Padma reads back as the quotation mark. Akruti Ori Sarala comes the same way from Odia Wikimedia's GPL-licensed Akruti converter, and reads back unchanged through it for 12,467 of 12,497 words from Odia Wikipedia; the rest put ର୍ over a cluster of three letters, which that converter's reph rule doesn't reach.
+
+Bamini changed in 0.6.7 before release. The first table, from Android-TamilUtil, wrote ஃ, சூ, தூ and a few other letters with glyphs the Bamini font draws as something else.
+
+## Options
+
+<SettingsPath path="Languages & layouts" />
+
+Everything on this page is reachable from the app's **Languages** screen, and the exhaustive setting-by-setting reference lives on [Languages](/reference/settings/languages/) in the Settings reference. A few settings that touch languages live elsewhere:
+
+- **Emoji keyword downloads** sit under <SettingsPath path="Emoji / Emoji keywords" /> and are covered on [Emoji customization](/emoji/customization/).
+- **Word lists, emoji keywords, word pairs and custom dictionaries** sit under <SettingsPath path="Languages & layouts / (a language) / Dictionaries" /> and are covered on [Downloadable dictionaries](/languages/dictionaries/).
+- **Your own layouts**, including edits of a shipped layout, live under <SettingsPath path="Layout & size / Key layouts" /> and are covered on [Custom layouts & the layout editor](/languages/custom-layouts/).
+
+## Details & edge cases
+
+- **A language you haven't added yet isn't silently active.** Only enabled layouts are ever offered on the <KeyCap>🌐</KeyCap> cycle or spacebar swipe. Everything else sits in the catalogue, unloaded, until you search for it and tap it.
+- **Dictionaries aren't tied to whether a language is "complete."** Only English and Bangla bundle a built-in word list. Nearly every other language in the catalogue starts with zero suggestions beyond what you type, until you download or import one. See [Downloadable dictionaries](/languages/dictionaries/) for exactly which languages have which.
+- **"Also suggest from" only adds words.** It never demotes the language you're actually typing. Suggestions from a secondary language are blended in below your main language's, even when the secondary has a large downloaded dictionary and the main language only its built-in one, and they're exempt from autocorrect, so a word you meant to borrow doesn't get "corrected" back.
+- **A letter of the alphabet gets a key; an accent gets a hold.** Swedish å, ä and ö, Danish and Greenlandic æ and ø, Norwegian ø and æ, Faroese ð, Estonian õ and ü, Icelandic þ and æ, Turkish ı and ğ, Maltese ġ and ħ: each has its own seat in its alphabet, so each gets its own key, exactly where that language's national keyboard puts it. The Sami QWERTY layouts are the ones Divvun, the Sami language technology project, makes for phones. Northern Sami has `á š e r t y u i o p ŋ`, `a s d f g h j k l đ ŧ` and `ž z č c v b n m`; Inari Sami ends its rows with â, ä and ŋ instead; and Skolt Sami adds a top row of its own letters, `ʼ w ǩ ǥ ǧ ŋ đ ǯ ʒ ö ʹ`, over `â š e r t y u i o p å` and `a s d f g h j k l õ ä`. The letters that lost a key are on holds: q on á (â in Skolt), w on š and x on č. French é, Spanish á, Polish ą, Czech č and German ä sort with the letter they're built on, so they stay on its long-press, which is also where every phone keyboard keeps them. If a layout is missing a key its national keyboard has, that's a bug worth reporting.
+- **A sentence mark replaces the full stop on the letters page only.** Japanese `。`, Bengali and Hindi `।`, Armenian `։`, Khmer `។`, Burmese `။` and the rest take the key beside the spacebar, with ASCII `.` moved to the front of its long-press. Every other layer leaves the key as a plain `.` and puts the mark on its long-press instead. That covers the symbols pages, an Fn or Number layer and a secondary grid, because those are where decimals, file names and addresses are typed. In a layout of your own, set a key's **Field adaptation** to "exactly as laid out" to keep a literal full stop anywhere at all.
+- **A question mark is always one hold away.** On the built-in Latin grids it's the hold on <KeyCap>m</KeyCap>. AZERTY keeps it on the apostrophe key instead, with <KeyCap>/</KeyCap> on the <KeyCap>m</KeyCap>. A layout that has no key like that gets it at the front of the full stop key's long-press instead, so holding the key beside the spacebar and letting go types it. Languages written in Arabic script (Persian, Urdu, Arabic, Pashto, Sorani, Sindhi) and Dhivehi get their own `؟` there rather than `?`, and on those languages every key that would type `?`, the one on the symbols page included, types `؟` instead, with `?` first on its long-press for addresses and code. The same goes for the comma and semicolon, which are `،` and `؛` on the symbols pages of an Arabic-script language (an address or email field and a number pad keep `,` and `;`). Holding <KeyCap>"</KeyCap> there offers `«` and `»`, <KeyCap>-</KeyCap> offers the tatweel `ـ`, and <KeyCap>$</KeyCap> offers `﷼`.
+- **Sorani's four-row and five-row standard layouts and New Qwerty have no Shift.** Letters like ڵ, ڕ and ڤ sit on their own keys or on the hold of their base letter, and the Shift position on the five-row layout types the Tatweel ـ.
+- **Thai, Lao and the hamza letters come out in Unicode's order whatever order you type them in.** A Thai or Lao tone mark typed before the vowel above or below it moves after the vowel, and ํ then า becomes ำ; on an Arabic-script layout, ا then a hamza mark becomes أ, and ی then the mark ئ. These are [typing rules](/languages/custom-layouts/#typing-rules) the shipped layouts carry, and the editor's Typing rules screen turns them off for a layout of your own.
+- **The Arabic vowel marks are on the full stop's hold.** On every Arabic-script layout, the end of the full stop key's long-press carries fatha, damma, kasra, sukun, shadda, the three tanwin, the dagger alef, maddah, hamza above and below, and the subscript alef. Each one is drawn on a dotted circle so you can see it, and typing it puts it over the letter before the cursor. Sorani is the exception: Kurdish isn't written with them, so its full stop key leaves them off.
+- **Numerals change the glyphs, not the script.** Switching Hindi from `०-९` to `0-9` leaves its dictionary, its layout, and the script its letters use alone. All it changes is which glyphs `0`-`9` show as and, depending on the field, which glyphs get committed.
+- **Romanized languages widen the catalogue's reach without doubling its content.** Banglish, Hinglish, Arabizi, and the other twelve Romanized entries are dictionary-only variants: same underlying language, plain Latin QWERTY layout, suggestions from a Latin-script list.
+- **Per-app language memory and the system switcher are independent of each other.** You can have Android list every layout as a subtype while per-app memory stays off, or the reverse. Turning one off doesn't touch the other.
+
+## Every language
+
+import FilterTable from '@components/FilterTable.astro';
+import languages from '@data/languages.json';
+
+All {languages.length} registered languages. Filter by name, id or script;
+click a heading to sort.
+
+<FilterTable
+	columns={[{ label: 'Id' }, { label: 'Name' }, { label: 'English name' }, { label: 'Script' }]}
+	rows={languages.map((l) => [l.id, l.name, l.english, l.script])}
+	placeholder="Filter 1,556 languages…"
+	caption="Generated from the app's language registry."
+/>
+{/* keep it */}

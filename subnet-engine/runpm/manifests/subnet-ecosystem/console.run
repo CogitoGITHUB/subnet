@@ -1,0 +1,137 @@
+title start
+kind: package
+console
+title end
+
+summary start
+Every console binary and its settings helpers, in one package.
+summary end
+
+description start
+The console owns its shell, entry, screen, server and settings: one package builds and delivers all of them.
+description end
+
+identity start
+  version 0.2.0
+  license mit
+  home github.com/CogitoGITHUB/subnet
+identity end
+
+origin start
+  local engine-console
+origin end
+
+forge start
+  stage start
+  console shell
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      --bin console
+  stage end
+  stage start
+  console entry
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      -p console-entry
+  stage end
+  stage start
+  console screen
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      -p console-screen
+  stage end
+  stage start
+  console server
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path local-server/Cargo.toml
+  stage end
+  stage start
+  settings TUI
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path settings-tui/crate/Cargo.toml
+      --bin console-settings
+  stage end
+  stage start
+  fzf-tui
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      -p fzf-tui
+  stage end
+  stage start
+  directory jump
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      -p directory-jump
+  stage end
+  stage start
+  shell history
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      -p shell-history
+  stage end
+  stage start
+  orchestrator
+    cargo build
+      --release
+      --target-dir target
+      --manifest-path shell/Cargo.toml
+      --bin console-orchestrator
+  stage end
+forge end
+
+deliver start
+  target/release/console
+    -> bin/console
+  target/release/console-entry
+    -> bin/console-entry
+  target/release/console-screen
+    -> bin/console-screen
+  target/release/console-server
+    -> bin/console-server
+  target/release/console-settings
+    -> bin/console-settings
+  target/release/fuzzy-finder
+    -> bin/fuzzy-finder
+  target/release/directory-jump
+    -> bin/directory-jump
+  target/release/shell-history
+    -> bin/shell-history
+  target/release/console-orchestrator
+    -> bin/console-orchestrator
+  tui-settings/run-style
+    -> bin/run-style
+  tui-settings/settings-pane.sh
+    -> bin/settings-pane.sh
+  tui-settings/settings-catalog.toml
+    -> cable/settings-catalog.toml
+  tui-settings/run-styles.toml
+    -> cable/run-styles.toml
+deliver end
+
+proof start
+  true
+proof end
+
+notes start
+One package owns every console binary; the separate console-* specs are gone.
+console-orchestrator is built from the console workspace and delivered here.
+runpm stays in runpm.run: it is the package manager that installs packages, so
+it must exist before any package can be applied, and it is delivered by the
+spec that can install it.
+notes end

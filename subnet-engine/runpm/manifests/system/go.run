@@ -1,0 +1,48 @@
+title start
+kind: package
+go
+title end
+
+summary start
+The Go toolchain, built from its git source.
+summary end
+
+description start
+Build Go from the golang/go repository and install the go and gofmt commands.
+
+A bootstrap toolchain is needed: Go is written in Go, so src/make.bash compiles
+it with an existing Go (GOROOT_BOOTSTRAP, or the go on PATH).
+description end
+
+identity start
+version 1.25.5
+license bsd-3-clause
+home go.dev
+identity end
+
+origin start
+git https://github.com/golang/go.git fefb02adf45c4bcc879bd406a8d61f2a292c26a9
+origin end
+
+forge start
+  stage start
+  go
+    cd src && ./make.bash
+  stage end
+forge end
+
+deliver start
+  bin/go -> bin/go
+  bin/gofmt -> bin/gofmt
+  tree pkg -> lib/go
+deliver end
+
+proof start
+go version
+proof end
+
+notes start
+The pinned commit is the go1.25.5 tag, upstream on 2026-12-23.
+src/make.bash needs a bootstrap Go: set GOROOT_BOOTSTRAP to an existing Go
+install when none is on PATH - that is the only chicken-and-egg left.
+notes end

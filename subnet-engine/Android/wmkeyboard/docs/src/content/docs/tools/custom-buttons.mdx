@@ -1,0 +1,119 @@
+---
+title: "Custom buttons"
+description: "Your own one-tap buttons for the toolbar, the toolbox and the floating button: another app's shortcut, a switch over a keyboard setting, a jump to a settings page, a text to type, an AI action, a generated password."
+sidebar:
+  order: 19
+---
+
+import SettingsPath from '@components/SettingsPath.astro';
+
+<SettingsPath path="Tools / Custom buttons" />
+
+The fixed tools cover what the keyboard does by itself. Custom buttons cover the rest: a browser's **New incognito tab**, a switch that turns the number row on and off, a jump straight to your favourite settings, or your address typed in one tap. Each one is a button you make, and it sits on the toolbar or in the toolbox like a tool. The [floating button](/reference/settings/floating-button/#gestures) can run any of them as well.
+
+The same page is linked from <SettingsPath path="Appearance / Toolbar" />. You can have up to 24 buttons.
+
+## Eight kinds
+
+**App shortcut** opens a shortcut another app offers. These are the actions a launcher shows when you hold an app's icon: a new incognito tab, a new note, a contact to call. The picker lists them by app, with each shortcut's own icon, and the button wears that icon on the toolbar.
+
+**App screen** opens any screen of an installed app, the way an activity launcher does: an app's hidden settings page, a single tab of a system app, a screen its home-screen icon doesn't lead to. See [App screens](#app-screens) below.
+
+**Setting switch** turns one of the keyboard's settings on and off with a tap. The button is lit while the setting is on, the same way the Incognito tool lights up. You can pick from:
+
+- Number row
+- Key hints (the small characters a long press types)
+- Symbol row
+- Suggestions
+- Glide typing
+- Auto capitals
+- Key sound
+- Vibration
+- Key popup
+- Toolbar names
+- Reduce motion
+- Second toolbar (the [extra row of tools](/reference/settings/appearance/#second-toolbar))
+- Autocorrect
+- Double space period
+- Space after punctuation
+- Arrow keys row
+- Split keyboard
+- Incognito
+- Dark keyboard: on picks the Dark [theme mode](/themes/overview/), off picks Light. A day and night theme pair still decides over it.
+- Plain letters (since 0.6.8): [copies in fancy fonts are kept as plain letters](/tools/clipboard/#tidying-copies-with-rules). Turn it off before you copy letters you want to keep as they are, and on again afterwards.
+- Emoji row: on makes the [emoji row](/emoji/customization/) its own row above the keys, off hides it again. If the row was set to **Button** before you turned it on, off puts it back to **Button** rather than Off. Handy when you want the row while chatting and the room the rest of the time.
+
+A tap writes the same setting its row in Settings writes, so the two always agree. If a [mode](/typing/modes/) sets one of these itself, the mode's value is what the keyboard uses, and the button shows that. Hold a switch to open its own row in Settings, with the settings that go with it.
+
+**Settings page** opens a page of these settings in one tap: **Favourites** (the screens and rows you starred, opened over whatever page is showing), the settings home, search, themes, languages, typing, dictionary, clipboard, tools, toolbar, sound and vibration, appearance, layout, size and position, autocorrect, suggestions, gestures, haptics and sound, emoji, voice typing, AI, privacy, backup and restore, accessibility, statistics, or this page itself.
+
+**Type text** (since 0.6.9) types a text you write once, in one tap: your address, an email sign-off, a reply you send often. Write the text, line breaks and all, and give the button a name if you like; without one it goes by the start of the text. A tap types the text where the cursor is, or over the selected text, exactly as written: nothing in it expands the way a [snippet](/tools/snippets/)'s variables do. Tap the button on this page to change the text later. Snippets remain the place for texts you'd rather type a short trigger for, or keep many of; a text button is for the few you want one tap away on the toolbar, in the toolbox or on the floating button.
+
+**AI action** runs one [AI action](/tools/ai/#your-own-actions) in a single tap and puts the answer in place, the way the AI panel's **Replace** does: over the selected text, or over the whole field when nothing is selected (after the cursor for **Continue**). Pick any action on the list, a shipped one or one of yours, including ones you hid from the panel. The AI panel opens while it works, so a provider that isn't set up, an empty field or an error shows there, and it closes once the answer is in. **Undo rewrite** on the suggestion strip puts your own text back. An action that asks for its prompt each run opens its instruction box instead, and its answer waits on the panel. Shipped actions go by their own name; one of yours keeps the name it had when you made the button.
+
+**Generated password** types a new password, PIN or passphrase with options of its own, apart from the [Password generator](/tools/utilities/#generating-a-password) tool's. A password has a length (4 to 128 characters) and switches for capital letters, digits and symbols, so a site that takes five characters and no symbols can have its own button. A PIN has 4 to 12 digits, and a passphrase 2 to 12 words, a separator, capitals and a digit on the end. Symbols come from the tool's own set, and its **Exclude look-alikes** and **No easy PINs** settings apply too. Tap the button on this page and press **Change** under **What it makes** to change the options later. Nothing it makes is stored anywhere.
+
+**Plugin** pins one of your [plugins](/plugins/overview/) to the toolbar. It does not make a button: a plugin is a tool of its own, with its own icon, that drags, files into folders and shows up in the toolbox search like any other. See [Plugins as tools](/tools/overview/#plugins-as-tools). Plugin buttons made before this became tools in the same place, on the toolbar or in the toolbox.
+
+## Where shortcuts come from
+
+The picker's rows each add a button, so there is nothing to tick: tap a shortcut and it's made.
+
+Android lets only the home screen read every app's shortcuts. Where the keyboard has that access, the picker lists all of them. Most phones don't give it, and then the picker offers what it can reach without it:
+
+- The shortcuts an app declares in its manifest, as long as the screen they open is one other apps may start. A shortcut only the home screen may open is left out, since the button would do nothing.
+- Under **Apps that make shortcuts**, the apps with a "create shortcut" screen, the kind a launcher's widget list shows under Shortcuts: a contact to dial, a bookmark, a route. Pick one, finish in that app, and its shortcut comes back as a button.
+
+Shortcuts an app adds while it runs, such as a browser's incognito tab on some versions, are only visible to the home screen. Those apps can't be reached this way, and an app that answers the "create shortcut" request with something only a home screen can accept gets a message saying so.
+
+When the list is cut down like this, a note at the top of the picker says so, and its **App screens** button takes you to the App screen picker, which needs no special access.
+
+A shortcut's icon is saved on the phone when you pick it. A backup carries the buttons but not their icons, so after a restore a shortcut button shows its app's icon instead.
+
+## App screens
+
+**App screen** lists every app with a home-screen icon, folded by app; tap an app's name to see its screens, or search across all of them by screen name or class name. Each row shows the screen's class name under its title, and the button wears the screen's icon.
+
+Without special access, the list holds the screens any app may open. Many apps keep more behind a permission, or don't share a screen with other apps at all. The F-Droid and GitHub builds can reach those through Shizuku or root, set up under <SettingsPath path="Privacy / Permissions / Shizuku or root" />; the note at the top of the picker has a **Set up** button that goes there.
+
+- With Shizuku, the list adds the screens that ask for a permission, since Shizuku runs commands as the shell, which holds most of them.
+- With root and **Use root** turned on, it adds the screens an app keeps to itself too.
+
+A screen that needs Shizuku or root says **Opens through Shizuku or root** under its name, and on the page of your buttons it's listed as an App screen. A tap runs `am start` for it, so it works only while Shizuku is running (or root is allowed) and the Shizuku or root switch is on; otherwise the button says it couldn't open. Screens are named only by their app and class, so a restored button can never carry anything else onto the command line. The Google Play build lists only the screens any app may open.
+
+Some screens expect to be opened by their own app with extra details and close at once, or show an error, when opened on their own. That's the app's doing; pick another screen.
+
+## Toolbar or toolbox
+
+A custom button is a tool like Calculator. A new one is pinned at the end of your toolbar's tools; from there you arrange it the way you arrange any tool:
+
+- Hold it on the toolbar and drag it into the toolbox to unpin it, or drag a button from the toolbox up onto the toolbar to pin it.
+- Drag it along the toolbar or around the toolbox grid to change its place.
+- Drop it on another tool to make a [folder](/tools/overview/#folders), or on a folder to file it there.
+- In the toolbox it turns up in the search, can be hidden from the grid, and moves up under **Most used** or **Recently used** like the other tools.
+
+A hold that stays put opens the Custom buttons page, or a switch's own row for a setting switch. On that page, tap a button to rename it, to pin it to the toolbar or put it in the toolbox without dragging, or to give it [another icon](#another-icon). Swipe a button away, or press its bin, to delete it; it leaves the toolbar, the toolbox and any folder with it.
+
+Buttons made in an older version keep the side they were on: one on the toolbar is pinned at the end of your tools, and one in the toolbox's row joins the end of the grid.
+
+A [mode](/typing/modes/) with its own toolbar or toolbox order can list your buttons too. Custom buttons never get a hint number in the toolbar's hint mode or a hardware leader-key letter; those stay with the built-in tools.
+
+### Another icon
+
+**Icon** › **Choose** on a button's page has three tabs:
+
+- **Built-in**, the keyboard's own glyphs, with a search box.
+- **Your icons**, your own pictures. Add one there from an SVG, PNG, WebP, JPEG or GIF file; it is the same collection the [Icons](/themes/icon-packs/#your-icons) page keeps.
+- **Installed**, the icons of a launcher icon pack. A pack is an app of its own, so install one first, such as [Arcticons](https://github.com/Arcticons-team/Arcticons) from Google Play or F-Droid. The icons the pack made for the shortcut's own app come first.
+
+The button wears the icon on the toolbar, in the toolbox and on the floating button. A one-colour icon takes your theme's colour there like any tool's; a painted one keeps its own. **Reset** puts the button's own icon back, and so does deleting the picture or the pack it came from.
+
+## On the floating button
+
+Every custom button is also an action the [floating button](/reference/settings/floating-button/#gestures) can run, from a tap, a double tap, a hold or a slot in its quick menu. Look for **Your buttons** in the action list. The same **Your buttons** group is in every other place that picks a tool: a tool's **Press and hold on the toolbar**, the buttons [beside the suggestions](/reference/settings/appearance/#beside-the-suggestions), and the layout editor's keys, flicks and long-press alternates, as well as multi-finger swipes. A key or flick set to a custom button wears its icon. From the next version after 0.6.9 the group is there even before you've made a button, and its last row, **New app shortcut**, lists every app's shortcuts: pick one and it becomes a custom button and the choice in one step, kept on the Custom buttons page like any other. In 0.6.9 the group only showed buttons already made on that page, and only once there was at least one. A switch or a page works without bringing the keyboard up, and a shortcut opens its app. A text button types into the field the keyboard is working in, and does nothing when there is none.
+
+## Details
+
+- Custom buttons are kept per device and don't sync, because a shortcut belongs to an app installed on this phone.
+- A shortcut whose app is gone, or that the app no longer lets others open, says so when tapped rather than doing nothing.
+- A button can never open one of the keyboard's own hidden screens or pass on access to its files, even from a restored backup.

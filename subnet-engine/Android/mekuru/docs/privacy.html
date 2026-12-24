@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy - Mekuru</title>
+  <meta name="description" content="Privacy policy for the Mekuru Japanese EPUB and manga reader app.">
+  <link rel="canonical" href="https://mekuru.matthew.moe/privacy">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.png" type="image/png">
+</head>
+<body>
+  <div class="container policy">
+    <h1>Privacy Policy</h1>
+    <p class="effective">Effective: December 23, 2026</p>
+
+    <h2>Data Stored on Your Device</h2>
+    <p>
+      Your books, dictionaries, saved words, the words you look up, reading progress, and reading statistics are stored on your device.
+      Mekuru does not upload them to any server run by Mekuru.
+    </p>
+    <p>
+      Some features send data to a server only when you set them up and use them:
+    </p>
+    <ul>
+      <li><strong>Komga or Kavita:</strong> books are downloaded from, and reading progress is synced with, the server you add.</li>
+      <li><strong>Anki:</strong> flashcards go to AnkiDroid or AnkiMobile on your device, or to Anki on your computer through AnkiConnect.</li>
+      <li><strong>WaniKani:</strong> your API token is sent to WaniKani to read which kanji you have learned.</li>
+      <li><strong>Custom OCR server:</strong> manga page images are sent to the OCR server you configure (see OCR Data below).</li>
+    </ul>
+
+    <h2>Accounts</h2>
+    <p>
+      Mekuru does not require an account or sign-in. Pro purchases are handled by Google Play (Android) or the App Store (iOS).
+      If your settings still point to the remote OCR server used by older versions of Mekuru, the app creates an anonymous Firebase Authentication identity to talk to that server. It is not linked to your name or email.
+    </p>
+
+    <h2>Crash Reports and Feedback</h2>
+    <p>
+      Mekuru uses <a href="https://sentry.io">Sentry</a> for crash reports.
+      A crash report includes the error and stack trace, the device model, the operating system version, and a randomly generated installation identifier.
+      File paths are removed before a report is sent.
+    </p>
+    <p>
+      If you send feedback from the app, your message goes to Sentry together with the name and email address you type in the form, if any.
+      They are then linked to that installation identifier, so your feedback can be matched with crash reports from your device.
+    </p>
+
+    <h2>Usage Statistics</h2>
+    <p>
+      Mekuru collects usage statistics to understand which features are used and how well they perform.
+      For example: how often the reader, dictionary, OCR, and Anki export are used, how long operations take, rough library size, and whether Mekuru Pro is unlocked.
+      This data is sent to Sentry and to Google Firebase Analytics with general device information and a randomly generated installation identifier.
+      Firebase Analytics also estimates your approximate location (country and region) from your IP address.
+      Mekuru does not use the advertising identifier.
+      Usage statistics never include book titles, file names, page content, or the words you look up.
+    </p>
+
+    <h2>OCR Data</h2>
+    <p>
+      On-device OCR runs entirely on your device: page images are not uploaded.
+      With remote OCR, page images and OCR requests are sent only to the custom OCR server you configure.
+      Mekuru does not provide or operate an OCR processing server.
+      Any images or request data sent during remote OCR are handled by the server you choose, under that server operator's own policies and retention practices.
+    </p>
+
+    <h2>Translation</h2>
+    <p>
+      Sentence translation runs on your device: Mozilla's Firefox Translations engine or the optional Gemma model on Android, and Apple's Translation framework on iOS.
+      Mekuru does not send the sentences you translate to a server.
+    </p>
+    <p>
+      You can also send a sentence to another app yourself, with <strong>Translate in another app</strong> on Android or <strong>Share</strong> on iOS.
+      That app then handles the sentence under its own privacy policy.
+    </p>
+
+    <h2>Handwriting Recognition</h2>
+    <p>
+      When you draw a kanji to look it up, Google's ML Kit recognizes it on your device. The drawing is not sent to a server.
+      ML Kit downloads its handwriting model from Google the first time.
+      It also sends Google diagnostics and usage data, such as device and app information, performance metrics, and an installation identifier.
+      Google describes this data for <a href="https://developers.google.com/ml-kit/android-data-disclosure">Android</a> and <a href="https://developers.google.com/ml-kit/ios-data-disclosure">iOS</a>.
+    </p>
+
+    <h2>Downloads</h2>
+    <p>
+      When you download dictionaries, models, the free-book catalog, or a free book, Mekuru contacts the server that hosts it, such as GitHub, Hugging Face, Mozilla, Aozora Bunko, or Tadoku.
+      Like any web request, these servers see your IP address. Mekuru sends them no personal data.
+    </p>
+
+    <h2>Word Audio</h2>
+    <p>
+      When you tap the speaker on a word, Mekuru downloads that word's audio from Cloudflare, which hosts it for Mekuru, and keeps it on your device.
+      Cloudflare sees your IP address and which audio file was requested, and each file's address is based on the word.
+      A word whose audio is already on your device makes no request, and with the offline pack installed no word does.
+      AnkiMobile downloads the audio itself when you send it a card with word audio, so Cloudflare sees that request from AnkiMobile.
+    </p>
+
+    <h2>Third-Party Services</h2>
+    <p>
+      Mekuru uses Sentry for crash reports, feedback, and usage statistics, and Firebase Analytics for usage statistics.
+      It contacts Google Play billing (Android) or the App Store (iOS) for Pro purchases, and Firebase App Check to protect requests to Mekuru's own services.
+      Google ML Kit recognizes the kanji you draw (see Handwriting Recognition above).
+    </p>
+
+    <h2>No Advertising or Data Sale</h2>
+    <p>
+      Mekuru does not include advertising SDKs and does not track you across other apps or websites.
+      Crash reports, feedback, and usage statistics are used only to improve the app. They are never used for advertising, sold, or shared with data brokers.
+    </p>
+
+    <h2>Data Retention and Deletion</h2>
+    <p>
+      Crash reports, feedback, and usage statistics are kept indefinitely.
+      To have yours deleted, follow the steps on the <a href="/delete-data/">Delete Your Data</a> page.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      Questions about this policy or your data: <a href="mailto:mekuru@matthew.moe">mekuru@matthew.moe</a>.
+    </p>
+
+    <h2>Changes to This Policy</h2>
+    <p>
+      If this policy is updated, the changes will be reflected on this page.
+    </p>
+
+    <a href="/" class="back">&larr; Back to Mekuru</a>
+  </div>
+
+  <footer>
+    <p>&copy; 2026 Mekuru</p>
+  </footer>
+</body>
+</html>
